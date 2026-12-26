@@ -1,0 +1,39 @@
+# Build outputs & packaged extensions
+dist/
+*.crx
+*.pem
+*.xpi
+*.zip
+
+# Local secrets, environment & generated launchd configs
+.env
+.env.*
+!.env.example
+*.plist
+!*.plist.example
+
+# Runtime caches, databases & logs
+.cache/
+*.log
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.db
+
+# Dependencies & test artifacts (defensive)
+node_modules/
+coverage/
+*.tsbuildinfo
+
+# macOS
+.DS_Store
+._*
+.AppleDouble
+.LSOverride
+
+# Editors & IDEs
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
