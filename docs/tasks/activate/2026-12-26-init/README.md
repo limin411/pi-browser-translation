@@ -1,6 +1,6 @@
 # Pi Browser Translation：轻量网页纯文本双语翻译系统（Chrome 首发）
 
-**DRAFT r13 · 待批准冻结实施 · 2026-12-26** · 修订链：[r1](changelog/r1.md) → [r2](changelog/r2.md) → [r3](changelog/r3.md) → [r4](changelog/r4.md) → [r5](changelog/r5.md) → [r6](changelog/r6.md) → [r7](changelog/r7.md) → [r8](changelog/r8.md) → [r9](changelog/r9.md) → [r10](changelog/r10.md) → [r11](changelog/r11.md) → [r12](changelog/r12.md) → [r13](changelog/r13.md)（已完成蓝色简约蘑菇 [Logo 设计与图标包](../../../../assets/logo/README.md) 与 [Settings 交互原型 v1](prototype/v1/README.md)，尚未创建业务源码与构建产物）
+**DRAFT r14 · 待批准冻结实施 · 2026-12-26** · 修订链：[r1](changelog/r1.md) → [r2](changelog/r2.md) → [r3](changelog/r3.md) → [r4](changelog/r4.md) → [r5](changelog/r5.md) → [r6](changelog/r6.md) → [r7](changelog/r7.md) → [r8](changelog/r8.md) → [r9](changelog/r9.md) → [r10](changelog/r10.md) → [r11](changelog/r11.md) → [r12](changelog/r12.md) → [r13](changelog/r13.md) → [r14](changelog/r14.md)（已完成蓝色简约蘑菇 [Logo 设计与图标包](../../../../assets/logo/README.md) 与 [Settings 交互原型 v1](prototype/v1/README.md)，尚未创建业务源码与构建产物）
 
 [总契约与 ADR](SPEC.md) · [本地桥接子契约](specs/bridge.md) · [跨浏览器扩展子契约](specs/extension.md) · [计划与验收](PLAN.md) · [Logo 规范](../../../../assets/logo/README.md) · [交互原型 v1](prototype/v1/README.md) · [任务索引](../../README.md)
 
@@ -9,7 +9,7 @@
 
 **目标**：面向低频按需阅读外文长文、零云端中转、扩展端零 API Key 存储的使用场景，在本机 macOS 环境下构建一套极简免配置、可离线单测、支持设置页随时切模与双语/仅译文无损切换、具备多浏览器演进能力的纯文本网页翻译扩展与本地 `pi` 桥接服务。
 
-**本机核验结论（2026-12-26 实测）**：整体路线**非常适合本机**（Bun `1.3.14`、Node `v24.16.0`、Pi `1.11.0`、Chrome `159.0.8154.113` 均已就绪，端口 `18923` 空闲，Pi 离线冷启动实测仅 `~0.19s`）；已实测本机 9 个可用模型的 `--thinking off` 最低档位自动钳位与 `--model` 不可用零回退行为，完成路径/超时/多浏览器分层、显式选模与页面报错、免密钥回环防护、双显示模式与右键菜单、英文系统提示词定稿、Chrome 首发收口、零依赖版本管理与跨机私有 Git 规范，以及针对 **`agy` 监督审查 + 本机 `pi` Worker 连续执行 `S0 → S4a` 直至 `S4b` 人工交接** 的完整测试与编排协议（详见 [r2](changelog/r2.md) → [r13](changelog/r13.md) 与 [SPEC.md §2](SPEC.md#2-本机环境与平台硬约束已实测)）。
+**本机核验结论（2026-12-26 实测）**：整体路线**非常适合本机**（Bun `1.3.14`、Node `v24.16.0`、Pi `1.11.0`、Chrome `159.0.8154.113` 均已就绪，端口 `18923` 空闲，Pi 离线冷启动实测仅 `~0.19s`）；已实测本机 9 个可用模型的 `--thinking off` 最低档位自动钳位与 `--model` 不可用零回退行为，完成路径/超时/多浏览器分层、显式选模与页面报错、免密钥回环防护、双显示模式与右键菜单、英文系统提示词定稿、Chrome 首发收口、零依赖版本管理与跨机私有 Git 规范，以及针对 **`agy` 监督审查 + 本机 `pi` Worker 连续执行 `S0 → S4a` 直至 `S4b` 人工交接** 的完整测试与编排协议（详见 [r2](changelog/r2.md) → [r14](changelog/r14.md) 与 [SPEC.md §2](SPEC.md#2-本机环境与平台硬约束已实测)）。
 
 **实施编排与两类专项模型授权（严格区分，均不作为生产默认模型）**：
 - **研发编码 Worker（`r13`）**：由 **Antigravity CLI（`agy`）连续执行 `S0 → S4a` 直至 `S4b` 人工交接**，负责任务派单、独立代码审查与独立门禁验收；编码 Worker 委派给本机 **`pi`**，固定使用 **`minimax-cn/DeepSeek-Flash`** + `--thinking max`（已核验本机 `models-store.json` 支持原生 `max` 思考不降档）。详见 [PLAN.md §2.1](PLAN.md#21-执行编排agy-监督审查与本机-pi-worker-实施)。
@@ -38,4 +38,4 @@
 - **执行 S1（本地桥接与 `launchd`）**：仅需读 [specs/bridge.md](specs/bridge.md) + [PLAN.md](PLAN.md) `W01–W04`、`W09`。
 - **执行 S2（共享 Core + Chrome MV3 Adapter + 构建）**：仅需读 [specs/extension.md](specs/extension.md) + [PLAN.md](PLAN.md) `W05–W08`、`W11`。
 - **执行 S3–S4b（全离线门禁、`agy` 真机联调与 Chrome `159` 人工协同冒烟）**：读 [PLAN.md](PLAN.md) `W01–W11`、`S4a`、`S4b`（`S01–S06`）与 `VERIFICATION.md` 模板。
-- **追溯历史审计与修订原因**：按需查阅 [changelog/r1.md](changelog/r1.md) → [r13.md](changelog/r13.md)（实施过程无需读取）。
+- **追溯历史审计与修订原因**：按需查阅 [changelog/r1.md](changelog/r1.md) → [r14](changelog/r14.md)（实施过程无需读取）。

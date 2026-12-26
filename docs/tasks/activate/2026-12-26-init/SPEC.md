@@ -1,8 +1,8 @@
-# Pi Browser Translation 总契约与架构决策（DRAFT · r13）
+# Pi Browser Translation 总契约与架构决策（DRAFT · r14）
 
-[总览](README.md) · [本地桥接子契约](specs/bridge.md) · [跨浏览器扩展子契约](specs/extension.md) · [计划与验收](PLAN.md) · [Logo 规范](../../../../assets/logo/README.md) · [交互原型 v1](prototype/v1/README.md) · [最新修订 r13](changelog/r13.md) · [任务索引](../../README.md)
+[总览](README.md) · [本地桥接子契约](specs/bridge.md) · [跨浏览器扩展子契约](specs/extension.md) · [计划与验收](PLAN.md) · [Logo 规范](../../../../assets/logo/README.md) · [交互原型 v1](prototype/v1/README.md) · [最新修订 r14](changelog/r14.md) · [任务索引](../../README.md)
 
-**2026-12-26 · DRAFT r13（待复核拍板后冻结实施；子模块契约下钻至 [specs/bridge.md](specs/bridge.md) 与 [specs/extension.md](specs/extension.md)，`agy` 监督 + 本机 `pi` Worker 连续执行路线、模型授权边界与验收门禁见 [PLAN.md](PLAN.md)）。**
+**2026-12-26 · DRAFT r14（待复核拍板后冻结实施；子模块契约下钻至 [specs/bridge.md](specs/bridge.md) 与 [specs/extension.md](specs/extension.md)，`agy` 监督 + 本机 `pi` Worker 连续执行路线、模型授权边界与验收门禁见 [PLAN.md](PLAN.md)）。**
 
 ---
 

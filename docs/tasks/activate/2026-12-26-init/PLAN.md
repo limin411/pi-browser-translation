@@ -1,8 +1,8 @@
-# Pi Browser Translation 实施计划与验收矩阵（DRAFT · r13）
+# Pi Browser Translation 实施计划与验收矩阵（DRAFT · r14）
 
-[总览](README.md) · [总契约与 ADR](SPEC.md) · [本地桥接子契约](specs/bridge.md) · [跨浏览器扩展子契约](specs/extension.md) · [Logo 规范](../../../../assets/logo/README.md) · [交互原型 v1](prototype/v1/README.md) · [最新修订 r13](changelog/r13.md) · [任务索引](../../README.md)
+[总览](README.md) · [总契约与 ADR](SPEC.md) · [本地桥接子契约](specs/bridge.md) · [跨浏览器扩展子契约](specs/extension.md) · [Logo 规范](../../../../assets/logo/README.md) · [交互原型 v1](prototype/v1/README.md) · [最新修订 r14](changelog/r14.md) · [任务索引](../../README.md)
 
-**2026-12-26 · DRAFT r13（待复核 [SPEC.md §1](SPEC.md#1-架构决策轻量-adr) 批准冻结后，由 Antigravity CLI（`agy`）作为监督与审查官、调度本机 `pi`（`minimax-cn/DeepSeek-Flash --thinking max`）作为编码 Worker，连续执行 `S0 → S1 → S2 → S3 → S4a` 直至 `S4b` 人工交接；基线环境 macOS `27.2.1` / Bun `1.3.14` / Node `v24.16.0` / Pi `1.11.0` / Chrome `159`，初估合计 `1–1.5` 人日；两类专项模型边界见 [§2.1](#21-执行编排agy-监督审查与本机-pi-worker-实施) 与 [§4](#4-真机联调s4a与-chrome-159-人工协同冒烟s4b)）。**
+**2026-12-26 · DRAFT r14（待复核 [SPEC.md §1](SPEC.md#1-架构决策轻量-adr) 批准冻结后，由 Antigravity CLI（`agy`）作为监督与审查官、调度本机 `pi`（`minimax-cn/DeepSeek-Flash --thinking max`）作为编码 Worker，连续执行 `S0 → S1 → S2 → S3 → S4a` 直至 `S4b` 人工交接；基线环境 macOS `27.2.1` / Bun `1.3.14` / Node `v24.16.0` / Pi `1.11.0` / Chrome `159`，初估合计 `1–1.5` 人日；两类专项模型边界见 [§2.1](#21-执行编排agy-监督审查与本机-pi-worker-实施) 与 [§4](#4-真机联调s4a与-chrome-159-人工协同冒烟s4b)）。**
 
 ---
 
@@ -28,7 +28,7 @@
 ## 2. 分阶段实施路线与门禁闭环
 
 > [!IMPORTANT]
-> **连续自动推进与硬停规则（`r13`）**：获批冻结并启动实施后，**`agy` 须连续自动推进 `S0 → S1 → S2 → S3 → S4a`**（每阶段只要 `pi` Worker 交付经 `agy` 独立审查通过且独立门禁全绿，立即进入下一阶段，**中途无需停顿询问用户**），直至 **`S4b`（Chrome `159` 人工协同冒烟）前硬停并交接给用户**；仅在触发异常熔断（如同一缺陷连续打回 3 轮未收敛或发现上游契约矛盾）时提前中止汇报。若在 `S4a`/`S4b` 发现缺陷并修改源码，**必须重新构建 `dist/chrome/` 并全量重跑 `W01–W11` 及受影响的 `S4a`/`S4b` 用例**。
+> **连续自动推进与硬停规则（`r13`–`r14`）**：获批冻结并启动实施后，**`agy` 须连续自动推进 `S0 → S1 → S2 → S3 → S4a`**（每阶段只要 `pi` Worker 交付经 `agy` 独立审查通过且独立门禁全绿，由 **`agy` 打一个本地阶段检查点 commit（严禁 push）**后立即自动进入下一阶段，**中途无需停顿询问用户**），直至 **`S4b`（Chrome `159` 人工协同冒烟）前硬停并交接给用户**；若同一缺陷连续打回 `pi` Worker 满 3 轮仍未收敛，允许 `agy` 做最小外科手术式兜底修复（须重跑全门禁并如实记入 `VERIFICATION.md`），仅在遭遇契约矛盾、环境/凭据硬故障或兜底后仍未过门禁时提前停机汇报。若在 `S4a`/`S4b` 发现缺陷并修改源码，**必须重新构建 `dist/chrome/` 并全量重跑 `W01–W11` 及受影响的 `S4a`/`S4b` 用例**。
 
 0. **`S0` · 实施前预检（`agy` 独立执行）**：
    - 确认用户已明确批准冻结本方案；
@@ -36,20 +36,20 @@
    - 核验 `PI_OFFLINE=1 pi --list-models` 同时包含 **Worker 编码模型 `minimax-cn/DeepSeek-Flash`** 与 **真机翻译验证模型 `minimax-cn/MiniMax-M3.1-Flash`**。
 1. **`S1` · 本地桥接服务与自启脚手架（~0.4 人日 · `pi` Worker 实施 → `agy` 审查与独立验收）**：
    - `agy` 向 `pi` Worker 派发 `S1` 任务单：创建根 `package.json`、`.gitattributes`、`bridge/*.ts`、`scripts/install-launchd.ts`、`tests/fixtures/mock-pi.sh` 及 `W01–W04`/`W09` 测试；
-   - `agy` 独立审查 `git diff` 并亲自运行 **`W01–W04`、`W09`**；全绿且零 `node_modules`、未触碰真实 `~/Library/LaunchAgents/` 后自动进入 `S2`。
+   - `agy` 独立审查 `git diff` 并亲自运行 **`W01–W04`、`W09`**；全绿且零 `node_modules`、未触碰真实 `~/Library/LaunchAgents/` 后，由 `agy` 创建本地阶段 commit（不 push）并自动进入 `S2`。
 2. **`S2` · 跨浏览器共享 Core + Chrome MV3 Adapter + 构建脚本（~0.5 人日 · `pi` Worker 实施 → `agy` 审查与独立验收）**：
-   - `agy` 向 `pi` Worker 派发 `S2` 任务单（可按「Core + `W05–W07`」与「Chrome Adapter + `build-extension.ts` + `W08`/`W11`」串行拆分 1–2 个单写者子单）：实现 `extension/core/`、`extension/adapters/chrome/`（参照 [prototype/v1/index.html](prototype/v1/index.html)）、`scripts/build-extension.ts`、`tests/fixtures/dom-stub.ts` 与 `tests/browser-dom.test.ts`；
-   - `agy` 独立审查 `git diff` 并亲自运行 `bun run build:chrome`、**`W05–W08` 与 `W11`（Headless Chrome `159` 真实 DOM/CSS/UI）**；全绿后自动进入 `S3`。
+   - `agy` 向 `pi` Worker 派发 `S2` 任务单（可按「Core + `W05–W07`」与「Chrome Adapter + `build-extension.ts` + `W08`/`W11`」串行拆分 1–2 个单写者子单）：实现 `extension/core/`、`extension/adapters/chrome/`（参照 [prototype/v1/index.html](prototype/v1/index.html)）、`scripts/build-extension.ts`、`tests/fixtures/dom-stub.ts` 与精简稳健版 `tests/browser-dom.test.ts`；
+   - `agy` 独立审查 `git diff` 并亲自运行 `bun run build:chrome`、**`W05–W08` 与精简版 `W11`（Headless Chrome `159` 核心 CSS/XSS/Options UI 验证）**；全绿后由 `agy` 创建本地阶段 commit（不 push）并自动进入 `S3`。
 3. **`S3` · 全量离线门禁与文档收口（~0.2 人日 · `pi` Worker 实施 → `agy` 审查与独立验收）**：
    - `agy` 向 `pi` Worker 派发 `S3` 任务单：编写根 `README.md`、`CHANGELOG.md`（准备 `0.1.0` 条目）与 `W10` 全仓相对链接校验测试；
-   - `agy` 独立审查并亲自运行默认 `bun test`（全量 `W01–W11` 全离线，自动跳过 `tests/live-bridge.test.ts`）、`bun run build:chrome` 与 `bun run release:chrome`（`--zip`）；确认零 `node_modules` 与零残留进程后自动进入 `S4a`；
+   - `agy` 独立审查并亲自运行默认 `bun test`（全量 `W01–W11` 全离线，自动跳过 `tests/live-bridge.test.ts`）、`bun run build:chrome` 与 `bun run release:chrome`（`--zip`）；确认零 `node_modules` 与零残留进程后，由 `agy` 创建本地阶段 commit（不 push）并自动进入 `S4a`；
    - **严禁提前发版**：S3 **不得**提前打 `v0.1.0` Git Tag 或擅自 `git push`。
 4. **`S4a` · 真机 `pi` 联调自动化回归（~0.1 人日 · `pi` Worker 编写测试 → `agy` 审查并亲自运行）**：
    - `agy` 派发 `pi` Worker 编写按需执行的 `tests/live-bridge.test.ts`（`PI_LIVE_TEST=1` 开关保护）；
    - `agy` 审查确认不污染默认离线 `bun test` 且严禁硬编码生产默认值后，由 **`agy` 亲自在清代理环境下运行 `S4a`**（使用授权测试模型 `minimax-cn/MiniMax-M3.1-Flash`），如遇缺陷打回 `pi` Worker 修复并全量回归 `W01–W11` + `S4a`；
-   - `S4a` 全绿后，先将 `W01–W11`、`S4a` 与 Worker 监督审查记录写入初版 `VERIFICATION.md`（`S4b` 各项标为 `PENDING`），准备进入 `S4b` 人工交接。
+   - `S4a` 全绿后，将 `W01–W11`、`S4a` 与 Worker 监督审查记录写入初版 `VERIFICATION.md`（`S4b` 各项标为 `PENDING`），由 `agy` 创建本地阶段 commit（不 push），进入 `S4b` 人工交接。
 5. **`S4b` · Chrome `159` 人工协同冒烟（唯一人工停靠点 · `agy` 硬停交接 → 用户执行 `S01–S06`）**：
-   - 因品牌版 Chrome `159` 已禁用 `--load-extension` 且 CLI 无法操控原生右键菜单（[SPEC.md `P7`](SPEC.md#2-本机环境与平台硬约束已实测)），`agy` 在 `S4a` 完成后**硬停**，确认 `dist/chrome/` 为最新产物、`18923` 端口无冲突，按需提供或启动清代理桥接服务，向用户输出精简 **Chrome `159` 人工冒烟清单（`S01–S05` + 可选 `S06`）**与 `S0–S4a` 汇总报告，**等待用户实测反馈**（详见 [§4.2](#42-s4b--chrome-159-人工协同冒烟s01s06与交接协议)）。
+   - 因品牌版 Chrome `159` 已禁用 `--load-extension` 且 CLI 无法操控原生右键菜单（[SPEC.md `P7`](SPEC.md#2-本机环境与平台硬约束已实测)），`agy` 在 `S4a` 完成后**硬停**：确认 `dist/chrome/` 为最新产物、检查 `18923` 端口无冲突（**不代为常驻拉起后台 daemon**），向用户输出 `S0–S4a` 汇总报告、单行清代理桥接启动命令（供用户在独立终端启动并直观察看日志）与精简 **Chrome `159` 人工冒烟清单（`S01–S05` + 可选 `S06`）**，**等待用户实测反馈**（详见 [§4.2](#42-s4b--chrome-159-人工协同冒烟s01s06与交接协议)）。
    - 若用户反馈问题，`agy` 派 `pi` Worker 修复、独立审查并重跑 `bun run build:chrome` + `W01–W11` + 受影响 `S4a` 后，再次请用户复核对应 `S4b` 项。
 6. **发版与归档收口（Post-S4b · 获用户确认后执行）**：
    - 补齐 `VERIFICATION.md` 的 `S4b` 实测结果并更新 [docs/tasks/README.md](../../README.md) 状态；
@@ -62,8 +62,8 @@
 
 | 角色 | 载体与模型 | 核心职责 | 严禁越权边界 |
 |---|---|---|---|
-| **监督与审查官（Supervisor & Reviewer）** | **Antigravity CLI（`agy`）** | ① 执行 `S0` 预检；② 按阶段下发最小上下文任务单；③ 亲自读取 `git status`/`git diff` 与关键源码做契约与安全审查；④ **亲自独立运行全部门禁命令**（`W01–W11`、构建、`S4a`），绝不轻信 Worker 自报通过；⑤ 缺陷打回返工、连续推进 `S0 → S4a`、到 `S4b` 硬停交接 | 默认不越位直接代写大段业务/测试源码（除非 Worker 明确不可恢复阻塞并记录兜底原因）；不在 S3 打 Tag 或擅自 `git push`；不伪造 `S4b` 通过 |
-| **编码实施者（Coding Worker）** | **本机 `pi` CLI**<br>`minimax-cn/DeepSeek-Flash`<br>`--thinking max`（已核验原生 `max` 不降档） | 按 `agy` 下发的任务单与白名单文件清单编写/修改业务代码、构建脚本、测试与根文档，并在退出前自检所负责模块 | **严禁**执行 `bun/npm install` 或引入任何依赖；**严禁**修改已冻结契约 `docs/tasks/activate/2026-12-26-init/{SPEC,specs/*}.md`；**严禁**篡改/弱化测试断言凑绿；**严禁**修改真实 `~/Library/LaunchAgents/`、`git tag`、`git push` 或 `git reset --hard` |
+| **监督与审查官（Supervisor & Reviewer）** | **Antigravity CLI（`agy`）** | ① 执行 `S0` 预检；② 按阶段下发最小上下文任务单；③ 亲自读取 `git status`/`git diff` 与关键源码做契约与安全审查；④ **亲自独立运行全部门禁命令**（`W01–W11`、构建、`S4a`），绝不轻信 Worker 自报通过；⑤ 缺陷打回返工、每阶段全绿后创建本地检查点 commit（不 push）并连续推进 `S0 → S4a`、到 `S4b` 硬停交接 | 默认不越位代写业务/测试源码（**仅当同一缺陷连续打回 Worker 满 3 轮仍未收敛时**，允许针对具体卡点做最小外科兜底修复并如实记录于 `VERIFICATION.md`）；不在 S3 打 Tag 或擅自 `git push`；不伪造 `S4b` 通过 |
+| **编码实施者（Coding Worker）** | **本机 `pi` CLI**<br>`minimax-cn/DeepSeek-Flash`<br>`--thinking max`（已核验原生 `max` 不降档） | 按 `agy` 下发的任务单与白名单文件清单编写/修改业务代码、构建脚本、测试与根文档，并在退出前自检所负责模块 | **严禁**执行 `bun/npm install` 或引入任何依赖；**严禁**修改已冻结契约 `docs/tasks/activate/2026-12-26-init/{SPEC,specs/*}.md`；**严禁**篡改/弱化测试断言凑绿；**严禁**修改真实 `~/Library/LaunchAgents/`、`git commit`、`git tag`、`git push` 或 `git reset --hard` |
 
 - **两类专项授权模型严格隔离（严禁混用）**：
   - **研发编码 Worker 模型（`r13`）**：`minimax-cn/DeepSeek-Flash` + `--thinking max`（仅用于 `agy` 调度本机 `pi` 编写与修复代码，不作为翻译业务测试对象或生产默认模型）；
@@ -86,7 +86,7 @@
      - 文件边界：`git status` 无预期外文件、无 `node_modules`、无 `dist/`/`*.plist` 意外改动、未擅改冻结契约；
      - 不变量红线：`extension/core/**` 零 `chrome.`/`browser.`、零 `innerHTML`/`insertAdjacentHTML`、零硬编码 `/Users/`、零硬编码生产默认模型、测试无删减或放水断言；
      - 契约核对：逐条对照当前阶段子契约（[specs/bridge.md](specs/bridge.md) / [specs/extension.md](specs/extension.md)）；
-  4. **打回与 3 轮熔断**：审查不合格或 `agy` 独立门禁失败时，将精准失败日志与修复清单写入新一轮 `$BRIEF_FILE` 打回 `pi` Worker 返工；**同一阶段/同一缺陷连续打回达到 3 轮仍未收敛时立即熔断暂停**，向用户汇报根因与已尝试方案，严禁无限重试空转。
+  4. **打回、3 轮有限兜底与检查点 Commit**：审查不合格或 `agy` 独立门禁失败时，将精准失败日志与修复清单写入新一轮 `$BRIEF_FILE` 打回 `pi` Worker 返工；**同一阶段/同一缺陷连续打回满 3 轮仍未收敛时，允许 `agy` 针对该具体卡点执行最小外科手术式兜底修复**，并完整重跑该阶段门禁且将兜底范围与原因如实记入 `VERIFICATION.md`（若遇上游契约矛盾、凭据/网络硬故障或兜底后仍未通过门禁，立即停机向用户汇报）。每阶段审查与门禁全绿后，由 `agy` 创建本地阶段检查点 commit（如 `feat(s1): ...`，严禁 push），确保下一阶段 `git diff` 干净隔离且随时可回滚。
 
 ### 2.2 Antigravity CLI 实施红线与环境隔离
 
@@ -101,7 +101,7 @@
    - 本机已实测品牌版 Chrome `159` 静默忽略 `--load-extension`，切勿浪费轮次尝试 CLI 加载未打包扩展；
    - **严禁**调用 `ego-browser`（其为 `ego lite` Chromium `158`，已于 `r10` 移除）或用 `curl` 替代 `S01–S05` 宣称通过 Chrome `159` 冒烟；未执行的人工项在 `VERIFICATION.md` 必须诚实记为 `PENDING`/`SKIPPED`。
 5. **CLI 后台进程与终端输出卫生**：
-   - Antigravity CLI 每次 `run_command` 独立会话；启动长驻桥接供 `S4b` 联调前须先 `lsof -iTCP:18923 -sTCP:LISTEN` 查冲突，若以 `IsDaemon: true` 托管则在验收结束前显式回收或询问用户是否切为 `launchd`；终端中直接给出纯文本操作清单与文件路径，不使用桌面端专属 UI 链接。
+   - Antigravity CLI 每次 `run_command` 独立会话；自动化测试产生的任何子进程（桥接测试实例、Headless Chrome）均须在 `finally` 彻底回收；进入 `S4b` 时仅检查 `lsof -iTCP:18923 -sTCP:LISTEN` 无端口占用并打印单行启动命令由用户在独立终端运行，**不遗留常驻 daemon**；终端中直接给出纯文本操作清单与文件路径，不使用桌面端专属 UI 链接。
 
 ---
 
@@ -121,7 +121,7 @@
 | **W08** | 运行 `bun run scripts/build-extension.ts --target chrome --out <tmpDir>`（含预发版注入、`--zip` 校验与全仓 `Bun.build` 语法/模块图干跑校验） | 退出码 `0`；产物包含 `manifest.json`、`background.js`、`content.js`、`options.html`、`options.js` 与 `icons/icon-{16,32,48,128}.png`（内容与仓库根 `assets/logo/` 完全一致）；`manifest.json` 合法 MV3，`version` 与根 `package.json` 一致（预发版 `0.2.0-rc.1` 注入为 `version: "0.2.0"` + `version_name: "0.2.0-rc.1"`），正确声明 `icons` 与 `action.default_icon`，权限严格限定 `["storage","activeTab","contextMenus"]` + `["http://127.0.0.1/*"]` 且**不含 `commands` 字段**；`content.js` 无顶层 `import`/`export`；`--zip` 产出有效归档且内含 `manifest.json` 与 `icons/`；未知 `--target` 报错退出 `1`；对 `bridge/server.ts`、`scripts/build-extension.ts`、`scripts/install-launchd.ts` 执行 `Bun.build({ target: "bun" })` 干跑校验零语法与断导入错误 |
 | **W09** | 运行 `bun run scripts/install-launchd.ts --dry-run --out <tmpPlist>` 并用系统 `plutil -lint` 校验 | `plutil -lint` 退出码 `0`；plist 内 `PATH` 包含本机 `dirname(which pi)`（`~/.npm-global/bin`）、`dirname(which node)`（`/usr/local/bin`）与 `dirname(which bun)`（`~/.bun/bin`），`PI_BIN` 指向可执行文件，不含密钥、模型或代理环境变量，且未改动真实 `~/Library/LaunchAgents/` |
 | **W10** | 扫描 `assets/logo/README.md`、`docs/tasks/README.md`、本任务目录及根 `README.md`（S3 创建后纳入）全部相对 Markdown 链接 | 全部相对链接目标文件真实存在，零断链 |
-| **W11** | **Headless Chrome `159` 真实内核 DOM / CSS / Options UI 离线验证**（`tests/browser-dom.test.ts`：零 npm 依赖，Bun `Bun.serve` + 原生 `WebSocket` 直连本机 `CHROME_BIN` `--headless=new --remote-debugging-port=0 --user-data-dir=<tmp>`，加载本地 HTML 夹具 + 真实构建产物 `dist/chrome/content.js` 与 `dist/chrome/options.{html,js}` 及注入 Mock `chrome` API） | ① 真实 Blink/V8 中 `dom-extractor` 正确跳过 `pre`/`code`/`svg`/`.notranslate`、`display: none`/`visibility: hidden` 与纯中文段，克隆去重不混入译文；② `bilingual` 模式下 `.pi-trans-node` 计算 `display === "block"`；③ `replace` 模式下 `<h1>`/`<p>`/`<li>` 的 `--pi-orig-fs`/`--pi-orig-lh` 在打 `data-pi-trans-has-node="1"` 前采集准确（非 `0px`），译文节点 `getComputedStyle(...).fontSize` 还原原字号，原始行内 `<a>` 仍在 DOM 树中（零 `removeChild`），未译段落仍可见，切换 `.pi-trans-hidden` 后原文与链接 100% 恢复；④ 恶意 `<img onerror="window.__xss=1">` 译文与报错条零子元素且 `window.__xss` 为 `undefined`；⑤ 真实 `IntersectionObserver` + `MutationObserver` 动态新增节点触发翻译，致命错误弹出右上角报错条并熔断后续批次；⑥ `dist/chrome/options.html` + `options.js` 零 `pageerror`/控制台错误，未选模型阻断保存、失活模型标红、版本漂移与协议不兼容告警正确渲染；⑦ `finally` 彻底终止 Chrome 进程并清理临时 profile 目录（仅当显式设 `PI_SKIP_BROWSER_TEST=1` 时跳过并在报告标明 `SKIPPED`） |
+| **W11** | **精简稳健版 Headless Chrome `159` 真实内核 CSS / XSS / Options UI 离线验证**（`tests/browser-dom.test.ts`：零 npm 依赖，Bun `Bun.serve` + 原生 `WebSocket` 直连本机 `CHROME_BIN` `--headless=new --remote-debugging-port=0 --user-data-dir=<tmp>`，加载精简本地 HTML 夹具 + 真实构建产物 `dist/chrome/content.js` 与 `dist/chrome/options.{html,js}` 及注入 Mock `chrome` API；聚焦替身无法覆盖的真实引擎项，避免复杂 Observer 多事件 CDP 时序抖动——队列与 Observer 逻辑由 `W07` 确定性覆盖） | ① `bilingual` 模式下 `.pi-trans-node` 真实计算 `display === "block"`；② `replace` 模式下 `<h1>`/`<p>`/`<li>` 的 `--pi-orig-fs`/`--pi-orig-lh` 在打 `data-pi-trans-has-node="1"` 前采集准确（非 `0px`），译文节点 `getComputedStyle(...).fontSize` 还原原字号，原始行内 `<a>` 仍在 DOM 树中（零 `removeChild`），未译段落仍可见，切换 `.pi-trans-hidden` 后原文与链接 100% 恢复；③ 恶意 `<img onerror="window.__xss=1">` 译文与报错条零 HTML 子元素且 `window.__xss === undefined`；④ `dist/chrome/options.html` + `options.js` 零 `pageerror`/未捕获控制台错误，核心表单与版本/失活模型状态正确渲染；⑤ `finally` 彻底终止 Chrome 进程并清理临时 profile 目录（仅当显式设 `PI_SKIP_BROWSER_TEST=1` 时跳过并在报告标明 `SKIPPED`） |
 
 ---
 
@@ -154,7 +154,7 @@ env -u http_proxy -u https_proxy -u all_proxy -u HTTP_PROXY -u HTTPS_PROXY -u AL
 
 **连续执行硬停交接前置（`agy` 在 `S4a` 全绿后自动执行并暂停）**：
 1. 确认 `dist/chrome/` 为最新构建且 `W01–W11` + `S4a` 均已由 `agy` 独立验证通过，已写入初版 `VERIFICATION.md`（`S4b` 标 `PENDING`）；
-2. 检查 `lsof -iTCP:18923 -sTCP:LISTEN` 无端口冲突，按需要启动清代理桥接服务（或向用户提供以下命令）：
+2. 检查 `lsof -iTCP:18923 -sTCP:LISTEN` 确认无端口冲突（**不代为常驻拉起后台 daemon**），向用户提供以下单行清代理启动命令以便在独立终端直观察看实时桥接日志（尤其用于 `S04` 核验零误耗，且不随 CLI 退出中断）：
    ```bash
    env -u http_proxy -u https_proxy -u all_proxy -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY bun run bridge
    ```
@@ -173,10 +173,10 @@ env -u http_proxy -u https_proxy -u all_proxy -u HTTP_PROXY -u HTTPS_PROXY -u AL
 ```text
 候选提交 / 日期 / 环境基线（OS / Bun / Node / Pi / Chrome）：
 执行编排记录（Supervisor: agy | Worker: pi minimax-cn/DeepSeek-Flash --thinking max）：
-  - S1 派单轮次 / agy 审查结论与打回项 / 独立门禁结果：
-  - S2 派单轮次 / agy 审查结论与打回项 / 独立门禁结果：
-  - S3 派单轮次 / agy 审查结论与打回项 / 独立门禁结果：
-  - S4a 派单轮次 / agy 审查结论与打回项 / 独立门禁结果：
+  - S1 派单轮次 / agy 审查结论与打回项 / 兜底修改（如有）/ 本地阶段 Commit SHA / 独立门禁结果：
+  - S2 派单轮次 / agy 审查结论与打回项 / 兜底修改（如有）/ 本地阶段 Commit SHA / 独立门禁结果：
+  - S3 派单轮次 / agy 审查结论与打回项 / 兜底修改（如有）/ 本地阶段 Commit SHA / 独立门禁结果：
+  - S4a 派单轮次 / agy 审查结论与打回项 / 兜底修改（如有）/ 本地阶段 Commit SHA / 独立门禁结果：
 离线全门禁命令与退出码（agy 独立执行：bun test [W01–W11] + build:chrome + release:chrome --zip + plutil -lint）：
 离线验收（W01–W11）| 预期 | 实际 | 证据路径 | 通过 / 失败 / 跳过
 S4a CLI 真机联调命令与网络模式（清代理直连 / 代理）：
