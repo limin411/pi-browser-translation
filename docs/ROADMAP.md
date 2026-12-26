@@ -16,7 +16,7 @@
 
 ## 已有技术演进备忘（Wave 2+）
 
-以下条目源自初始化方案 [`2026-12-26-init/SPEC.md`](tasks/activate/2026-12-26-init/SPEC.md#4-显式非目标与后续阶段边界wave-2) 中预留的后续演进方向：
+以下条目源自初始化方案 [`2026-12-26-init/SPEC.md`](tasks/archive/2026-12-26-init/SPEC.md#4-显式非目标与后续阶段边界wave-2) 及 [`2026-12-27-direct-pi-ai/SPEC.md`](tasks/activate/2026-12-27-direct-pi-ai/SPEC.md) 中预留的后续演进方向：
 
 - [ ] 多浏览器适配：新增 Firefox（`extension/adapters/firefox/`）与 Safari Web Extension 适配
 - [ ] 本地持久化缓存：将桥接内存 LRU 缓存无缝升级为 Bun 内置 `bun:sqlite`

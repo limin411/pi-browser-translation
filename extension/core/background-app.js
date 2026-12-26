@@ -1,12 +1,13 @@
 import { assertBrowserAdapter } from "./adapter.js";
+import { createPiAiTranslator } from "./pi-ai-client.js";
 import {
-  BRIDGE_HEADER,
   DEFAULT_CONFIG,
   DISPLAY_MODES,
   MESSAGE_TYPES,
   normalizeConfig,
   validateTranslateConfig,
 } from "./protocol.js";
+import { createTranslatorService } from "./translator-service.js";
 
 export const CONTEXT_MENU_IDS = Object.freeze({
   ROOT: "pi-trans-root",
@@ -15,14 +16,17 @@ export const CONTEXT_MENU_IDS = Object.freeze({
   MODE_BILINGUAL: "pi-trans-mode-bilingual",
   MODE_REPLACE: "pi-trans-mode-replace",
   SEP_2: "pi-trans-sep-2",
+  PROFILES_ROOT: "pi-trans-profiles-root",
+  PROFILE_PREFIX: "pi-trans-profile:",
+  SEP_3: "pi-trans-sep-3",
   OPEN_OPTIONS: "pi-trans-open-options",
 });
 
 const MENU_CONTEXTS = ["page", "selection", "link"];
 
-function buildMenuItems(config) {
+export function buildMenuItems(config) {
   const normalized = normalizeConfig(config);
-  return [
+  const items = [
     {
       id: CONTEXT_MENU_IDS.ROOT,
       title: "Pi 网页翻译",
@@ -62,108 +66,53 @@ function buildMenuItems(config) {
       type: "separator",
       contexts: [...MENU_CONTEXTS],
     },
-    {
-      id: CONTEXT_MENU_IDS.OPEN_OPTIONS,
-      parentId: CONTEXT_MENU_IDS.ROOT,
-      title: "打开翻译设置…",
-      contexts: [...MENU_CONTEXTS],
-    },
   ];
-}
 
-function resolvePort(override, fallback) {
-  if (
-    typeof override === "number" &&
-    Number.isInteger(override) &&
-    override >= 1024 &&
-    override <= 65535
-  ) {
-    return override;
-  }
-  return fallback;
-}
-
-async function parseResponseBody(response) {
-  try {
-    if (typeof response?.text === "function") {
-      const text = await response.text();
-      if (!text) return { parsed: null, parseError: false };
-      try {
-        return { parsed: JSON.parse(text), parseError: false };
-      } catch {
-        return { parsed: null, parseError: true };
-      }
+  if (normalized.profiles.length > 0) {
+    items.push({
+      id: CONTEXT_MENU_IDS.PROFILES_ROOT,
+      parentId: CONTEXT_MENU_IDS.ROOT,
+      title: "切换模型配置",
+      contexts: [...MENU_CONTEXTS],
+    });
+    for (const profile of normalized.profiles) {
+      items.push({
+        id: `${CONTEXT_MENU_IDS.PROFILE_PREFIX}${profile.id}`,
+        parentId: CONTEXT_MENU_IDS.PROFILES_ROOT,
+        type: "radio",
+        title: `${profile.name} (${profile.provider}/${profile.model})`,
+        checked: profile.id === normalized.activeProfileId,
+        contexts: [...MENU_CONTEXTS],
+      });
     }
-    if (typeof response?.json === "function") {
-      const parsed = await response.json();
-      return { parsed, parseError: false };
-    }
-  } catch {
-    return { parsed: null, parseError: true };
+    items.push({
+      id: CONTEXT_MENU_IDS.SEP_3,
+      parentId: CONTEXT_MENU_IDS.ROOT,
+      type: "separator",
+      contexts: [...MENU_CONTEXTS],
+    });
   }
-  return { parsed: null, parseError: false };
-}
 
-function isResponseOk(response) {
-  if (typeof response?.ok === "boolean") return response.ok;
-  if (typeof response?.status === "number") {
-    return response.status >= 200 && response.status < 300;
-  }
-  return true;
+  items.push({
+    id: CONTEXT_MENU_IDS.OPEN_OPTIONS,
+    parentId: CONTEXT_MENU_IDS.ROOT,
+    title: "打开翻译设置…",
+    contexts: [...MENU_CONTEXTS],
+  });
+
+  return items;
 }
 
 export function initBackgroundApp(adapter, deps = {}) {
   assertBrowserAdapter(adapter);
-  const fetchImpl =
-    deps.fetch ?? ((...args) => globalThis.fetch(...args));
 
-  async function fetchJson(url, init) {
-    let response;
-    try {
-      response = await fetchImpl(url, init);
-    } catch {
-      return {
-        ok: false,
-        code: "BRIDGE_UNREACHABLE",
-        error:
-          "无法连接本地桥接服务，请确认已启动 launchd 桥接（端口配置是否正确）",
-        status: 0,
-        networkError: true,
-      };
+  let serviceInstance = deps.translatorService ?? null;
+  function getTranslatorService() {
+    if (!serviceInstance) {
+      const translator = deps.translator ?? createPiAiTranslator();
+      serviceInstance = createTranslatorService({ translator });
     }
-
-    const status =
-      typeof response?.status === "number" ? response.status : 0;
-    const { parsed, parseError } = await parseResponseBody(response);
-
-    if (!isResponseOk(response)) {
-      const data =
-        parsed && typeof parsed === "object" && !Array.isArray(parsed)
-          ? parsed
-          : {};
-      let code = typeof data.code === "string" ? data.code : "";
-      if (!code) {
-        if (status === 403) code = "ORIGIN_DENIED";
-        else if (status === 504) code = "TIMEOUT";
-        else code = "UPSTREAM_ERROR";
-      }
-      const error =
-        typeof data.error === "string" && data.error
-          ? data.error
-          : `本地桥接服务返回错误（HTTP ${status || "未知"}）`;
-      return { ok: false, status, code, error };
-    }
-
-    if (parseError) {
-      return {
-        ok: false,
-        status,
-        code: "UPSTREAM_ERROR",
-        error: "本地桥接响应格式无效",
-      };
-    }
-
-    return { ok: true, status, data: parsed };
+    return serviceInstance;
   }
 
   async function setupMenus() {
@@ -214,63 +163,49 @@ export function initBackgroundApp(adapter, deps = {}) {
       return;
     }
 
+    if (
+      typeof menuId === "string" &&
+      menuId.startsWith(CONTEXT_MENU_IDS.PROFILE_PREFIX)
+    ) {
+      const profileId = menuId.slice(CONTEXT_MENU_IDS.PROFILE_PREFIX.length);
+      if (profileId) {
+        await adapter.storage.set({ activeProfileId: profileId });
+      }
+      return;
+    }
+
     if (menuId === CONTEXT_MENU_IDS.OPEN_OPTIONS) {
       await adapter.ui.openOptionsPage();
     }
   });
 
   const offStorageChanged = adapter.storage.onChanged(async (changes) => {
-    if (
-      !changes ||
-      !Object.prototype.hasOwnProperty.call(changes, "displayMode")
-    ) {
+    if (!changes || typeof changes !== "object") return;
+    const hasProfileChange =
+      Object.prototype.hasOwnProperty.call(changes, "profiles") ||
+      Object.prototype.hasOwnProperty.call(changes, "activeProfileId");
+    if (hasProfileChange) {
+      await setupMenus();
       return;
     }
-    const next = normalizeConfig({
-      displayMode: changes.displayMode?.newValue,
-    }).displayMode;
-    await Promise.all([
-      adapter.contextMenus.update(CONTEXT_MENU_IDS.MODE_BILINGUAL, {
-        checked: next !== DISPLAY_MODES.REPLACE,
-      }),
-      adapter.contextMenus.update(CONTEXT_MENU_IDS.MODE_REPLACE, {
-        checked: next === DISPLAY_MODES.REPLACE,
-      }),
-    ]);
+    if (Object.prototype.hasOwnProperty.call(changes, "displayMode")) {
+      const next = normalizeConfig({
+        displayMode: changes.displayMode?.newValue,
+      }).displayMode;
+      await Promise.all([
+        adapter.contextMenus.update(CONTEXT_MENU_IDS.MODE_BILINGUAL, {
+          checked: next !== DISPLAY_MODES.REPLACE,
+        }),
+        adapter.contextMenus.update(CONTEXT_MENU_IDS.MODE_REPLACE, {
+          checked: next === DISPLAY_MODES.REPLACE,
+        }),
+      ]);
+    }
   });
 
   const offMessage = adapter.messaging.onMessage(async (message) => {
     try {
       const type = message?.type;
-
-      if (type === MESSAGE_TYPES.CHECK_HEALTH) {
-        const raw = await adapter.storage.get(DEFAULT_CONFIG);
-        const config = normalizeConfig(raw);
-        const port = resolvePort(message?.port, config.port);
-        const result = await fetchJson(
-          `http://127.0.0.1:${port}/health`,
-          { headers: { ...BRIDGE_HEADER } },
-        );
-        if (!result.ok) {
-          return { ok: false, code: result.code, error: result.error };
-        }
-        return { ok: true, data: result.data };
-      }
-
-      if (type === MESSAGE_TYPES.LIST_MODELS) {
-        const raw = await adapter.storage.get(DEFAULT_CONFIG);
-        const config = normalizeConfig(raw);
-        const port = resolvePort(message?.port, config.port);
-        const query = message?.refresh ? "?refresh=1" : "";
-        const result = await fetchJson(
-          `http://127.0.0.1:${port}/models${query}`,
-          { headers: { ...BRIDGE_HEADER } },
-        );
-        if (!result.ok) {
-          return { ok: false, code: result.code, error: result.error };
-        }
-        return { ok: true, data: result.data };
-      }
 
       if (type === MESSAGE_TYPES.TRANSLATE_BATCH) {
         const raw = await adapter.storage.get(DEFAULT_CONFIG);
@@ -282,37 +217,24 @@ export function initBackgroundApp(adapter, deps = {}) {
             error: validation.error,
           };
         }
-        const config = validation.config;
-        const result = await fetchJson(
-          `http://127.0.0.1:${config.port}/translate`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              ...BRIDGE_HEADER,
-            },
-            body: JSON.stringify({
-              model: config.model,
-              targetLang: config.targetLang,
-              texts: message?.texts,
-            }),
-          },
-        );
-        if (!result.ok) {
-          return {
-            ok: false,
-            status: result.status ?? 0,
-            code: result.code,
-            error: result.error,
-          };
-        }
-        const data =
-          result.data && typeof result.data === "object" ? result.data : {};
-        return {
-          ok: true,
-          translations: data.translations,
-          meta: data.meta,
-        };
+        return await getTranslatorService().translateBatch({
+          profile: validation.profile,
+          targetLang: validation.config.targetLang,
+          texts: message?.texts,
+        });
+      }
+
+      if (type === MESSAGE_TYPES.TEST_PROFILE) {
+        const raw = await adapter.storage.get(DEFAULT_CONFIG);
+        const config = normalizeConfig(raw);
+        const targetLang =
+          typeof message?.targetLang === "string" && message.targetLang.trim()
+            ? message.targetLang
+            : config.targetLang;
+        return await getTranslatorService().testProfile({
+          profile: message?.profile,
+          targetLang,
+        });
       }
 
       if (type === MESSAGE_TYPES.OPEN_OPTIONS) {
@@ -354,6 +276,7 @@ export function initBackgroundApp(adapter, deps = {}) {
 
   return {
     setupMenus,
+    getTranslatorService,
     destroy,
   };
 }

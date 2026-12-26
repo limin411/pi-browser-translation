@@ -587,7 +587,17 @@ class StubElementImpl implements StubElement {
 
   get options(): StubElement[] {
     if (this.tagName !== "SELECT") return [];
-    return this.children.filter((child) => child.tagName === "OPTION");
+    const results: StubElement[] = [];
+    for (const child of this.children) {
+      if (child.tagName === "OPTION") {
+        results.push(child);
+      } else if (child.tagName === "OPTGROUP") {
+        for (const sub of child.children) {
+          if (sub.tagName === "OPTION") results.push(sub);
+        }
+      }
+    }
+    return results;
   }
 
   getAttribute(name: string): string | null {

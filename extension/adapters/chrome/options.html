@@ -111,13 +111,17 @@
         color: inherit;
       }
 
+      [hidden] {
+        display: none !important;
+      }
+
       .app-shell {
-        max-width: 760px;
+        max-width: 820px;
         margin: 0 auto;
-        padding: 28px 20px 48px;
+        padding: 28px 20px 56px;
         display: flex;
         flex-direction: column;
-        gap: 16px;
+        gap: 18px;
       }
 
       .app-header {
@@ -143,10 +147,6 @@
         flex-shrink: 0;
         display: block;
         box-shadow: 0 6px 16px -6px rgba(29, 78, 216, 0.42);
-      }
-
-      .brand-text {
-        min-width: 0;
       }
 
       .brand-title-row {
@@ -197,6 +197,9 @@
         border: 1px solid var(--border-hairline);
         background: var(--bg-surface);
         color: var(--text-secondary);
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
         white-space: nowrap;
       }
 
@@ -217,7 +220,6 @@
 
       .status-pill[data-tone="ok"]::before {
         background: var(--success);
-        box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
       }
 
       .status-pill[data-tone="warn"] {
@@ -228,45 +230,6 @@
 
       .status-pill[data-tone="warn"]::before {
         background: var(--warn);
-      }
-
-      .status-pill[data-tone="error"] {
-        color: var(--danger);
-        background: var(--danger-bg);
-        border-color: var(--danger-border);
-      }
-
-      .status-pill[data-tone="error"]::before {
-        background: var(--danger-solid);
-      }
-
-      .status-pill[data-tone="loading"] {
-        color: var(--accent);
-        background: var(--accent-soft);
-        border-color: rgba(37, 99, 235, 0.25);
-      }
-
-      .status-pill[data-tone="loading"]::before {
-        background: var(--accent);
-        animation: pulse 1s ease-in-out infinite;
-      }
-
-      @keyframes pulse {
-        0%,
-        100% {
-          opacity: 1;
-          transform: scale(1);
-        }
-        50% {
-          opacity: 0.45;
-          transform: scale(0.8);
-        }
-      }
-
-      .stack {
-        display: flex;
-        flex-direction: column;
-        gap: 16px;
       }
 
       .card {
@@ -290,7 +253,7 @@
 
       .card-head h2 {
         margin: 0;
-        font-size: 13.5px;
+        font-size: 14px;
         font-weight: 650;
         letter-spacing: -0.01em;
       }
@@ -304,17 +267,104 @@
         padding: 18px 20px;
         display: flex;
         flex-direction: column;
-        gap: 18px;
+        gap: 16px;
+      }
+
+      .profiles-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .empty-profiles {
+        padding: 14px 16px;
+        border-radius: var(--radius-md);
+        border: 1px dashed var(--border-strong);
+        background: var(--bg-subtle);
+        color: var(--text-muted);
+        font-size: 13px;
+      }
+
+      .profile-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        padding: 12px 14px;
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-hairline);
+        background: var(--bg-subtle);
+        transition: border-color 0.15s ease, background 0.15s ease;
+      }
+
+      .profile-row.is-active {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+      }
+
+      .profile-info {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        min-width: 0;
+        flex: 1;
+      }
+
+      .profile-title-row {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        flex-wrap: wrap;
+      }
+
+      .profile-name {
+        font-size: 13.5px;
+        font-weight: 650;
+        color: var(--text-primary);
+      }
+
+      .profile-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 1px 8px;
+        border-radius: var(--radius-pill);
+        font-size: 11px;
+        font-weight: 600;
+        background: var(--bg-surface);
+        color: var(--text-secondary);
+        border: 1px solid var(--border-hairline);
+      }
+
+      .profile-badge.is-active {
+        background: var(--success-bg);
+        color: var(--success);
+        border-color: var(--success-border);
+      }
+
+      .profile-meta {
+        font-family: var(--font-mono);
+        font-size: 12px;
+        color: var(--text-muted);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .profile-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
       }
 
       .grid-2 {
         display: grid;
-        grid-template-columns: 180px minmax(0, 1fr);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 14px;
-        align-items: start;
       }
 
-      @media (max-width: 620px) {
+      @media (max-width: 640px) {
         .grid-2 {
           grid-template-columns: 1fr;
         }
@@ -325,14 +375,6 @@
         flex-direction: column;
         gap: 6px;
         min-width: 0;
-      }
-
-      .field-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        flex-wrap: wrap;
       }
 
       .field-label {
@@ -347,12 +389,6 @@
       .req {
         color: var(--danger-solid);
         font-weight: 700;
-      }
-
-      .field-meta {
-        font-size: 11.5px;
-        font-family: var(--font-mono);
-        color: var(--text-muted);
       }
 
       .field-help {
@@ -372,17 +408,7 @@
         color: var(--text-primary);
         font-size: 13.5px;
         outline: none;
-        transition: border-color 0.15s ease, box-shadow 0.15s ease,
-          background 0.15s ease;
-      }
-
-      .control::placeholder {
-        color: var(--text-muted);
-        opacity: 0.75;
-      }
-
-      .control:hover:not(:disabled) {
-        border-color: var(--text-muted);
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
       }
 
       .control:focus-visible {
@@ -390,40 +416,9 @@
         box-shadow: 0 0 0 3px var(--accent-ring);
       }
 
-      .control[aria-invalid="true"] {
-        border-color: var(--danger-solid);
-        background: var(--danger-bg);
-      }
-
-      .control[aria-invalid="true"]:focus-visible {
-        box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.2);
-      }
-
-      .control:disabled {
-        opacity: 0.65;
-        cursor: not-allowed;
-        background: var(--bg-recessed);
-      }
-
       .mono {
         font-family: var(--font-mono);
         font-size: 13px;
-      }
-
-      .endpoint-preview {
-        height: 38px;
-        padding: 0 12px;
-        border-radius: var(--radius-sm);
-        border: 1px solid var(--border-hairline);
-        background: var(--bg-recessed);
-        display: flex;
-        align-items: center;
-        font-family: var(--font-mono);
-        font-size: 12.5px;
-        color: var(--text-secondary);
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
       }
 
       .inline-row {
@@ -432,29 +427,9 @@
         gap: 8px;
       }
 
-      .select-wrap {
-        position: relative;
+      .inline-row .control {
         flex: 1;
         min-width: 0;
-      }
-
-      .select-wrap select.control {
-        appearance: none;
-        -webkit-appearance: none;
-        padding-right: 34px;
-        cursor: pointer;
-      }
-
-      .select-chevron {
-        position: absolute;
-        right: 11px;
-        top: 50%;
-        width: 8px;
-        height: 8px;
-        border-right: 1.8px solid var(--text-muted);
-        border-bottom: 1.8px solid var(--text-muted);
-        transform: translateY(-65%) rotate(45deg);
-        pointer-events: none;
       }
 
       .btn {
@@ -472,33 +447,23 @@
         font-weight: 600;
         cursor: pointer;
         white-space: nowrap;
-        transition: background 0.15s ease, border-color 0.15s ease,
-          box-shadow 0.15s ease, transform 0.08s ease;
+        transition: background 0.15s ease, border-color 0.15s ease;
       }
 
       .btn:hover:not(:disabled) {
-        background: var(--bg-hover, var(--bg-recessed));
+        background: var(--bg-recessed);
       }
 
-      .btn:active:not(:disabled) {
-        transform: translateY(0.5px);
-      }
-
-      .btn:focus-visible {
-        outline: none;
-        box-shadow: 0 0 0 3px var(--accent-ring);
-      }
-
-      .btn:disabled {
-        opacity: 0.58;
-        cursor: not-allowed;
+      .btn-sm {
+        height: 30px;
+        padding: 0 10px;
+        font-size: 12px;
       }
 
       .btn-primary {
         background: var(--accent);
         border-color: var(--accent);
         color: #ffffff;
-        box-shadow: 0 1px 2px rgba(37, 99, 235, 0.25);
       }
 
       .btn-primary:hover:not(:disabled) {
@@ -506,132 +471,84 @@
         border-color: var(--accent-hover);
       }
 
+      .btn-danger {
+        color: var(--danger);
+        border-color: var(--danger-border);
+      }
+
+      .btn-danger:hover:not(:disabled) {
+        background: var(--danger-bg);
+      }
+
+      .info-row {
+        padding: 10px 13px;
+        border-radius: var(--radius-sm);
+        background: var(--bg-recessed);
+        border: 1px solid var(--border-hairline);
+        font-size: 12.5px;
+        color: var(--text-secondary);
+        line-height: 1.5;
+      }
+
       .field-error,
-      .feedback,
-      .alert {
+      .feedback {
         margin: 0;
         font-size: 12.5px;
         line-height: 1.5;
-        border-radius: var(--radius-sm);
         word-break: break-word;
       }
 
       .field-error {
-        font-weight: 500;
         color: var(--danger);
+        font-weight: 500;
       }
 
       .field-error:empty,
-      .feedback:empty,
-      .alert:empty,
-      .field-meta:empty {
+      .feedback:empty {
         display: none;
       }
 
-      .alert {
-        padding: 10px 12px;
+      .feedback {
+        padding: 9px 12px;
+        border-radius: var(--radius-sm);
         border: 1px solid var(--border-hairline);
         background: var(--bg-subtle);
         color: var(--text-secondary);
       }
 
-      .alert[data-severity="none"] {
-        display: none;
-      }
-
-      .alert[data-severity="warn"],
-      .alert[data-tone="warn"] {
-        background: var(--warn-bg);
-        border-color: var(--warn-border);
-        color: var(--warn);
-      }
-
-      .alert[data-severity="error"],
-      .alert[data-tone="error"] {
-        background: var(--danger-bg);
-        border-color: var(--danger-border);
-        color: var(--danger);
-      }
-
       .feedback[data-tone="ok"] {
+        background: var(--success-bg);
+        border-color: var(--success-border);
         color: var(--success);
-        font-weight: 600;
+        font-weight: 500;
       }
 
       .feedback[data-tone="error"] {
+        background: var(--danger-bg);
+        border-color: var(--danger-border);
         color: var(--danger);
-        font-weight: 600;
+        font-weight: 500;
       }
 
-      .info-row {
-        display: flex;
-        align-items: flex-start;
-        gap: 11px;
-        padding: 12px 14px;
-        border-radius: var(--radius-md);
-        background: var(--bg-recessed);
-        border: 1px solid var(--border-hairline);
+      .feedback[data-tone="loading"] {
+        background: var(--accent-soft);
+        border-color: var(--accent-ring);
+        color: var(--accent);
       }
 
-      .info-mark {
-        width: 28px;
-        height: 28px;
-        border-radius: 8px;
-        background: var(--bg-surface);
-        border: 1px solid var(--border-hairline);
-        color: var(--text-secondary);
-        display: grid;
-        place-items: center;
-        flex-shrink: 0;
-        font-size: 13px;
-        font-weight: 700;
-      }
-
-      .info-main {
-        flex: 1;
-        min-width: 0;
-      }
-
-      .info-top {
+      .action-bar {
         display: flex;
         align-items: center;
-        gap: 7px;
+        justify-content: space-between;
+        gap: 10px;
         flex-wrap: wrap;
       }
 
-      .info-label {
-        font-size: 13px;
-        font-weight: 600;
-        color: var(--text-primary);
-      }
-
-      .info-pill {
-        display: inline-flex;
+      .action-btns {
+        display: flex;
         align-items: center;
-        padding: 2px 8px;
-        border-radius: var(--radius-pill);
-        font-size: 11px;
-        font-weight: 600;
-        color: var(--accent);
-        background: var(--accent-soft);
-        border: 1px solid var(--accent-ring);
-      }
-
-      .flag-code {
-        font-family: var(--font-mono);
-        font-size: 11.5px;
-        padding: 1px 6px;
-        border-radius: 5px;
-        background: var(--bg-surface);
-        border: 1px solid var(--border-hairline);
-        color: var(--text-secondary);
-      }
-
-      .info-desc {
-        margin: 5px 0 0;
-        font-size: 12px;
-        color: var(--text-muted);
-        line-height: 1.5;
+        gap: 8px;
+        flex-wrap: wrap;
       }
 
       .mode-grid {
@@ -655,12 +572,6 @@
         border: 1px solid var(--border-strong);
         background: var(--bg-surface);
         cursor: pointer;
-        transition: border-color 0.15s ease, background 0.15s ease,
-          box-shadow 0.15s ease;
-      }
-
-      .mode-card:hover {
-        background: var(--bg-subtle);
       }
 
       .mode-card:has(input:checked) {
@@ -672,27 +583,18 @@
       .mode-card input[type="radio"] {
         margin: 3px 0 0;
         accent-color: var(--accent);
-        flex-shrink: 0;
-      }
-
-      .mode-card > span:last-child {
-        display: flex;
-        flex-direction: column;
-        min-width: 0;
       }
 
       .mode-title {
         display: block;
         font-size: 13px;
         font-weight: 650;
-        color: var(--text-primary);
       }
 
       .mode-desc {
         display: block;
         margin-top: 3px;
         font-size: 12px;
-        line-height: 1.5;
         color: var(--text-muted);
       }
 
@@ -700,7 +602,6 @@
         display: block;
         margin-top: 5px;
         font-size: 11.5px;
-        line-height: 1.5;
         color: var(--text-secondary);
       }
 
@@ -708,7 +609,6 @@
         display: flex;
         flex-wrap: wrap;
         gap: 6px;
-        margin-top: 2px;
       }
 
       .chip {
@@ -719,84 +619,18 @@
         border-radius: var(--radius-pill);
         font-size: 11.5px;
         cursor: pointer;
-        transition: background 0.15s ease, border-color 0.15s ease,
-          color 0.15s ease;
       }
 
       .chip:hover {
         background: var(--bg-recessed);
-        border-color: var(--border-strong);
         color: var(--text-primary);
-      }
-
-      .chip:focus-visible {
-        outline: none;
-        box-shadow: 0 0 0 3px var(--accent-ring);
-      }
-
-      .trigger-note {
-        display: flex;
-        align-items: flex-start;
-        gap: 9px;
-        padding: 10px 12px;
-        border-radius: var(--radius-sm);
-        border: 1px solid var(--border-hairline);
-        background: var(--bg-subtle);
-        font-size: 12.5px;
-        line-height: 1.5;
-        color: var(--text-secondary);
-      }
-
-      .action-bar {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        flex-wrap: wrap;
-        padding-top: 2px;
-      }
-
-      .action-btns {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        margin-left: auto;
-      }
-
-      .diag-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-        gap: 10px;
-      }
-
-      .diag-item {
-        padding: 10px 12px;
-        border-radius: var(--radius-sm);
-        border: 1px solid var(--border-hairline);
-        background: var(--bg-subtle);
-        display: flex;
-        flex-direction: column;
-        gap: 3px;
-      }
-
-      .diag-label {
-        font-size: 11.5px;
-        color: var(--text-muted);
-      }
-
-      .diag-value {
-        font-family: var(--font-mono);
-        font-size: 13px;
-        font-weight: 600;
-        color: var(--text-primary);
-        min-height: 18px;
       }
 
       .trust-footer {
         text-align: center;
         font-size: 11.5px;
         color: var(--text-muted);
-        padding: 2px 0 6px;
+        padding: 4px 0;
       }
     </style>
   </head>
@@ -811,305 +645,265 @@
             height="40"
             class="brand-logo"
           />
-          <div class="brand-text">
+          <div>
             <div class="brand-title-row">
               <h1>Pi Pure Translator</h1>
               <span id="ext-version-badge" class="badge"></span>
-              <span class="badge">Chrome MV3</span>
+              <span class="badge">@earendil-works/pi-ai</span>
             </div>
             <p class="brand-subtitle">
-              本地 pi --print 零依赖纯文本双语翻译 · 扩展端不存 API Key
+              纯浏览器扩展直连多模型协议 · 零本地常驻服务 · 多 Profile 一键切换
             </p>
           </div>
         </div>
         <span
-          id="conn-status-pill"
+          id="active-profile-pill"
           class="status-pill"
-          data-tone="loading"
+          data-tone="warn"
           aria-live="polite"
-          >正在连接…</span
+          >加载中…</span
         >
       </header>
 
-      <section id="settings-root" class="stack">
-        <section class="card" aria-labelledby="sec-bridge">
-          <div class="card-head">
-            <h2 id="sec-bridge">本地桥接连接</h2>
-            <span class="card-hint">bridge/server.ts · 回环通信</span>
-          </div>
-          <div class="card-body">
-            <div class="grid-2">
-              <div class="field">
-                <label class="field-label" for="port-input"
-                  >本地端口 <span class="req">*</span></label
-                >
-                <input
-                  id="port-input"
-                  class="control mono"
-                  type="number"
-                  min="1024"
-                  max="65535"
-                  step="1"
-                  value="18923"
-                  placeholder="18923"
-                  inputmode="numeric"
-                  autocomplete="off"
-                />
-                <div id="port-error" class="field-error" role="alert"></div>
-              </div>
-              <div class="field">
-                <label class="field-label" for="endpoint-preview"
-                  >服务地址预览</label
-                >
-                <div
-                  id="endpoint-preview"
-                  class="endpoint-preview"
-                  aria-live="polite"
-                >
-                  http://127.0.0.1:18923
-                </div>
-                <p class="field-help">
-                  由 Service Worker 转发，规避 HTTPS Mixed Content 与 PNA 拦截。
-                </p>
-              </div>
-            </div>
-
-            <div class="info-row" role="note" aria-label="免密钥本地安全防护说明">
-              <div class="info-mark" aria-hidden="true">◎</div>
-              <div class="info-main">
-                <div class="info-top">
-                  <span class="info-label">零令牌回环安全边界</span>
-                  <code class="flag-code">127.0.0.1</code>
-                  <code class="flag-code">Host</code>
-                  <code class="flag-code">X-Pi-Bridge: 1</code>
-                  <code class="flag-code">Origin 白名单</code>
-                </div>
-                <p class="info-desc">
-                  仅监听本机回环地址，无需配置共享密钥；桥接通过严格 Host
-                  校验、固定自定义请求头 X-Pi-Bridge: 1 与扩展 Origin
-                  白名单拦截恶意网页、CSRF 与 DNS Rebinding（可选通过
-                  PI_ALLOWED_ORIGINS 锁定单个扩展 ID）。
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <form id="settings-form" class="card" aria-labelledby="sec-model" novalidate>
-          <div class="card-head">
-            <h2 id="sec-model">翻译模型与偏好</h2>
-            <span class="card-hint">必须显式选定具体模型 · 无静默回退</span>
-          </div>
-          <div class="card-body">
-            <div class="field">
-              <div class="field-header">
-                <label class="field-label" for="model-select"
-                  >翻译模型 <span class="req">*</span></label
-                >
-                <span id="model-meta" class="field-meta"
-                  >尚未同步可用列表</span
-                >
-              </div>
-              <div class="inline-row">
-                <div class="select-wrap">
-                  <select
-                    id="model-select"
-                    class="control mono"
-                    aria-required="true"
-                  >
-                    <option value="">请选择本地 Pi 模型…</option>
-                  </select>
-                  <span class="select-chevron" aria-hidden="true"></span>
-                </div>
-                <button id="refresh-models-btn" type="button" class="btn">
-                  刷新模型列表
-                </button>
-              </div>
-              <div id="model-warning" class="alert" role="status"></div>
-              <div id="model-error" class="field-error" role="alert"></div>
-              <p class="field-help">
-                打开设置页会自动从本机桥接拉取可用模型清单；不提供“跟随默认 /
-                自动选择”，也不在模型失败时静默回退到其他模型。
-              </p>
-            </div>
-
-            <div
-              class="info-row"
-              role="note"
-              aria-label="思考强度只读说明"
-            >
-              <div class="info-mark" aria-hidden="true">⌁</div>
-              <div class="info-main">
-                <div class="info-top">
-                  <span class="info-label">思考强度</span>
-                  <span class="info-pill">强制锁定最低档位（不可调）</span>
-                  <code class="flag-code">--thinking off</code>
-                </div>
-                <p class="info-desc">
-                  为控制网页翻译延迟与 token
-                  消耗，所有请求固定传入最低支持档位；支持 off
-                  的模型完全关闭思考，强制推理模型由本机 Pi 自动钳位至其最低支持档位（如
-                  low）。
-                </p>
-              </div>
-            </div>
-
-            <div class="field">
-              <div class="field-header">
-                <span class="field-label">显示模式</span>
-                <span class="field-meta">0ms 无损切换 · 不重发翻译请求</span>
-              </div>
-              <div
-                class="mode-grid"
-                role="radiogroup"
-                aria-label="显示模式"
-              >
-                <label class="mode-card" for="display-mode-bilingual">
-                  <input
-                    id="display-mode-bilingual"
-                    type="radio"
-                    name="displayMode"
-                    value="bilingual"
-                    checked
-                  />
-                  <span>
-                    <span class="mode-title">双语对照（默认）</span>
-                    <span class="mode-desc"
-                      >原文下方追加左边框译文，便于对照核验与直接点击原链接。</span
-                    >
-                  </span>
-                </label>
-                <label class="mode-card" for="display-mode-replace">
-                  <input
-                    id="display-mode-replace"
-                    type="radio"
-                    name="displayMode"
-                    value="replace"
-                  />
-                  <span>
-                    <span class="mode-title">仅译文（覆盖原文）</span>
-                    <span class="mode-desc"
-                      >纯 CSS 无损隐藏原文并还原原字号行高，不移动或删除原始节点。</span
-                    >
-                    <span class="mode-note"
-                      >提示：纯文本替换在启用期间会隐藏段落内的行内
-                      &lt;a&gt; 链接；切回双语对照或隐藏翻译后，原始内容与链接将
-                      100% 完整恢复。</span
-                    >
-                  </span>
-                </label>
-              </div>
-            </div>
-
-            <div class="field">
-              <label class="field-label" for="target-lang-input"
-                >目标语言</label
-              >
-              <input
-                id="target-lang-input"
-                class="control"
-                type="text"
-                value="Simplified Chinese"
-                placeholder="Simplified Chinese"
-                autocomplete="off"
-              />
-              <div class="chip-row" role="group" aria-label="目标语言快捷预设">
-                <button
-                  type="button"
-                  class="chip"
-                  data-lang-preset="Simplified Chinese"
-                >
-                  简体中文
-                </button>
-                <button
-                  type="button"
-                  class="chip"
-                  data-lang-preset="Traditional Chinese"
-                >
-                  繁体中文
-                </button>
-                <button type="button" class="chip" data-lang-preset="English">
-                  English
-                </button>
-                <button type="button" class="chip" data-lang-preset="Japanese">
-                  日本語
-                </button>
-              </div>
-              <p class="field-help">
-                目标语言为中文时，纯中文段落将自动跳过以节省模型请求。
-              </p>
-              <div id="target-lang-error" class="field-error" role="alert"></div>
-            </div>
-
-            <div class="trigger-note">
-              <span aria-hidden="true">☰</span>
-              <span
-                >触发方式：在网页正文或空白处右键 →「Pi 网页翻译」→
-                开启 / 隐藏当前页翻译、双语对照 / 仅译文（覆盖原文）、打开翻译设置。</span
-              >
-            </div>
-
-            <div class="action-bar">
-              <div
-                id="save-status"
-                class="feedback"
-                role="status"
-                aria-live="polite"
-              ></div>
-              <div class="action-btns">
-                <button id="test-conn-btn" type="button" class="btn">
-                  测试连接
-                </button>
-                <button id="save-btn" type="button" class="btn btn-primary">
-                  保存设置
-                </button>
-              </div>
-            </div>
-          </div>
-        </form>
-      </section>
-
-      <section id="diagnostics-root" class="card" aria-labelledby="sec-diag">
+      <section id="profiles-section" class="card" aria-labelledby="sec-profiles">
         <div class="card-head">
-          <h2 id="sec-diag">诊断与版本协同</h2>
-          <span class="card-hint">扩展 / 桥接 / 协议 / 本机 Pi</span>
+          <div>
+            <h2 id="sec-profiles">已保存的模型配置（Profiles）</h2>
+            <span class="card-hint"
+              >支持保存多套服务商 / API Key / 模型组合，亦可在网页右键菜单快速切换</span
+            >
+          </div>
+          <button id="new-profile-btn" type="button" class="btn btn-sm">
+            + 新建配置
+          </button>
         </div>
         <div class="card-body">
-          <div class="diag-grid">
-            <div class="diag-item">
-              <span class="diag-label">扩展版本</span>
-              <span id="diag-ext-version" class="diag-value"></span>
+          <div id="profiles-list" class="profiles-list"></div>
+        </div>
+      </section>
+
+      <section
+        id="profile-editor-section"
+        class="card"
+        aria-labelledby="editor-title"
+      >
+        <div class="card-head">
+          <h2 id="editor-title">新建模型配置</h2>
+          <span class="card-hint">必须显式选择具体模型 · 无静默回退</span>
+        </div>
+        <div class="card-body">
+          <div class="grid-2">
+            <div class="field">
+              <label class="field-label" for="profile-name-input"
+                >配置名称 <span class="req">*</span></label
+              >
+              <input
+                id="profile-name-input"
+                class="control"
+                type="text"
+                placeholder="例如：MiniMax CN Flash / DeepSeek"
+                autocomplete="off"
+              />
             </div>
-            <div class="diag-item">
-              <span class="diag-label">桥接版本</span>
-              <span id="diag-bridge-version" class="diag-value"></span>
-            </div>
-            <div class="diag-item">
-              <span class="diag-label">协议版本</span>
-              <span id="diag-protocol-version" class="diag-value"></span>
-            </div>
-            <div class="diag-item">
-              <span class="diag-label">本机 Pi 版本</span>
-              <span id="diag-pi-version" class="diag-value"></span>
-            </div>
-            <div class="diag-item">
-              <span class="diag-label">可用模型数</span>
-              <span id="diag-model-count" class="diag-value"></span>
+
+            <div class="field">
+              <label class="field-label" for="profile-provider-select"
+                >服务商（Provider） <span class="req">*</span></label
+              >
+              <select id="profile-provider-select" class="control"></select>
             </div>
           </div>
+
+          <div class="field">
+            <label class="field-label" for="profile-model-select"
+              >模型（Model） <span class="req">*</span></label
+            >
+            <select id="profile-model-select" class="control mono"></select>
+            <input
+              id="profile-custom-model-input"
+              class="control mono"
+              type="text"
+              placeholder="输入自定义模型 ID，例如 qwen2.5:14b 或 claude-sonnet-4-5"
+              autocomplete="off"
+              hidden
+            />
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label class="field-label" for="profile-apikey-input"
+                >API Key</label
+              >
+              <div class="inline-row">
+                <input
+                  id="profile-apikey-input"
+                  class="control mono"
+                  type="password"
+                  placeholder="sk-..."
+                  autocomplete="off"
+                />
+                <button id="toggle-apikey-btn" type="button" class="btn btn-sm">
+                  显示
+                </button>
+              </div>
+              <div id="profile-apikey-hint" class="field-help"></div>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="profile-baseurl-input"
+                >Base URL（自定义或代理覆盖）</label
+              >
+              <input
+                id="profile-baseurl-input"
+                class="control mono"
+                type="url"
+                placeholder="留空则使用官方默认地址"
+                autocomplete="off"
+              />
+              <p class="field-help">
+                内置服务商留空即走官方地址；自定义协议端点（如本机 Ollama / 中转网关）必填。
+              </p>
+            </div>
+          </div>
+
+          <div id="profile-thinking-info" class="info-row" role="note"></div>
+          <div id="profile-editor-error" class="field-error" role="alert"></div>
           <div
-            id="diag-compat-alert"
-            class="alert"
+            id="test-profile-result"
+            class="feedback"
             role="status"
-            data-severity="none"
+            aria-live="polite"
           ></div>
-          <div id="diag-error" class="alert" role="alert"></div>
+
+          <div class="action-bar">
+            <div class="action-btns">
+              <button id="test-profile-btn" type="button" class="btn">
+                测试此配置
+              </button>
+              <button id="cancel-edit-btn" type="button" class="btn">
+                重置表单
+              </button>
+            </div>
+            <button
+              id="save-profile-btn"
+              type="button"
+              class="btn btn-primary"
+            >
+              保存并启用
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section
+        id="preferences-section"
+        class="card"
+        aria-labelledby="sec-prefs"
+      >
+        <div class="card-head">
+          <h2 id="sec-prefs">全局翻译偏好</h2>
+          <span class="card-hint">0ms 无损切换显示模式 · 纯右键菜单触发</span>
+        </div>
+        <div class="card-body">
+          <div class="field">
+            <span class="field-label">显示模式</span>
+            <div class="mode-grid" role="radiogroup" aria-label="显示模式">
+              <label class="mode-card" for="display-mode-bilingual">
+                <input
+                  id="display-mode-bilingual"
+                  type="radio"
+                  name="displayMode"
+                  value="bilingual"
+                  checked
+                />
+                <span>
+                  <span class="mode-title">双语对照（默认）</span>
+                  <span class="mode-desc"
+                    >原文下方追加左边框译文，便于对照核验与直接点击原链接。</span
+                  >
+                </span>
+              </label>
+              <label class="mode-card" for="display-mode-replace">
+                <input
+                  id="display-mode-replace"
+                  type="radio"
+                  name="displayMode"
+                  value="replace"
+                />
+                <span>
+                  <span class="mode-title">仅译文（覆盖原文）</span>
+                  <span class="mode-desc"
+                    >纯 CSS 无损隐藏原文并还原原字号行高，不移动或删除原始节点。</span
+                  >
+                  <span class="mode-note"
+                    >提示：纯文本替换启用期间会隐藏段内行内 &lt;a&gt;
+                    链接；切回双语对照或隐藏翻译后 100% 无损恢复。</span
+                  >
+                </span>
+              </label>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="target-lang-input">目标语言</label>
+            <input
+              id="target-lang-input"
+              class="control"
+              type="text"
+              value="Simplified Chinese"
+              placeholder="Simplified Chinese"
+              autocomplete="off"
+            />
+            <div class="chip-row" role="group" aria-label="目标语言快捷预设">
+              <button
+                type="button"
+                class="chip"
+                data-lang-preset="Simplified Chinese"
+              >
+                简体中文
+              </button>
+              <button
+                type="button"
+                class="chip"
+                data-lang-preset="Traditional Chinese"
+              >
+                繁体中文
+              </button>
+              <button type="button" class="chip" data-lang-preset="English">
+                English
+              </button>
+              <button type="button" class="chip" data-lang-preset="Japanese">
+                日本語
+              </button>
+            </div>
+            <p class="field-help">
+              目标语言为中文时，纯中文段落将自动跳过以节省模型请求。
+            </p>
+            <div id="target-lang-error" class="field-error" role="alert"></div>
+          </div>
+
+          <div class="info-row">
+            触发方式：在任意网页正文或空白处右键 →「Pi 网页翻译」→ 开启 /
+            隐藏当前页翻译、双语对照 / 仅译文（覆盖原文）、切换模型配置、打开翻译设置。
+          </div>
+
+          <div class="action-bar">
+            <div
+              id="prefs-status"
+              class="feedback"
+              role="status"
+              aria-live="polite"
+            ></div>
+            <button id="save-prefs-btn" type="button" class="btn btn-primary">
+              保存翻译偏好
+            </button>
+          </div>
         </div>
       </section>
 
       <footer class="trust-footer">
-        零云端中转 · 扩展端零 API Key 存储 · 仅监听 127.0.0.1 ·
-        网页正文仅经 stdin 私有沙箱传递
+        零本地常驻服务 · 零第三方云端中转 · API Key 仅存本机浏览器扩展存储 ·
+        译文纯 textContent 渲染防 XSS
       </footer>
     </main>
     <script type="module" src="options.js"></script>

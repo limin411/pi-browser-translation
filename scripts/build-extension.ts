@@ -100,10 +100,11 @@ export async function buildExtension(
   const bundleSpecs: Array<{
     readonly file: string;
     readonly format: "iife" | "esm";
+    readonly minify: boolean;
   }> = [
-    { file: "content.js", format: "iife" },
-    { file: "background.js", format: "esm" },
-    { file: "options.js", format: "esm" },
+    { file: "content.js", format: "iife", minify: false },
+    { file: "background.js", format: "esm", minify: true },
+    { file: "options.js", format: "esm", minify: true },
   ];
 
   for (const spec of bundleSpecs) {
@@ -113,6 +114,7 @@ export async function buildExtension(
       outdir: outDir,
       format: spec.format,
       target: "browser",
+      minify: spec.minify,
       naming: spec.file,
     });
     if (!result.success) {

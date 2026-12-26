@@ -349,14 +349,31 @@ function chromeMockBootstrap() {
   const isOptions = pagePath.indexOf("options") !== -1;
   const store = isOptions
     ? {
-        port: 18923,
-        model: "mock/retired-model",
+        activeProfileId: "prof-1",
+        profiles: [
+          {
+            id: "prof-1",
+            name: "MiniMax CN Flash",
+            provider: "minimax-cn",
+            model: "MiniMax-M3.1-Flash",
+            apiKey: "sk-test-minimax",
+            baseUrl: "",
+          },
+          {
+            id: "prof-2",
+            name: "DeepSeek Fast",
+            provider: "deepseek",
+            model: "deepseek-flash",
+            apiKey: "sk-test-deepseek",
+            baseUrl: "",
+          },
+        ],
         targetLang: "Simplified Chinese",
         displayMode: "bilingual",
       }
     : {
-        port: 18923,
-        model: "mock/model-a",
+        activeProfileId: "prof-1",
+        profiles: [],
         targetLang: "Simplified Chinese",
         displayMode: "bilingual",
       };
@@ -422,39 +439,11 @@ function chromeMockBootstrap() {
   function handleRuntimeMessage(message) {
     const type = message && message.type;
     if (isOptions) {
-      if (type === "CHECK_HEALTH") {
+      if (type === "TEST_PROFILE") {
         return Promise.resolve({
-          ok: true,
-          data: {
-            status: "ok",
-            bridgeVersion: "0.0.9",
-            protocolVersion: 1,
-            piVersion: "1.11.0",
-            modelCount: 2,
-          },
-        });
-      }
-      if (type === "LIST_MODELS") {
-        return Promise.resolve({
-          ok: true,
-          data: {
-            models: [
-              {
-                id: "mock/model-a",
-                provider: "mock",
-                model: "model-a",
-                context: "128k",
-                thinking: false,
-              },
-              {
-                id: "mock/model-b",
-                provider: "mock",
-                model: "model-b",
-                context: "1M",
-                thinking: true,
-              },
-            ],
-          },
+          ok: false,
+          code: "AUTH_ERROR",
+          error: 'API Key 无效 <img src=x onerror="window.__xss=1">',
         });
       }
       return Promise.resolve({ ok: true });
@@ -560,6 +549,9 @@ function chromeMockBootstrap() {
     }
   }
 
+  window.__hasMessageListeners = function () {
+    return runtimeMessageListeners.length > 0;
+  };
   window.__triggerMessage = function (message) {
     return new Promise(function (resolve) {
       if (runtimeMessageListeners.length === 0) {
@@ -567,6 +559,7 @@ function chromeMockBootstrap() {
         return;
       }
       let responded = false;
+      let asyncKeepAlive = false;
       const sendResponse = function (value) {
         if (responded) return;
         responded = true;
@@ -574,7 +567,9 @@ function chromeMockBootstrap() {
       };
       for (let i = 0; i < runtimeMessageListeners.length; i += 1) {
         try {
-          runtimeMessageListeners[i](message, {}, sendResponse);
+          if (runtimeMessageListeners[i](message, {}, sendResponse) === true) {
+            asyncKeepAlive = true;
+          }
         } catch (err) {
           if (!responded) {
             responded = true;
@@ -583,7 +578,7 @@ function chromeMockBootstrap() {
           return;
         }
       }
-      if (!responded) {
+      if (!responded && !asyncKeepAlive) {
         setTimeout(function () {
           if (!responded) {
             responded = true;
@@ -663,7 +658,11 @@ describe.skipIf(skipBrowserTest)(
                 },
               );
             }
-            if (pathname === "/content.js" || pathname === "/options.js") {
+            if (
+              pathname === "/content.js" ||
+              pathname === "/options.js" ||
+              pathname === "/background.js"
+            ) {
               return new Response(
                 readFileSync(path.join(buildDir, pathname.slice(1))),
                 {
@@ -672,6 +671,50 @@ describe.skipIf(skipBrowserTest)(
                   },
                 },
               );
+            }
+            if (pathname === "/bg.html") {
+              return new Response(
+                `<!doctype html><html><body><script type="module" src="/background.js"></script></body></html>`,
+                { headers: { "Content-Type": "text/html; charset=utf-8" } },
+              );
+            }
+            if (pathname === "/mock-openai/v1/chat/completions") {
+              if (request.method === "OPTIONS") {
+                return new Response(null, { status: 204 });
+              }
+              return (async () => {
+                const body = (await request.json()) as { model?: string };
+                const sse = [
+                  `data: ${JSON.stringify({
+                    id: "chatcmpl-cdp",
+                    object: "chat.completion.chunk",
+                    created: 1,
+                    model: body.model || "cdp-model",
+                    choices: [
+                      {
+                        index: 0,
+                        delta: {
+                          role: "assistant",
+                          content: '[{"id":0,"t":"你好，世界！"}]',
+                        },
+                        finish_reason: null,
+                      },
+                    ],
+                  })}\n\n`,
+                  `data: ${JSON.stringify({
+                    id: "chatcmpl-cdp",
+                    object: "chat.completion.chunk",
+                    created: 1,
+                    model: body.model || "cdp-model",
+                    choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+                  })}\n\n`,
+                  "data: [DONE]\n\n",
+                ].join("");
+                return new Response(sse, {
+                  status: 200,
+                  headers: { "Content-Type": "text/event-stream; charset=utf-8" },
+                });
+              })();
             }
             if (/^\/icons\/icon-(16|32|48|128)\.png$/.test(pathname)) {
               return new Response(
@@ -900,27 +943,52 @@ describe.skipIf(skipBrowserTest)(
         expect(xssState.imgCount).toBe(0);
         expect(xssState.xssUndefined).toBe(true);
 
-        // ===== Test 2: options.html with real built options.js =====
+        // ===== Test 2: options.html with real built options.js (Multi-Profile UI) =====
         await client.navigate(`${baseUrl}/options.html`);
         await waitForValue(
           client,
           `(() => {
             const badge = document.getElementById("ext-version-badge");
-            const bridge = document.getElementById("diag-bridge-version");
-            const select = document.getElementById("model-select");
-            if (!badge || !bridge || !select) return false;
-            const hasUnavailable = Array.from(select.options || []).some(
-              (option) => option.getAttribute("data-unavailable") === "true"
-            );
+            const rows = document.querySelectorAll("#profiles-list .profile-row");
+            const pill = document.getElementById("active-profile-pill");
             return (
+              badge &&
               badge.textContent.trim() === "v0.1.0" &&
-              bridge.textContent.trim() === "0.0.9" &&
-              hasUnavailable &&
-              select.getAttribute("aria-invalid") === "true"
+              rows.length === 2 &&
+              pill &&
+              pill.textContent.includes("MiniMax CN Flash")
             );
           })()`,
           8000,
-          "options page diagnostics and model state",
+          "options page multi-profile rendering",
+        );
+
+        // Switch active profile to prof-2 and test XSS-safe error rendering on TEST_PROFILE.
+        await evaluate(
+          client,
+          `(() => {
+            const btn = document.querySelector('[data-action="activate"][data-profile-id="prof-2"]');
+            if (btn) btn.click();
+            const testBtn = document.getElementById("test-profile-btn");
+            if (testBtn) testBtn.click();
+            return true;
+          })()`,
+        );
+
+        await waitForValue(
+          client,
+          `(() => {
+            const pill = document.getElementById("active-profile-pill");
+            const result = document.getElementById("test-profile-result");
+            return (
+              pill &&
+              pill.textContent.includes("DeepSeek Fast") &&
+              result &&
+              result.textContent.includes("AUTH_ERROR")
+            );
+          })()`,
+          5000,
+          "profile switch and test result",
         );
 
         const optionsState = JSON.parse(
@@ -928,38 +996,57 @@ describe.skipIf(skipBrowserTest)(
             client,
             `JSON.stringify((() => {
               const badge = document.getElementById("ext-version-badge");
-              const select = document.getElementById("model-select");
-              const compat = document.getElementById("diag-compat-alert");
-              const bridge = document.getElementById("diag-bridge-version");
-              const protocol = document.getElementById("diag-protocol-version");
-              const pi = document.getElementById("diag-pi-version");
-              const unavailableOption = select
-                ? Array.from(select.options).find(
-                    (option) => option.getAttribute("data-unavailable") === "true"
-                  )
-                : null;
+              const pill = document.getElementById("active-profile-pill");
+              const thinking = document.getElementById("profile-thinking-info");
+              const testResult = document.getElementById("test-profile-result");
+              const providerCount = document.querySelectorAll("#profile-provider-select option").length;
               return {
                 badge: badge ? badge.textContent.trim() : "",
-                ariaInvalid: select ? select.getAttribute("aria-invalid") : null,
-                unavailableText: unavailableOption ? unavailableOption.textContent : "",
-                compatSeverity: compat ? compat.getAttribute("data-severity") : null,
-                compatText: compat ? compat.textContent : "",
-                bridgeVersion: bridge ? bridge.textContent : "",
-                protocolVersion: protocol ? protocol.textContent : "",
-                piVersion: pi ? pi.textContent : "",
+                pillText: pill ? pill.textContent : "",
+                thinkingText: thinking ? thinking.textContent : "",
+                testResultText: testResult ? testResult.textContent : "",
+                providerCount,
+                injectedImgCount: document.querySelectorAll("#test-profile-result img").length,
+                xssUndefined: typeof window.__xss === "undefined",
               };
             })())`,
           ),
         );
         expect(optionsState.badge).toBe("v0.1.0");
-        expect(optionsState.ariaInvalid).toBe("true");
-        expect(optionsState.unavailableText).toContain("（当前不可用）");
-        expect(optionsState.compatSeverity).toBe("warn");
-        expect(optionsState.compatText.length).toBeGreaterThan(0);
-        expect(optionsState.compatText).toContain("0.0.9");
-        expect(optionsState.bridgeVersion).toBe("0.0.9");
-        expect(optionsState.protocolVersion).toBe("1");
-        expect(optionsState.piVersion).toBe("1.11.0");
+        expect(optionsState.pillText).toContain("DeepSeek Fast");
+        expect(optionsState.thinkingText).toContain("low");
+        expect(optionsState.testResultText).toContain("AUTH_ERROR");
+        expect(optionsState.providerCount).toBeGreaterThanOrEqual(23);
+        expect(optionsState.injectedImgCount).toBe(0);
+        expect(optionsState.xssUndefined).toBe(true);
+
+        // ===== Test 3: real built background.js executing @earendil-works/pi-ai inside Chrome V8 =====
+        await client.navigate(`${baseUrl}/bg.html`);
+        await waitForValue(
+          client,
+          `typeof window.__hasMessageListeners === "function" && window.__hasMessageListeners()`,
+          5000,
+          "background bundle ready",
+        );
+        const bgResult = await evaluate(
+          client,
+          `window.__triggerMessage({
+            type: "TEST_PROFILE",
+            targetLang: "Simplified Chinese",
+            profile: {
+              id: "cdp-p1",
+              name: "Chrome V8 Direct Test",
+              provider: "custom-openai",
+              model: "cdp-fast-model",
+              apiKey: "sk-cdp-secret",
+              baseUrl: ${JSON.stringify(`${baseUrl}/mock-openai/v1`)}
+            }
+          })`,
+        );
+        expect(bgResult.ok).toBe(true);
+        expect(bgResult.sample).toBe("你好，世界！");
+        expect(bgResult.thinkingLevel).toBe("off");
+        expect(bgResult.api).toBe("openai-completions");
 
         expect(exceptions).toEqual([]);
       } finally {
