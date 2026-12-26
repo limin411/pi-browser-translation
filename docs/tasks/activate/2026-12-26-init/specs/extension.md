@@ -2,7 +2,7 @@
 
 [总览](../README.md) · [总契约与 ADR](../SPEC.md) · [本地桥接子契约](bridge.md) · [计划与验收](../PLAN.md)
 
-**DRAFT r3 · 2026-12-26** · 对应实施阶段 `S2`（仅改 `extension/core/`、`extension/adapters/chrome/`、`scripts/build-extension.ts` 与对应测试，遵循 [SPEC.md](../SPEC.md) `D02–D05`、`D08`、`P7–P8`）。
+**DRAFT r4 · 2026-12-26** · 对应实施阶段 `S2`（仅改 `extension/core/`、`extension/adapters/chrome/`、`scripts/build-extension.ts` 与对应测试，遵循 [SPEC.md](../SPEC.md) `D02–D05`、`D07–D08`、`P7–P8`）。
 
 ---
 
@@ -29,16 +29,16 @@
 
 ---
 
-## 3. `extension/core/` 业务模块契约（`D04` · `D05` · `D08`）
+## 3. `extension/core/` 业务模块契约（`D04` · `D05` · `D07` · `D08`）
 
 ### 3.1 协议、配置与显式模型校验（`protocol.js`）
 
-- `DEFAULT_CONFIG`: `{ port: 18923, token: "", model: "", targetLang: "Simplified Chinese" }`。
+- `DEFAULT_CONFIG`: `{ port: 18923, model: "", targetLang: "Simplified Chinese" }`（零密钥极简配置）。
+- 请求固定头：`BRIDGE_HEADER = { "X-Pi-Bridge": "1" }`（所有发往桥接的 `GET`/`POST` 必带，用于防网页简单请求绕过预检）。
 - 消息常量：`TOGGLE_TRANSLATE`、`TRANSLATE_BATCH`、`CHECK_HEALTH`、`LIST_MODELS`、`OPEN_OPTIONS`。
-- 结构化致命错误码集合 `FATAL_ERROR_CODES`: `MODEL_NOT_SELECTED`、`MODEL_UNAVAILABLE`、`INVALID_MODEL`、`AUTH_ERROR`、`MISSING_TOKEN`、`UNAUTHORIZED`。
+- 结构化致命错误码集合 `FATAL_ERROR_CODES`: `MODEL_NOT_SELECTED`、`MODEL_UNAVAILABLE`、`INVALID_MODEL`、`AUTH_ERROR`、`ORIGIN_DENIED`、`BRIDGE_UNREACHABLE`。
 - 请求前置校验：
   - `port` 限定 `1024–65535`；
-  - `token` 为空直接返回 `{ ok: false, code: "MISSING_TOKEN", error: "请先在扩展设置页配置 X-Bridge-Token" }`；
   - `model` 为空直接返回 `{ ok: false, code: "MODEL_NOT_SELECTED", error: "请先在扩展设置页选择翻译模型" }`（**禁止无模型发车**）。
 
 ### 3.2 纯文本采集与预过滤（`dom-extractor.js`）
@@ -61,8 +61,8 @@
   - 异步请求返回时若 `!enabled` 或 `reqGeneration !== currentGeneration`，直接丢弃结果，**严禁向 DOM 脏写过期译文**。
 - **错误响应分级处理（`D08`）**：
   - 收到 `{ ok: false, code, error }` 时立即回调 `onError({ code, error, fatal })` 触发页面报错条；
-  - 若 `code` 属于 `FATAL_ERROR_CODES`（模型未选、模型不可用、鉴权失败、缺 Token 等）：**立即熔断暂停当前标签页翻译**（置 `enabled = false`、停止继续入队、清空 `pendingQueue` 并复位未完成节点的 `pending` 状态，但保留已成功译文与报错条），防止用户滚动网页反复触发必败 `pi` 子进程与报错刷屏；
-  - 若为瞬态错误（`TIMEOUT`、`UPSTREAM_ERROR`、网络断连）：展示页面报错条，仅清理该失败批次的 `pending` 状态，不破坏已译内容。
+  - 若 `code` 属于 `FATAL_ERROR_CODES`（模型未选、模型不可用、上游凭据失败、来源被拒、桥接不可达等）：**立即熔断暂停当前标签页翻译**（置 `enabled = false`、停止继续入队、清空 `pendingQueue` 并复位未完成节点的 `pending` 状态，但保留已成功译文与报错条），防止用户滚动网页反复触发必败 `pi` 子进程与报错刷屏；
+  - 若为瞬态错误（`TIMEOUT`、`UPSTREAM_ERROR`）：展示页面报错条，仅清理该失败批次的 `pending` 状态，不破坏已译内容。
 
 ### 3.4 安全 DOM 渲染与页面悬浮报错条（`renderer.js`）
 
@@ -73,18 +73,18 @@
   - 报错正文与标题全部通过 `textContent` 写入（杜绝错误信息 XSS）；
   - 内置两个按钮：**「打开设置」**（调用 `onOpenOptions()` 发送 `OPEN_OPTIONS` 打开设置页切模）与**「关闭」**（移除报错条）；用户再次按 `Alt+T` 重新开启翻译时自动清除旧报错条。
 
-### 3.5 应用编排与设置页显式选模（`background-app.js`、`content-app.js`、`options-app.js`）
+### 3.5 应用编排与极简设置页（`background-app.js`、`content-app.js`、`options-app.js`）
 
 - **`background-app.js`**：
-  - 统一经 `fetch("http://127.0.0.1:<port>/...")` 请求本地桥接并附带 `X-Bridge-Token`；
-  - 处理 4 类消息：`CHECK_HEALTH`（`GET /health`）、`LIST_MODELS`（`GET /models` 支持 `refresh: true` → `?refresh=1`）、`TRANSLATE_BATCH`（先校验 `token` 与显式 `model`，再 `POST /translate` 携带 `{ texts, targetLang, model }`，并将桥接返回的结构化 `{ code, error }` 原样透传给 Content）、`OPEN_OPTIONS`（调用 `adapter.ui.openOptionsPage()`）；
+  - 统一经 `fetch("http://127.0.0.1:<port>/...")` 请求本地桥接并附带 `X-Pi-Bridge: 1`；网络异常归一化为 `{ ok: false, code: "BRIDGE_UNREACHABLE", error: "..." }`；
+  - 处理 4 类消息：`CHECK_HEALTH`（`GET /health`）、`LIST_MODELS`（`GET /models` 支持 `refresh: true` → `?refresh=1`）、`TRANSLATE_BATCH`（先校验显式 `model`，再 `POST /translate` 携带 `Content-Type: application/json` 与 `{ texts, targetLang, model }`，并将桥接返回的结构化 `{ code, error }` 原样透传给 Content）、`OPEN_OPTIONS`（调用 `adapter.ui.openOptionsPage()`）；
   - 响应扩展图标与 `toggle-translate` 快捷键发送 `TOGGLE_TRANSLATE` 至当前活动标签页。
 - **`content-app.js`**：串联 `IntersectionObserver`、`MutationObserver`、`batch-queue`、`renderer`（含报错条与「打开设置」回传），响应 `TOGGLE_TRANSLATE`。
-- **`options-app.js`（设置页显式模型选择）**：
-  - 配置项：`本地端口 (port)`、`共享鉴权密钥 (X-Bridge-Token)`、`翻译模型 (model)`（必填下拉框 +「刷新模型列表」按钮）、`目标语言 (targetLang)`，以及只读说明项**「思考强度：强制锁定所选模型最低档位（不可调）」**；
-  - 页面加载且已填 `token` 时自动拉取 `LIST_MODELS` 填充 `<select>`（**不提供“默认/自动”选项**，未选时显示禁用占位项 `-- 请选择翻译模型 --`）；
+- **`options-app.js`（极简零密钥设置页，交互见 [prototype/v1](../prototype/v1/README.md)）**：
+  - 配置项仅 3 项：`本地端口 (port)`、`翻译模型 (model)`（必填下拉框 +「刷新模型列表」按钮）、`目标语言 (targetLang)`，以及只读说明项**「思考强度：强制锁定所选模型最低档位（不可调）」**与只读安全说明（回环 + `Host`/`Origin`/`X-Pi-Bridge` 防护）；
+  - 页面加载后自动检测本地桥接并拉取 `LIST_MODELS` 填充 `<select>`（**不提供“默认/自动”选项**，未选时显示禁用占位项 `-- 请选择翻译模型 --`），首次打开只需选一个模型点保存即可使用；
   - 若已保存的 `cfg.model` 不在最新 `GET /models` 清单中，仍回显该选项并标注 `（当前不可用）` 且在状态区标红提示切换；
-  - 点击「保存配置」时校验必须选定非空具体模型（未选时阻断保存并标红提示）；「测试本地连接」同时校验 `/health` 并顺带刷新可用模型列表。
+  - 点击「保存配置」时校验端口合法且已选定非空可用模型（未选或不可用时阻断保存并标红提示）；「测试本地连接」同时校验 `/health` 并刷新可用模型列表。
 
 ---
 

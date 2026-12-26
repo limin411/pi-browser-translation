@@ -1,8 +1,8 @@
-# Pi Browser Translation 总契约与架构决策（DRAFT · r3）
+# Pi Browser Translation 总契约与架构决策（DRAFT · r4）
 
-[总览](README.md) · [本地桥接子契约](specs/bridge.md) · [跨浏览器扩展子契约](specs/extension.md) · [计划与验收](PLAN.md) · [最新修订 r3](changelog/r3.md) · [任务索引](../../README.md)
+[总览](README.md) · [本地桥接子契约](specs/bridge.md) · [跨浏览器扩展子契约](specs/extension.md) · [计划与验收](PLAN.md) · [交互原型 v1](prototype/v1/README.md) · [最新修订 r4](changelog/r4.md) · [任务索引](../../README.md)
 
-**2026-12-26 · DRAFT r3（待复核拍板后冻结实施；子模块契约下钻至 [specs/bridge.md](specs/bridge.md) 与 [specs/extension.md](specs/extension.md)，分阶段路线与验收门禁见 [PLAN.md](PLAN.md)）。**
+**2026-12-26 · DRAFT r4（待复核拍板后冻结实施；子模块契约下钻至 [specs/bridge.md](specs/bridge.md) 与 [specs/extension.md](specs/extension.md)，分阶段路线与验收门禁见 [PLAN.md](PLAN.md)）。**
 
 ---
 
@@ -13,13 +13,13 @@
 | **D01** | **按需 `pi --print` 无状态子进程桥接**：服务层仅用 Bun 原生 API 调用全局 `pi` CLI，单批跑完即退出；不引入 `@earendil-works/*` SDK 或常驻 RPC 进程池 | 零 SDK 版本漂移、闲时零 Agent 内存；本机实测 `pi` 离线冷启动仅 `~0.19s`（`P1`），配合 20 段/3000 字大微批满足低频阅读体验 |
 | **D02** | **多浏览器 Core/Adapter 分层，Wave 1 仅交付 Chrome**：扩展拆为浏览器无关 `extension/core/` 与薄适配层 `extension/adapters/<target>/`；本轮仅实现 `adapters/chrome/` | 避免将 `chrome.*` 写死在业务逻辑里导致日后适配 Firefox/Safari 时分叉拷贝；同时严守 YAGNI，不为未实现的浏览器写空壳适配代码 |
 | **D03** | **零第三方依赖 `Bun.build` 装配**：`extension/core/` 按 ES Modules 编写（便于 `bun test` 直接单测），由 `scripts/build-extension.ts` 调用本机 Bun 内置 `Bun.build` 装配输出 `dist/chrome/` | MV3 `content_scripts` 不直接支持 ESM `import`（`P7`）；采用内置 `Bun.build` 既保持 `0` 第三方依赖，又实现 Core 跨浏览器复用与模块化单测 |
-| **D04** | **设置页强制显式选定具体模型，严禁隐式默认与静默回退**：桥接新增 `GET /models` 返回本机 `pi --list-models` 已认证模型；`POST /translate` **必须携带具体 `model`（`provider/model-id`）**，不再使用服务端隐式默认模型；模型未选或不可用时直接返回结构化错误码，**绝不静默切换其他模型**；桥接默认开启 `PI_OFFLINE=1` 复用已缓存目录 | 避免误落入重型默认推理模型（如本机默认 `deepseek/deepseek-v4-pro`，`P3`）造成高耗与慢响应；让用户可在设置页无重启自由切换模型，并对故障有明确预期 |
+| **D04** | **设置页强制显式选定具体模型，严禁隐式默认与静默回退**：桥接新增 `GET /models` 返回本机 `pi --list-models` 已认证模型；`POST /translate` **必须携带具体 `model`（`provider/model-id`）**，无服务端隐式默认模型；模型未选或不可用时直返结构化错误码，**绝不静默切换其他模型**；默认开启 `PI_OFFLINE=1` 复用已缓存目录 | 避免误落入重型默认推理模型（如本机默认 `deepseek/deepseek-v4-pro`，`P3`）造成高耗与慢响应；让用户可在设置页无重启自由切换模型，并对故障有明确预期 |
 | **D05** | **思考强度强制锁定最低支持档位**：桥接每次调用 `pi --print` 固定传入 `--thinking off`，不向扩展开放思考档位配置，并拒绝请求 `model` 包含 `:` 思考后缀 | 本机全量 9 个可用模型实测确认（`P3`）：Pi `1.11.0` 通过 `clampThinkingLevel` 将 `--thinking off` 自动收敛至各模型最低支持档位（支持 `off` 则关思考，强制推理模型则自动钳位至 `low`），兼顾全模型兼容与最低延迟/成本 |
 | **D06** | **私有沙箱与完整 Prompt Injection 封锁**：子进程锁定在私有 `0o700` 空目录（默认 `~/.cache/pi-browser-translation/sandbox`），强制开启 10 项隔离标志 + `--provider <p> --model <m> --thinking off`；网页正文仅经 `stdin` XML 围栏传入，命令行以 `--` 分隔固定英文短指令 | 规避共享 `/tmp` 预创建风险、`ARG_MAX`、`ps` 泄露与 `-`/`@`/`/` 误解析；精确拆分 `--provider` 与 `--model` 同时消除模糊匹配与模型 ID 含 `/` 的歧义（`P4`） |
-| **D07** | **常量时间 Token 鉴权 + 多浏览器 Origin 策略**：仅监听 `127.0.0.1`，所有请求强制 `timingSafeEqual` 校验 `>=16` 位 `X-Bridge-Token`；若携带 `Origin` 则严格匹配扩展 Origin 白名单（Wave 1 允许 `chrome-extension://`，支持 `PI_ALLOWED_ORIGINS` 锁定 ID），严拒任意 `http(s)://` 网页来源；无 `Origin` 时在 `Sec-Fetch-Site !== cross-site` 且 Token 合法下兼容放行 | 兼容 Chrome MV3 持 `host_permissions` 发 `GET /health` / `GET /models` 可能省略 `Origin` 的行为（`P7`），同时为未来 `moz-extension://` / `safari-web-extension://` 留配置位 |
-| **D08** | **页面即时报错条 + 致命错误熔断 + 安全微批渲染**：前端按 `<=20 段` / `<=3000 字符` / `180ms` 聚合，含隐藏节点/目标语言预过滤与单段超长保护；模型未选或不可用时在当前页面右上角弹出悬浮报错条（纯 `textContent` 防 XSS，附「打开设置」按钮）并**立即熔断暂停队列**；译文仅用 `textContent` 写入 `.pi-trans-node` | 彻底解决后台静默 `console.warn` 用户无感知的问题，防止滚动页面反复触发必败子进程刷屏报错，全程杜绝 XSS |
+| **D07** | **免共享密钥的零配置回环安全边界（`Host` + `X-Pi-Bridge: 1` + 扩展 `Origin` 白名单）**：仅监听 `127.0.0.1`；所有业务请求必须携带固定非秘密头 `X-Pi-Bridge: 1` 且 `Host` 严格等于 `127.0.0.1:<port>`；`POST` 必带合法扩展 `Origin` 且 `Content-Type: application/json`，`GET` 带 `Origin` 必严校、无 `Origin` 时须 `Sec-Fetch-Site` 非 `cross-site`/`same-site`；可选 `PI_ALLOWED_ORIGINS` 锁定扩展 ID | 个人单用户 Mac 上同用户本地进程原本就能直调 `pi` 与读 `~/.pi/agent/auth.json`，手工复制共享密钥对本地进程无增量安全性却大幅增加配置摩擦；针对真正的恶意网页/CSRF/DNS Rebinding 风险，固定自定义头触发强制 CORS 预检 + 不可伪造 `Origin` + `Host` 锁死已提供等价防护 |
+| **D08** | **页面即时报错条 + 致命错误熔断 + 安全微批渲染**：前端按 `<=20 段` / `<=3000 字符` / `180ms` 聚合，含隐藏节点/目标语言预过滤与单段超长保护；模型未选、不可用或来源被拒时在当前页面右上角弹出悬浮报错条（纯 `textContent` 防 XSS，附「打开设置」按钮）并**立即熔断暂停队列**；译文仅用 `textContent` 写入 `.pi-trans-node` | 彻底解决后台静默 `console.warn` 用户无感知的问题，防止滚动页面反复触发必败子进程刷屏报错，全程杜绝 XSS |
 | **D09** | **模型隔离内存 LRU 缓存 + 同步 Seam 预留 SQLite**：Wave 1 采用内存 `LRUCache(2000)` + `Semaphore(2)`，缓存键严格包含 `model`（`${modelId}::${targetLang}::${text}`），收口于 `bridge/cache.ts` | 防止在设置页切换模型后错误命中旧模型缓存；后续可零依赖切换至 Bun 内置 `bun:sqlite` 而不改动业务层 |
-| **D10** | **本机 `launchd` 路径自动生成与代理分离**：`scripts/install-launchd.ts` 动态探测本机 `bun`/`pi`/`node` 绝对路径生成 plist，不再写入硬编码模型变量；默认不注代理 | 彻底根治本机 `pi` 位于 `~/.npm-global/bin` 导致自启失败（`P2`），切换模型无需碰 `launchd`；国内渠道直连更稳，海外模型按需走 `settings.json` `httpProxy`（`P6`） |
+| **D10** | **本机 `launchd` 路径自动生成与零密钥自启**：`scripts/install-launchd.ts` 动态探测本机 `bun`/`pi`/`node` 绝对路径生成 plist，无需配置模型或密钥变量；默认不注代理 | 彻底根治本机 `pi` 位于 `~/.npm-global/bin` 导致自启失败（`P2`），开箱即用；国内渠道直连更稳，海外模型按需走 `settings.json` `httpProxy`（`P6`） |
 
 ---
 
@@ -40,8 +40,8 @@
 flowchart LR
     Page["Web Page DOM (Translate + Error Banner)"] <-->|"extract / textContent / circuit-break"| CoreC["extension/core (Content + Batcher)"]
     CoreC <-->|"BrowserAdapter.messaging"| ChromeA["extension/adapters/chrome (MV3)"]
-    Opt["Settings UI (Explicit Model Picker)"] <-->|"GET /models & storage"| ChromeA
-    ChromeA -->|"HTTP 127.0.0.1:18923 + X-Bridge-Token"| Bridge["bridge/ (Bun Zero-Dep Server)"]
+    Opt["Settings UI (Port + Explicit Model)"] <-->|"GET /models & storage"| ChromeA
+    ChromeA -->|"127.0.0.1:18923 + Host/Origin/X-Pi-Bridge"| Bridge["bridge/ (Bun Zero-Dep Server)"]
     Bridge -->|"GET /models (cached list-models)"| Models["bridge/models.ts"]
     Bridge -->|"Model-Scoped LRU / Semaphore(2)"| Runner["bridge/pi-runner.ts"]
     Runner -->|"--provider p --model m --thinking off (0o700)"| Pi["Local pi 1.11.0 --print"]
@@ -54,7 +54,7 @@ flowchart LR
 1. **零第三方依赖不变量**：仓库不引入任何外部 npm 运行时包或打包框架（无 `node_modules` 即可完成构建、运行与全量 `bun test`）。
 2. **Core 零浏览器耦合不变量**：`extension/core/**` 严禁直接引用 `chrome.*` 或 `browser.*` 全局对象，全部宿主能力通过 `BrowserAdapter` 注入。
 3. **显式模型与最低思考不变量**：翻译链路不存在隐式默认模型或静默回退；任何请求均必须指定明确模型且强制锁定 `--thinking off` 最低支持档位；模型不可用时必须向当前网页呈现可见报错并阻断无效重试风暴。
-4. **安全与隐私不变量**：桥接服务仅绑定 `127.0.0.1`；拒绝任意网页 `Origin`；网页文本仅走 `stdin` 管道、严禁拼接进 CLI 参数；前端译文与报错条仅用 `textContent` 写入，严禁 `innerHTML`；扩展端不存储任何 LLM API Key。
+4. **安全与隐私不变量**：桥接服务仅绑定 `127.0.0.1`（面向个人单用户本机使用，严禁暴露公网/局域网）；严格校验 `Host`、`X-Pi-Bridge: 1` 与扩展 `Origin`，拒绝任意网页来源；网页文本仅走 `stdin` 管道、严禁拼接进 CLI 参数；前端译文与报错条仅用 `textContent` 写入，严禁 `innerHTML`；扩展端不存储任何 LLM API Key。
 5. **分阶段子契约（单一真源）**：
    - **S1 · 本地桥接与自启契约** → [specs/bridge.md](specs/bridge.md)
    - **S2 · 跨浏览器 Core 与 Chrome MV3 扩展契约** → [specs/extension.md](specs/extension.md)
@@ -64,9 +64,10 @@ flowchart LR
 ## 4. 显式非目标与后续阶段边界（Wave 2+）
 
 - **Wave 1 明确不做**：
+  - 不面向多人共享主机或局域网/远程暴露服务（故不引入手工共享密钥机制）；
   - 不实现 Firefox、Safari、Edge 独立适配目录与打包产物（仅保持 Core/Adapter 与 Bridge Origin 零改造扩展位）；
   - 不开放自定义思考强度选项（思考强度永久锁定最低档位）；
-  - 不提供模型失败自动降级/多模型轮询（用户需求明确要求不可用时直接页面报错）；
+  - 不提供模型失败自动降级/多模型轮询（不可用时直接页面报错）；
   - 不引入常驻 `pi --mode rpc` 长连接池、`@earendil-works/*` SDK 依赖或 `bun:sqlite` 持久化缓存；
   - 不实现整页 HTML 富文本标签保真重写、划词浮窗翻译、PDF/Canvas OCR 或 Chrome Web Store 上架打包。
 - **Wave 2+ 按需演进**：新增 `extension/adapters/firefox/`（`browser.*` Promise 适配 + `moz-extension://` Origin 配置）、Safari Web Extension 包装、`bun:sqlite` 持久化缓存与站点级自动翻译白名单。

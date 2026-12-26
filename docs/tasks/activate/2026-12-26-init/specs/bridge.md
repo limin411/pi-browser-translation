@@ -2,7 +2,7 @@
 
 [总览](../README.md) · [总契约与 ADR](../SPEC.md) · [跨浏览器扩展子契约](extension.md) · [计划与验收](../PLAN.md)
 
-**DRAFT r3 · 2026-12-26** · 对应实施阶段 `S1`（仅改 `bridge/`、`scripts/install-launchd.ts` 与对应测试，遵循 [SPEC.md](../SPEC.md) `D01`、`D04–D07`、`D09–D10`、`P1–P6`）。
+**DRAFT r4 · 2026-12-26** · 对应实施阶段 `S1`（仅改 `bridge/`、`scripts/install-launchd.ts` 与对应测试，遵循 [SPEC.md](../SPEC.md) `D01`、`D04–D07`、`D09–D10`、`P1–P6`）。
 
 ---
 
@@ -19,43 +19,43 @@
 
 ---
 
-## 2. 环境变量与启动自检契约（`D04` · `D06` · `P1–P4`）
+## 2. 环境变量与启动自检契约（`D04` · `D06` · `D07` · `P1–P4`）
 
 | 变量 | 默认值 | 校验与说明 |
 |---|---|---|
-| `PI_BRIDGE_TOKEN` | **必填** | `trim()` 后长度 `< 16` 直接退出 `1`（建议 `openssl rand -hex 24`） |
 | `PI_BRIDGE_PORT` | `18923` | 合法整数 `1024–65535`，非法退出 `1` |
 | `PI_BIN` | `"pi"` | 可执行名或绝对路径（`launchd` 必须设本机真实绝对路径 `/Users/lijiamin/.npm-global/bin/pi`） |
 | `PI_OFFLINE` | `"1"` | 默认开启（仅 `"0"` / `"false"` 关闭），传 `--offline` 复用本机 `models-store.json` 加速冷启动（`P3`） |
-| `PI_ALLOWED_ORIGINS` | `""` | 逗号分隔完整 Origin 列表（如 `chrome-extension://<id>,moz-extension://<uuid>`）；兼容单变量 `PI_ALLOWED_EXT_ID`（自动映射为 `chrome-extension://<id>`）；均为空时允许命中 `PI_ALLOWED_SCHEMES`（Wave 1 默认 `chrome-extension:`） |
+| `PI_ALLOWED_ORIGINS` | `""` | 可选，逗号分隔完整 Origin 列表（如 `chrome-extension://<id>,moz-extension://<uuid>`）；兼容单变量 `PI_ALLOWED_EXT_ID`（自动映射为 `chrome-extension://<id>`）；均为空时允许命中 `PI_ALLOWED_SCHEMES`（Wave 1 默认 `chrome-extension:`） |
 | `PI_SANDBOX_DIR` | `${HOME}/.cache/pi-browser-translation/sandbox` | 启动时 `mkdirSync(..., { recursive: true, mode: 0o700 })` + `chmodSync(..., 0o700)`，严禁使用共享 `/tmp` 固定目录 |
 | `PI_MAX_CONCURRENCY` | `2` | 并发子进程上限（`1–8`） |
 | `PI_CACHE_CAPACITY` | `2000` | 内存 LRU 条目上限 |
 | `PI_TIMEOUT_MS` | `45000` | 单批 `pi` 子进程超时毫秒数 |
 | `PI_MODELS_TTL_MS` | `60000` | `GET /models` 内存缓存有效期（毫秒） |
 
-> 注：本方案不再通过服务端环境变量决定翻译模型（彻底移除隐式默认模型）；具体模型由扩展设置页显式选择并在每次 `POST /translate` 中传入。
+> 注：本方案无需任何共享密钥环境变量（`D07`），也不在服务端配置隐式默认模型（`D04`），做到 `bun run bridge/server.ts` 零环境变量开箱即启。
 
 **启动自检**：创建私有沙箱目录后执行 `Bun.spawnSync([PI_BIN, "--version"], { cwd: sandboxDir })`，非 `0` 退出立即打印诊断（提示检查 `PATH`、`node` 位置与 `PI_BIN`）并退出 `1`。
 
 ---
 
-## 3. HTTP / JSON 与安全鉴权契约（`D04` · `D07` · `P7`）
+## 3. HTTP / JSON 与免密钥浏览器防护契约（`D04` · `D07` · `P7`）
 
 - **绑定地址**：固定 `hostname: "127.0.0.1"`，严禁绑定 `0.0.0.0` 或通配地址。
-- **鉴权与 Origin 策略**：
-  1. **Origin 校验**：
-     - 携带非空 `Origin` 时：必须命中 `PI_ALLOWED_ORIGINS`（若配置），否则协议必须属于 `PI_ALLOWED_SCHEMES`（Wave 1 默认仅 `chrome-extension:`）；**任何 `http://`、`https://`、`null`、`file://` 来源一律返回 `403`**。
-     - 无 `Origin` 头时：检查 `Sec-Fetch-Site` 不得为 `cross-site`；仅在 `X-Bridge-Token` 校验通过时放行（兼容 Chrome MV3 `host_permissions` 下 `GET /health` / `GET /models` 省略 `Origin` 与本地 CLI 冒烟）。
-  2. **Preflight（`OPTIONS`）**：`Origin` 合法返回 `204` + 精确回显 `Access-Control-Allow-Origin: <origin>`、`Access-Control-Allow-Methods: POST, GET, OPTIONS`、`Access-Control-Allow-Headers: Content-Type, X-Bridge-Token`、`Vary: Origin`；`Origin` 非法直接返回 `403`。
-  3. **Token 校验**：读取 `X-Bridge-Token`，以 UTF-8 Buffer 等长 + `node:crypto` `timingSafeEqual` 常量时间比对；不匹配返回 `403`（`{ code: "UNAUTHORIZED", error: "..." }`）。
+- **四层零配置防护（面向个人单用户回环，100% 拦截恶意网页 / CSRF / DNS Rebinding）**：
+  1. **严格 `Host` 校验（防 DNS Rebinding）**：`req.headers.get("host")` 必须精确等于 `127.0.0.1:${port}`（启动随机端口测试时按实际监听端口比对）；不匹配直接返回 `403`（`{ code: "ORIGIN_DENIED", error: "Forbidden host" }`）。
+  2. **Preflight（`OPTIONS`）**：`Origin` 必须存在且命中扩展白名单（`PI_ALLOWED_ORIGINS` 若配置则精确匹配，否则协议须命中 `PI_ALLOWED_SCHEMES`；**任何 `http://`、`https://`、`null`、`file://` 来源一律 `403`**）；合法时返回 `204` + `Access-Control-Allow-Origin: <origin>`、`Access-Control-Allow-Methods: POST, GET, OPTIONS`、`Access-Control-Allow-Headers: Content-Type, X-Pi-Bridge`、`Vary: Origin`。
+  3. **必填自定义头 `X-Pi-Bridge: 1`（防 `<form>`/`<img>`/`no-cors` 简单请求）**：所有非 `OPTIONS` 业务请求必须携带 `X-Pi-Bridge: 1`（非 CORS-safelisted 头，强制任意网页 `fetch` 进入带真实 `Origin` 的 CORS 预检）；缺失直接返回 `403`（`code: "ORIGIN_DENIED"`）。
+  4. **按方法收紧 `Origin` 校验**：
+     - **`POST /translate`**：`Origin` **必须存在**且命中扩展白名单，且 `Content-Type` 必须以 `application/json` 开头（不合法返回 `403` `ORIGIN_DENIED` 或 `415`）；
+     - **`GET /health` 与 `GET /models`**：若携带 `Origin` 则必须命中扩展白名单；若无 `Origin`（兼容 Chrome MV3 持 `host_permissions` 的 `GET` 与本机 CLI 冒烟），须同时满足 `X-Pi-Bridge: 1` 且 `Sec-Fetch-Site` 不为 `cross-site`/`same-site`（否则 `403` `ORIGIN_DENIED`）。
 - **端点定义**：
   - `GET /health`：返回 `200`：`{ status: "ok", mode: "pi-print-subprocess", piVersion, offline, thinkingPolicy: "lowest-forced", modelCount, allowedSchemes }`。
   - `GET /models`（支持 `?refresh=1` 强制刷新）：
     - 在私有沙箱目录执行 `pi` 全封锁参数 + `--list-models`（超时 `10_000ms`），解析 `provider  model  context  max-out  thinking  images` 表格为 `{ id: "${provider}/${model}", provider, model, context, maxOut, thinking: boolean, images: boolean }[]`；无可用模型时返回空数组 `[]`。
     - 返回 `200`：`{ models: ModelEntry[], thinkingPolicy: "lowest-forced", offline, refreshedAt }`。
   - `POST /translate`：
-    - 请求体上限：`64 KiB`（超限返回 `413`）；JSON 解析失败或 `texts` 非数组返回 `400`（`code: "BAD_REQUEST"`）。
+    - 请求体上限：`64 KiB`（超限返回 `413` `PAYLOAD_TOO_LARGE`）；JSON 解析失败或 `texts` 非数组返回 `400`（`code: "BAD_REQUEST"`）。
     - **必填 `model` 校验（零回退）**：
       1. 缺失或空字符串 → `400`（`{ code: "MODEL_NOT_SELECTED", error: "请先在扩展设置页选择翻译模型" }`）。
       2. 语法护栏：必须匹配 `^[A-Za-z0-9._-]+\/[A-Za-z0-9._/@-]+$`（严禁空白、控制字符、前导 `-` 与 `:` 思考后缀）→ 非法返回 `400`（`{ code: "INVALID_MODEL", error: "..." }`）。
@@ -99,6 +99,6 @@
 - 提供零依赖脚本 `scripts/install-launchd.ts`（支持 `--dry-run` 仅打印/校验 XML、支持 `--out <path>` 便于离线测试）：
   - 自动定位本机 `bun`、`pi`、`node` 真实路径，拼装 `PATH` 必含 `dirname(pi)`（本机 `/Users/lijiamin/.npm-global/bin`）、`dirname(node)`（本机 `/usr/local/bin`）、`dirname(bun)`（本机 `/Users/lijiamin/.bun/bin`）及系统标准路径；
   - `ProgramArguments` 使用绝对 `bun` 路径 + `run` + 仓库内 `bridge/server.ts` 绝对路径；
-  - 显式设置 `HOME`、`PI_BIN`（绝对路径）、`PI_BRIDGE_PORT`、`PI_BRIDGE_TOKEN`、`PI_OFFLINE="1"` 与可选 `PI_ALLOWED_ORIGINS`（**不再写入模型环境变量**，模型统一由扩展设置页选择与热切换）；
+  - 显式设置 `HOME`、`PI_BIN`（绝对路径）、`PI_BRIDGE_PORT`、`PI_OFFLINE="1"` 与可选 `PI_ALLOWED_ORIGINS`（**无需配置密钥或模型变量**）；
   - **默认不写入 `HTTP_PROXY`/`HTTPS_PROXY`**，保证本机国内渠道直连稳定；输出提示说明若改用海外 Provider 需配置 `~/.pi/agent/settings.json` `httpProxy` 或显式传 `--proxy`；
   - `Label` 为 `local.pi.browser.translator`，默认输出至 `~/Library/LaunchAgents/local.pi.browser.translator.plist`，日志指向 `${HOME}/.cache/pi-browser-translation/bridge.{out,err}.log`。
