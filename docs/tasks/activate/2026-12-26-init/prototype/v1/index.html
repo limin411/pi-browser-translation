@@ -925,16 +925,84 @@
       color: var(--text-muted);
     }
 
-    kbd {
-      font-family: var(--font-mono);
-      font-size: 11px;
-      font-weight: 600;
-      padding: 1px 5px;
-      border-radius: 4px;
-      background: var(--bg-subtle);
+    /* ===== Display Mode Radio Cards ===== */
+    .mode-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .mode-card {
+      position: relative;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 11px 13px;
+      border-radius: var(--radius-md);
       border: 1px solid var(--border-strong);
-      border-bottom-width: 2px;
+      background: var(--bg-surface);
+      text-align: left;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .mode-card:hover {
+      background: var(--bg-subtle);
+    }
+
+    .mode-card[aria-checked="true"] {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.25);
+    }
+
+    .mode-card:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 3px var(--accent-ring);
+    }
+
+    .mode-radio {
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      border: 1.5px solid var(--border-strong);
+      margin-top: 2px;
+      flex-shrink: 0;
+      display: grid;
+      place-items: center;
+      background: var(--bg-surface);
+    }
+
+    .mode-card[aria-checked="true"] .mode-radio {
+      border-color: var(--accent);
+    }
+
+    .mode-radio-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      opacity: 0;
+      transform: scale(0.5);
+      transition: opacity 0.15s ease, transform 0.15s ease;
+    }
+
+    .mode-card[aria-checked="true"] .mode-radio-dot {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .mode-title {
+      font-size: 13px;
+      font-weight: 650;
       color: var(--text-primary);
+    }
+
+    .mode-desc {
+      margin-top: 3px;
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: var(--text-muted);
     }
 
     /* ===== Action Bar ===== */
@@ -1244,6 +1312,23 @@
       color: var(--text-primary);
     }
 
+    .mock-article ul {
+      margin: 0 0 16px;
+      padding-left: 20px;
+      font-size: 14.5px;
+      line-height: 1.65;
+    }
+
+    .mock-article li {
+      margin-bottom: 8px;
+    }
+
+    .mock-link {
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
     /* Exact .pi-trans-node contract styling */
     .pi-trans-node {
       display: block;
@@ -1260,6 +1345,90 @@
 
     .pi-trans-hidden .pi-trans-node {
       display: none !important;
+    }
+
+    /* Exact non-destructive CSS replacement mode contract */
+    .mock-viewport[data-pi-display-mode="replace"]:not(.pi-trans-hidden) [data-pi-trans-has-node="1"] {
+      font-size: 0 !important;
+      line-height: 0 !important;
+    }
+
+    .mock-viewport[data-pi-display-mode="replace"]:not(.pi-trans-hidden) [data-pi-trans-has-node="1"] > :not(.pi-trans-node) {
+      display: none !important;
+    }
+
+    .mock-viewport[data-pi-display-mode="replace"]:not(.pi-trans-hidden) [data-pi-trans-has-node="1"] > .pi-trans-node {
+      display: inline !important;
+      font-size: var(--pi-orig-fs, 1rem) !important;
+      line-height: var(--pi-orig-lh, 1.6) !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      border: none !important;
+      opacity: 1 !important;
+      font-weight: inherit;
+    }
+
+    .mock-viewport[data-pi-display-mode="replace"]:not(.pi-trans-hidden) li[data-pi-trans-has-node="1"]::marker {
+      font-size: var(--pi-orig-fs, 1rem);
+    }
+
+    /* Mock Chrome / macOS Context Menu */
+    .ctx-menu {
+      position: absolute;
+      z-index: 35;
+      width: 224px;
+      padding: 6px;
+      border-radius: 10px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      box-shadow: var(--shadow-float);
+      font-size: 12.5px;
+      user-select: none;
+    }
+
+    .ctx-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 9px 6px;
+      font-size: 11px;
+      font-weight: 650;
+      color: var(--text-muted);
+      letter-spacing: 0.01em;
+    }
+
+    .ctx-sep {
+      height: 1px;
+      margin: 5px 4px;
+      background: var(--border-hairline);
+    }
+
+    .ctx-item {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      color: var(--text-primary);
+      padding: 6px 9px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      text-align: left;
+      cursor: pointer;
+      font-size: 12.5px;
+      transition: background 0.1s ease, color 0.1s ease;
+    }
+
+    .ctx-item:hover {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .ctx-radio {
+      width: 12px;
+      text-align: center;
+      font-size: 10px;
+      flex-shrink: 0;
     }
 
     .mock-code-wrap {
@@ -1405,6 +1574,7 @@
     @media (max-width: 640px) {
       .stage { padding: 18px 12px 44px; }
       .grid-2 { grid-template-columns: 1fr; }
+      .mode-grid { grid-template-columns: 1fr; }
       .diag-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .mock-viewport { padding: 24px 18px 34px; }
       .pi-trans-error-banner {
@@ -1460,7 +1630,7 @@
           bridgeReachable: true,
           originAllowed: true,
           models: LOCAL_MODELS,
-          initialConfig: { port: "18923", model: "minimax-cn/MiniMax-M3.1-Flash", targetLang: "Simplified Chinese" },
+          initialConfig: { port: "18923", model: "minimax-cn/MiniMax-M3.1-Flash", targetLang: "Simplified Chinese", displayMode: "bilingual" },
           bannerOverride: null,
         },
         fresh: {
@@ -1468,7 +1638,7 @@
           bridgeReachable: true,
           originAllowed: true,
           models: LOCAL_MODELS,
-          initialConfig: { port: "18923", model: "", targetLang: "Simplified Chinese" },
+          initialConfig: { port: "18923", model: "", targetLang: "Simplified Chinese", displayMode: "bilingual" },
           bannerOverride: {
             tone: "error",
             fatal: true,
@@ -1482,7 +1652,7 @@
           bridgeReachable: true,
           originAllowed: true,
           models: LOCAL_MODELS,
-          initialConfig: { port: "18923", model: "google/gemini-2.5-flash", targetLang: "Simplified Chinese" },
+          initialConfig: { port: "18923", model: "google/gemini-2.5-flash", targetLang: "Simplified Chinese", displayMode: "bilingual" },
           bannerOverride: {
             tone: "error",
             fatal: true,
@@ -1496,7 +1666,7 @@
           bridgeReachable: true,
           originAllowed: false,
           models: [],
-          initialConfig: { port: "18923", model: "deepseek/deepseek-flash", targetLang: "Simplified Chinese" },
+          initialConfig: { port: "18923", model: "deepseek/deepseek-flash", targetLang: "Simplified Chinese", displayMode: "bilingual" },
           bannerOverride: {
             tone: "error",
             fatal: true,
@@ -1510,7 +1680,7 @@
           bridgeReachable: false,
           originAllowed: true,
           models: [],
-          initialConfig: { port: "18923", model: "minimax-cn/MiniMax-M3.1-Flash", targetLang: "Simplified Chinese" },
+          initialConfig: { port: "18923", model: "minimax-cn/MiniMax-M3.1-Flash", targetLang: "Simplified Chinese", displayMode: "bilingual" },
           bannerOverride: {
             tone: "error",
             fatal: true,
@@ -1524,7 +1694,7 @@
           bridgeReachable: true,
           originAllowed: true,
           models: [],
-          initialConfig: { port: "18923", model: "", targetLang: "Simplified Chinese" },
+          initialConfig: { port: "18923", model: "", targetLang: "Simplified Chinese", displayMode: "bilingual" },
           bannerOverride: {
             tone: "error",
             fatal: true,
@@ -1538,7 +1708,7 @@
           bridgeReachable: true,
           originAllowed: true,
           models: LOCAL_MODELS,
-          initialConfig: { port: "18923", model: "deepseek/deepseek-v4-pro", targetLang: "Simplified Chinese" },
+          initialConfig: { port: "18923", model: "deepseek/deepseek-v4-pro", targetLang: "Simplified Chinese", displayMode: "bilingual" },
           bannerOverride: {
             tone: "warn",
             fatal: false,
@@ -1552,7 +1722,7 @@
           bridgeReachable: true,
           originAllowed: true,
           models: LOCAL_MODELS,
-          initialConfig: { port: "18923", model: "fake/<img src=x onerror=alert(1)>", targetLang: "Simplified Chinese" },
+          initialConfig: { port: "18923", model: "fake/<img src=x onerror=alert(1)>", targetLang: "Simplified Chinese", displayMode: "bilingual" },
           bannerOverride: {
             tone: "error",
             fatal: true,
@@ -1684,6 +1854,7 @@
         articleEnabled: true,
         bannerDismissed: false,
         previewBanner: null,
+        contextMenu: null, // { x, y } when open inside mock-viewport
         lastSavedAt: "",
         timer: null,
       };
@@ -1707,7 +1878,8 @@
         return (
           state.draft.port !== state.saved.port ||
           state.draft.model !== state.saved.model ||
-          state.draft.targetLang !== state.saved.targetLang
+          state.draft.targetLang !== state.saved.targetLang ||
+          state.draft.displayMode !== state.saved.displayMode
         );
       }
 
@@ -1775,6 +1947,7 @@
         state.flashField = "";
         state.bannerDismissed = false;
         state.articleEnabled = true;
+        state.contextMenu = null;
         state.previewBanner = sc.bannerOverride ? { ...sc.bannerOverride } : null;
         state.lastSavedAt = "";
 
@@ -1996,7 +2169,7 @@
           tone: "ok",
           code: "SAVED",
           title: `配置已保存（${state.lastSavedAt}）`,
-          message: `已锁定翻译模型 ${state.saved.model}，思考强度强制最低档位（--thinking off），目标语言 ${state.saved.targetLang}。切换模型不会复用旧模型缓存。`,
+          message: `已锁定翻译模型 ${state.saved.model}（思考强度最低档位），显示模式「${state.saved.displayMode === "replace" ? "仅译文（覆盖原文）" : "双语对照"}」已通过 storage.onChanged 同步至已打开标签页，目标语言 ${state.saved.targetLang}。`,
           meta: state.modelsLoaded
             ? { mode: "pi-print-subprocess", piVersion: "1.11.0", offline: "PI_OFFLINE=1", count: `${state.models.length} 个`, policy: "lowest-forced", latency: "local" }
             : null,
@@ -2045,8 +2218,8 @@
             el(
               "div",
               { class: "segmented", role: "tablist", "aria-label": "视图切换" },
-              el("button", { role: "tab", "aria-selected": String(state.view === "settings"), text: "设置页", onclick: () => { state.view = "settings"; render(); } }),
-              el("button", { role: "tab", "aria-selected": String(state.view === "banner"), text: "网页报错条联动", onclick: () => { state.view = "banner"; if (!state.previewBanner) state.previewBanner = deriveDefaultBanner(); state.bannerDismissed = false; render(); } })
+              el("button", { role: "tab", "aria-selected": String(state.view === "settings"), text: "设置页", onclick: () => { state.view = "settings"; state.contextMenu = null; render(); } }),
+              el("button", { role: "tab", "aria-selected": String(state.view === "banner"), text: "网页效果与右键菜单", onclick: () => { state.view = "banner"; if (!state.previewBanner) state.previewBanner = deriveDefaultBanner(); state.bannerDismissed = false; state.contextMenu = null; render(); } })
             )
           ),
           el(
@@ -2339,6 +2512,56 @@
                 )
               ),
 
+              // Display Mode (Scheme B minimal: bilingual vs replace)
+              el(
+                "div",
+                { class: "field" },
+                el(
+                  "div",
+                  { class: "field-header" },
+                  el("label", { class: "field-label", text: "显示模式" }),
+                  el("span", { class: "field-meta", text: "0ms 无损切换 · 不重发翻译请求" })
+                ),
+                el(
+                  "div",
+                  { class: "mode-grid", role: "radiogroup", "aria-label": "显示模式" },
+                  el(
+                    "button",
+                    {
+                      type: "button",
+                      role: "radio",
+                      class: "mode-card",
+                      "aria-checked": String(state.draft.displayMode === "bilingual"),
+                      onclick: () => { state.draft.displayMode = "bilingual"; render(); },
+                    },
+                    el("span", { class: "mode-radio" }, el("span", { class: "mode-radio-dot" })),
+                    el(
+                      "div",
+                      null,
+                      el("div", { class: "mode-title", text: "双语对照（默认）" }),
+                      el("div", { class: "mode-desc", text: "原文下方追加左边框译文，便于对照核验与直接点击原链接。" })
+                    )
+                  ),
+                  el(
+                    "button",
+                    {
+                      type: "button",
+                      role: "radio",
+                      class: "mode-card",
+                      "aria-checked": String(state.draft.displayMode === "replace"),
+                      onclick: () => { state.draft.displayMode = "replace"; render(); },
+                    },
+                    el("span", { class: "mode-radio" }, el("span", { class: "mode-radio-dot" })),
+                    el(
+                      "div",
+                      null,
+                      el("div", { class: "mode-title", text: "仅译文（覆盖原文）" }),
+                      el("div", { class: "mode-desc", text: "纯 CSS 无损隐藏原文并还原原字号行高；切回双语或隐藏即恢复链接。" })
+                    )
+                  )
+                )
+              ),
+
               // Target language
               el(
                 "div",
@@ -2382,11 +2605,7 @@
               el(
                 "div",
                 { class: "shortcut-strip" },
-                el("span", { text: "快捷键：" }),
-                el("kbd", { text: "Alt" }),
-                el("span", { text: "+" }),
-                el("kbd", { text: "T" }),
-                el("span", { text: "开启 / 隐藏当前页双语对照（macOS 如与编辑冲突，可在 chrome://extensions/shortcuts 自定义）。" })
+                el("span", { text: "触发方式：在网页空白处或正文右键 →「Pi 网页翻译」开启 / 隐藏翻译或切换显示模式（不注册任何全局快捷键）。" })
               )
             )
           ),
@@ -2505,6 +2724,15 @@
         const showBanner = Boolean(banner && !state.bannerDismissed);
         const isCircuitBroken = Boolean(banner && banner.fatal);
         const badgeTone = !state.articleEnabled ? "off" : isCircuitBroken && showBanner ? "error" : showBanner && banner.tone === "warn" ? "warn" : "ok";
+        const curMode = state.draft.displayMode;
+
+        const applyMenuMode = (mode) => {
+          state.draft.displayMode = mode;
+          state.saved.displayMode = mode;
+          state.articleEnabled = true;
+          state.contextMenu = null;
+          render();
+        };
 
         return el(
           "div",
@@ -2512,20 +2740,17 @@
           el(
             "div",
             { class: "preview-intro" },
-            el("p", { text: "模拟英文技术长文内的扩展行为：代码块跳过、译文走 textContent、致命错误即时弹出报错条并熔断队列。" }),
+            el("p", { text: "在下方模拟网页中直接右键（或点右侧按钮）调出「Pi 网页翻译」右键菜单，体验双语 / 仅译文 0ms 无损切换与报错条熔断。" }),
             el(
               "div",
               { class: "preview-actions" },
               el("button", {
                 type: "button",
-                class: "btn btn-sm",
-                text: state.articleEnabled ? "模拟 Alt+T 隐藏译文" : "模拟 Alt+T 开启译文",
-                onclick: () => {
-                  state.articleEnabled = !state.articleEnabled;
-                  if (state.articleEnabled) {
-                    // Re-enabling clears old banner per spec §3.4
-                    state.bannerDismissed = true;
-                  }
+                class: "btn btn-sm btn-primary",
+                text: state.contextMenu ? "收起右键菜单" : "打开右键菜单",
+                onclick: (e) => {
+                  e.stopPropagation();
+                  state.contextMenu = state.contextMenu ? null : { x: 240, y: 120 };
                   render();
                 },
               }),
@@ -2543,6 +2768,7 @@
                   };
                   state.bannerDismissed = false;
                   state.articleEnabled = true;
+                  state.contextMenu = null;
                   render();
                 },
               }),
@@ -2560,6 +2786,7 @@
                   };
                   state.bannerDismissed = false;
                   state.articleEnabled = true;
+                  state.contextMenu = null;
                   render();
                 },
               })
@@ -2578,7 +2805,7 @@
                 {
                   type: "button",
                   class: "ext-toolbar-icon",
-                  title: "点击跳转设置页",
+                  title: "Pi Pure Translator — 打开设置",
                   onclick: () => jumpToSettingsFromBanner("model"),
                 },
                 svgEl("svg", { width: 15, height: 15, viewBox: "0 0 28 28", fill: "none", "aria-hidden": "true" },
@@ -2590,7 +2817,93 @@
             ),
             el(
               "div",
-              { class: `mock-viewport ${state.articleEnabled ? "" : "pi-trans-hidden"}` },
+              {
+                class: `mock-viewport ${state.articleEnabled ? "" : "pi-trans-hidden"}`,
+                "data-pi-display-mode": curMode,
+                onclick: () => {
+                  if (state.contextMenu) {
+                    state.contextMenu = null;
+                    render();
+                  }
+                },
+                oncontextmenu: (e) => {
+                  e.preventDefault();
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const x = Math.max(12, Math.min(rect.width - 236, Math.round(e.clientX - rect.left)));
+                  const y = Math.max(12, Math.min(rect.height - 210, Math.round(e.clientY - rect.top)));
+                  state.contextMenu = { x, y };
+                  render();
+                },
+              },
+              // Interactive right-click context menu
+              state.contextMenu
+                ? el(
+                    "div",
+                    {
+                      class: "ctx-menu",
+                      role: "menu",
+                      style: `left:${state.contextMenu.x}px;top:${state.contextMenu.y}px;`,
+                      onclick: (e) => e.stopPropagation(),
+                    },
+                    el("div", { class: "ctx-head", text: "Pi 网页翻译" }),
+                    el(
+                      "button",
+                      {
+                        type: "button",
+                        role: "menuitem",
+                        class: "ctx-item",
+                        onclick: () => {
+                          state.articleEnabled = !state.articleEnabled;
+                          if (state.articleEnabled) state.bannerDismissed = true;
+                          state.contextMenu = null;
+                          render();
+                        },
+                      },
+                      el("span", { class: "ctx-radio", text: state.articleEnabled ? "✓" : "" }),
+                      state.articleEnabled ? "隐藏当前页翻译" : "开启当前页翻译"
+                    ),
+                    el("div", { class: "ctx-sep" }),
+                    el(
+                      "button",
+                      {
+                        type: "button",
+                        role: "menuitemradio",
+                        "aria-checked": String(curMode === "bilingual"),
+                        class: "ctx-item",
+                        onclick: () => applyMenuMode("bilingual"),
+                      },
+                      el("span", { class: "ctx-radio", text: curMode === "bilingual" ? "●" : "○" }),
+                      "双语对照"
+                    ),
+                    el(
+                      "button",
+                      {
+                        type: "button",
+                        role: "menuitemradio",
+                        "aria-checked": String(curMode === "replace"),
+                        class: "ctx-item",
+                        onclick: () => applyMenuMode("replace"),
+                      },
+                      el("span", { class: "ctx-radio", text: curMode === "replace" ? "●" : "○" }),
+                      "仅译文（覆盖原文）"
+                    ),
+                    el("div", { class: "ctx-sep" }),
+                    el(
+                      "button",
+                      {
+                        type: "button",
+                        role: "menuitem",
+                        class: "ctx-item",
+                        onclick: () => {
+                          state.contextMenu = null;
+                          jumpToSettingsFromBanner("model");
+                        },
+                      },
+                      el("span", { class: "ctx-radio", text: "" }),
+                      "打开翻译设置…"
+                    )
+                  )
+                : null,
               // Exact floating .pi-trans-error-banner (unaffected by .pi-trans-hidden)
               showBanner
                 ? el(
@@ -2624,18 +2937,20 @@
               el(
                 "article",
                 { class: "mock-article" },
-                el("div", { class: "mock-eyebrow", text: "Engineering Notes · Reading Time 6 min" }),
+                el("div", { class: "mock-eyebrow", text: `Engineering Notes · 当前模式：${!state.articleEnabled ? "原文（已隐藏译文）" : curMode === "replace" ? "仅译文（覆盖原文）" : "双语对照"}` }),
                 el(
                   "h2",
-                  null,
+                  { "data-pi-trans-has-node": "1", style: "--pi-orig-fs:24px;--pi-orig-lh:30px;" },
                   "Designing a Stateless Local Translation Bridge",
                   el("span", { class: "pi-trans-node", translate: "no", text: "设计无状态的本地翻译桥接服务" })
                 ),
                 el(
                   "p",
-                  null,
-                  "Instead of embedding provider credentials inside the browser extension, requests are forwarded from the MV3 service worker to a loopback-only HTTP server. Every batch runs inside an isolated empty directory and exits immediately after emitting structured JSON.",
-                  el("span", { class: "pi-trans-node", translate: "no", text: "无需在浏览器扩展中嵌入模型凭据，请求由 MV3 Service Worker 转发至仅监听回环地址的 HTTP 服务。每个批次均在隔离的空目录中执行，输出结构化 JSON 后立即退出。" })
+                  { "data-pi-trans-has-node": "1", style: "--pi-orig-fs:15px;--pi-orig-lh:25.2px;" },
+                  "Instead of embedding provider credentials inside the browser extension, requests are forwarded from the ",
+                  el("a", { class: "mock-link", href: "#mv3", onclick: (e) => e.preventDefault(), text: "MV3 service worker" }),
+                  " to a loopback-only HTTP server. Every batch runs inside an isolated empty directory and exits immediately.",
+                  el("span", { class: "pi-trans-node", translate: "no", text: "无需在浏览器扩展中嵌入模型凭据，请求由 MV3 Service Worker 转发至仅监听回环地址的 HTTP 服务。每个批次均在隔离的空目录中执行，完成后立即退出。" })
                 ),
                 el(
                   "div",
@@ -2644,23 +2959,27 @@
                   el("pre", null, el("code", { text: 'pi --print --no-session --no-tools --thinking off \\\n   --provider minimax-cn --model MiniMax-M3.1-Flash' }))
                 ),
                 el(
-                  "p",
+                  "ul",
                   null,
-                  "When a selected model becomes unavailable—for instance after logging out or revoking credentials—silent fallback hides the failure and changes output quality unexpectedly. Failing fast with an explicit banner keeps behavior predictable.",
-                  el("span", { class: "pi-trans-node", translate: "no", text: "当所选模型不可用时（例如登出或撤销凭据），静默回退会掩盖故障并悄然改变译文质量。通过明确报错条快速失败可让行为保持可预期。" })
+                  el(
+                    "li",
+                    { "data-pi-trans-has-node": "1", style: "--pi-orig-fs:14.5px;--pi-orig-lh:23.9px;" },
+                    "Original child nodes are never moved or deleted, preventing React reconciliation crashes.",
+                    el("span", { class: "pi-trans-node", translate: "no", text: "原始子节点零移动、零删除，彻底规避 React 协调崩溃，且列表项目符号完整保留。" })
+                  )
                 ),
                 el(
                   "div",
                   { class: "pending-para" },
-                  el("div", { text: "Below the fold paragraphs are observed lazily with a 450px root margin and grouped into micro-batches of up to 20 segments or 3,000 characters." }),
+                  el("div", { text: "Untranslated paragraphs without a translation node always stay visible in original English, even in replace mode." }),
                   el("span", {
                     class: "pending-tag",
                     "data-tone": isCircuitBroken && showBanner ? "error" : "normal",
                     text: isCircuitBroken && showBanner
                       ? "已触发致命错误熔断 · 暂停后续入队与滚动请求"
                       : state.articleEnabled
-                        ? "视区预加载待译 · 未熔断"
-                        : "当前页译文已隐藏（按 Alt+T 可瞬间恢复）",
+                        ? "未译段落无 data-pi-trans-has-node · 仅译文模式下绝不白屏"
+                        : "当前页译文已隐藏（右键菜单可瞬间恢复）",
                   })
                 )
               )

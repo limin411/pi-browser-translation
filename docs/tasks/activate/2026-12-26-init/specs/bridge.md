@@ -2,7 +2,7 @@
 
 [总览](../README.md) · [总契约与 ADR](../SPEC.md) · [跨浏览器扩展子契约](extension.md) · [计划与验收](../PLAN.md)
 
-**DRAFT r4 · 2026-12-26** · 对应实施阶段 `S1`（仅改 `bridge/`、`scripts/install-launchd.ts` 与对应测试，遵循 [SPEC.md](../SPEC.md) `D01`、`D04–D07`、`D09–D10`、`P1–P6`）。
+**DRAFT r5 · 2026-12-26** · 对应实施阶段 `S1`（仅改 `bridge/`、`scripts/install-launchd.ts` 与对应测试，遵循 [SPEC.md](../SPEC.md) `D01`、`D04–D07`、`D10–D11`、`P1–P6`）。
 
 ---
 
@@ -94,7 +94,7 @@
 
 ---
 
-## 5. macOS `launchd` 自启契约（`D10` · `P2` · `P6`）
+## 5. macOS `launchd` 自启契约（`D11` · `P2` · `P6`）
 
 - 提供零依赖脚本 `scripts/install-launchd.ts`（支持 `--dry-run` 仅打印/校验 XML、支持 `--out <path>` 便于离线测试）：
   - 自动定位本机 `bun`、`pi`、`node` 真实路径，拼装 `PATH` 必含 `dirname(pi)`（本机 `/Users/lijiamin/.npm-global/bin`）、`dirname(node)`（本机 `/usr/local/bin`）、`dirname(bun)`（本机 `/Users/lijiamin/.bun/bin`）及系统标准路径；

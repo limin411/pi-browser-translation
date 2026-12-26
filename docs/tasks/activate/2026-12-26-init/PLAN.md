@@ -1,8 +1,8 @@
-# Pi Browser Translation 实施计划与验收矩阵（DRAFT · r4）
+# Pi Browser Translation 实施计划与验收矩阵（DRAFT · r5）
 
-[总览](README.md) · [总契约与 ADR](SPEC.md) · [本地桥接子契约](specs/bridge.md) · [跨浏览器扩展子契约](specs/extension.md) · [交互原型 v1](prototype/v1/README.md) · [最新修订 r4](changelog/r4.md) · [任务索引](../../README.md)
+[总览](README.md) · [总契约与 ADR](SPEC.md) · [本地桥接子契约](specs/bridge.md) · [跨浏览器扩展子契约](specs/extension.md) · [交互原型 v1](prototype/v1/README.md) · [最新修订 r5](changelog/r5.md) · [任务索引](../../README.md)
 
-**2026-12-26 · DRAFT r4（待复核 [SPEC.md §1](SPEC.md#1-架构决策轻量-adr) 批准冻结后按 `S1 → S2 → S3 → S4` 实施；基线环境 macOS `27.2.1` / Bun `1.3.14` / Node `v24.16.0` / Pi `1.11.0` / Chrome `159`，初估合计 `1–1.5` 人日）。**
+**2026-12-26 · DRAFT r5（待复核 [SPEC.md §1](SPEC.md#1-架构决策轻量-adr) 批准冻结后按 `S1 → S2 → S3 → S4` 实施；基线环境 macOS `27.2.1` / Bun `1.3.14` / Node `v24.16.0` / Pi `1.11.0` / Chrome `159`，初估合计 `1–1.5` 人日）。**
 
 ---
 
@@ -12,11 +12,11 @@
 |---|---|---|
 | `bridge/{config,models,protocol,cache,pi-runner,server}.ts` | **新增** | [specs/bridge.md §1–§4](specs/bridge.md)：零依赖零密钥本地桥接、`Host`+`X-Pi-Bridge: 1`+多浏览器 `Origin` 防护、`GET /models` 清单、必填显式 `model` + `--thinking off` 最低档位 + 零回退、模型隔离 LRU、`504` 超时映射 |
 | `scripts/install-launchd.ts` | **新增** | [specs/bridge.md §5](specs/bridge.md)：自动探测本机 `bun`/`pi`/`node` 路径生成合法 `launchd` plist（含 `--dry-run` / `--out`，免密钥免硬编码模型） |
-| `extension/core/{adapter,protocol,dom-extractor,batch-queue,renderer,background-app,content-app,options-app}.js` | **新增** | [specs/extension.md §1–§3](specs/extension.md)：零浏览器 API 共享核心、极简设置页（端口 + 必选模型 + 目标语言）、页面悬浮报错条 + 致命错误熔断、XSS-safe 渲染 |
-| `extension/adapters/chrome/{manifest.json,adapter.js,background.js,content.js,options.html,options.js}` | **新增** | [specs/extension.md §4](specs/extension.md)：Chrome MV3 薄适配层（含 `openOptionsPage`）与最小权限清单 |
+| `extension/core/{adapter,protocol,dom-extractor,batch-queue,renderer,background-app,content-app,options-app}.js` | **新增** | [specs/extension.md §1–§3](specs/extension.md)：零浏览器 API 共享核心、极简设置页（端口 + 必选模型 + 显示模式 + 目标语言）、右键菜单编排、非破坏性双语/仅译文 CSS 渲染、页面悬浮报错条 + 致命错误熔断 |
+| `extension/adapters/chrome/{manifest.json,adapter.js,background.js,content.js,options.html,options.js}` | **新增** | [specs/extension.md §4](specs/extension.md)：Chrome MV3 薄适配层（`contextMenus` + `storage.onChanged` + `openOptionsPage`，零 `commands` 快捷键） |
 | `scripts/build-extension.ts` | **新增** | [specs/extension.md §5](specs/extension.md)：`Bun.build` 零依赖装配脚手架，输出 `dist/chrome/`（预留 `--target` 多浏览器扩展口） |
 | `tests/{bridge,models,protocol,core,build,launchd}.test.ts` + `tests/fixtures/mock-pi.sh` | **新增** | 覆盖离线门禁 `W01–W10`（全离线 `bun test`，零联网、零模型费用） |
-| `README.md` | **新增** | 仓库根说明：一键启动、Chrome 加载、设置页选模与 `launchd` 说明（`.gitignore` 已于 `46ff3e1` 落盘） |
+| `README.md` | **新增** | 仓库根说明：一键启动、Chrome 加载、设置页选模、右键菜单使用与 `launchd` 说明（`.gitignore` 已于 `46ff3e1` 落盘） |
 | `docs/tasks/README.md` + 同目录 `VERIFICATION.md` | S3–S4 更新/新增 | 更新验收状态与证据；若后续归档至 `docs/tasks/archive/2026-12/`（深度 `+1`），须先为本目录父级相对链接补一层 `../` |
 
 ---
@@ -42,8 +42,8 @@
 | **W04** | 模型隔离缓存、并发、容错与超时/运行期报错分类测试（切换 `modelA`/`modelB` 同文翻译、`Semaphore(2)` 4 并发、围栏 JSON、部分缺失 ID、超长请求体 `>64 KiB`、Mock `sleep` 超时、Mock 鉴权/模型下线失败） | 同模型命中缓存 `0` 次拉起进程，换模型不串用旧缓存；并发峰值 `<= 2`；围栏 JSON 正常解析；缺失 ID 不写缓存；超限返回 `413`；超时精确返回 `504 TIMEOUT` 并释放信号量；运行期鉴权失败返回 `502 AUTH_ERROR`、模型下线返回 `422 MODEL_UNAVAILABLE`，全程零静默回退 |
 | **W05** | 静态边界扫描仓库 | `extension/core/**` 零命中 `\b(chrome|browser)\.`；全仓库无第三方依赖安装目录（无 `node_modules`），无 `innerHTML` / `insertAdjacentHTML` 调用 |
 | **W06** | `dom-extractor.js` 离线单测（含 `pre`/`code`/`svg`/`.notranslate`/`.pi-trans-node`/`.pi-trans-error-banner`、隐藏节点、纯中文段落、`<8` 字符、纯数字标点、`>3000` 字符超长段落） | 全部跳过规则精确命中；含 `.pi-trans-node` 的元素克隆去重后仅提取干净原文；中文目标语言跳过纯中文段；超长段受控处理不破坏批预算 |
-| **W07** | `batch-queue.js`、`renderer.js` 与 `options-app.js` 离线单测 | ① 精确按 `20 段` / `3000 字符` / `180ms` 发车，关闭翻译清空队列并丢弃过期响应；② 恶意 `<img onerror=alert(1)>` 译文与错误信息经 `textContent` 写入后零 HTML 子元素注入；③ 收到 `MODEL_UNAVAILABLE` / `MODEL_NOT_SELECTED` / `AUTH_ERROR` / `ORIGIN_DENIED` / `BRIDGE_UNREACHABLE` 时渲染页面悬浮报错条（含「打开设置」触发 `OPEN_OPTIONS`）并**立即熔断队列**不再继续发车；④ 设置页未选模型阻断保存，已存模型失活时标红显示 `（当前不可用）` |
-| **W08** | 运行 `bun run scripts/build-extension.ts --target chrome --out <tmpDir>` 并校验产物 | 退出码 `0`；产物包含 `manifest.json`、`background.js`、`content.js`、`options.html`、`options.js`；`manifest.json` 合法 MV3 且权限严格限定 `["storage","activeTab"]` + `["http://127.0.0.1/*"]`；`content.js` 无顶层 `import`/`export`；未知 `--target` 报错退出 `1` |
+| **W07** | `batch-queue.js`、`renderer.js`、`background-app.js` 与 `options-app.js` 离线单测 | ① 精确按 `20 段` / `3000 字符` / `180ms` 发车，关闭翻译清空队列并丢弃过期响应；② 恶意 `<img onerror=alert(1)>` 译文与错误信息经 `textContent` 写入后零 HTML 子元素注入；③ `replace` 模式不移动/删除任何原始子节点（仅设 `data-pi-trans-has-node="1"` 与 `--pi-orig-fs`/`--pi-orig-lh`），空译文/未译节点不打 `data-pi-trans-has-node`；④ 收到致命错误码渲染页面悬浮报错条（含「打开设置」）并立即熔断队列；⑤ 右键菜单注册/点击（`toggle` / `bilingual` / `replace` / `open-options`）与 `storage.onChanged` 双向同步正常；⑥ 设置页未选模型阻断保存，失活模型标红 `（当前不可用）` |
+| **W08** | 运行 `bun run scripts/build-extension.ts --target chrome --out <tmpDir>` 并校验产物 | 退出码 `0`；产物包含 `manifest.json`、`background.js`、`content.js`、`options.html`、`options.js`；`manifest.json` 合法 MV3，权限严格限定 `["storage","activeTab","contextMenus"]` + `["http://127.0.0.1/*"]` 且**不含 `commands` 字段**；`content.js` 无顶层 `import`/`export`；未知 `--target` 报错退出 `1` |
 | **W09** | 运行 `bun run scripts/install-launchd.ts --dry-run --out <tmpPlist>` 并用系统 `plutil -lint` 校验 | `plutil -lint` 退出码 `0`；plist 内 `PATH` 包含本机 `dirname(which pi)`（`~/.npm-global/bin`）、`dirname(which node)`（`/usr/local/bin`）与 `dirname(which bun)`（`~/.bun/bin`），`PI_BIN` 指向可执行文件，不含密钥、模型或代理环境变量 |
 | **W10** | 扫描 `docs/tasks/README.md`、本任务目录及根 `README.md` 全部相对 Markdown 链接 | 全部相对链接目标文件真实存在，零断链 |
 
@@ -52,10 +52,10 @@
 ## 4. 真机冒烟（`S01–S06`）与验收记录模板
 
 - **真机冒烟（Chrome `159` + 本机 Pi `1.11.0`，`PI_OFFLINE=1`）**：
-  - **`S01`（免密钥开箱连接与显式选模）**：直接 `bun run bridge/server.ts` 启动桥接，Chrome 加载 `dist/chrome/` 并打开设置页，确认**无需填任何密钥**自动连上桥接并列出本机 9 个可用模型（无“自动默认”项）；显式选定 `deepseek/deepseek-flash`（或 `minimax-cn/MiniMax-M3.1-Flash`）并保存；
-  - **`S02`（英文长文双语阅读）**：打开一篇带代码块的英文技术文档（HTTPS 站点），按 `Alt+T` 开启翻译，确认代码块不被翻译、正文按大微批出现双语对照且二次 `Alt+T` 瞬间隐显；
-  - **`S03`（模型不可用页面报错 + 熔断 + 切模恢复）**：将设置改为不存在/不可用模型（或未选模型）触发翻译，确认网页右上角立即弹出清晰报错条、滚动页面不再刷屏报错、点击「打开设置」直达设置页；切换为另一可用模型后再次翻译，确认返回新模型译文且未串用旧模型缓存；
-  - **`S04`（中文页面零误耗）**：在纯中文页面按 `Alt+T`，确认桥接日志几乎零子进程拉起；
+  - **`S01`（免密钥开箱连接与显式选模）**：直接 `bun run bridge/server.ts` 启动桥接，Chrome 加载 `dist/chrome/`，点击工具栏扩展图标直达设置页，确认无需密钥自动拉出本机 9 个可用模型；显式选定 `deepseek/deepseek-flash`（或 `minimax-cn/MiniMax-M3.1-Flash`）与默认显示模式并保存；
+  - **`S02`（右键菜单双语 / 仅译文无损切换）**：打开带代码块、标题、列表与行内 `<a>` 链接的英文技术文档（HTTPS 站点），右键 `Pi 网页翻译` → `开启 / 隐藏当前页翻译`，确认代码块不被翻译、正文双语对照；右键切至 `仅译文（覆盖原文）`，确认 0ms 零重译切为仅译文且标题字号/列表符号保持原排版；切回 `双语对照` 或隐藏翻译，确认原段落与行内链接 100% 无损恢复，React/SPA 页面无报错；
+  - **`S03`（模型不可用页面报错 + 熔断 + 切模恢复）**：将设置改为不存在/不可用模型（或未选模型）后右键开启翻译，确认网页右上角立即弹出报错条、滚动页面不刷屏、点击「打开设置」直达设置页；切换为另一可用模型后再次翻译，确认返回新模型译文且未串用旧缓存；
+  - **`S04`（中文页面零误耗）**：在纯中文页面右键开启翻译，确认桥接日志几乎零子进程拉起；
   - **`S05`（网页拦截与扩展 ID 锁定验证）**：在普通网页 DevTools Console 尝试 `fetch("http://127.0.0.1:18923/translate", ...)`（无论带不带 `X-Pi-Bridge: 1`），确认均被 CORS / `403 ORIGIN_DENIED` 拦截；配置 `PI_ALLOWED_ORIGINS` 锁定 Chrome 扩展 ID 后扩展仍正常工作；
   - **`S06`（`launchd` 后台自启，可选）**：加载生成的 plist，确认终端外后台服务启动自检通过、`GET /health` 与 `GET /models` 正常响应且无僵尸 `pi` 子进程残留。
 - **`VERIFICATION.md` 模板（S3–S4 完成后同目录新建）**：
