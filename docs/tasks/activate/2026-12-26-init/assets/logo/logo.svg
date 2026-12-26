@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="pi-mushroom-cap" x1="18" y1="14" x2="110" y2="76" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0EA5E9"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="pi-mushroom-stem" x1="64" y1="81" x2="64" y2="114" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#B6C4D8"/>
+      <stop offset="100%" stop-color="#8396B2"/>
+    </linearGradient>
+  </defs>
+  <path d="M16 63.5C16 33.8 37.2 14 64 14C90.8 14 112 33.8 112 63.5C112 71.5 105.4 76.6 96.8 75.4C86.4 74 75.4 73.2 64 73.2C52.6 73.2 41.6 74 31.2 75.4C22.6 76.6 16 71.5 16 63.5Z" fill="url(#pi-mushroom-cap)"/>
+  <path d="M35.5 41.8C40.8 32.8 50.4 27.6 60.8 26.6" stroke="#FFFFFF" stroke-width="6.8" stroke-linecap="round" stroke-opacity="0.38"/>
+  <path d="M48 86.2C48 83.6 50.1 81.5 52.7 81.5H75.3C77.9 81.5 80 83.6 80 86.2L83.2 99.6C84.8 106.5 79.6 113 72.5 113H55.5C48.4 113 43.2 106.5 44.8 99.6L48 86.2Z" fill="url(#pi-mushroom-stem)"/>
+</svg>

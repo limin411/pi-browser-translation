@@ -1,8 +1,8 @@
-# Pi Browser Translation 总契约与架构决策（DRAFT · r6）
+# Pi Browser Translation 总契约与架构决策（DRAFT · r7）
 
-[总览](README.md) · [本地桥接子契约](specs/bridge.md) · [跨浏览器扩展子契约](specs/extension.md) · [计划与验收](PLAN.md) · [交互原型 v1](prototype/v1/README.md) · [最新修订 r6](changelog/r6.md) · [任务索引](../../README.md)
+[总览](README.md) · [本地桥接子契约](specs/bridge.md) · [跨浏览器扩展子契约](specs/extension.md) · [计划与验收](PLAN.md) · [Logo 规范](assets/logo/README.md) · [交互原型 v1](prototype/v1/README.md) · [最新修订 r7](changelog/r7.md) · [任务索引](../../README.md)
 
-**2026-12-26 · DRAFT r6（待复核拍板后冻结实施；子模块契约下钻至 [specs/bridge.md](specs/bridge.md) 与 [specs/extension.md](specs/extension.md)，分阶段路线、授权测试模型与验收门禁见 [PLAN.md](PLAN.md)）。**
+**2026-12-26 · DRAFT r7（待复核拍板后冻结实施；子模块契约下钻至 [specs/bridge.md](specs/bridge.md) 与 [specs/extension.md](specs/extension.md)，分阶段路线、授权测试模型与验收门禁见 [PLAN.md](PLAN.md)）。**
 
 ---
 

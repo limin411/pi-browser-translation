@@ -1,6 +1,6 @@
-# Settings 高保真交互原型 · v1（已同步 `r5` 契约）
+# Settings 高保真交互原型 · v1（已同步 `r7` 契约与蘑菇 Logo）
 
-[返回任务总览](../../README.md) · [跨浏览器扩展子契约](../../specs/extension.md) · [本地桥接子契约](../../specs/bridge.md)
+[返回任务总览](../../README.md) · [Logo 规范](../../assets/logo/README.md) · [跨浏览器扩展子契约](../../specs/extension.md) · [本地桥接子契约](../../specs/bridge.md)
 
 **零外部依赖单文件原型**：直接用浏览器双击打开 [index.html](index.html)（支持 `file://` 离线运行，无 CDN / 无 `node_modules` / 无 `innerHTML`）。
 
@@ -9,6 +9,7 @@
 顶部虚线工具栏为**原型模拟控制台**（与下方真实扩展 UI 视觉隔离），可一键切换以下全部契约状态：
 
 1. **极简设置页视图**（对应 `options.html` + `options-app.js`）：
+   - 品牌头与页面 `favicon` 已同步简约蘑菇 Logo（见 [assets/logo](../../assets/logo/README.md)），模拟右键菜单头部亦预览 `16px` 级别图标效果
    - `本地端口`（`1024–65535` 校验 + 实时回环地址预览）+ 免密钥零配置防护只读说明（`Host` + `X-Pi-Bridge: 1` + 扩展 `Origin` 白名单）
    - `翻译模型 *`（**无“默认/自动”选项**；内置 2026-12-26 实测的本机 Pi `1.11.0` 全部 9 个可用模型元数据；打开即自动拉取，支持「刷新模型列表」）
    - `思考强度`只读锁定行（固定 `--thinking off`，说明由 Pi 自动收敛至最低支持档位）

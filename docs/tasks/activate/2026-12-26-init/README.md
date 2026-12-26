@@ -1,8 +1,8 @@
 # Pi Browser Translation：轻量网页纯文本双语翻译系统（Chrome 首发）
 
-**DRAFT r6 · 待批准冻结实施 · 2026-12-26** · 修订链：[r1](changelog/r1.md) → [r2](changelog/r2.md) → [r3](changelog/r3.md) → [r4](changelog/r4.md) → [r5](changelog/r5.md) → [r6](changelog/r6.md)（已完成 [Settings 交互原型 v1](prototype/v1/README.md)，尚未创建业务源码与构建产物）
+**DRAFT r7 · 待批准冻结实施 · 2026-12-26** · 修订链：[r1](changelog/r1.md) → [r2](changelog/r2.md) → [r3](changelog/r3.md) → [r4](changelog/r4.md) → [r5](changelog/r5.md) → [r6](changelog/r6.md) → [r7](changelog/r7.md)（已完成简约蘑菇 [Logo 设计与图标包](assets/logo/README.md) 与 [Settings 交互原型 v1](prototype/v1/README.md)，尚未创建业务源码与构建产物）
 
-[总契约与 ADR](SPEC.md) · [本地桥接子契约](specs/bridge.md) · [跨浏览器扩展子契约](specs/extension.md) · [计划与验收](PLAN.md) · [交互原型 v1](prototype/v1/README.md) · [任务索引](../../README.md)
+[总契约与 ADR](SPEC.md) · [本地桥接子契约](specs/bridge.md) · [跨浏览器扩展子契约](specs/extension.md) · [计划与验收](PLAN.md) · [Logo 规范](assets/logo/README.md) · [交互原型 v1](prototype/v1/README.md) · [任务索引](../../README.md)
 
 > [!NOTE]
 > **零第三方 npm 依赖 + 免密钥零配置 + 显式选模 / 最低思考 + 双语/仅译文无损切换 + 纯右键菜单触发（Chrome 首发）**：仅依赖本机 Bun `1.3.14` 原生能力与全局 Pi `1.11.0` CLI（按需 `pi --print`，闲时零常驻进程）；本地回环免共享密钥（`Host` + `X-Pi-Bridge: 1` + 扩展 `Origin` 白名单）；支持「双语对照」与「仅译文（覆盖原文）」两种显示模式（非破坏性 CSS 0ms 无损切换，不破坏 React/Vue DOM）；**不注册任何全局快捷键**，全部页面控制收口在网页右键菜单；**当前阶段仅交付 Chrome MV3**。
@@ -30,8 +30,9 @@
 ## 按需阅读指南（Progressive Disclosure）
 
 - **拍板决策与本机实测约束**：读 [SPEC.md](SPEC.md)（`D01–D11` 轻量 ADR、本机 `P1–P8` 实测约束、全局不变量与多浏览器 Wave 2+ 边界）。
+- **查看简约蘑菇 Logo 与 Chrome 图标规范**：打开 [assets/logo/README.md](assets/logo/README.md)（预览图 [preview.png](assets/logo/preview.png)）。
 - **直观体验设置页、右键菜单与双语/仅译文切换**：打开 [prototype/v1/index.html](prototype/v1/index.html)（说明见 [prototype/v1/README.md](prototype/v1/README.md)）。
 - **执行 S1（本地桥接与 `launchd`）**：仅需读 [specs/bridge.md](specs/bridge.md) + [PLAN.md](PLAN.md) `W01–W04`、`W09`。
 - **执行 S2（共享 Core + Chrome Adapter + 构建）**：仅需读 [specs/extension.md](specs/extension.md) + [PLAN.md](PLAN.md) `W05–W08`。
 - **执行 S3–S4（全门禁与 Chrome 159 真机冒烟）**：读 [PLAN.md](PLAN.md) `W01–W10`、`S01–S06` 与 `VERIFICATION.md` 模板。
-- **追溯历史审计与修订原因**：按需查阅 [changelog/r1.md](changelog/r1.md) → [r6.md](changelog/r6.md)（实施过程无需读取）。
+- **追溯历史审计与修订原因**：按需查阅 [changelog/r1.md](changelog/r1.md) → [r7.md](changelog/r7.md)（实施过程无需读取）。

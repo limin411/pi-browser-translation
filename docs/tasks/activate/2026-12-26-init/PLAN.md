@@ -1,8 +1,8 @@
-# Pi Browser Translation 实施计划与验收矩阵（DRAFT · r6）
+# Pi Browser Translation 实施计划与验收矩阵（DRAFT · r7）
 
-[总览](README.md) · [总契约与 ADR](SPEC.md) · [本地桥接子契约](specs/bridge.md) · [跨浏览器扩展子契约](specs/extension.md) · [交互原型 v1](prototype/v1/README.md) · [最新修订 r6](changelog/r6.md) · [任务索引](../../README.md)
+[总览](README.md) · [总契约与 ADR](SPEC.md) · [本地桥接子契约](specs/bridge.md) · [跨浏览器扩展子契约](specs/extension.md) · [Logo 规范](assets/logo/README.md) · [交互原型 v1](prototype/v1/README.md) · [最新修订 r7](changelog/r7.md) · [任务索引](../../README.md)
 
-**2026-12-26 · DRAFT r6（待复核 [SPEC.md §1](SPEC.md#1-架构决策轻量-adr) 批准冻结后按 `S1 → S2 → S3 → S4` 实施；基线环境 macOS `27.2.1` / Bun `1.3.14` / Node `v24.16.0` / Pi `1.11.0` / Chrome `159`，初估合计 `1–1.5` 人日；真机测试验证已获授权使用 `minimax-cn/MiniMax-M3.1-Flash`，详见 [§4](#4-真机冒烟s01s06与验收记录模板)）。**
+**2026-12-26 · DRAFT r7（待复核 [SPEC.md §1](SPEC.md#1-架构决策轻量-adr) 批准冻结后按 `S1 → S2 → S3 → S4` 实施；基线环境 macOS `27.2.1` / Bun `1.3.14` / Node `v24.16.0` / Pi `1.11.0` / Chrome `159`，初估合计 `1–1.5` 人日；真机测试验证已获授权使用 `minimax-cn/MiniMax-M3.1-Flash`，详见 [§4](#4-真机冒烟s01s06与验收记录模板)）。**
 
 ---
 
@@ -13,7 +13,7 @@
 | `bridge/{config,models,protocol,cache,pi-runner,server}.ts` | **新增** | [specs/bridge.md §1–§4](specs/bridge.md)：零依赖零密钥本地桥接、`Host`+`X-Pi-Bridge: 1`+多浏览器 `Origin` 防护、`GET /models` 清单、必填显式 `model` + `--thinking off` 最低档位 + 零回退、模型隔离 LRU、`504` 超时映射 |
 | `scripts/install-launchd.ts` | **新增** | [specs/bridge.md §5](specs/bridge.md)：自动探测本机 `bun`/`pi`/`node` 路径生成合法 `launchd` plist（含 `--dry-run` / `--out`，免密钥免硬编码模型） |
 | `extension/core/{adapter,protocol,dom-extractor,batch-queue,renderer,background-app,content-app,options-app}.js` | **新增** | [specs/extension.md §1–§3](specs/extension.md)：零浏览器 API 共享核心、极简设置页（端口 + 必选模型 + 显示模式 + 目标语言）、右键菜单编排、非破坏性双语/仅译文 CSS 渲染、页面悬浮报错条 + 致命错误熔断 |
-| `extension/adapters/chrome/{manifest.json,adapter.js,background.js,content.js,options.html,options.js}` | **新增** | [specs/extension.md §4](specs/extension.md)：Chrome MV3 薄适配层（`contextMenus` + `storage.onChanged` + `openOptionsPage`，零 `commands` 快捷键） |
+| `extension/adapters/chrome/{manifest.json,adapter.js,background.js,content.js,options.html,options.js,icons/}` | **新增** | [specs/extension.md §4](specs/extension.md)：Chrome MV3 薄适配层（`contextMenus` + `storage.onChanged` + `openOptionsPage`，零 `commands` 快捷键）与源自 [assets/logo](assets/logo/README.md) 的 `icon-{16,32,48,128}.png` |
 | `scripts/build-extension.ts` | **新增** | [specs/extension.md §5](specs/extension.md)：`Bun.build` 零依赖装配脚手架，输出 `dist/chrome/`（预留 `--target` 多浏览器扩展口） |
 | `tests/{bridge,models,protocol,core,build,launchd}.test.ts` + `tests/fixtures/mock-pi.sh` | **新增** | 覆盖离线门禁 `W01–W10`（全离线 `bun test`，零联网、零模型费用） |
 | `README.md` | **新增** | 仓库根说明：一键启动、Chrome 加载、设置页选模、右键菜单使用与 `launchd` 说明（`.gitignore` 已于 `46ff3e1` 落盘） |
@@ -43,7 +43,7 @@
 | **W05** | 静态边界扫描仓库 | `extension/core/**` 零命中 `\b(chrome|browser)\.`；全仓库无第三方依赖安装目录（无 `node_modules`），无 `innerHTML` / `insertAdjacentHTML` 调用 |
 | **W06** | `dom-extractor.js` 离线单测（含 `pre`/`code`/`svg`/`.notranslate`/`.pi-trans-node`/`.pi-trans-error-banner`、隐藏节点、纯中文段落、`<8` 字符、纯数字标点、`>3000` 字符超长段落） | 全部跳过规则精确命中；含 `.pi-trans-node` 的元素克隆去重后仅提取干净原文；中文目标语言跳过纯中文段；超长段受控处理不破坏批预算 |
 | **W07** | `batch-queue.js`、`renderer.js`、`background-app.js` 与 `options-app.js` 离线单测 | ① 精确按 `20 段` / `3000 字符` / `180ms` 发车，关闭翻译清空队列并丢弃过期响应；② 恶意 `<img onerror=alert(1)>` 译文与错误信息经 `textContent` 写入后零 HTML 子元素注入；③ `replace` 模式不移动/删除任何原始子节点（仅设 `data-pi-trans-has-node="1"` 与 `--pi-orig-fs`/`--pi-orig-lh`），空译文/未译节点不打 `data-pi-trans-has-node`；④ 收到致命错误码渲染页面悬浮报错条（含「打开设置」）并立即熔断队列；⑤ 右键菜单注册/点击（`toggle` / `bilingual` / `replace` / `open-options`）与 `storage.onChanged` 双向同步正常；⑥ 设置页未选模型阻断保存，失活模型标红 `（当前不可用）` |
-| **W08** | 运行 `bun run scripts/build-extension.ts --target chrome --out <tmpDir>` 并校验产物 | 退出码 `0`；产物包含 `manifest.json`、`background.js`、`content.js`、`options.html`、`options.js`；`manifest.json` 合法 MV3，权限严格限定 `["storage","activeTab","contextMenus"]` + `["http://127.0.0.1/*"]` 且**不含 `commands` 字段**；`content.js` 无顶层 `import`/`export`；未知 `--target` 报错退出 `1` |
+| **W08** | 运行 `bun run scripts/build-extension.ts --target chrome --out <tmpDir>` 并校验产物 | 退出码 `0`；产物包含 `manifest.json`、`background.js`、`content.js`、`options.html`、`options.js` 与 `icons/icon-{16,32,48,128}.png`；`manifest.json` 合法 MV3，正确声明 `icons` 与 `action.default_icon`，权限严格限定 `["storage","activeTab","contextMenus"]` + `["http://127.0.0.1/*"]` 且**不含 `commands` 字段**；`content.js` 无顶层 `import`/`export`；未知 `--target` 报错退出 `1` |
 | **W09** | 运行 `bun run scripts/install-launchd.ts --dry-run --out <tmpPlist>` 并用系统 `plutil -lint` 校验 | `plutil -lint` 退出码 `0`；plist 内 `PATH` 包含本机 `dirname(which pi)`（`~/.npm-global/bin`）、`dirname(which node)`（`/usr/local/bin`）与 `dirname(which bun)`（`~/.bun/bin`），`PI_BIN` 指向可执行文件，不含密钥、模型或代理环境变量 |
 | **W10** | 扫描 `docs/tasks/README.md`、本任务目录及根 `README.md` 全部相对 Markdown 链接 | 全部相对链接目标文件真实存在，零断链 |
 

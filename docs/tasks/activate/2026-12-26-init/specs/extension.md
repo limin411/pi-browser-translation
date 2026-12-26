@@ -2,7 +2,7 @@
 
 [总览](../README.md) · [总契约与 ADR](../SPEC.md) · [本地桥接子契约](bridge.md) · [计划与验收](../PLAN.md)
 
-**DRAFT r5 · 2026-12-26** · 对应实施阶段 `S2`（仅改 `extension/core/`、`extension/adapters/chrome/`、`scripts/build-extension.ts` 与对应测试，遵循 [SPEC.md](../SPEC.md) `D02–D05`、`D07–D09`、`P7–P8`）。
+**DRAFT r7 · 2026-12-26** · 对应实施阶段 `S2`（仅改 `extension/core/`、`extension/adapters/chrome/`、`scripts/build-extension.ts` 与对应测试，遵循 [SPEC.md](../SPEC.md) `D02–D05`、`D07–D09`、`P7–P8` 与 [Logo 规范](../assets/logo/README.md)）。
 
 ---
 
@@ -112,7 +112,8 @@
   - `manifest_version: 3`、`name: "Pi Pure Translator"`、`version: "0.1.0"`；
   - `permissions: ["storage", "activeTab", "contextMenus"]`，`host_permissions: ["http://127.0.0.1/*"]`；
   - `background: { service_worker: "background.js", type: "module" }`；
-  - `action: { default_title: "Pi Pure Translator — 打开设置" }`；
+  - `icons: { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" }`（资产母版与配色见 [assets/logo](../assets/logo/README.md)）；
+  - `action: { default_title: "Pi Pure Translator — 打开设置", default_icon: { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" } }`；
   - **严禁声明 `commands` 字段**；
   - `options_ui: { page: "options.html", open_in_tab: true }`；
   - `content_scripts`: `matches: ["http://*/*", "https://*/*"]`，`js: ["content.js"]`，`run_at: "document_idle"`。
@@ -126,5 +127,5 @@
 - 打包规则（基于本机 Bun `1.3.14` 原生 `Bun.build`，零第三方依赖）：
   - `content.js`：`format: "iife"`、`target: "browser"`（确保产出无顶层 `import`/`export`，直接适配 Chrome MV3 `content_scripts`）；
   - `background.js` & `options.js`：`format: "esm"`、`target: "browser"`；
-  - 原样复制 `extension/adapters/chrome/manifest.json` 与 `options.html`（及后续图标资源）至 `dist/chrome/`。
+  - 原样复制 `extension/adapters/chrome/manifest.json`、`options.html` 与 `icons/icon-{16,32,48,128}.png`（源母版见 [assets/logo](../assets/logo/README.md)）至 `dist/chrome/`。
 - 输出目录 `dist/chrome/` 可直接在 Chrome `159` 的 `chrome://extensions/` 中点击「加载已解压的扩展程序」加载，无需任何额外构建工具。
