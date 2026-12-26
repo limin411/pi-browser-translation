@@ -11,24 +11,41 @@ export function buildCacheKey(modelId: string, targetLang: string, text: string)
 
 export class LRUCache implements TranslationCache {
   readonly capacity: number;
+  private readonly entries = new Map<string, string>();
 
   constructor(capacity = 2000) {
+    if (!Number.isInteger(capacity) || capacity < 1) {
+      throw new Error(`LRUCache capacity must be a positive integer, got ${String(capacity)}`);
+    }
     this.capacity = capacity;
   }
 
   get size(): number {
-    return 0;
+    return this.entries.size;
   }
 
-  get(_key: string): string | undefined {
-    throw new Error("Not implemented: bridge/cache.ts#LRUCache.get");
+  get(key: string): string | undefined {
+    const value = this.entries.get(key);
+    if (value === undefined) return undefined;
+    // Refresh recency by moving the key to the end of the Map insertion order.
+    this.entries.delete(key);
+    this.entries.set(key, value);
+    return value;
   }
 
-  set(_key: string, _value: string): void {
-    throw new Error("Not implemented: bridge/cache.ts#LRUCache.set");
+  set(key: string, value: string): void {
+    if (this.entries.has(key)) {
+      this.entries.delete(key);
+    }
+    this.entries.set(key, value);
+    while (this.entries.size > this.capacity) {
+      const oldest = this.entries.keys().next();
+      if (oldest.done) break;
+      this.entries.delete(oldest.value);
+    }
   }
 
   clear(): void {
-    throw new Error("Not implemented: bridge/cache.ts#LRUCache.clear");
+    this.entries.clear();
   }
 }
