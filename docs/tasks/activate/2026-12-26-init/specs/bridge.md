@@ -2,7 +2,7 @@
 
 [总览](../README.md) · [总契约与 ADR](../SPEC.md) · [跨浏览器扩展子契约](extension.md) · [计划与验收](../PLAN.md)
 
-**DRAFT r5 · 2026-12-26** · 对应实施阶段 `S1`（仅改 `bridge/`、`scripts/install-launchd.ts` 与对应测试，遵循 [SPEC.md](../SPEC.md) `D01`、`D04–D07`、`D10–D11`、`P1–P6`）。
+**DRAFT r8 · 2026-12-26** · 对应实施阶段 `S1`（仅改 `bridge/`、`scripts/install-launchd.ts` 与对应测试，遵循 [SPEC.md](../SPEC.md) `D01`、`D04–D07`、`D10–D11`、`P1–P6`、`P8`）。
 
 ---
 
@@ -26,7 +26,7 @@
 | `PI_BRIDGE_PORT` | `18923` | 合法整数 `1024–65535`，非法退出 `1` |
 | `PI_BIN` | `"pi"` | 可执行名或绝对路径（`launchd` 必须设本机真实绝对路径 `/Users/lijiamin/.npm-global/bin/pi`） |
 | `PI_OFFLINE` | `"1"` | 默认开启（仅 `"0"` / `"false"` 关闭），传 `--offline` 复用本机 `models-store.json` 加速冷启动（`P3`） |
-| `PI_ALLOWED_ORIGINS` | `""` | 可选，逗号分隔完整 Origin 列表（如 `chrome-extension://<id>,moz-extension://<uuid>`）；兼容单变量 `PI_ALLOWED_EXT_ID`（自动映射为 `chrome-extension://<id>`）；均为空时允许命中 `PI_ALLOWED_SCHEMES`（Wave 1 默认 `chrome-extension:`） |
+| `PI_ALLOWED_ORIGINS` | `""` | 可选，逗号分隔完整 Origin 列表（如双浏览器 `chrome-extension://<chrome-id>,chrome-extension://<ego-id>` 或跨内核 `moz-extension://<uuid>`）；兼容单变量 `PI_ALLOWED_EXT_ID`（仅映射**单个** `chrome-extension://<id>`，**Chrome 与 `ego lite` 同开且未固定 `"key"` 时须改用 `PI_ALLOWED_ORIGINS`**，否则另一端会收到 `403 ORIGIN_DENIED`）；均为空时允许命中 `PI_ALLOWED_SCHEMES`（Wave 1 默认 `chrome-extension:`，同时放行 Chrome 与 `ego lite`） |
 | `PI_SANDBOX_DIR` | `${HOME}/.cache/pi-browser-translation/sandbox` | 启动时 `mkdirSync(..., { recursive: true, mode: 0o700 })` + `chmodSync(..., 0o700)`，严禁使用共享 `/tmp` 固定目录 |
 | `PI_MAX_CONCURRENCY` | `2` | 并发子进程上限（`1–8`） |
 | `PI_CACHE_CAPACITY` | `2000` | 内存 LRU 条目上限 |
@@ -48,7 +48,7 @@
   3. **必填自定义头 `X-Pi-Bridge: 1`（防 `<form>`/`<img>`/`no-cors` 简单请求）**：所有非 `OPTIONS` 业务请求必须携带 `X-Pi-Bridge: 1`（非 CORS-safelisted 头，强制任意网页 `fetch` 进入带真实 `Origin` 的 CORS 预检）；缺失直接返回 `403`（`code: "ORIGIN_DENIED"`）。
   4. **按方法收紧 `Origin` 校验**：
      - **`POST /translate`**：`Origin` **必须存在**且命中扩展白名单，且 `Content-Type` 必须以 `application/json` 开头（不合法返回 `403` `ORIGIN_DENIED` 或 `415`）；
-     - **`GET /health` 与 `GET /models`**：若携带 `Origin` 则必须命中扩展白名单；若无 `Origin`（兼容 Chrome MV3 持 `host_permissions` 的 `GET` 与本机 CLI 冒烟），须同时满足 `X-Pi-Bridge: 1` 且 `Sec-Fetch-Site` 不为 `cross-site`/`same-site`（否则 `403` `ORIGIN_DENIED`）。
+     - **`GET /health` 与 `GET /models`**：若携带 `Origin` 则必须命中扩展白名单；若无 `Origin`（兼容 Chrome / `ego lite` MV3 持 `host_permissions` 的 `GET` 与本机 CLI 冒烟），须同时满足 `X-Pi-Bridge: 1` 且 `Sec-Fetch-Site` 不为 `cross-site`/`same-site`（否则 `403` `ORIGIN_DENIED`）。
 - **端点定义**：
   - `GET /health`：返回 `200`：`{ status: "ok", mode: "pi-print-subprocess", piVersion, offline, thinkingPolicy: "lowest-forced", modelCount, allowedSchemes }`。
   - `GET /models`（支持 `?refresh=1` 强制刷新）：
@@ -61,7 +61,7 @@
       2. 语法护栏：必须匹配 `^[A-Za-z0-9._-]+\/[A-Za-z0-9._/@-]+$`（严禁空白、控制字符、前导 `-` 与 `:` 思考后缀）→ 非法返回 `400`（`{ code: "INVALID_MODEL", error: "..." }`）。
       3. 可用性预检：精确匹配 `models` 缓存中的 `entry.id`；若未命中且距上次刷新 `>= 5000ms` 则自动重刷 `pi --list-models` 一次后再匹配；仍未命中则**直接返回 `422`**（`{ code: "MODEL_UNAVAILABLE", error: "所选模型 <model> 当前不可用（未配置凭据或不在本机 Pi 可用模型列表中），请在扩展设置页切换模型" }`），**不拉起翻译子进程、不回退其他模型**。
     - 文本规范化：`texts` 截断至最多 `30` 条，单条非字符串转 `""` 并 `trim()`；单条字符上限 `4000`、单批未命中总字符上限 `12000`（超限返回 `400`）。
-    - **模型隔离缓存键**：`${matched.id}::${targetLang}::${text}`；命中 LRU 直接填回结果，仅未命中项打包为 `{ id, t }[]` 调 `runPiPrintBatch`。
+    - **模型隔离缓存键**：`${matched.id}::${targetLang}::${text}`；命中 LRU 直接填回结果，仅未命中项打包为 `{ id, t }[]` 调 `runPiPrintBatch`。Chrome 与 `ego lite` 同时访问同一本地桥接时自然共享该模型隔离缓存（零串模、省额度）。
     - 成功响应：`200` `{ translations: string[], meta: { model: matched.id, thinkingPolicy: "lowest-forced", total, cacheHits, translated, durationMs } }`。
     - 结构化错误映射（**严禁静默回退**）：
       - 子进程超时 → `504` `{ code: "TIMEOUT", error: "翻译请求超时，请稍后重试或切换更快的模型" }`

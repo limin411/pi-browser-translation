@@ -1,6 +1,6 @@
-# 产品 Logo 设计规范 · 简约蘑菇图形（`r7`）
+# 产品 Logo 设计规范 · 简约蘑菇图形（`r8`）
 
-[返回任务总览](../../README.md) · [跨浏览器扩展子契约](../../specs/extension.md) · [交互原型 v1](../../prototype/v1/README.md) · [修订记录 r7](../../changelog/r7.md)
+[返回任务总览](../../README.md) · [跨浏览器扩展子契约](../../specs/extension.md) · [交互原型 v1](../../prototype/v1/README.md) · [修订记录 r7](../../changelog/r7.md) · [最新修订 r8](../../changelog/r8.md)
 
 ![简约蘑菇 Logo 浅色与深色全尺寸预览](preview.png)
 
@@ -17,7 +17,7 @@
 | [logo-badge.svg](logo-badge.svg) | `128×128` 矢量 | **主图标母版**（天青钴蓝圆角方底 + 纯白菌盖 / 冰蓝菌柄），用于扩展图标、设置页品牌标与 `favicon` |
 | [logo.svg](logo.svg) | `128×128` 透明底矢量 | 无边框独立彩标（天青钴蓝菌盖 + 雾蓝灰菌柄），兼容浅色/深色背景 |
 | [logo-mono.svg](logo-mono.svg) | `128×128` 单色矢量 | `currentColor` 单色版，适用于文档、暗/亮色单色场景与小图标 |
-| [icon-16.png](icon-16.png) / [icon-32.png](icon-32.png) / [icon-48.png](icon-48.png) / [icon-128.png](icon-128.png) | `16` / `32` / `48` / `128` px PNG | Chrome MV3 `manifest.json` 的 `icons` 与 `action.default_icon`（由 `logo-badge.svg` 经 `rsvg-convert` 导出） |
+| [icon-16.png](icon-16.png) / [icon-32.png](icon-32.png) / [icon-48.png](icon-48.png) / [icon-128.png](icon-128.png) | `16` / `32` / `48` / `128` px PNG | Chrome / `ego lite` 共享 Chromium MV3 `manifest.json` 的 `icons` 与 `action.default_icon`（由 `logo-badge.svg` 经 `rsvg-convert` 导出） |
 | [preview.png](preview.png) | `1120×668` PNG | 浅色/深色背景对比、`48/32/16` 尺寸矩阵与模拟 Chrome 工具栏缩放预览 |
 
 ## 3. 配色与几何基线
@@ -29,9 +29,9 @@
 | 菌柄渐变（独立彩标版） | `#B6C4D8` → `#8396B2` | 雾蓝中性灰，在 `#FFFFFF` 与 `#151922` 上均可辨识 |
 | 徽章底框 | `x=4 y=4 w=120 h=120 rx=28` | 占画布 `93.75%`，兼顾 Chrome 工具栏视觉体量与圆角留白 |
 
-## 4. Chrome MV3 集成约定（`S2` 落地）
+## 4. Chrome / `ego lite` MV3 集成约定（`S2` 落地）
 
-- 在 `S2` 实现阶段，将 `icon-{16,32,48,128}.png` 复制至 `extension/adapters/chrome/icons/`，由 `scripts/build-extension.ts` 一并输出至 `dist/chrome/icons/`；
+- 在 `S2` 实现阶段，将 `icon-{16,32,48,128}.png` 复制至 `extension/adapters/chrome/icons/`，由 `scripts/build-extension.ts` 一并输出至 `dist/chrome/icons/` 与 `dist/ego/icons/`；
 - `manifest.json` 同时声明 `icons`（`16/32/48/128`）与 `action.default_icon`（`16/32/48/128`）；
 - 若后续调整 `logo-badge.svg`，重新执行以下命令导出 PNG：
   ```bash

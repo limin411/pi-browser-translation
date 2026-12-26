@@ -1,4 +1,4 @@
-# Settings 高保真交互原型 · v1（已同步 `r7` 契约与蘑菇 Logo）
+# Settings 高保真交互原型 · v1（已同步 `r8` 契约与蓝色蘑菇 Logo）
 
 [返回任务总览](../../README.md) · [Logo 规范](../../assets/logo/README.md) · [跨浏览器扩展子契约](../../specs/extension.md) · [本地桥接子契约](../../specs/bridge.md)
 
