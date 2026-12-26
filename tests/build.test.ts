@@ -261,8 +261,282 @@ describe("static boundaries, Chrome MV3 build, and doc link checks (W05, W08, W1
     }
   });
 
-  test.todo(
-    "W10: verifies all relative Markdown links resolve to existing files",
-  );
+  test("W10: verifies all relative Markdown links resolve to existing files", () => {
+    const markdownFiles = new Set<string>();
+    const addMarkdownFile = (relativePath: string) => {
+      const fullPath = path.join(repoRoot, relativePath);
+      if (existsSync(fullPath)) markdownFiles.add(fullPath);
+    };
+
+    addMarkdownFile("README.md");
+    addMarkdownFile("CHANGELOG.md");
+    addMarkdownFile(path.join("assets", "logo", "README.md"));
+    addMarkdownFile(path.join("docs", "tasks", "README.md"));
+    addMarkdownFile(path.join("docs", "ROADMAP.md"));
+    for (const file of walkFiles(
+      path.join(repoRoot, "docs", "tasks", "activate", "2026-12-26-init"),
+    )) {
+      if (file.endsWith(".md")) markdownFiles.add(file);
+    }
+
+    const brokenLinks: string[] = [];
+    let checkedLinkCount = 0;
+
+    for (const mdFile of markdownFiles) {
+      const sourceLabel = path.relative(repoRoot, mdFile);
+      const content = readFileSync(mdFile, "utf8");
+      const targets = extractMarkdownLinkTargets(content);
+
+      for (const rawTarget of targets) {
+        const lower = rawTarget.trim().toLowerCase();
+        if (
+          lower.startsWith("http://") ||
+          lower.startsWith("https://") ||
+          lower.startsWith("mailto:") ||
+          lower.startsWith("tel:") ||
+          lower.startsWith("data:") ||
+          lower.startsWith("chrome://") ||
+          lower.startsWith("//") ||
+          lower.startsWith("#")
+        ) {
+          continue;
+        }
+
+        const withoutFragment = rawTarget.split("#")[0];
+        const withoutQuery = withoutFragment.split("?")[0];
+        if (!withoutQuery) continue;
+
+        let decodedTarget: string;
+        try {
+          decodedTarget = decodeURIComponent(withoutQuery);
+        } catch {
+          brokenLinks.push(`[${sourceLabel} -> ${rawTarget}] (invalid URI encoding)`);
+          continue;
+        }
+
+        checkedLinkCount += 1;
+        const resolvedTarget = path.resolve(path.dirname(mdFile), decodedTarget);
+        if (!existsSync(resolvedTarget)) {
+          brokenLinks.push(`[${sourceLabel} -> ${rawTarget}]`);
+        }
+      }
+    }
+
+    expect(brokenLinks).toEqual([]);
+    expect(markdownFiles.size).toBeGreaterThan(10);
+    expect(checkedLinkCount).toBeGreaterThan(20);
+  });
 });
+
+function stripFencedCodeBlocks(markdown: string): string {
+  const lines = markdown.split(/\r?\n/);
+  const kept: string[] = [];
+  let fenceChar: "`" | "~" | null = null;
+  let fenceLength = 0;
+
+  for (const line of lines) {
+    const trimmedStart = line.trimStart();
+    if (fenceChar === null) {
+      const openMatch = /^(`{3,}|~{3,})/.exec(trimmedStart);
+      if (openMatch) {
+        fenceChar = openMatch[1][0] as "`" | "~";
+        fenceLength = openMatch[1].length;
+        kept.push("");
+        continue;
+      }
+      kept.push(line);
+    } else {
+      const closePattern = new RegExp(
+        `^\\s*${fenceChar === "`" ? "`" : "~"}{${fenceLength},}\\s*$`,
+      );
+      if (closePattern.test(line)) {
+        fenceChar = null;
+        fenceLength = 0;
+      }
+      kept.push("");
+    }
+  }
+
+  return kept.join("\n");
+}
+
+function stripInlineCodeSpans(text: string): string {
+  let result = "";
+  let index = 0;
+
+  while (index < text.length) {
+    if (text[index] !== "`") {
+      result += text[index];
+      index += 1;
+      continue;
+    }
+
+    let tickEnd = index;
+    while (tickEnd < text.length && text[tickEnd] === "`") tickEnd += 1;
+    const tickLength = tickEnd - index;
+
+    let cursor = tickEnd;
+    let closingStart = -1;
+    while (cursor < text.length) {
+      if (text[cursor] === "`") {
+        let runEnd = cursor;
+        while (runEnd < text.length && text[runEnd] === "`") runEnd += 1;
+        if (runEnd - cursor === tickLength) {
+          closingStart = cursor;
+          break;
+        }
+        cursor = runEnd;
+      } else {
+        cursor += 1;
+      }
+    }
+
+    if (closingStart === -1) {
+      result += text.slice(index, tickEnd);
+      index = tickEnd;
+    } else {
+      const spanEnd = closingStart + tickLength;
+      result += text.slice(index, spanEnd).replace(/[^\n]/g, " ");
+      index = spanEnd;
+    }
+  }
+
+  return result;
+}
+
+function findClosingBracket(text: string, openIndex: number): number {
+  let depth = 0;
+  for (let index = openIndex; index < text.length; index += 1) {
+    const char = text[index];
+    if (char === "\\") {
+      index += 1;
+      continue;
+    }
+    if (char === "[") {
+      depth += 1;
+    } else if (char === "]") {
+      depth -= 1;
+      if (depth === 0) return index;
+    }
+  }
+  return -1;
+}
+
+function parseLinkDestination(
+  text: string,
+  startIndex: number,
+): { target: string; endIndex: number } | null {
+  let cursor = startIndex;
+  const skipWhitespace = () => {
+    while (cursor < text.length && /\s/.test(text[cursor])) cursor += 1;
+  };
+
+  skipWhitespace();
+  if (cursor >= text.length) return null;
+
+  let target = "";
+  if (text[cursor] === "<") {
+    const closeAngle = text.indexOf(">", cursor + 1);
+    if (closeAngle === -1) return null;
+    const candidate = text.slice(cursor + 1, closeAngle);
+    if (/[\r\n]/.test(candidate)) return null;
+    target = candidate;
+    cursor = closeAngle + 1;
+  } else {
+    const start = cursor;
+    let parenDepth = 0;
+    while (cursor < text.length) {
+      const char = text[cursor];
+      if (char === "\\" && cursor + 1 < text.length) {
+        cursor += 2;
+        continue;
+      }
+      if (char === "(") {
+        parenDepth += 1;
+        cursor += 1;
+        continue;
+      }
+      if (char === ")") {
+        if (parenDepth === 0) break;
+        parenDepth -= 1;
+        cursor += 1;
+        continue;
+      }
+      if (/\s/.test(char) && parenDepth === 0) break;
+      cursor += 1;
+    }
+    target = text.slice(start, cursor);
+  }
+
+  skipWhitespace();
+  if (
+    cursor < text.length &&
+    (text[cursor] === '"' || text[cursor] === "'" || text[cursor] === "(")
+  ) {
+    const quote = text[cursor];
+    const closingQuote = quote === "(" ? ")" : quote;
+    cursor += 1;
+    let closed = false;
+    while (cursor < text.length) {
+      if (text[cursor] === "\\" && cursor + 1 < text.length) {
+        cursor += 2;
+        continue;
+      }
+      if (text[cursor] === closingQuote) {
+        cursor += 1;
+        closed = true;
+        break;
+      }
+      cursor += 1;
+    }
+    if (!closed) return null;
+    skipWhitespace();
+  }
+
+  if (text[cursor] !== ")") return null;
+  if (!target) return null;
+  return { target, endIndex: cursor + 1 };
+}
+
+function extractMarkdownLinkTargets(markdown: string): string[] {
+  const text = stripInlineCodeSpans(stripFencedCodeBlocks(markdown));
+  const targets: string[] = [];
+  let index = 0;
+
+  while (index < text.length) {
+    const char = text[index];
+    if (char === "\\") {
+      index += 2;
+      continue;
+    }
+    if (char !== "[") {
+      index += 1;
+      continue;
+    }
+
+    const closeBracket = findClosingBracket(text, index);
+    if (closeBracket === -1 || text[closeBracket + 1] !== "(") {
+      index += 1;
+      continue;
+    }
+
+    const parsed = parseLinkDestination(text, closeBracket + 2);
+    if (!parsed) {
+      index += 1;
+      continue;
+    }
+
+    targets.push(parsed.target);
+
+    // Also extract links/images nested inside the link text (e.g. badges).
+    const innerText = text.slice(index + 1, closeBracket);
+    if (innerText.includes("](")) {
+      targets.push(...extractMarkdownLinkTargets(innerText));
+    }
+
+    index = parsed.endIndex;
+  }
+
+  return targets;
+}
 
