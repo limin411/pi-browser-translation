@@ -2,7 +2,7 @@
 
 [总览](../README.md) · [总契约与 ADR](../SPEC.md) · [本地桥接子契约](bridge.md) · [计划与验收](../PLAN.md)
 
-**DRAFT r10 · 2026-12-26** · 对应实施阶段 `S2`（仅改 `extension/core/`、`extension/adapters/chrome/`、`scripts/build-extension.ts` 与对应测试，遵循 [SPEC.md](../SPEC.md) `D02–D05`、`D07–D09`、`P7–P8` 与 [Logo 规范](../assets/logo/README.md)）。
+**DRAFT r11 · 2026-12-26** · 对应实施阶段 `S2`（仅改 `extension/core/`、`extension/adapters/chrome/`、`scripts/build-extension.ts` 与对应测试，遵循 [SPEC.md](../SPEC.md) `D02–D05`、`D07–D09`、`D12`、`P7–P8` 与 [Logo 规范](../../../../../assets/logo/README.md)）。
 
 ---
 
@@ -26,7 +26,7 @@
 | `contextMenus` | `setup(items): Promise<void>` / `update(id, props): Promise<void>` / `onClicked(cb): () => void` | 注册/更新网页右键菜单与响应点击（Chrome 映射 `chrome.contextMenus.{removeAll,create,update,onClicked}`，Firefox/Safari 原生通用） |
 | `triggers` | `onActionClicked(cb): () => void` / `onInstalledOrStartup(cb): () => void` | 监听工具栏图标点击（打开设置页）与扩展安装/启动初始化右键菜单 |
 | `ui` | `openOptionsPage(): Promise<void>` | 打开扩展设置页（供报错条、右键菜单与工具栏图标调用，Chrome 映射 `chrome.runtime.openOptionsPage()`） |
-| `meta` | `browserName: string` | 标识当前宿主（Chrome 为 `"chrome"`），用于选项页诊断展示 |
+| `meta` | `{ browserName: string, extensionVersion: string }` | 标识当前宿主与扩展版本（Chrome 为 `browserName: "chrome"`、`extensionVersion: chrome.runtime.getManifest().version_name \|\| chrome.runtime.getManifest().version`），用于选项页诊断展示与桥接版本协同校验 |
 
 ---
 
@@ -36,6 +36,9 @@
 
 - `DEFAULT_CONFIG`: `{ port: 18923, model: "", targetLang: "Simplified Chinese", displayMode: "bilingual" }`（`displayMode` 枚举限定 `"bilingual" | "replace"`，非法值归一化为 `"bilingual"`）。
 - 请求固定头：`BRIDGE_HEADER = { "X-Pi-Bridge": "1" }`（所有发往桥接的 `GET`/`POST` 必带，用于防网页简单请求绕过预检）。
+- 协议版本与兼容校验：`BRIDGE_PROTOCOL_VERSION = 1`（与桥接 `GET /health` 的 `protocolVersion` 对齐），导出兼容性判定纯函数，区分两类异常：
+  - **协议不兼容**（`health.protocolVersion !== BRIDGE_PROTOCOL_VERSION` 或字段缺失）：阻塞级告警，提示更新代码并重启 `launchd` 桥接；
+  - **同协议版本漂移**（`protocolVersion` 一致但 `health.bridgeVersion !== adapter.meta.extensionVersion`）：非阻塞提醒，建议重启 `launchd` 以对齐最新桥接版本。
 - 消息常量：`TOGGLE_TRANSLATE`、`SET_DISPLAY_MODE`、`TRANSLATE_BATCH`、`CHECK_HEALTH`、`LIST_MODELS`、`OPEN_OPTIONS`。
 - 结构化致命错误码集合 `FATAL_ERROR_CODES`: `MODEL_NOT_SELECTED`、`MODEL_UNAVAILABLE`、`INVALID_MODEL`、`AUTH_ERROR`、`ORIGIN_DENIED`、`BRIDGE_UNREACHABLE`。
 - 请求前置校验：
@@ -101,7 +104,9 @@
   - 点击扩展工具栏图标（`onActionClicked`）直接调用 `adapter.ui.openOptionsPage()` 打开设置页。
 - **`content-app.js`**：初始化读取 `displayMode` 写入 `document.documentElement.dataset.piDisplayMode`，订阅 `adapter.storage.onChanged` 实时同步 `displayMode`，响应 `TOGGLE_TRANSLATE` 与 `SET_DISPLAY_MODE`。
 - **`options-app.js`（极简零密钥设置页，交互见 [prototype/v1](../prototype/v1/README.md)）**：
+  - 头部版本徽标动态展示 `v${adapter.meta.extensionVersion}`；
   - 配置项仅 4 项：`本地端口 (port)`、`翻译模型 (model)`（必填下拉框 +「刷新模型列表」按钮）、`显示模式 (displayMode)`（`双语对照` / `仅译文（覆盖原文）` 二选一，附纯文本模式隐藏原行内链接提示）、`目标语言 (targetLang)`，以及只读说明项（思考强度强制最低档位、免密钥本地防护、右键菜单触发说明，**无任何快捷键提示**）；
+  - 诊断卡片展示扩展版本、桥接版本、协议版本与本机 Pi 版本；若 `health.protocolVersion !== BRIDGE_PROTOCOL_VERSION`（或缺失）给出显式不兼容告警要求更新并重启 `launchd`，若仅 `health.bridgeVersion !== adapter.meta.extensionVersion` 给出非阻塞提醒建议重启 `launchd`；
   - 页面加载后自动连桥接拉取 `LIST_MODELS`；未选或失活模型阻断保存并标红提示。
 
 ---
@@ -109,23 +114,25 @@
 ## 4. Chrome MV3 适配层契约（`extension/adapters/chrome/`，`P7`）
 
 - **`manifest.json`（最小权限、零快捷键）**：
-  - `manifest_version: 3`、`name: "Pi Pure Translator"`、`version: "0.1.0"`；
+  - `manifest_version: 3`、`name: "Pi Pure Translator"`，`version` 在构建期从仓库根 `package.json` 自动注入（核心 `MAJOR.MINOR.PATCH` 写入 `version`，若含预发后缀则将完整 SemVer 写入 `version_name`）；
   - `permissions: ["storage", "activeTab", "contextMenus"]`，`host_permissions: ["http://127.0.0.1/*"]`；
   - `background: { service_worker: "background.js", type: "module" }`；
-  - `icons: { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" }`（资产母版与配色见 [assets/logo](../assets/logo/README.md)）；
+  - `icons: { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" }`（构建时直接从仓库根唯一真源 [assets/logo](../../../../../assets/logo/README.md) 复制，不在适配层目录冗余保存副本）；
   - `action: { default_title: "Pi Pure Translator — 打开设置", default_icon: { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" } }`；
   - **严禁声明 `commands` 字段**；
   - `options_ui: { page: "options.html", open_in_tab: true }`；
   - `content_scripts`: `matches: ["http://*/*", "https://*/*"]`，`js: ["content.js"]`，`run_at: "document_idle"`。
-- **薄入口文件**：`adapter.js` 实现 `BrowserAdapter`（含 `contextMenus`、`storage.onChanged`、`ui.openOptionsPage`、`meta.browserName = "chrome"`）；`background.js`、`content.js`、`options.js` 各自不超过 ~25 行，仅将 `chromeAdapter` 传入 `core/*-app.js` 启动。
+- **薄入口文件**：`adapter.js` 实现 `BrowserAdapter`（含 `contextMenus`、`storage.onChanged`、`ui.openOptionsPage`、`meta: { browserName: "chrome", extensionVersion: chrome.runtime.getManifest().version_name || chrome.runtime.getManifest().version }`）；`background.js`、`content.js`、`options.js` 各自不超过 ~25 行，仅将 `chromeAdapter` 传入 `core/*-app.js` 启动。
 
 ---
 
-## 5. 零依赖构建装配契约（`scripts/build-extension.ts`，`D03`）
+## 5. 零依赖构建装配契约（`scripts/build-extension.ts`，`D03` · `D12`）
 
-- 用法：`bun run scripts/build-extension.ts --target chrome`（支持 `--out <dir>` 覆盖输出目录便于测试；未知 target 明确报错退出 `1`）。
+- 用法：`bun run scripts/build-extension.ts --target chrome`（支持 `--out <dir>` 覆盖输出目录便于测试；支持 `--zip` 调用 macOS 系统 `zip` 生成发布包；未知 target 明确报错退出 `1`）。
 - 打包规则（基于本机 Bun `1.3.14` 原生 `Bun.build`，零第三方依赖）：
+  - 读取仓库根 `package.json` 的 `version` 并校验 SemVer（`MAJOR.MINOR.PATCH` 及可选 `-prerelease`），将纯数字核心版注入 `dist/chrome/manifest.json` 的 `version`（存在预发后缀时额外写入 `version_name`）；
   - `content.js`：`format: "iife"`、`target: "browser"`（确保产出无顶层 `import`/`export`，直接适配 Chrome MV3 `content_scripts`）；
   - `background.js` & `options.js`：`format: "esm"`、`target: "browser"`；
-  - 原样复制 `extension/adapters/chrome/manifest.json`、`options.html` 与 `icons/icon-{16,32,48,128}.png`（源母版见 [assets/logo](../assets/logo/README.md)）至 `dist/chrome/`。
+  - 复制 `extension/adapters/chrome/options.html` 并直接从仓库根唯一真源 [assets/logo](../../../../../assets/logo/README.md) 复制 `icon-{16,32,48,128}.png` 至 `dist/chrome/icons/`；
+  - 传入 `--zip` 时，使用系统 `zip` 将 `dist/chrome/` 打包输出为 `dist/pi-browser-translation-chrome-v<version>.zip`（不入库，供内网私有发布或跨机备份）。
 - 输出目录 `dist/chrome/` 可直接在 Chrome `159` 的 `chrome://extensions/` 中点击「加载已解压的扩展程序」加载，无需任何额外构建工具。

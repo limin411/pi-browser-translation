@@ -2,7 +2,7 @@
 
 [总览](../README.md) · [总契约与 ADR](../SPEC.md) · [跨浏览器扩展子契约](extension.md) · [计划与验收](../PLAN.md)
 
-**DRAFT r10 · 2026-12-26** · 对应实施阶段 `S1`（仅改 `bridge/`、`scripts/install-launchd.ts` 与对应测试，遵循 [SPEC.md](../SPEC.md) `D01`、`D04–D07`、`D10–D11`、`P1–P6`）。
+**DRAFT r11 · 2026-12-26** · 对应实施阶段 `S1`（仅改 `package.json`、`.gitattributes`、`bridge/`、`scripts/install-launchd.ts` 与对应测试，遵循 [SPEC.md](../SPEC.md) `D01`、`D04–D07`、`D10–D12`、`P1–P6`）。
 
 ---
 
@@ -10,9 +10,9 @@
 
 | 文件 | 职责 |
 |---|---|
-| `bridge/config.ts` | 解析并校验环境变量、构造 `0o700` 私有沙箱路径、导出不可变配置对象（支持测试依赖注入） |
+| `bridge/config.ts` | 解析并校验环境变量、从仓库根 `package.json` 读取 `bridgeVersion`（支持测试依赖注入覆盖）、构造 `0o700` 私有沙箱路径、导出不可变配置对象 |
 | `bridge/models.ts` | 调用 `pi --list-models` 解析本机已认证可用模型表、内存 TTL 缓存与 `?refresh=1`/单次 miss 重刷控制 |
-| `bridge/protocol.ts` | 请求体校验（必填 `model` 语法护栏、数组长度/字符上限）、错误码归一化、JSON 容错提取器 `parseTranslationArray` |
+| `bridge/protocol.ts` | 导出 `BRIDGE_PROTOCOL_VERSION = 1`、请求体校验（必填 `model` 语法护栏、数组长度/字符上限）、错误码归一化、JSON 容错提取器 `parseTranslationArray` |
 | `bridge/cache.ts` | `TranslationCache` 接口 + 模型隔离内存 `LRUCache` 实现（默认容量 `2000`，为 Wave 2 `bun:sqlite` 留 Seam） |
 | `bridge/pi-runner.ts` | `Semaphore` 并发控制、`pi --version` 启动自检、`pi --print` 子进程调用、超时与模型/鉴权错误分类 |
 | `bridge/server.ts` | `createBridgeServer(deps)` 工厂（便于离线单测）+ `Bun.serve` 启动入口（`127.0.0.1`） |
@@ -24,7 +24,7 @@
 | 变量 | 默认值 | 校验与说明 |
 |---|---|---|
 | `PI_BRIDGE_PORT` | `18923` | 合法整数 `1024–65535`，非法退出 `1` |
-| `PI_BIN` | `"pi"` | 可执行名或绝对路径（`launchd` 必须设本机真实绝对路径 `/Users/lijiamin/.npm-global/bin/pi`） |
+| `PI_BIN` | `"pi"` | 可执行名或绝对路径（`scripts/install-launchd.ts` 运行期探测当前机器真实路径写入，如 `~/.npm-global/bin/pi`；源码不硬编码用户名或绝对路径） |
 | `PI_OFFLINE` | `"1"` | 默认开启（仅 `"0"` / `"false"` 关闭），传 `--offline` 复用本机 `models-store.json` 加速冷启动（`P3`） |
 | `PI_ALLOWED_ORIGINS` | `""` | 可选，逗号分隔完整 Origin 列表（如 `chrome-extension://<id>,moz-extension://<uuid>`）；兼容单变量 `PI_ALLOWED_EXT_ID`（自动映射为 `chrome-extension://<id>`）；均为空时允许命中 `PI_ALLOWED_SCHEMES`（Wave 1 默认 `chrome-extension:`） |
 | `PI_SANDBOX_DIR` | `${HOME}/.cache/pi-browser-translation/sandbox` | 启动时 `mkdirSync(..., { recursive: true, mode: 0o700 })` + `chmodSync(..., 0o700)`，严禁使用共享 `/tmp` 固定目录 |
@@ -50,7 +50,7 @@
      - **`POST /translate`**：`Origin` **必须存在**且命中扩展白名单，且 `Content-Type` 必须以 `application/json` 开头（不合法返回 `403` `ORIGIN_DENIED` 或 `415`）；
      - **`GET /health` 与 `GET /models`**：若携带 `Origin` 则必须命中扩展白名单；若无 `Origin`（兼容 Chrome MV3 持 `host_permissions` 的 `GET` 与本机 CLI 冒烟），须同时满足 `X-Pi-Bridge: 1` 且 `Sec-Fetch-Site` 不为 `cross-site`/`same-site`（否则 `403` `ORIGIN_DENIED`）。
 - **端点定义**：
-  - `GET /health`：返回 `200`：`{ status: "ok", mode: "pi-print-subprocess", piVersion, offline, thinkingPolicy: "lowest-forced", modelCount, allowedSchemes }`。
+  - `GET /health`：返回 `200`：`{ status: "ok", mode: "pi-print-subprocess", bridgeVersion, protocolVersion: 1, piVersion, offline, thinkingPolicy: "lowest-forced", modelCount, allowedSchemes }`。
   - `GET /models`（支持 `?refresh=1` 强制刷新）：
     - 在私有沙箱目录执行 `pi` 全封锁参数 + `--list-models`（超时 `10_000ms`），解析 `provider  model  context  max-out  thinking  images` 表格为 `{ id: "${provider}/${model}", provider, model, context, maxOut, thinking: boolean, images: boolean }[]`；无可用模型时返回空数组 `[]`。
     - 返回 `200`：`{ models: ModelEntry[], thinkingPolicy: "lowest-forced", offline, refreshedAt }`。
@@ -124,8 +124,8 @@
 ## 5. macOS `launchd` 自启契约（`D11` · `P2` · `P6`）
 
 - 提供零依赖脚本 `scripts/install-launchd.ts`（支持 `--dry-run` 仅打印/校验 XML、支持 `--out <path>` 便于离线测试）：
-  - 自动定位本机 `bun`、`pi`、`node` 真实路径，拼装 `PATH` 必含 `dirname(pi)`（本机 `/Users/lijiamin/.npm-global/bin`）、`dirname(node)`（本机 `/usr/local/bin`）、`dirname(bun)`（本机 `/Users/lijiamin/.bun/bin`）及系统标准路径；
+  - 自动定位当前机器 `bun`、`pi`、`node` 真实路径，拼装 `PATH` 必含 `dirname(pi)`（如 `~/.npm-global/bin`）、`dirname(node)`（如 `/usr/local/bin`）、`dirname(bun)`（如 `~/.bun/bin`）及系统标准路径（运行期动态展开为宿主真实绝对路径，源码零硬编码用户目录）；
   - `ProgramArguments` 使用绝对 `bun` 路径 + `run` + 仓库内 `bridge/server.ts` 绝对路径；
   - 显式设置 `HOME`、`PI_BIN`（绝对路径）、`PI_BRIDGE_PORT`、`PI_OFFLINE="1"` 与可选 `PI_ALLOWED_ORIGINS`（**无需配置密钥或模型变量**）；
   - **默认不写入 `HTTP_PROXY`/`HTTPS_PROXY`**，保证本机国内渠道直连稳定；输出提示说明若改用海外 Provider 需配置 `~/.pi/agent/settings.json` `httpProxy` 或显式传 `--proxy`；
-  - `Label` 为 `local.pi.browser.translator`，默认输出至 `~/Library/LaunchAgents/local.pi.browser.translator.plist`，日志指向 `${HOME}/.cache/pi-browser-translation/bridge.{out,err}.log`。
+  - `Label` 为 `local.pi.browser.translator`，默认输出至 `~/Library/LaunchAgents/local.pi.browser.translator.plist`（按机生成，已被 `.gitignore` 排除，跨机 `git pull` 后各自重新生成），日志指向 `${HOME}/.cache/pi-browser-translation/bridge.{out,err}.log`。

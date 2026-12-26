@@ -1,8 +1,8 @@
-# Pi Browser Translation 总契约与架构决策（DRAFT · r10）
+# Pi Browser Translation 总契约与架构决策（DRAFT · r11）
 
-[总览](README.md) · [本地桥接子契约](specs/bridge.md) · [跨浏览器扩展子契约](specs/extension.md) · [计划与验收](PLAN.md) · [Logo 规范](assets/logo/README.md) · [交互原型 v1](prototype/v1/README.md) · [最新修订 r10](changelog/r10.md) · [任务索引](../../README.md)
+[总览](README.md) · [本地桥接子契约](specs/bridge.md) · [跨浏览器扩展子契约](specs/extension.md) · [计划与验收](PLAN.md) · [Logo 规范](../../../../assets/logo/README.md) · [交互原型 v1](prototype/v1/README.md) · [最新修订 r11](changelog/r11.md) · [任务索引](../../README.md)
 
-**2026-12-26 · DRAFT r10（待复核拍板后冻结实施；子模块契约下钻至 [specs/bridge.md](specs/bridge.md) 与 [specs/extension.md](specs/extension.md)，分阶段路线、授权测试模型与验收门禁见 [PLAN.md](PLAN.md)）。**
+**2026-12-26 · DRAFT r11（待复核拍板后冻结实施；子模块契约下钻至 [specs/bridge.md](specs/bridge.md) 与 [specs/extension.md](specs/extension.md)，分阶段路线、授权测试模型与验收门禁见 [PLAN.md](PLAN.md)）。**
 
 ---
 
@@ -20,7 +20,8 @@
 | **D08** | **极简双显示模式（非破坏性 CSS 无损覆盖）+ 报错条熔断**：支持 `bilingual`（双语对照，默认固定左边框样式）与 `replace`（仅译文覆盖原文）；**严禁破坏性覆盖或移动原节点**（防 React/Vue `removeChild` 崩溃），仅在元素末位追加 `.pi-trans-node`、记录原始计算字号/行高（`--pi-orig-fs`/`--pi-orig-lh`），由 `html[data-pi-display-mode]` 纯 CSS 控制显隐并通过 `storage.onChanged` 0ms 无损热切；致命错误弹出右上角纯 `textContent` 报错条并立即熔断队列 | 兼顾精读对照与快速扫读；在保持纯文本低成本/零 XSS 架构的同时避免 SPA 白屏；纯文本权衡（`replace` 模式下段内 `<a>` 随原文隐藏，切回双语或关闭翻译 100% 恢复）透明可逆 |
 | **D09** | **纯右键菜单交互，不注册任何全局快捷键**：移除 `manifest.json` 的 `commands` 声明；页面翻译启停与「双语对照 / 仅译文」切换统一收口在网页右键菜单父级项 `Pi 网页翻译` 下，点击工具栏扩展图标直接打开设置页 | 彻底消除 macOS 快捷键（如 `Option+T` 死键 `†`）与系统/网页编辑冲突；`contextMenus` 为 Chrome / Firefox / Safari 通用原生 WebExtension API，契合多浏览器演进 |
 | **D10** | **模型隔离内存 LRU 缓存 + 同步 Seam 预留 SQLite**：Wave 1 采用内存 `LRUCache(2000)` + `Semaphore(2)`，缓存键严格包含 `model`（`${modelId}::${targetLang}::${text}`），收口于 `bridge/cache.ts` | 防止在设置页切换模型后错误命中旧模型缓存；后续可零依赖切换至 Bun 内置 `bun:sqlite` 而不改动业务层 |
-| **D11** | **本机 `launchd` 路径自动生成与零密钥自启**：`scripts/install-launchd.ts` 动态探测本机 `bun`/`pi`/`node` 绝对路径生成 plist，无需配置模型或密钥变量；默认不注代理 | 彻底根治本机 `pi` 位于 `~/.npm-global/bin` 导致自启失败（`P2`），开箱即用；国内渠道直连更稳，海外模型按需走 `settings.json` `httpProxy`（`P6`） |
+| **D11** | **本机 `launchd` 路径自动生成与零密钥自启**：`scripts/install-launchd.ts` 动态探测当前机器 `bun`/`pi`/`node` 绝对路径生成 plist（源码中绝不硬编码用户名或家目录），无需配置模型或密钥变量；默认不注代理；生成的 `*.plist` 与本机 `PI_ALLOWED_ORIGINS` 均不入库 | 彻底根治 `pi` 位于 `~/.npm-global/bin` 导致自启失败（`P2`），适配多台个人 Mac 私有 Git 跨机维护，开箱即用；国内渠道直连更稳，海外模型按需走 `settings.json` `httpProxy`（`P6`） |
+| **D12** | **零依赖语义化版本管理与桥接/扩展协同（内网私有跨设备维护）**：根 `package.json`（`private: true`、`type: "module"`、`version: "0.1.0"`、零 `dependencies`/`devDependencies`）作为版本单一真源（SSOT）与 `bun run` 入口；`scripts/build-extension.ts` 构建时从 `package.json` 注入 `dist/chrome/manifest.json` `version`（预发版将核心 `MAJOR.MINOR.PATCH` 写入 `version`，完整 SemVer 写入 `version_name`）并直接从仓库根 `assets/logo/` 复制图标；`bridge/` 在 `GET /health` 暴露 `bridgeVersion` 与整数 `protocolVersion: 1`，`BrowserAdapter.meta` 增加 `extensionVersion`，设置页展示版本并在漂移/协议不兼容时提示重启 `launchd`；根 `CHANGELOG.md`（Keep a Changelog）与带注释 Git Tag（如 `v0.1.0`）管理产品发版（独立于任务设计修订 `docs/tasks/.../changelog/r*.md`）；支持可选 `--zip` 产出 `dist/pi-browser-translation-chrome-v<version>.zip`（不入库） | 解决 `git pull` 更新扩展但未重启 `launchd` 后台桥接导致的静默兼容隐患；保持零第三方依赖与单份资产真源，清晰区分设计修订与产品发版 |
 
 ---
 
@@ -28,7 +29,7 @@
 
 以下 8 条约束均核对自本机运行环境与 Pi `1.11.0` 发行包源码，是子契约与离线验收的直接依据：
 
-- **`P1` · 运行时基线与冷启动耗时**：macOS `27.2.1`（`arm64`）、Bun `1.3.14`（`/Users/lijiamin/.bun/bin/bun`）、Node `v24.16.0`（`/usr/local/bin/node`）、Pi `1.11.0`（`/Users/lijiamin/.npm-global/bin/pi`）、Google Chrome `159.0.8154.113`，端口 `18923` 空闲；实测 `pi --version` 为 `0.21s`，全封锁离线模式启动仅 `0.19s`（SDK 初始化 `~26ms`）。
+- **`P1` · 运行时基线与冷启动耗时**：macOS `27.2.1`（`arm64`）、Bun `1.3.14`（`~/.bun/bin/bun`）、Node `v24.16.0`（`/usr/local/bin/node`）、Pi `1.11.0`（`~/.npm-global/bin/pi`）、Google Chrome `159.0.8154.113`，端口 `18923` 空闲；实测 `pi --version` 为 `0.21s`，全封锁离线模式启动仅 `0.19s`（SDK 初始化 `~26ms`）。
 - **`P2` · `launchd` 精简 `PATH` 陷阱**：本机 `pi` 位于 `~/.npm-global/bin/pi` 且 shebang 为 `#!/usr/bin/env node`（依赖 `/usr/local/bin/node`）；macOS `launchd` 默认 `PATH` 仅 `/usr/bin:/bin:/usr/sbin:/sbin`，必须显式包含 `~/.npm-global/bin`、`/usr/local/bin` 与 `~/.bun/bin`（并传绝对 `PI_BIN`）。
 - **`P3` · 本机就绪模型与思考强度实测**：`pi --list-models` 仅输出已配置凭据的可用模型（本机为 `deepseek` 2 个 + `minimax-cn` 7 个，共 9 个，无 `google`）；全量实测 `--thinking off` 经 Pi `clampThinkingLevel` 自动收敛到最低档位：`deepseek/{deepseek-flash,deepseek-v4-pro}` 与 `minimax-cn/{MiniMax-M2.7,MiniMax-M2.7-highspeed,MiniMax-M3}` 生效为 `off`，`minimax-cn/{DeepSeek-Flash,MiniMax-M3.1-Flash,MiniMax-M4,MiniMax-M4-Highspeed}` 自动钳位为 `low`（零报错）；`models-store.json` 已缓存两渠道目录，支持 `PI_OFFLINE=1`。*注（`r6` 测试验证授权）*：用户已授权测试验证阶段不限预算调用 `minimax-cn/MiniMax-M3.1-Flash`（仅限测试验证，不改变 `D04` 无生产默认模型契约；范围与记录要求见 [PLAN.md §4](PLAN.md#4-真机冒烟s01s06与验收记录模板)）。
 - **`P4` · Pi `1.11.0` CLI 解析与零回退实测（`dist/main.js` · `args.js` · `initial-message.js` · `list-models.js`）**：① 显式传入不存在或无凭据的 `--model` 直接 `exit 1`，**不会静默回退**到其他模型；② `--provider` 须与 `--model` 成对使用，且 `--provider <p> --model <m>` 可精确解析含 `/` 的模型 ID；③ `settings.json` 含 `"defaultProjectTrust": "ask"`，须传 `--no-approve` 与 `--no-themes`；④ `buildInitialMessage` 将 `stdinContent` 与首个位置参数直接 `parts.join("")` 无分隔拼接，须显式加 `\n\n` 与 `--` 分隔符。
@@ -53,12 +54,13 @@ flowchart LR
 
 ## 3. 全局不变量与子契约入口
 
-1. **零第三方依赖不变量**：仓库不引入任何外部 npm 运行时包或打包框架（无 `node_modules` 即可完成构建、运行与全量 `bun test`）。
+1. **零第三方依赖不变量**：仓库不引入任何外部 npm 运行时包或打包框架（根 `package.json` 仅允许承载 `name`/`version`/`private`/`type` 元数据与 `scripts`，`dependencies` 与 `devDependencies` 必须为空，无 `node_modules` 即可完成构建、运行与全量 `bun test`）。
 2. **Core 零浏览器耦合不变量**：`extension/core/**` 严禁直接引用 `chrome.*` 或 `browser.*` 全局对象，全部宿主能力通过 `BrowserAdapter` 注入。
 3. **显式模型与最低思考不变量**：翻译链路不存在隐式默认模型或静默回退；任何请求均必须指定明确模型且强制锁定 `--thinking off` 最低支持档位；模型不可用时必须向当前网页呈现可见报错并阻断无效重试风暴。
 4. **DOM 非破坏性与零快捷键不变量**：严禁覆写或移动网页原始子节点（`replace` 模式仅经纯 CSS 无损隐藏，未译/失败段落始终保留原文）；不声明任何 `commands` 全局快捷键。
 5. **安全与隐私不变量**：桥接服务仅绑定 `127.0.0.1`（面向个人单用户本机使用）；严格校验 `Host`、`X-Pi-Bridge: 1` 与扩展 `Origin`，拒绝任意网页来源；网页文本仅走 `stdin` 管道、严禁拼接进 CLI 参数；前端译文与报错条仅用 `textContent` 写入，严禁 `innerHTML`；扩展端不存储任何 LLM API Key。
-6. **分阶段子契约（单一真源）**：
+6. **版本一致与跨机可移植不变量**：根 `package.json` 为版本号唯一真源，仓库根 `assets/logo/` 为 Logo 与扩展图标唯一真源；源码与测试严禁硬编码 `/Users/` 本机绝对路径；构建产物与机器相关配置（`dist/`、`*.plist`、`*.pem`、`*.zip`）严禁提交入库。
+7. **分阶段子契约（单一真源）**：
    - **S1 · 本地桥接与自启契约** → [specs/bridge.md](specs/bridge.md)
    - **S2 · 跨浏览器 Core 与 Chrome MV3 扩展契约** → [specs/extension.md](specs/extension.md)
 

@@ -1606,6 +1606,10 @@
     (() => {
       "use strict";
 
+      // Version SSOT mirror (injected from repo-root package.json at build time)
+      const APP_VERSION = "0.1.0";
+      const PROTOCOL_VERSION = 1;
+
       // Real local Pi 1.11.0 model catalog (probed on 2026-12-26)
       const LOCAL_MODELS = [
         { id: "deepseek/deepseek-flash", provider: "deepseek", model: "deepseek-flash", context: "1M", maxOut: "384K", thinking: true, images: true },
@@ -1662,6 +1666,16 @@
             message: "所选模型 google/gemini-2.5-flash 当前不可用（未配置凭据或不在本机 Pi 可用模型列表中），请在扩展设置页切换模型。",
             focusTarget: "model",
           },
+        },
+        versionDrift: {
+          label: "桥接版本漂移（提醒重启 launchd）",
+          bridgeReachable: true,
+          originAllowed: true,
+          bridgeVersion: "0.0.9",
+          protocolVersion: 1,
+          models: LOCAL_MODELS,
+          initialConfig: { port: "18923", model: "minimax-cn/MiniMax-M3.1-Flash", targetLang: "Simplified Chinese", displayMode: "bilingual" },
+          bannerOverride: null,
         },
         originDenied: {
           label: "扩展来源被拒（403 ORIGIN_DENIED）",
@@ -1955,6 +1969,33 @@
       }
 
       // ===== Simulated Bridge Calls =====
+      function buildDiagMeta(sc, count, latency) {
+        const bridgeVersion = sc.bridgeVersion || APP_VERSION;
+        const protocolVersion = sc.protocolVersion ?? PROTOCOL_VERSION;
+        return {
+          mode: "pi-print-subprocess",
+          piVersion: "1.11.0",
+          versions: `扩展 v${APP_VERSION} / 桥接 v${bridgeVersion}`,
+          protocol: `v${protocolVersion}`,
+          offline: "PI_OFFLINE=1",
+          count: `${count} 个`,
+          policy: "lowest-forced",
+          latency,
+        };
+      }
+
+      function getVersionStatus(sc) {
+        const bridgeVersion = sc.bridgeVersion || APP_VERSION;
+        const protocolVersion = sc.protocolVersion ?? PROTOCOL_VERSION;
+        if (protocolVersion !== PROTOCOL_VERSION) {
+          return { kind: "mismatch", bridgeVersion, protocolVersion };
+        }
+        if (bridgeVersion !== APP_VERSION) {
+          return { kind: "drift", bridgeVersion, protocolVersion };
+        }
+        return { kind: "ok", bridgeVersion, protocolVersion };
+      }
+
       function loadScenario(key) {
         clearPendingTimer();
         const sc = SCENARIOS[key];
@@ -2001,7 +2042,7 @@
             code: "EMPTY_MODELS",
             title: "桥接已就绪，但本机无可用模型",
             message: "GET /models 返回空数组。请先在终端运行 pi auth login 登录至少一个模型渠道，然后点击「刷新模型列表」。",
-            meta: { mode: "pi-print-subprocess", piVersion: "1.11.0", offline: "PI_OFFLINE=1", count: "0 个", policy: "lowest-forced", latency: "142 ms" },
+            meta: buildDiagMeta(sc, 0, "142 ms"),
           };
         } else if (isSavedOrDraftModelUnavailable()) {
           state.connState = "warn";
@@ -2011,7 +2052,7 @@
             code: "MODEL_UNAVAILABLE",
             title: "已保存的翻译模型当前不可用",
             message: `模型 ${state.draft.model} 不在本机 Pi 可用清单中。翻译请求将直接返回 422 并在网页弹出报错条，不会静默回退；请在上方下拉框重新选择。`,
-            meta: { mode: "pi-print-subprocess", piVersion: "1.11.0", offline: "PI_OFFLINE=1", count: `${sc.models.length} 个`, policy: "lowest-forced", latency: "184 ms" },
+            meta: buildDiagMeta(sc, sc.models.length, "184 ms"),
           };
         } else if (!state.draft.model) {
           state.connState = "ok";
@@ -2021,7 +2062,7 @@
             code: "MODEL_NOT_SELECTED",
             title: "已自动连接本地桥接，请显式选择翻译模型",
             message: `无需填写密钥，已从 GET /models 自动拉取 ${sc.models.length} 个本机可用模型；请在上方下拉框选定一个具体模型并点击「保存配置」。`,
-            meta: { mode: "pi-print-subprocess", piVersion: "1.11.0", offline: "PI_OFFLINE=1", count: `${sc.models.length} 个`, policy: "lowest-forced", latency: "178 ms" },
+            meta: buildDiagMeta(sc, sc.models.length, "178 ms"),
           };
         } else if (key === "timeout") {
           state.connState = "ok";
@@ -2031,18 +2072,41 @@
             code: "TIMEOUT",
             title: "最近一次翻译批次超时（504）",
             message: `当前模型 ${state.draft.model} 可用，但单批耗时超过 45s。建议切换响应更快的 Flash 模型（如 deepseek/deepseek-flash 或 minimax-cn/MiniMax-M3.1-Flash）。`,
-            meta: { mode: "pi-print-subprocess", piVersion: "1.11.0", offline: "PI_OFFLINE=1", count: `${sc.models.length} 个`, policy: "lowest-forced", latency: "45008 ms" },
+            meta: buildDiagMeta(sc, sc.models.length, "45008 ms"),
           };
         } else {
-          state.connState = "ok";
-          state.connLabel = `已连接 · Pi 1.11.0`;
-          state.diag = {
-            tone: "ok",
-            code: "200 OK",
-            title: "本地桥接与模型清单就绪",
-            message: "已免密钥自动连接本机 Pi 1.11.0（强制锁定最低思考档位）。可在当前设置页随时切换模型并保存。",
-            meta: { mode: "pi-print-subprocess", piVersion: "1.11.0", offline: "PI_OFFLINE=1", count: `${sc.models.length} 个`, policy: "lowest-forced", latency: "186 ms" },
-          };
+          const vs = getVersionStatus(sc);
+          if (vs.kind === "mismatch") {
+            state.connState = "error";
+            state.connLabel = "协议不兼容";
+            state.diag = {
+              tone: "error",
+              code: "PROTOCOL_MISMATCH",
+              title: "桥接协议版本不兼容（请重启 launchd）",
+              message: `当前扩展协议为 v${PROTOCOL_VERSION}，但本地桥接返回 v${vs.protocolVersion}（桥接 v${vs.bridgeVersion}）。请更新仓库并重启 launchd 桥接服务后再翻译。`,
+              meta: buildDiagMeta(sc, sc.models.length, "176 ms"),
+            };
+          } else if (vs.kind === "drift") {
+            state.connState = "warn";
+            state.connLabel = "已连接 · 需重启桥接";
+            state.diag = {
+              tone: "warn",
+              code: "VERSION_DRIFT",
+              title: "检测到桥接版本漂移（建议重启 launchd）",
+              message: `协议 v${vs.protocolVersion} 兼容，但扩展已为 v${APP_VERSION}、后台桥接仍为 v${vs.bridgeVersion}（常见于 git pull 后未重启服务）。建议重启 launchd 以启用最新桥接逻辑。`,
+              meta: buildDiagMeta(sc, sc.models.length, "179 ms"),
+            };
+          } else {
+            state.connState = "ok";
+            state.connLabel = `已连接 · Pi 1.11.0`;
+            state.diag = {
+              tone: "ok",
+              code: "200 OK",
+              title: "本地桥接与模型清单就绪",
+              message: "已免密钥自动连接本机 Pi 1.11.0（强制锁定最低思考档位）。可在当前设置页随时切换模型并保存。",
+              meta: buildDiagMeta(sc, sc.models.length, "186 ms"),
+            };
+          }
         }
 
         render();
@@ -2087,7 +2151,7 @@
                 message: isSavedOrDraftModelUnavailable()
                   ? `已拉取 ${state.models.length} 个模型，但当前值 ${state.draft.model} 不在清单中，请重新选择。`
                   : `已从 GET /models?refresh=1 同步 ${state.models.length} 个已认证模型。`,
-                meta: { mode: "pi-print-subprocess", piVersion: "1.11.0", offline: "PI_OFFLINE=1", count: `${state.models.length} 个`, policy: "lowest-forced", latency: "212 ms" },
+                meta: buildDiagMeta(sc, state.models.length, "212 ms"),
               };
             }
           }
@@ -2131,7 +2195,7 @@
                 code: "EMPTY_MODELS",
                 title: "桥接在线，但未发现可用模型",
                 message: "请先在终端完成 pi auth login，再点击「刷新模型列表」。",
-                meta: { mode: "pi-print-subprocess", piVersion: "1.11.0", offline: "PI_OFFLINE=1", count: "0 个", policy: "lowest-forced", latency: "165 ms" },
+                meta: buildDiagMeta(sc, 0, "165 ms"),
               };
             } else if (isSavedOrDraftModelUnavailable()) {
               state.connState = "warn";
@@ -2141,7 +2205,7 @@
                 code: "MODEL_UNAVAILABLE",
                 title: "连接成功，但所选模型当前不可用",
                 message: `模型 ${state.draft.model} 不在返回清单中。请在下方的「翻译模型」下拉框改选可用模型后保存。`,
-                meta: { mode: "pi-print-subprocess", piVersion: "1.11.0", offline: "PI_OFFLINE=1", count: `${state.models.length} 个`, policy: "lowest-forced", latency: "189 ms" },
+                meta: buildDiagMeta(sc, state.models.length, "189 ms"),
               };
             } else if (!state.draft.model) {
               state.connState = "ok";
@@ -2151,18 +2215,41 @@
                 code: "MODEL_NOT_SELECTED",
                 title: "连接成功，请显式选择翻译模型",
                 message: `已加载 ${state.models.length} 个本机可用模型；必须选定一个具体模型后才能保存并开启翻译。`,
-                meta: { mode: "pi-print-subprocess", piVersion: "1.11.0", offline: "PI_OFFLINE=1", count: `${state.models.length} 个`, policy: "lowest-forced", latency: "178 ms" },
+                meta: buildDiagMeta(sc, state.models.length, "178 ms"),
               };
             } else {
-              state.connState = "ok";
-              state.connLabel = "已连接 · Pi 1.11.0";
-              state.diag = {
-                tone: "ok",
-                code: "200 OK",
-                title: "连接成功！本地桥接与所选模型均就绪",
-                message: `已确认模型 ${state.draft.model} 在本机可用清单中，翻译请求将以 --thinking off 自动压至最低支持档位执行。`,
-                meta: { mode: "pi-print-subprocess", piVersion: "1.11.0", offline: "PI_OFFLINE=1", count: `${state.models.length} 个`, policy: "lowest-forced", latency: "182 ms" },
-              };
+              const vs = getVersionStatus(sc);
+              if (vs.kind === "mismatch") {
+                state.connState = "error";
+                state.connLabel = "协议不兼容";
+                state.diag = {
+                  tone: "error",
+                  code: "PROTOCOL_MISMATCH",
+                  title: "桥接协议版本不兼容（请重启 launchd）",
+                  message: `当前扩展协议为 v${PROTOCOL_VERSION}，但本地桥接返回 v${vs.protocolVersion}（桥接 v${vs.bridgeVersion}）。请更新并重启 launchd 桥接服务。`,
+                  meta: buildDiagMeta(sc, state.models.length, "181 ms"),
+                };
+              } else if (vs.kind === "drift") {
+                state.connState = "warn";
+                state.connLabel = "已连接 · 需重启桥接";
+                state.diag = {
+                  tone: "warn",
+                  code: "VERSION_DRIFT",
+                  title: "检测到桥接版本漂移（建议重启 launchd）",
+                  message: `协议 v${vs.protocolVersion} 兼容，但扩展为 v${APP_VERSION}、桥接为 v${vs.bridgeVersion}。建议重启 launchd 以同步最新桥接版本。`,
+                  meta: buildDiagMeta(sc, state.models.length, "180 ms"),
+                };
+              } else {
+                state.connState = "ok";
+                state.connLabel = "已连接 · Pi 1.11.0";
+                state.diag = {
+                  tone: "ok",
+                  code: "200 OK",
+                  title: "连接成功！本地桥接与所选模型均就绪",
+                  message: `已确认模型 ${state.draft.model} 在本机可用清单中，翻译请求将以 --thinking off 自动压至最低支持档位执行。`,
+                  meta: buildDiagMeta(sc, state.models.length, "182 ms"),
+                };
+              }
             }
           }
           render();
@@ -2349,7 +2436,7 @@
                   "div",
                   { class: "brand-title-row" },
                   el("h1", { class: "brand-title", text: "Pi Pure Translator" }),
-                  el("span", { class: "meta-pill", text: "v0.1.0" }),
+                  el("span", { class: "meta-pill", text: `v${APP_VERSION}` }),
                   el("span", { class: "meta-pill", text: "Chrome MV3" })
                 ),
                 el("p", { class: "brand-sub", text: "本地 pi --print 零依赖纯文本双语翻译 · 扩展端不存 API Key" })
@@ -2731,6 +2818,8 @@
                 "div",
                 { class: "diag-grid" },
                 el("div", { class: "diag-kv" }, el("div", { class: "diag-k", text: "运行模式" }), el("div", { class: "diag-v", text: diag.meta.mode })),
+                el("div", { class: "diag-kv" }, el("div", { class: "diag-k", text: "扩展 / 桥接版本" }), el("div", { class: "diag-v", text: diag.meta.versions })),
+                el("div", { class: "diag-kv" }, el("div", { class: "diag-k", text: "协议版本" }), el("div", { class: "diag-v", text: diag.meta.protocol })),
                 el("div", { class: "diag-kv" }, el("div", { class: "diag-k", text: "本机 Pi 版本" }), el("div", { class: "diag-v", text: diag.meta.piVersion })),
                 el("div", { class: "diag-kv" }, el("div", { class: "diag-k", text: "目录策略" }), el("div", { class: "diag-v", text: diag.meta.offline })),
                 el("div", { class: "diag-kv" }, el("div", { class: "diag-k", text: "可用模型数" }), el("div", { class: "diag-v", text: diag.meta.count })),

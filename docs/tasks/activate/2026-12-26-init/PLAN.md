@@ -1,8 +1,8 @@
-# Pi Browser Translation 实施计划与验收矩阵（DRAFT · r10）
+# Pi Browser Translation 实施计划与验收矩阵（DRAFT · r11）
 
-[总览](README.md) · [总契约与 ADR](SPEC.md) · [本地桥接子契约](specs/bridge.md) · [跨浏览器扩展子契约](specs/extension.md) · [Logo 规范](assets/logo/README.md) · [交互原型 v1](prototype/v1/README.md) · [最新修订 r10](changelog/r10.md) · [任务索引](../../README.md)
+[总览](README.md) · [总契约与 ADR](SPEC.md) · [本地桥接子契约](specs/bridge.md) · [跨浏览器扩展子契约](specs/extension.md) · [Logo 规范](../../../../assets/logo/README.md) · [交互原型 v1](prototype/v1/README.md) · [最新修订 r11](changelog/r11.md) · [任务索引](../../README.md)
 
-**2026-12-26 · DRAFT r10（待复核 [SPEC.md §1](SPEC.md#1-架构决策轻量-adr) 批准冻结后按 `S1 → S2 → S3 → S4` 实施；基线环境 macOS `27.2.1` / Bun `1.3.14` / Node `v24.16.0` / Pi `1.11.0` / Chrome `159`，初估合计 `1–1.5` 人日；真机测试验证已获授权使用 `minimax-cn/MiniMax-M3.1-Flash`，详见 [§4](#4-真机冒烟s01s06与验收记录模板)）。**
+**2026-12-26 · DRAFT r11（待复核 [SPEC.md §1](SPEC.md#1-架构决策轻量-adr) 批准冻结后按 `S1 → S2 → S3 → S4` 实施；基线环境 macOS `27.2.1` / Bun `1.3.14` / Node `v24.16.0` / Pi `1.11.0` / Chrome `159`，初估合计 `1–1.5` 人日；真机测试验证已获授权使用 `minimax-cn/MiniMax-M3.1-Flash`，详见 [§4](#4-真机冒烟s01s06与验收记录模板)）。**
 
 ---
 
@@ -10,22 +10,25 @@
 
 | 路径 | 类型 | 对应契约 / 要点 |
 |---|---|---|
-| `bridge/{config,models,protocol,cache,pi-runner,server}.ts` | **新增** | [specs/bridge.md §1–§4](specs/bridge.md)：零依赖零密钥本地桥接、`Host`+`X-Pi-Bridge: 1`+多浏览器 `Origin` 防护、`GET /models` 清单、必填显式 `model` + `--thinking off` 最低档位 + 零回退、模型隔离 LRU、`504` 超时映射 |
-| `scripts/install-launchd.ts` | **新增** | [specs/bridge.md §5](specs/bridge.md)：自动探测本机 `bun`/`pi`/`node` 路径生成合法 `launchd` plist（含 `--dry-run` / `--out`，免密钥免硬编码模型） |
-| `extension/core/{adapter,protocol,dom-extractor,batch-queue,renderer,background-app,content-app,options-app}.js` | **新增** | [specs/extension.md §1–§3](specs/extension.md)：零浏览器 API 共享核心、极简设置页（端口 + 必选模型 + 显示模式 + 目标语言）、右键菜单编排、非破坏性双语/仅译文 CSS 渲染、页面悬浮报错条 + 致命错误熔断 |
-| `extension/adapters/chrome/{manifest.json,adapter.js,background.js,content.js,options.html,options.js,icons/}` | **新增** | [specs/extension.md §4](specs/extension.md)：Chrome MV3 薄适配层（`contextMenus` + `storage.onChanged` + `openOptionsPage`，零 `commands` 快捷键）与源自 [assets/logo](assets/logo/README.md) 的 `icon-{16,32,48,128}.png` |
-| `scripts/build-extension.ts` | **新增** | [specs/extension.md §5](specs/extension.md)：`Bun.build` 零依赖装配脚手架，输出 `dist/chrome/`（预留 `--target` 多浏览器扩展口） |
+| `package.json` | **新增（S1）** | [SPEC.md `D12`](SPEC.md#1-架构决策轻量-adr)：零依赖元数据（`private: true`、`type: "module"`、`version: "0.1.0"`、空 `dependencies`/`devDependencies`）与统一 `bun run` 脚本（`bridge`、`build:chrome`、`release:chrome`、`test`、`install:launchd`） |
+| `.gitattributes` | **新增（S1）** | 跨设备行尾约定：`*.sh text eol=lf`，避免 shell 测试夹具换行符问题 |
+| `bridge/{config,models,protocol,cache,pi-runner,server}.ts` | **新增** | [specs/bridge.md §1–§4](specs/bridge.md)：零依赖零密钥本地桥接、`Host`+`X-Pi-Bridge: 1`+多浏览器 `Origin` 防护、`GET /health` 返回 `bridgeVersion`/`protocolVersion`、`GET /models` 清单、必填显式 `model` + `--thinking off` 最低档位 + 零回退、模型隔离 LRU、`504` 超时映射 |
+| `scripts/install-launchd.ts` | **新增** | [specs/bridge.md §5](specs/bridge.md)：自动探测当前机器 `bun`/`pi`/`node` 路径生成合法 `launchd` plist（含 `--dry-run` / `--out`，免密钥免硬编码模型与用户路径） |
+| `extension/core/{adapter,protocol,dom-extractor,batch-queue,renderer,background-app,content-app,options-app}.js` | **新增** | [specs/extension.md §1–§3](specs/extension.md)：零浏览器 API 共享核心、极简设置页（端口 + 必选模型 + 显示模式 + 目标语言 + 版本/协议协同提示）、右键菜单编排、非破坏性双语/仅译文 CSS 渲染、页面悬浮报错条 + 致命错误熔断 |
+| `extension/adapters/chrome/{manifest.json,adapter.js,background.js,content.js,options.html,options.js}` | **新增** | [specs/extension.md §4](specs/extension.md)：Chrome MV3 薄适配层（`contextMenus` + `storage.onChanged` + `openOptionsPage` + `meta.extensionVersion`，零 `commands` 快捷键）；图标构建期直接取自仓库根唯一真源 [assets/logo](../../../../assets/logo/README.md)（已于 `r11` 提升至仓库一级目录） |
+| `scripts/build-extension.ts` | **新增** | [specs/extension.md §5](specs/extension.md)：`Bun.build` 零依赖装配脚手架，从根 `package.json` 注入 `version`/`version_name`、直接从仓库根 `assets/logo/` 复制图标至 `dist/chrome/icons/`，支持 `--zip` 输出发布归档（预留 `--target` 多浏览器扩展口） |
 | `tests/{bridge,models,protocol,core,build,launchd}.test.ts` + `tests/fixtures/mock-pi.sh` | **新增** | 覆盖离线门禁 `W01–W10`（全离线 `bun test`，零联网、零模型费用） |
-| `README.md` | **新增** | 仓库根说明：一键启动、Chrome 加载、设置页选模、右键菜单使用与 `launchd` 说明（`.gitignore` 已于 `46ff3e1` 落盘） |
+| `CHANGELOG.md` | **新增（S3）** | 产品级 Keep a Changelog 发版日志（配合带注释 Git Tag `v0.1.0`），与任务设计修订 `docs/tasks/.../changelog/r*.md` 区分 |
+| `README.md` | **新增（S3）** | 仓库根说明：一键启动、Chrome 加载、设置页选模、右键菜单使用、`launchd` 说明、跨设备 `git pull` 升级流程、按机扩展 ID / `PI_ALLOWED_ORIGINS` 说明与发版打 Tag 流程（`.gitignore` 已于 `46ff3e1` 落盘，`docs/tasks/{archive,pause}/.gitkeep` 已于 `r11` 就位） |
 | `docs/tasks/README.md` + 同目录 `VERIFICATION.md` | S3–S4 更新/新增 | 更新验收状态与证据；若后续归档至 `docs/tasks/archive/2026-12/`（深度 `+1`），须先为本目录父级相对链接补一层 `../` |
 
 ---
 
 ## 2. 分阶段实施路线
 
-1. **S1 · 本地桥接服务与自启脚手架（~0.4 人日）**：按 [specs/bridge.md](specs/bridge.md) 实现 `bridge/*.ts`（含 `models.ts`）与 `scripts/install-launchd.ts`，编写 Mock `pi` 夹具并跑通 **`W01–W04`、`W09`**。
-2. **S2 · 跨浏览器共享 Core + Chrome MV3 Adapter + 构建脚本（~0.5 人日）**：按 [specs/extension.md](specs/extension.md) 实现 `extension/core/`、`extension/adapters/chrome/`（参照 [prototype/v1/index.html](prototype/v1/index.html) 视觉与交互规范）与 `scripts/build-extension.ts`，跑通 **`W05–W08`**。
-3. **S3 · 全量离线门禁与文档收口（~0.2 人日）**：补齐根 `README.md` 与文档断链校验（`W10`），确认 `bun test` 与 `bun run scripts/build-extension.ts --target chrome` 全绿且零 `node_modules`。
+1. **S1 · 本地桥接服务与自启脚手架（~0.4 人日）**：创建根 `package.json`（零依赖版本真源 + 脚本入口）与 `.gitattributes`，按 [specs/bridge.md](specs/bridge.md) 实现 `bridge/*.ts`（含 `models.ts` 与 `bridgeVersion`/`protocolVersion`）与 `scripts/install-launchd.ts`，编写 Mock `pi` 夹具并跑通 **`W01–W04`、`W09`**。
+2. **S2 · 跨浏览器共享 Core + Chrome MV3 Adapter + 构建脚本（~0.5 人日）**：按 [specs/extension.md](specs/extension.md) 实现 `extension/core/`、`extension/adapters/chrome/`（参照 [prototype/v1/index.html](prototype/v1/index.html) 视觉与交互规范）与 `scripts/build-extension.ts`（含 `package.json` 版本注入、根 `assets/logo/` 直拷与 `--zip`），跑通 **`W05–W08`**。
+3. **S3 · 全量离线门禁与文档/发版收口（~0.2 人日）**：补齐根 `README.md`、`CHANGELOG.md`（与首个发版 Tag 检查清单）与文档断链校验（`W10`），确认 `bun test` 与 `bun run build:chrome` 全绿且零 `node_modules`。
 4. **S4 · Chrome `159` 真机联调与冒烟（~0.2 人日）**：使用用户授权的测试模型 `minimax-cn/MiniMax-M3.1-Flash`（不限预算，仅限测试验证，见 §4）+ 本机真实 `pi 1.11.0` + Chrome `159` 加载 `dist/chrome/` 执行 **`S01–S06`**，落盘 `VERIFICATION.md`。
 
 ---
@@ -36,16 +39,16 @@
 
 | ID | 验收操作 | 通过标准（任一不满足即阻断合入） |
 |---|---|---|
-| **W01** | 启动参数与自检测试（非法端口、不可执行 `PI_BIN`、零环境变量默认启动） | 前 2 项均非 `0` 退出并输出明确诊断；零环境变量即可正常启动，自动创建 `0o700` 私有沙箱目录并记录 `piVersion` |
+| **W01** | 启动参数、自检与健康检查版本字段测试（非法端口、不可执行 `PI_BIN`、零环境变量默认启动） | 前 2 项均非 `0` 退出并输出明确诊断；零环境变量即可正常启动，自动创建 `0o700` 私有沙箱目录，记录 `piVersion`，且 `GET /health` 返回 `bridgeVersion === package.json.version` 与 `protocolVersion === 1` |
 | **W02** | 向测试实例发浏览器安全边界矩阵请求（覆盖 `GET /health`、`GET /models`、`POST /translate`、`OPTIONS`；含伪造 `Host: evil.com:18923`、缺 `X-Pi-Bridge: 1`、网页 `Origin: https://evil.com`、无 `Origin` 的 `POST`、非 JSON `Content-Type` 的 `POST`、`PI_ALLOWED_ORIGINS` / `PI_ALLOWED_EXT_ID` 锁定 ID、合法 `chrome-extension://`、无 `Origin` + `X-Pi-Bridge: 1` 的 `GET`） | 伪造 `Host` / 缺 `X-Pi-Bridge: 1` / 网页 `Origin` / 无 `Origin` 的 `POST` / 不匹配锁定 ID / `OPTIONS` 非法 Origin 一律 `403`（`ORIGIN_DENIED`）；非 JSON `POST` 拒放；合法扩展 `POST` 与无 `Origin` + `X-Pi-Bridge: 1`（非 `cross-site`）的 `GET` 返回 `200` |
 | **W03** | 使用 `tests/fixtures/mock-pi.sh` 验证 `GET /models` 解析、必填 `model` / `targetLang` 校验与 `pi --print` 子进程契约 | `GET /models` 正确解析表格（含 `?refresh=1` 重刷）；`POST /translate` 缺 `model` 返回 `400 MODEL_NOT_SELECTED`；含 `:high` 后缀返回 `400 INVALID_MODEL`；非法 `targetLang`（含换行/控制字符/超 `64` 字符）返回 `400 BAD_REQUEST`；不在清单的模型触发一次重刷后仍不可用直返 `422 MODEL_UNAVAILABLE` 且 `0` 次拉起翻译子进程；合法调用的 `argv` 精确包含 `--print --no-session --no-tools --no-mcp --no-extensions --no-skills --no-prompt-templates --no-themes --no-context-files --no-approve --offline --provider <p> --model <m> --thinking off --system-prompt ... -- ...`，`--system-prompt` 匹配定稿英文模板并含规范化 `targetLang`，网页正文仅在 `<segments_json>` stdin 中且字面量 `</segments_json>` 被转义为 `\u003c/segments_json`（`JSON.parse` 无损还原），`cwd` 等于私有沙箱 |
 | **W04** | 模型隔离缓存、并发、容错与超时/运行期报错分类测试（切换 `modelA`/`modelB` 同文翻译、`Semaphore(2)` 4 并发、围栏 JSON、部分缺失 ID、超长请求体 `>64 KiB`、Mock `sleep` 超时、Mock 鉴权/模型下线失败） | 同模型命中缓存 `0` 次拉起进程，换模型不串用旧缓存；并发峰值 `<= 2`；围栏 JSON 正常解析；缺失 ID 不写缓存；超限返回 `413`；超时精确返回 `504 TIMEOUT` 并释放信号量；运行期鉴权失败返回 `502 AUTH_ERROR`、模型下线返回 `422 MODEL_UNAVAILABLE`，全程零静默回退 |
-| **W05** | 静态边界扫描仓库 | `extension/core/**` 零命中 `\b(chrome|browser)\.`；全仓库无第三方依赖安装目录（无 `node_modules`），无 `innerHTML` / `insertAdjacentHTML` 调用 |
+| **W05** | 静态边界与跨机可移植扫描 | `extension/core/**` 零命中 `\b(chrome\|browser)\.`；根 `package.json` 无第三方 `dependencies`/`devDependencies` 且全仓库无 `node_modules`；`bridge/`、`extension/`、`scripts/`、`tests/` 零硬编码 `/Users/` 路径，无 `innerHTML` / `insertAdjacentHTML` 调用 |
 | **W06** | `dom-extractor.js` 离线单测（含 `pre`/`code`/`svg`/`.notranslate`/`.pi-trans-node`/`.pi-trans-error-banner`、隐藏节点、纯中文段落、`<8` 字符、纯数字标点、`>3000` 字符超长段落） | 全部跳过规则精确命中；含 `.pi-trans-node` 的元素克隆去重后仅提取干净原文；中文目标语言跳过纯中文段；超长段受控处理不破坏批预算 |
-| **W07** | `batch-queue.js`、`renderer.js`、`background-app.js` 与 `options-app.js` 离线单测 | ① 精确按 `20 段` / `3000 字符` / `180ms` 发车，关闭翻译清空队列并丢弃过期响应；② 恶意 `<img onerror=alert(1)>` 译文与错误信息经 `textContent` 写入后零 HTML 子元素注入；③ `replace` 模式不移动/删除任何原始子节点（仅设 `data-pi-trans-has-node="1"` 与 `--pi-orig-fs`/`--pi-orig-lh`），空译文/未译节点不打 `data-pi-trans-has-node`；④ 收到致命错误码渲染页面悬浮报错条（含「打开设置」）并立即熔断队列；⑤ 右键菜单注册/点击（`toggle` / `bilingual` / `replace` / `open-options`）与 `storage.onChanged` 双向同步正常；⑥ 设置页未选模型阻断保存，失活模型标红 `（当前不可用）` |
-| **W08** | 运行 `bun run scripts/build-extension.ts --target chrome --out <tmpDir>` 并校验产物 | 退出码 `0`；产物包含 `manifest.json`、`background.js`、`content.js`、`options.html`、`options.js` 与 `icons/icon-{16,32,48,128}.png`；`manifest.json` 合法 MV3，正确声明 `icons` 与 `action.default_icon`，权限严格限定 `["storage","activeTab","contextMenus"]` + `["http://127.0.0.1/*"]` 且**不含 `commands` 字段**；`content.js` 无顶层 `import`/`export`；未知 `--target` 报错退出 `1` |
+| **W07** | `batch-queue.js`、`renderer.js`、`background-app.js` 与 `options-app.js` 离线单测 | ① 精确按 `20 段` / `3000 字符` / `180ms` 发车，关闭翻译清空队列并丢弃过期响应；② 恶意 `<img onerror=alert(1)>` 译文与错误信息经 `textContent` 写入后零 HTML 子元素注入；③ `replace` 模式不移动/删除任何原始子节点（仅设 `data-pi-trans-has-node="1"` 与 `--pi-orig-fs`/`--pi-orig-lh`），空译文/未译节点不打 `data-pi-trans-has-node`；④ 收到致命错误码渲染页面悬浮报错条（含「打开设置」）并立即熔断队列；⑤ 右键菜单注册/点击（`toggle` / `bilingual` / `replace` / `open-options`）与 `storage.onChanged` 双向同步正常；⑥ 设置页未选模型阻断保存，失活模型标红 `（当前不可用）`；⑦ 诊断卡片正确展示 `extensionVersion`/`bridgeVersion`/`protocolVersion`，同协议版本漂移给出非阻塞提醒，`protocolVersion` 不匹配给出明确不兼容告警 |
+| **W08** | 运行 `bun run scripts/build-extension.ts --target chrome --out <tmpDir>`（含预发版注入与 `--zip` 校验） | 退出码 `0`；产物包含 `manifest.json`、`background.js`、`content.js`、`options.html`、`options.js` 与 `icons/icon-{16,32,48,128}.png`（内容与仓库根 `assets/logo/` 完全一致）；`manifest.json` 合法 MV3，`version` 与根 `package.json` 一致（预发版 `0.2.0-rc.1` 注入为 `version: "0.2.0"` + `version_name: "0.2.0-rc.1"`），正确声明 `icons` 与 `action.default_icon`，权限严格限定 `["storage","activeTab","contextMenus"]` + `["http://127.0.0.1/*"]` 且**不含 `commands` 字段**；`content.js` 无顶层 `import`/`export`；`--zip` 产出有效归档且内含 `manifest.json` 与 `icons/`；未知 `--target` 报错退出 `1` |
 | **W09** | 运行 `bun run scripts/install-launchd.ts --dry-run --out <tmpPlist>` 并用系统 `plutil -lint` 校验 | `plutil -lint` 退出码 `0`；plist 内 `PATH` 包含本机 `dirname(which pi)`（`~/.npm-global/bin`）、`dirname(which node)`（`/usr/local/bin`）与 `dirname(which bun)`（`~/.bun/bin`），`PI_BIN` 指向可执行文件，不含密钥、模型或代理环境变量 |
-| **W10** | 扫描 `docs/tasks/README.md`、本任务目录及根 `README.md` 全部相对 Markdown 链接 | 全部相对链接目标文件真实存在，零断链 |
+| **W10** | 扫描 `assets/logo/README.md`、`docs/tasks/README.md`、本任务目录及根 `README.md`（S3 创建后纳入）全部相对 Markdown 链接 | 全部相对链接目标文件真实存在，零断链 |
 
 ---
 

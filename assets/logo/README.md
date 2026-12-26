@@ -1,6 +1,6 @@
-# 产品 Logo 设计规范 · 简约蘑菇图形（`r10`）
+# 产品 Logo 设计规范 · 简约蘑菇图形（`r11`）
 
-[返回任务总览](../../README.md) · [跨浏览器扩展子契约](../../specs/extension.md) · [交互原型 v1](../../prototype/v1/README.md) · [修订记录 r7](../../changelog/r7.md) · [最新修订 r10](../../changelog/r10.md)
+[返回任务总览](../../docs/tasks/activate/2026-12-26-init/README.md) · [跨浏览器扩展子契约](../../docs/tasks/activate/2026-12-26-init/specs/extension.md) · [交互原型 v1](../../docs/tasks/activate/2026-12-26-init/prototype/v1/README.md) · [修订记录 r7](../../docs/tasks/activate/2026-12-26-init/changelog/r7.md) · [最新修订 r11](../../docs/tasks/activate/2026-12-26-init/changelog/r11.md)
 
 ![简约蘑菇 Logo 浅色与深色全尺寸预览](preview.png)
 
@@ -31,7 +31,8 @@
 
 ## 4. Chrome MV3 集成约定（`S2` 落地）
 
-- 在 `S2` 实现阶段，将 `icon-{16,32,48,128}.png` 复制至 `extension/adapters/chrome/icons/`，由 `scripts/build-extension.ts` 一并输出至 `dist/chrome/icons/`；
+- 仓库根目录 `assets/logo/` 为产品 Logo 与扩展图标的**单一真源（SSOT）**；
+- 在 `S2` 实现阶段，`scripts/build-extension.ts` 构建时直接将 `assets/logo/icon-{16,32,48,128}.png` 复制至 `dist/chrome/icons/`（**不在 `extension/adapters/chrome/` 下冗余保存第二份图标副本**）；
 - `manifest.json` 同时声明 `icons`（`16/32/48/128`）与 `action.default_icon`（`16/32/48/128`）；
 - 若后续调整 `logo-badge.svg`，重新执行以下命令导出 PNG：
   ```bash
