@@ -1,16 +1,16 @@
-# S2 子契约：跨浏览器 Core 抽象与 Chromium MV3 扩展（Chrome + `ego lite`）
+# S2 子契约：跨浏览器 Core 抽象与 Chrome MV3 扩展
 
 [总览](../README.md) · [总契约与 ADR](../SPEC.md) · [本地桥接子契约](bridge.md) · [计划与验收](../PLAN.md)
 
-**DRAFT r8 · 2026-12-26** · 对应实施阶段 `S2`（仅改 `extension/core/`、`extension/adapters/chrome/`、`scripts/build-extension.ts` 与对应测试，遵循 [SPEC.md](../SPEC.md) `D02–D05`、`D07–D09`、`P7–P8` 与 [Logo 规范](../assets/logo/README.md)）。
+**DRAFT r10 · 2026-12-26** · 对应实施阶段 `S2`（仅改 `extension/core/`、`extension/adapters/chrome/`、`scripts/build-extension.ts` 与对应测试，遵循 [SPEC.md](../SPEC.md) `D02–D05`、`D07–D09`、`P7–P8` 与 [Logo 规范](../assets/logo/README.md)）。
 
 ---
 
 ## 1. 分层边界与零耦合铁律（`D02` · `P8`）
 
 - **`extension/core/`（100% 浏览器无关）**：仅可使用标准 ECMAScript、DOM API（`document`、`getComputedStyle`、`IntersectionObserver`、`MutationObserver`）与 `fetch`；**严禁出现任何 `chrome.` 或 `browser.` 标识符**（由离线静态测试 `W05` 门禁锁定）。
-- **`extension/adapters/chrome/`（Wave 1 共享 Chromium MV3 适配层，同时服务 Google Chrome `159` 与 `ego lite` `0.6.5.39` / Chromium `158`）**：只做 `BrowserAdapter` 实现、Chromium MV3 `manifest.json`、薄入口装配与选项页壳子，不承载翻译队列、模型选择校验、右键菜单业务逻辑、报错熔断或 DOM 采集逻辑；**不另建重复的 `extension/adapters/ego/` 目录**。
-- **未来多浏览器演进**：新增 Firefox / Safari 等非 Chromium 内核时仅需在 `extension/adapters/<target>/` 实现同一 `BrowserAdapter` 契约与目标 `manifest.json`，并在 `scripts/build-extension.ts` 注册目标配置，无需改写 `extension/core/`。
+- **`extension/adapters/chrome/`（Wave 1 唯一实现的宿主适配层）**：只做 `BrowserAdapter` 实现、Chrome MV3 `manifest.json`、薄入口装配与选项页壳子，不承载翻译队列、模型选择校验、右键菜单业务逻辑、报错熔断或 DOM 采集逻辑。
+- **未来多浏览器演进**：新增 Firefox / Safari 时仅需在 `extension/adapters/<target>/` 实现同一 `BrowserAdapter` 契约与目标 `manifest.json`，并在 `scripts/build-extension.ts` 注册目标配置，无需改写 `extension/core/`。
 
 ---
 
@@ -18,15 +18,15 @@
 
 以 JSDoc 类型契约定义跨浏览器最小宿主能力面（**不含任何快捷键 `commands` 钩子**）：
 
-| 域 | 方法签名 | 语义与 Chromium MV3 映射（Chrome + `ego lite`） |
+| 域 | 方法签名 | 语义与 Chrome MV3 映射 |
 |---|---|---|
-| `storage` | `get(defaults): Promise<Config>` / `set(partial): Promise<void>` / `onChanged(cb): () => void` | 读写扩展本地配置并订阅跨页面实时变更（映射 `chrome.storage.local` + `chrome.storage.onChanged`；Chrome 与 `ego lite` 各自隔离存储） |
-| `messaging` | `sendToBackground(msg): Promise<any>` / `onMessage(handler): () => void` | Content/Options ↔ Background 异步请求响应（封装 `chrome.runtime.{sendMessage,onMessage}`，`handler` 返回 Promise 自动 `return true` 保活通道） |
-| `tabs` | `sendToTab(tabId, msg): Promise<void>` | Background 通知指定标签页切换翻译/显示模式（映射 `chrome.tabs.sendMessage`，静默吞掉内置页/未注入页报错） |
-| `contextMenus` | `setup(items): Promise<void>` / `update(id, props): Promise<void>` / `onClicked(cb): () => void` | 注册/更新网页右键菜单与响应点击（映射 `chrome.contextMenus.{removeAll,create,update,onClicked}`，Firefox/Safari 原生通用） |
+| `storage` | `get(defaults): Promise<Config>` / `set(partial): Promise<void>` / `onChanged(cb): () => void` | 读写扩展本地配置并订阅跨页面实时变更（Chrome 映射 `chrome.storage.local` + `chrome.storage.onChanged`） |
+| `messaging` | `sendToBackground(msg): Promise<any>` / `onMessage(handler): () => void` | Content/Options ↔ Background 异步请求响应（Chrome 封装 `chrome.runtime.{sendMessage,onMessage}`，`handler` 返回 Promise 自动 `return true` 保活通道） |
+| `tabs` | `sendToTab(tabId, msg): Promise<void>` | Background 通知指定标签页切换翻译/显示模式（Chrome 映射 `chrome.tabs.sendMessage`，静默吞掉内置页/未注入页报错） |
+| `contextMenus` | `setup(items): Promise<void>` / `update(id, props): Promise<void>` / `onClicked(cb): () => void` | 注册/更新网页右键菜单与响应点击（Chrome 映射 `chrome.contextMenus.{removeAll,create,update,onClicked}`，Firefox/Safari 原生通用） |
 | `triggers` | `onActionClicked(cb): () => void` / `onInstalledOrStartup(cb): () => void` | 监听工具栏图标点击（打开设置页）与扩展安装/启动初始化右键菜单 |
-| `ui` | `openOptionsPage(): Promise<void>` | 打开扩展设置页（供报错条、右键菜单与工具栏图标调用，映射 `chrome.runtime.openOptionsPage()`） |
-| `meta` | `browserName: string` | 标识当前宿主内核（共享适配器固定取 `"chromium"`；因实测 `ego lite` 伪装 `Chrome/158` UA 且 `userAgentData` 为 `null`，运行时不可靠区分二者，避免在 `ego lite` 误显 `"chrome"`） |
+| `ui` | `openOptionsPage(): Promise<void>` | 打开扩展设置页（供报错条、右键菜单与工具栏图标调用，Chrome 映射 `chrome.runtime.openOptionsPage()`） |
+| `meta` | `browserName: string` | 标识当前宿主（Chrome 为 `"chrome"`），用于选项页诊断展示 |
 
 ---
 
@@ -106,9 +106,8 @@
 
 ---
 
-## 4. 共享 Chromium MV3 适配层契约（`extension/adapters/chrome/`，`P7–P8`）
+## 4. Chrome MV3 适配层契约（`extension/adapters/chrome/`，`P7`）
 
-- **兼容基线**：同时适配 **Google Chrome `159`** 与 **`ego lite` `0.6.5.39`（Chromium `158`）**；禁止依赖 Chrome `159` 独有扩展 API（若声明 `minimum_chrome_version` 须 `<= "158"`）。
 - **`manifest.json`（最小权限、零快捷键）**：
   - `manifest_version: 3`、`name: "Pi Pure Translator"`、`version: "0.1.0"`；
   - `permissions: ["storage", "activeTab", "contextMenus"]`，`host_permissions: ["http://127.0.0.1/*"]`；
@@ -118,16 +117,15 @@
   - **严禁声明 `commands` 字段**；
   - `options_ui: { page: "options.html", open_in_tab: true }`；
   - `content_scripts`: `matches: ["http://*/*", "https://*/*"]`，`js: ["content.js"]`，`run_at: "document_idle"`。
-- **薄入口文件**：`adapter.js` 实现 `BrowserAdapter`（含 `contextMenus`、`storage.onChanged`、`ui.openOptionsPage`、`meta.browserName = "chromium"`）；`background.js`、`content.js`、`options.js` 各自不超过 ~25 行，仅将 `chromiumAdapter` 传入 `core/*-app.js` 启动。
-- **宿主加载入口（已实测）**：Google Chrome 与 `ego lite` 均通过 **`chrome://extensions/`** 开启开发者模式加载已解压目录（`ego lite` 不识别 `ego://extensions/`）。
+- **薄入口文件**：`adapter.js` 实现 `BrowserAdapter`（含 `contextMenus`、`storage.onChanged`、`ui.openOptionsPage`、`meta.browserName = "chrome"`）；`background.js`、`content.js`、`options.js` 各自不超过 ~25 行，仅将 `chromeAdapter` 传入 `core/*-app.js` 启动。
 
 ---
 
 ## 5. 零依赖构建装配契约（`scripts/build-extension.ts`，`D03`）
 
-- 用法：`bun run scripts/build-extension.ts --target chrome` 或 `--target ego`（支持 `--out <dir>` 覆盖输出目录便于测试；**`chrome` 与 `ego` 在 Wave 1 共享 `extension/adapters/chrome/` 源目录，分别输出至 `dist/chrome/` 与 `dist/ego/`**——单一目录亦可同时被两个浏览器加载，独立目录便于双端分开管理或锁定版本；未知 target 明确报错退出 `1`）。
+- 用法：`bun run scripts/build-extension.ts --target chrome`（支持 `--out <dir>` 覆盖输出目录便于测试；未知 target 明确报错退出 `1`）。
 - 打包规则（基于本机 Bun `1.3.14` 原生 `Bun.build`，零第三方依赖）：
-  - `content.js`：`format: "iife"`、`target: "browser"`（确保产出无顶层 `import`/`export`，直接适配 Chrome / `ego lite` MV3 `content_scripts`）；
+  - `content.js`：`format: "iife"`、`target: "browser"`（确保产出无顶层 `import`/`export`，直接适配 Chrome MV3 `content_scripts`）；
   - `background.js` & `options.js`：`format: "esm"`、`target: "browser"`；
-  - 原样复制 `extension/adapters/chrome/manifest.json`、`options.html` 与 `icons/icon-{16,32,48,128}.png`（源母版见 [assets/logo](../assets/logo/README.md)）至目标输出目录（`dist/chrome/` 或 `dist/ego/`）。
-- 输出目录可直接在 Google Chrome `159` 与 `ego lite` `0.6.5.39` 的 `chrome://extensions/` 中点击「加载已解压的扩展程序」加载，无需任何额外构建工具。
+  - 原样复制 `extension/adapters/chrome/manifest.json`、`options.html` 与 `icons/icon-{16,32,48,128}.png`（源母版见 [assets/logo](../assets/logo/README.md)）至 `dist/chrome/`。
+- 输出目录 `dist/chrome/` 可直接在 Chrome `159` 的 `chrome://extensions/` 中点击「加载已解压的扩展程序」加载，无需任何额外构建工具。
