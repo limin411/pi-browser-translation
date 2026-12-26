@@ -1,0 +1,17 @@
+{
+  "name": "pi-browser-translation",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Zero-dependency local pi --print plain-text bilingual web translation bridge and browser extension (Chrome MV3 initial target).",
+  "scripts": {
+    "bridge": "bun run bridge/server.ts",
+    "build:chrome": "bun run scripts/build-extension.ts --target chrome",
+    "release:chrome": "bun run scripts/build-extension.ts --target chrome --zip",
+    "test": "bun test",
+    "test:live": "PI_LIVE_TEST=1 bun test tests/live-bridge.test.ts",
+    "install:launchd": "bun run scripts/install-launchd.ts"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}
