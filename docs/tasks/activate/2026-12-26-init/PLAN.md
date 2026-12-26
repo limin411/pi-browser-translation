@@ -1,8 +1,8 @@
-# Pi Browser Translation 实施计划与验收矩阵（DRAFT · r8）
+# Pi Browser Translation 实施计划与验收矩阵（DRAFT · r9）
 
-[总览](README.md) · [总契约与 ADR](SPEC.md) · [本地桥接子契约](specs/bridge.md) · [跨浏览器扩展子契约](specs/extension.md) · [Logo 规范](assets/logo/README.md) · [交互原型 v1](prototype/v1/README.md) · [最新修订 r8](changelog/r8.md) · [任务索引](../../README.md)
+[总览](README.md) · [总契约与 ADR](SPEC.md) · [本地桥接子契约](specs/bridge.md) · [跨浏览器扩展子契约](specs/extension.md) · [Logo 规范](assets/logo/README.md) · [交互原型 v1](prototype/v1/README.md) · [最新修订 r9](changelog/r9.md) · [任务索引](../../README.md)
 
-**2026-12-26 · DRAFT r8（首版 Wave 1 同时适配 Google Chrome `159` 与 `ego lite` `0.6.5.39` / Chromium `158`；待复核 [SPEC.md §1](SPEC.md#1-架构决策轻量-adr) 批准冻结后按 `S1 → S2 → S3 → S4` 实施；基线环境 macOS `27.2.1` / Bun `1.3.14` / Node `v24.16.0` / Pi `1.11.0` / Chrome `159` / `ego lite` `0.6.5.39`，初估合计 `1–1.5` 人日；真机测试验证已获授权使用 `minimax-cn/MiniMax-M3.1-Flash`，详见 [§4](#4-真机冒烟s01s06与验收记录模板)）。**
+**2026-12-26 · DRAFT r9（首版 Wave 1 同时适配 Google Chrome `159` 与 `ego lite` `0.6.5.39` / Chromium `158`；待复核 [SPEC.md §1](SPEC.md#1-架构决策轻量-adr) 批准冻结后按 `S1 → S2 → S3 → S4` 实施；基线环境 macOS `27.2.1` / Bun `1.3.14` / Node `v24.16.0` / Pi `1.11.0` / Chrome `159` / `ego lite` `0.6.5.39`，初估合计 `1–1.5` 人日；真机测试验证已获授权使用 `minimax-cn/MiniMax-M3.1-Flash`，详见 [§4](#4-真机冒烟s01s06与验收记录模板)）。**
 
 ---
 
@@ -38,7 +38,7 @@
 |---|---|---|
 | **W01** | 启动参数与自检测试（非法端口、不可执行 `PI_BIN`、零环境变量默认启动） | 前 2 项均非 `0` 退出并输出明确诊断；零环境变量即可正常启动，自动创建 `0o700` 私有沙箱目录并记录 `piVersion` |
 | **W02** | 向测试实例发浏览器安全边界矩阵请求（覆盖 `GET /health`、`GET /models`、`POST /translate`、`OPTIONS`；含伪造 `Host: evil.com:18923`、缺 `X-Pi-Bridge: 1`、网页 `Origin: https://evil.com`、无 `Origin` 的 `POST`、非 JSON `Content-Type` 的 `POST`、单值 `PI_ALLOWED_EXT_ID` 拒非匹配 ID、**双 ID 逗号分隔 `PI_ALLOWED_ORIGINS="chrome-extension://<chromeId>,chrome-extension://<egoId>"`**、合法 `chrome-extension://`、无 `Origin` + `X-Pi-Bridge: 1` 的 `GET`） | 伪造 `Host` / 缺 `X-Pi-Bridge: 1` / 网页 `Origin` / 无 `Origin` 的 `POST` / 不匹配锁定 ID / `OPTIONS` 非法 Origin 一律 `403`（`ORIGIN_DENIED`）；非 JSON `POST` 拒放；双 ID 模式下两个扩展 Origin 均返回 `200`、第三个未授权扩展 ID 返回 `403`；无 `Origin` + `X-Pi-Bridge: 1`（非 `cross-site`）的 `GET` 返回 `200` |
-| **W03** | 使用 `tests/fixtures/mock-pi.sh` 验证 `GET /models` 解析、必填 `model` 校验与 `pi --print` 子进程契约 | `GET /models` 正确解析表格（含 `?refresh=1` 重刷）；`POST /translate` 缺 `model` 返回 `400 MODEL_NOT_SELECTED`；含 `:high` 后缀返回 `400 INVALID_MODEL`；不在清单的模型触发一次重刷后仍不可用直返 `422 MODEL_UNAVAILABLE` 且 `0` 次拉起翻译子进程；合法调用的 `argv` 精确包含 `--print --no-session --no-tools --no-mcp --no-extensions --no-skills --no-prompt-templates --no-themes --no-context-files --no-approve --offline --provider <p> --model <m> --thinking off --system-prompt ... -- ...`，网页正文仅在 `<segments_json>` stdin 中，`cwd` 等于私有沙箱 |
+| **W03** | 使用 `tests/fixtures/mock-pi.sh` 验证 `GET /models` 解析、必填 `model` / `targetLang` 校验与 `pi --print` 子进程契约 | `GET /models` 正确解析表格（含 `?refresh=1` 重刷）；`POST /translate` 缺 `model` 返回 `400 MODEL_NOT_SELECTED`；含 `:high` 后缀返回 `400 INVALID_MODEL`；非法 `targetLang`（含换行/控制字符/超 `64` 字符）返回 `400 BAD_REQUEST`；不在清单的模型触发一次重刷后仍不可用直返 `422 MODEL_UNAVAILABLE` 且 `0` 次拉起翻译子进程；合法调用的 `argv` 精确包含 `--print --no-session --no-tools --no-mcp --no-extensions --no-skills --no-prompt-templates --no-themes --no-context-files --no-approve --offline --provider <p> --model <m> --thinking off --system-prompt ... -- ...`，`--system-prompt` 匹配定稿英文模板并含规范化 `targetLang`，网页正文仅在 `<segments_json>` stdin 中且字面量 `</segments_json>` 被转义为 `\u003c/segments_json`（`JSON.parse` 无损还原），`cwd` 等于私有沙箱 |
 | **W04** | 模型隔离缓存、并发、容错与超时/运行期报错分类测试（切换 `modelA`/`modelB` 同文翻译、`Semaphore(2)` 4 并发、围栏 JSON、部分缺失 ID、超长请求体 `>64 KiB`、Mock `sleep` 超时、Mock 鉴权/模型下线失败） | 同模型命中缓存 `0` 次拉起进程，换模型不串用旧缓存；并发峰值 `<= 2`；围栏 JSON 正常解析；缺失 ID 不写缓存；超限返回 `413`；超时精确返回 `504 TIMEOUT` 并释放信号量；运行期鉴权失败返回 `502 AUTH_ERROR`、模型下线返回 `422 MODEL_UNAVAILABLE`，全程零静默回退 |
 | **W05** | 静态边界扫描仓库 | `extension/core/**` 零命中 `\b(chrome|browser)\.`；全仓库无第三方依赖安装目录（无 `node_modules`），无 `innerHTML` / `insertAdjacentHTML` 调用 |
 | **W06** | `dom-extractor.js` 离线单测（含 `pre`/`code`/`svg`/`.notranslate`/`.pi-trans-node`/`.pi-trans-error-banner`、隐藏节点、纯中文段落、`<8` 字符、纯数字标点、`>3000` 字符超长段落） | 全部跳过规则精确命中；含 `.pi-trans-node` 的元素克隆去重后仅提取干净原文；中文目标语言跳过纯中文段；超长段受控处理不破坏批预算 |

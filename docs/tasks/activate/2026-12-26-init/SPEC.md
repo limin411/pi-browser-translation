@@ -1,8 +1,8 @@
-# Pi Browser Translation 总契约与架构决策（DRAFT · r8）
+# Pi Browser Translation 总契约与架构决策（DRAFT · r9）
 
-[总览](README.md) · [本地桥接子契约](specs/bridge.md) · [跨浏览器扩展子契约](specs/extension.md) · [计划与验收](PLAN.md) · [Logo 规范](assets/logo/README.md) · [交互原型 v1](prototype/v1/README.md) · [最新修订 r8](changelog/r8.md) · [任务索引](../../README.md)
+[总览](README.md) · [本地桥接子契约](specs/bridge.md) · [跨浏览器扩展子契约](specs/extension.md) · [计划与验收](PLAN.md) · [Logo 规范](assets/logo/README.md) · [交互原型 v1](prototype/v1/README.md) · [最新修订 r9](changelog/r9.md) · [任务索引](../../README.md)
 
-**2026-12-26 · DRAFT r8（首版 Wave 1 同时适配 Google Chrome `159` 与 `ego lite` `0.6.5.39` / Chromium `158`；待复核拍板后冻结实施；子模块契约下钻至 [specs/bridge.md](specs/bridge.md) 与 [specs/extension.md](specs/extension.md)，分阶段路线、授权测试模型与验收门禁见 [PLAN.md](PLAN.md)）。**
+**2026-12-26 · DRAFT r9（首版 Wave 1 同时适配 Google Chrome `159` 与 `ego lite` `0.6.5.39` / Chromium `158`；待复核拍板后冻结实施；子模块契约下钻至 [specs/bridge.md](specs/bridge.md) 与 [specs/extension.md](specs/extension.md)，分阶段路线、授权测试模型与验收门禁见 [PLAN.md](PLAN.md)）。**
 
 ---
 
@@ -15,7 +15,7 @@
 | **D03** | **零第三方依赖 `Bun.build` 装配**：`extension/core/` 按 ES Modules 编写（便于 `bun test` 直接单测），由 `scripts/build-extension.ts` 调用本机 Bun 内置 `Bun.build` 装配输出 `dist/chrome/` | MV3 `content_scripts` 不直接支持 ESM `import`（`P7`）；采用内置 `Bun.build` 既保持 `0` 第三方依赖，又实现 Core 跨浏览器复用与模块化单测 |
 | **D04** | **设置页强制显式选定具体模型，严禁隐式默认与静默回退**：桥接新增 `GET /models` 返回本机 `pi --list-models` 已认证模型；`POST /translate` **必须携带具体 `model`（`provider/model-id`）**，无服务端隐式默认模型；模型未选或不可用时直返结构化错误码，**绝不静默切换其他模型**；默认开启 `PI_OFFLINE=1` 复用已缓存目录 | 避免误落入重型默认推理模型（如本机默认 `deepseek/deepseek-v4-pro`，`P3`）造成高耗与慢响应；让用户可在设置页无重启自由切换模型，并对故障有明确预期 |
 | **D05** | **思考强度强制锁定最低支持档位**：桥接每次调用 `pi --print` 固定传入 `--thinking off`，不向扩展开放思考档位配置，并拒绝请求 `model` 包含 `:` 思考后缀 | 本机全量 9 个可用模型实测确认（`P3`）：Pi `1.11.0` 通过 `clampThinkingLevel` 将 `--thinking off` 自动收敛至各模型最低支持档位（支持 `off` 则关思考，强制推理模型则自动钳位至 `low`），兼顾全模型兼容与最低延迟/成本 |
-| **D06** | **私有沙箱与完整 Prompt Injection 封锁**：子进程锁定在私有 `0o700` 空目录（默认 `~/.cache/pi-browser-translation/sandbox`），强制开启 10 项隔离标志 + `--provider <p> --model <m> --thinking off`；网页正文仅经 `stdin` XML 围栏传入，命令行以 `--` 分隔固定英文短指令 | 规避共享 `/tmp` 预创建风险、`ARG_MAX`、`ps` 泄露与 `-`/`@`/`/` 误解析；精确拆分 `--provider` 与 `--model` 同时消除模糊匹配与模型 ID 含 `/` 的歧义（`P4`） |
+| **D06** | **私有沙箱与完整 Prompt Injection 封锁**：子进程锁定在私有 `0o700` 空目录（默认 `~/.cache/pi-browser-translation/sandbox`），强制开启 10 项隔离标志 + `--provider <p> --model <m> --thinking off`；网页正文仅经 `stdin` XML 围栏传入（转义 `<segments_json` / `</segments_json`），`targetLang` 单行白名单校验后拼入定稿英文 `--system-prompt`（见 [specs/bridge.md §4](specs/bridge.md#4-pi---print-子进程调用契约d05--d06--p3p5)），命令行以 `--` 分隔固定英文短指令 | 规避共享 `/tmp` 预创建风险、`ARG_MAX`、`ps` 泄露与 `-`/`@`/`/` 误解析；精确拆分 `--provider` 与 `--model` 同时消除模糊匹配与模型 ID 含 `/` 的歧义（`P4`） |
 | **D07** | **免共享密钥的零配置回环安全边界（`Host` + `X-Pi-Bridge: 1` + 扩展 `Origin` 白名单）**：仅监听 `127.0.0.1`；所有业务请求必须携带固定非秘密头 `X-Pi-Bridge: 1` 且 `Host` 严格等于 `127.0.0.1:<port>`；`POST` 必带合法扩展 `Origin` 且 `Content-Type: application/json`，`GET` 带 `Origin` 必严校、无 `Origin` 时须 `Sec-Fetch-Site` 非 `cross-site`/`same-site`；可选 `PI_ALLOWED_ORIGINS` 锁定扩展 ID | 个人单用户 Mac 上同用户本地进程原本就能直调 `pi` 与读 `~/.pi/agent/auth.json`，手工复制共享密钥对本地进程无增量安全性却大幅增加配置摩擦；针对真正的恶意网页/CSRF/DNS Rebinding 风险，固定自定义头触发强制 CORS 预检 + 不可伪造 `Origin` + `Host` 锁死已提供等价防护 |
 | **D08** | **极简双显示模式（非破坏性 CSS 无损覆盖）+ 报错条熔断**：支持 `bilingual`（双语对照，默认固定左边框样式）与 `replace`（仅译文覆盖原文）；**严禁破坏性覆盖或移动原节点**（防 React/Vue `removeChild` 崩溃），仅在元素末位追加 `.pi-trans-node`、记录原始计算字号/行高（`--pi-orig-fs`/`--pi-orig-lh`），由 `html[data-pi-display-mode]` 纯 CSS 控制显隐并通过 `storage.onChanged` 0ms 无损热切；致命错误弹出右上角纯 `textContent` 报错条并立即熔断队列 | 兼顾精读对照与快速扫读；在保持纯文本低成本/零 XSS 架构的同时避免 SPA 白屏；纯文本权衡（`replace` 模式下段内 `<a>` 随原文隐藏，切回双语或关闭翻译 100% 恢复）透明可逆 |
 | **D09** | **纯右键菜单交互，不注册任何全局快捷键**：移除 `manifest.json` 的 `commands` 声明；页面翻译启停与「双语对照 / 仅译文」切换统一收口在网页右键菜单父级项 `Pi 网页翻译` 下，点击工具栏扩展图标直接打开设置页 | 彻底消除 macOS 快捷键（如 `Option+T` 死键 `†`）与系统/网页编辑冲突；`contextMenus` 为 Chrome / Firefox / Safari 通用原生 WebExtension API，契合多浏览器演进 |

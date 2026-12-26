@@ -1,6 +1,6 @@
 # Pi Browser Translation：轻量网页纯文本双语翻译系统（Chrome + `ego lite` 首发）
 
-**DRAFT r8 · 待批准冻结实施 · 2026-12-26** · 修订链：[r1](changelog/r1.md) → [r2](changelog/r2.md) → [r3](changelog/r3.md) → [r4](changelog/r4.md) → [r5](changelog/r5.md) → [r6](changelog/r6.md) → [r7](changelog/r7.md) → [r8](changelog/r8.md)（已完成蓝色简约蘑菇 [Logo 设计与图标包](assets/logo/README.md) 与 [Settings 交互原型 v1](prototype/v1/README.md)，尚未创建业务源码与构建产物）
+**DRAFT r9 · 待批准冻结实施 · 2026-12-26** · 修订链：[r1](changelog/r1.md) → [r2](changelog/r2.md) → [r3](changelog/r3.md) → [r4](changelog/r4.md) → [r5](changelog/r5.md) → [r6](changelog/r6.md) → [r7](changelog/r7.md) → [r8](changelog/r8.md) → [r9](changelog/r9.md)（已完成蓝色简约蘑菇 [Logo 设计与图标包](assets/logo/README.md) 与 [Settings 交互原型 v1](prototype/v1/README.md)，尚未创建业务源码与构建产物）
 
 [总契约与 ADR](SPEC.md) · [本地桥接子契约](specs/bridge.md) · [跨浏览器扩展子契约](specs/extension.md) · [计划与验收](PLAN.md) · [Logo 规范](assets/logo/README.md) · [交互原型 v1](prototype/v1/README.md) · [任务索引](../../README.md)
 
@@ -9,7 +9,7 @@
 
 **目标**：面向低频按需阅读外文长文、零云端中转、扩展端零 API Key 存储的使用场景，在本机 macOS 环境下构建一套极简免配置、可离线单测、支持设置页随时切模与双语/仅译文无损切换、具备多浏览器演进能力的纯文本网页翻译扩展与本地 `pi` 桥接服务。
 
-**本机核验结论（2026-12-26 实测）**：整体路线**非常适合本机**（Bun `1.3.14`、Node `v24.16.0`、Pi `1.11.0`、Chrome `159.0.8154.113`、`ego lite` `0.6.5.39` / Chromium `158` 均已就绪，端口 `18923` 空闲，Pi 离线冷启动实测仅 `~0.19s`）；已实测本机 9 个可用模型的 `--thinking off` 最低档位自动钳位与 `--model` 不可用零回退行为，并核验 `ego lite` 使用 `chrome://extensions/` 与标准 `Chrome/158` UA 伪装特性（详见 [r2](changelog/r2.md) → [r8](changelog/r8.md) 与 [SPEC.md §2](SPEC.md#2-本机环境与平台硬约束已实测)）。
+**本机核验结论（2026-12-26 实测）**：整体路线**非常适合本机**（Bun `1.3.14`、Node `v24.16.0`、Pi `1.11.0`、Chrome `159.0.8154.113`、`ego lite` `0.6.5.39` / Chromium `158` 均已就绪，端口 `18923` 空闲，Pi 离线冷启动实测仅 `~0.19s`）；已实测本机 9 个可用模型的 `--thinking off` 最低档位自动钳位与 `--model` 不可用零回退行为，并核验 `ego lite` 使用 `chrome://extensions/` 与标准 `Chrome/158` UA 伪装特性（详见 [r2](changelog/r2.md) → [r9](changelog/r9.md) 与 [SPEC.md §2](SPEC.md#2-本机环境与平台硬约束已实测)）。
 
 **真机测试模型授权（`r6`）**：用户已授权在**测试验证阶段不限预算**使用本机 `pi` 的 **`minimax-cn/MiniMax-M3.1-Flash`**（仅用于真机联调、稳定性回归与 `S01–S06` 冒烟；合入门禁 `W01–W10` 保持全离线 Mock，且不作为生产默认模型）。详见 [PLAN.md §4](PLAN.md#4-真机冒烟s01s06与验收记录模板)。
 
@@ -35,4 +35,4 @@
 - **执行 S1（本地桥接与 `launchd`）**：仅需读 [specs/bridge.md](specs/bridge.md) + [PLAN.md](PLAN.md) `W01–W04`、`W09`。
 - **执行 S2（共享 Core + Chromium MV3 Adapter + 构建）**：仅需读 [specs/extension.md](specs/extension.md) + [PLAN.md](PLAN.md) `W05–W08`。
 - **执行 S3–S4（全门禁与 Chrome `159` + `ego lite` `0.6.5.39` 真机冒烟）**：读 [PLAN.md](PLAN.md) `W01–W10`、`S01–S06` 与 `VERIFICATION.md` 模板。
-- **追溯历史审计与修订原因**：按需查阅 [changelog/r1.md](changelog/r1.md) → [r8.md](changelog/r8.md)（实施过程无需读取）。
+- **追溯历史审计与修订原因**：按需查阅 [changelog/r1.md](changelog/r1.md) → [r9.md](changelog/r9.md)（实施过程无需读取）。
