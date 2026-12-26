@@ -2,7 +2,7 @@
 
 [总览](../README.md) · [总契约与 ADR](../SPEC.md) · [跨浏览器扩展子契约](extension.md) · [计划与验收](../PLAN.md)
 
-**DRAFT r11 · 2026-12-26** · 对应实施阶段 `S1`（仅改 `package.json`、`.gitattributes`、`bridge/`、`scripts/install-launchd.ts` 与对应测试，遵循 [SPEC.md](../SPEC.md) `D01`、`D04–D07`、`D10–D12`、`P1–P6`）。
+**DRAFT r12 · 2026-12-26** · 对应实施阶段 `S1`（仅改 `package.json`、`.gitattributes`、`bridge/`、`scripts/install-launchd.ts` 与对应测试，遵循 [SPEC.md](../SPEC.md) `D01`、`D04–D07`、`D10–D12`、`P1–P6`）。
 
 ---
 
@@ -15,7 +15,7 @@
 | `bridge/protocol.ts` | 导出 `BRIDGE_PROTOCOL_VERSION = 1`、请求体校验（必填 `model` 语法护栏、数组长度/字符上限）、错误码归一化、JSON 容错提取器 `parseTranslationArray` |
 | `bridge/cache.ts` | `TranslationCache` 接口 + 模型隔离内存 `LRUCache` 实现（默认容量 `2000`，为 Wave 2 `bun:sqlite` 留 Seam） |
 | `bridge/pi-runner.ts` | `Semaphore` 并发控制、`pi --version` 启动自检、`pi --print` 子进程调用、超时与模型/鉴权错误分类 |
-| `bridge/server.ts` | `createBridgeServer(deps)` 工厂（便于离线单测）+ `Bun.serve` 启动入口（`127.0.0.1`） |
+| `bridge/server.ts` | `createBridgeServer(deps)` 工厂（支持测试注入 `port: 0` 绑定空闲随机端口并暴露实际 `port`）+ `Bun.serve` 启动入口（`127.0.0.1`）+ `SIGINT`/`SIGTERM` 优雅退出（停服并终止活跃 `pi` 子进程） |
 
 ---
 
@@ -23,7 +23,7 @@
 
 | 变量 | 默认值 | 校验与说明 |
 |---|---|---|
-| `PI_BRIDGE_PORT` | `18923` | 合法整数 `1024–65535`，非法退出 `1` |
+| `PI_BRIDGE_PORT` | `18923` | 合法整数 `1024–65535`，非法退出 `1`（仅 `createBridgeServer` 代码注入路径允许 `port: 0` 供离线测试动态选口，CLI 环境变量仍严拒 `0`） |
 | `PI_BIN` | `"pi"` | 可执行名或绝对路径（`scripts/install-launchd.ts` 运行期探测当前机器真实路径写入，如 `~/.npm-global/bin/pi`；源码不硬编码用户名或绝对路径） |
 | `PI_OFFLINE` | `"1"` | 默认开启（仅 `"0"` / `"false"` 关闭），传 `--offline` 复用本机 `models-store.json` 加速冷启动（`P3`） |
 | `PI_ALLOWED_ORIGINS` | `""` | 可选，逗号分隔完整 Origin 列表（如 `chrome-extension://<id>,moz-extension://<uuid>`）；兼容单变量 `PI_ALLOWED_EXT_ID`（自动映射为 `chrome-extension://<id>`）；均为空时允许命中 `PI_ALLOWED_SCHEMES`（Wave 1 默认 `chrome-extension:`） |
@@ -52,10 +52,10 @@
 - **端点定义**：
   - `GET /health`：返回 `200`：`{ status: "ok", mode: "pi-print-subprocess", bridgeVersion, protocolVersion: 1, piVersion, offline, thinkingPolicy: "lowest-forced", modelCount, allowedSchemes }`。
   - `GET /models`（支持 `?refresh=1` 强制刷新）：
-    - 在私有沙箱目录执行 `pi` 全封锁参数 + `--list-models`（超时 `10_000ms`），解析 `provider  model  context  max-out  thinking  images` 表格为 `{ id: "${provider}/${model}", provider, model, context, maxOut, thinking: boolean, images: boolean }[]`；无可用模型时返回空数组 `[]`。
+    - 在私有沙箱目录执行 `pi` 全封锁参数 + `--list-models`（超时 `10_000ms`，环境变量强设 `NO_COLOR: "1"`、`CI: "1"`），**仅解析 `stdout`**（忽略 `stderr` 告警），跳过空行与表头行（`/^provider\s+model\b/i`），按 `/\s+/` 拆列并校验至少 `6` 列，解析 `provider  model  context  max-out  thinking  images` 表格为 `{ id: "${provider}/${model}", provider, model, context, maxOut, thinking: boolean, images: boolean }[]`；无可用模型时返回空数组 `[]`；子进程非零退出或超时时返回结构化错误（不崩溃服务进程）。
     - 返回 `200`：`{ models: ModelEntry[], thinkingPolicy: "lowest-forced", offline, refreshedAt }`。
   - `POST /translate`：
-    - 请求体上限：`64 KiB`（超限返回 `413` `PAYLOAD_TOO_LARGE`）；JSON 解析失败或 `texts` 非数组返回 `400`（`code: "BAD_REQUEST"`）。
+    - 请求体上限：`64 KiB`（严格按 **UTF-8 字节数 `65536 bytes`** 计量：前置检查 `Content-Length > 65536` 立即拒放，同时流式读取 body 并在超过 `65536` 字节时中止，防止 chunked 传输或无 `Content-Length` 绕过；超限返回 `413` `PAYLOAD_TOO_LARGE`）；JSON 解析失败或 `texts` 非数组返回 `400`（`code: "BAD_REQUEST"`）。
     - **必填 `model` 校验（零回退）**：
       1. 缺失或空字符串 → `400`（`{ code: "MODEL_NOT_SELECTED", error: "请先在扩展设置页选择翻译模型" }`）。
       2. 语法护栏：必须匹配 `^[A-Za-z0-9._-]+\/[A-Za-z0-9._/@-]+$`（严禁空白、控制字符、前导 `-` 与 `:` 思考后缀）→ 非法返回 `400`（`{ code: "INVALID_MODEL", error: "..." }`）。
@@ -113,8 +113,8 @@
   </segments_json>
   ```
   仅对大小写不敏感的 `<segments_json` / `</segments_json` 做 RFC 8259 合法 JSON 转义 `\u003c`（`JSON.parse` 无损还原），不改变正文中的普通 `<` / `>`（如 `a < b` 或 `<T>`）。
-- **超时与信号量回收（`P5`）**：
-  - 每次调用前置 `await semaphore.acquire()`，在 `finally` 中无条件 `semaphore.release()`。
+- **超时、进程清理与信号量回收（`P5`）**：
+  - 每次调用前置 `await semaphore.acquire()`，在 `finally` 中无条件 `semaphore.release()`，并在模块级追踪当前活跃子进程集合（退出即移除），供 `server.ts` 在收到 `SIGINT`/`SIGTERM` 时主动清理全部在途 `pi` 子进程，避免重启或测试退出后残留僵尸进程。
   - 保留 `const timeoutSignal = AbortSignal.timeout(timeoutMs)` 引用传入 `Bun.spawn({ signal: timeoutSignal })`；等待 `[proc.stdout.text(), proc.stderr.text(), proc.exited]` 后，**先检查 `timeoutSignal.aborted`**（因 Bun `1.3.14` 超时会 resolve `exitCode === 143` 而非 reject），命中则抛出 `code = "TIMEOUT"` 映射为 `504`。
 - **JSON 容错与防污染**：剥离首尾可能的 Markdown 代码围栏，定位最外层 `[` 与 `]` 后 `JSON.parse`；逐条校验 `typeof row?.id === "number" && typeof row?.t === "string"`；仅当对应 `id` 的译文非空时写入模型隔离 `LRUCache`，缺失或空译文不污染缓存。
 - **环境变量**：子进程继承 `process.env` 并覆盖 `NO_COLOR: "1"`、`CI: "1"`（启用 `PI_OFFLINE` 时同时设 `PI_OFFLINE: "1"`）。

@@ -1,8 +1,8 @@
-# Pi Browser Translation 总契约与架构决策（DRAFT · r11）
+# Pi Browser Translation 总契约与架构决策（DRAFT · r13）
 
-[总览](README.md) · [本地桥接子契约](specs/bridge.md) · [跨浏览器扩展子契约](specs/extension.md) · [计划与验收](PLAN.md) · [Logo 规范](../../../../assets/logo/README.md) · [交互原型 v1](prototype/v1/README.md) · [最新修订 r11](changelog/r11.md) · [任务索引](../../README.md)
+[总览](README.md) · [本地桥接子契约](specs/bridge.md) · [跨浏览器扩展子契约](specs/extension.md) · [计划与验收](PLAN.md) · [Logo 规范](../../../../assets/logo/README.md) · [交互原型 v1](prototype/v1/README.md) · [最新修订 r13](changelog/r13.md) · [任务索引](../../README.md)
 
-**2026-12-26 · DRAFT r11（待复核拍板后冻结实施；子模块契约下钻至 [specs/bridge.md](specs/bridge.md) 与 [specs/extension.md](specs/extension.md)，分阶段路线、授权测试模型与验收门禁见 [PLAN.md](PLAN.md)）。**
+**2026-12-26 · DRAFT r13（待复核拍板后冻结实施；子模块契约下钻至 [specs/bridge.md](specs/bridge.md) 与 [specs/extension.md](specs/extension.md)，`agy` 监督 + 本机 `pi` Worker 连续执行路线、模型授权边界与验收门禁见 [PLAN.md](PLAN.md)）。**
 
 ---
 
@@ -29,13 +29,13 @@
 
 以下 8 条约束均核对自本机运行环境与 Pi `1.11.0` 发行包源码，是子契约与离线验收的直接依据：
 
-- **`P1` · 运行时基线与冷启动耗时**：macOS `27.2.1`（`arm64`）、Bun `1.3.14`（`~/.bun/bin/bun`）、Node `v24.16.0`（`/usr/local/bin/node`）、Pi `1.11.0`（`~/.npm-global/bin/pi`）、Google Chrome `159.0.8154.113`，端口 `18923` 空闲；实测 `pi --version` 为 `0.21s`，全封锁离线模式启动仅 `0.19s`（SDK 初始化 `~26ms`）。
+- **`P1` · 运行时基线、冷启动耗时与零依赖工具链特性**：macOS `27.2.1`（`arm64`）、Bun `1.3.14`（`~/.bun/bin/bun`）、Node `v24.16.0`（`/usr/local/bin/node`）、Pi `1.11.0`（`~/.npm-global/bin/pi`）、Google Chrome `159.0.8154.113`，端口 `18923` 空闲；实测 `pi --version` 为 `0.21s`，全封锁离线模式启动仅 `0.19s`（SDK 初始化 `~26ms`）。*实测工具链约束（`r12`）*：Bun 运行时无内置 `document`/`DOMParser`，且 `bun test`/`bun run` 不执行 TS 类型检查；全局 `tsc`（`5.8.3`）在零 `node_modules`（无 `@types/bun`）下会对 `Bun.*` 报 `TS2867`，故前端单测须采用「纯 Bun 轻量替身 + Headless Chrome `159` 原生 CDP（`W11`）」双层方案，语法/模块图校验由 `Bun.build` 承担，严禁为此安装任何第三方包。
 - **`P2` · `launchd` 精简 `PATH` 陷阱**：本机 `pi` 位于 `~/.npm-global/bin/pi` 且 shebang 为 `#!/usr/bin/env node`（依赖 `/usr/local/bin/node`）；macOS `launchd` 默认 `PATH` 仅 `/usr/bin:/bin:/usr/sbin:/sbin`，必须显式包含 `~/.npm-global/bin`、`/usr/local/bin` 与 `~/.bun/bin`（并传绝对 `PI_BIN`）。
-- **`P3` · 本机就绪模型与思考强度实测**：`pi --list-models` 仅输出已配置凭据的可用模型（本机为 `deepseek` 2 个 + `minimax-cn` 7 个，共 9 个，无 `google`）；全量实测 `--thinking off` 经 Pi `clampThinkingLevel` 自动收敛到最低档位：`deepseek/{deepseek-flash,deepseek-v4-pro}` 与 `minimax-cn/{MiniMax-M2.7,MiniMax-M2.7-highspeed,MiniMax-M3}` 生效为 `off`，`minimax-cn/{DeepSeek-Flash,MiniMax-M3.1-Flash,MiniMax-M4,MiniMax-M4-Highspeed}` 自动钳位为 `low`（零报错）；`models-store.json` 已缓存两渠道目录，支持 `PI_OFFLINE=1`。*注（`r6` 测试验证授权）*：用户已授权测试验证阶段不限预算调用 `minimax-cn/MiniMax-M3.1-Flash`（仅限测试验证，不改变 `D04` 无生产默认模型契约；范围与记录要求见 [PLAN.md §4](PLAN.md#4-真机冒烟s01s06与验收记录模板)）。
+- **`P3` · 本机就绪模型与思考强度实测**：`pi --list-models` 仅输出已配置凭据的可用模型（本机为 `deepseek` 2 个 + `minimax-cn` 7 个，共 9 个，无 `google`）；全量实测 `--thinking off` 经 Pi `clampThinkingLevel` 自动收敛到最低档位：`deepseek/{deepseek-flash,deepseek-v4-pro}` 与 `minimax-cn/{MiniMax-M2.7,MiniMax-M2.7-highspeed,MiniMax-M3}` 生效为 `off`，`minimax-cn/{DeepSeek-Flash,MiniMax-M3.1-Flash,MiniMax-M4,MiniMax-M4-Highspeed}` 自动钳位为 `low`（零报错）；`models-store.json` 已缓存两渠道目录，支持 `PI_OFFLINE=1`。*注（两类专项模型授权，与 `D04`/`D05` 生产契约严格隔离）*：① **研发编码 Worker 模型（`r13`）**：用户指定实施阶段 `S1–S4a` 的本机 `pi` 编码 Worker 使用 **`minimax-cn/DeepSeek-Flash`** + `--thinking max`（已核验 `models-store.json`：`context: 1M`、`max-out: 393.2K`、`thinkingLevelMap.max === "max"`，由 `agy` 监督审查）；② **真机翻译验证模型（`r6`）**：用户授权测试验证阶段不限预算调用 **`minimax-cn/MiniMax-M3.1-Flash`** + `--thinking off`（自动钳位 `low`），仅限 `S4a`/`S4b` 翻译联调与冒烟；两者均**严禁硬编码为生产默认模型**，详见 [PLAN.md §2.1 & §4](PLAN.md)。
 - **`P4` · Pi `1.11.0` CLI 解析与零回退实测（`dist/main.js` · `args.js` · `initial-message.js` · `list-models.js`）**：① 显式传入不存在或无凭据的 `--model` 直接 `exit 1`，**不会静默回退**到其他模型；② `--provider` 须与 `--model` 成对使用，且 `--provider <p> --model <m>` 可精确解析含 `/` 的模型 ID；③ `settings.json` 含 `"defaultProjectTrust": "ask"`，须传 `--no-approve` 与 `--no-themes`；④ `buildInitialMessage` 将 `stdinContent` 与首个位置参数直接 `parts.join("")` 无分隔拼接，须显式加 `\n\n` 与 `--` 分隔符。
 - **`P5` · Bun `1.3.14` 子进程超时信号行为（已实测）**：`Bun.spawn` 传入 `signal: AbortSignal.timeout(ms)` 到期时向子进程发送 `SIGTERM` 并使 `proc.exited` **正常 resolve 为 `143`**（`proc.killed === true`、`proc.signalCode === "SIGTERM"`），**不会抛异常**；超时判断必须检查 `timeoutSignal.aborted` 并返回 HTTP `504`。
-- **`P6` · 代理隔离特性（`dist/core/http-dispatcher.js` · `scutil --proxy`）**：本机 Clash Verge 开启系统与终端代理 `127.0.0.1:7890`，`ExceptionsList` 已排除 `127.0.0.1`/`localhost`（Chrome 访问回环桥接不被劫持）；`pi` 基于 `undici.EnvHttpProxyAgent`，仅读环境变量或 `settings.json` `httpProxy`，不读 macOS 系统代理，`launchd` 不继承 shell 代理。
-- **`P7` · Chrome MV3 通信与模块加载约束**：网页上下文受 HTTPS Mixed Content 与 Local Network Access / PNA 拦截，必须经扩展 Service Worker + `host_permissions: ["http://127.0.0.1/*"]` 转发；MV3 具备 `host_permissions` 时 `POST` 携带 `Origin: chrome-extension://<id>`，而 `GET` 可能省略 `Origin`；Content Script 不直接支持 ESM `import`，须输出单文件 `iife`。
+- **`P6` · 代理隔离特性（`dist/core/http-dispatcher.js` · `scutil --proxy`）**：本机 Clash Verge 开启系统与终端代理 `127.0.0.1:7890`，`ExceptionsList` 已排除 `127.0.0.1`/`localhost`（Chrome 访问回环桥接不被劫持）；`pi` 基于 `undici.EnvHttpProxyAgent`，仅读环境变量或 `settings.json` `httpProxy`，不读 macOS 系统代理，`launchd` 不继承 shell 代理。*注（`r12`）*：Antigravity CLI 终端默认继承 `http_proxy`/`https_proxy`/`all_proxy`，因此 CLI 侧真机 `pi` 联调（`S4a`）须显式清除代理变量以对齐 `launchd` 直连行为。
+- **`P7` · Chrome MV3 通信、模块加载与自动化边界**：网页上下文受 HTTPS Mixed Content 与 Local Network Access / PNA 拦截，必须经扩展 Service Worker + `host_permissions: ["http://127.0.0.1/*"]` 转发；MV3 具备 `host_permissions` 时 `POST` 携带 `Origin: chrome-extension://<id>`，而 `GET` 可能省略 `Origin`；Content Script 不直接支持 ESM `import`，须输出单文件 `iife`。*实测自动化约束（`r12`）*：品牌版 Google Chrome `159.0.8154.113`（Chrome 137+）静默忽略 `--load-extension` / `--disable-extensions-except`，且原生右键菜单（`chrome.contextMenus`）与工具栏图标（`chrome.action`）无法由 CLI 直接操控；但其支持 `--headless=new --remote-debugging-port=0` 与 Bun 原生 `WebSocket` CDP 通信，故 `S4` 须拆分为 CLI 自动化的真实内核 DOM/CSS 与真机 `pi` 联调（`W11` / `S4a`）+ 用户协同的 Chrome `159` GUI 冒烟（`S4b`）。
 - **`P8` · 多浏览器协议差异（演进边界）**：Chromium 系（Chrome/Edge/Brave/Arc）用 `chrome.*` + `chrome-extension://`；Firefox 用 `browser.*` + `moz-extension://` + `browser_specific_settings.gecko`；Safari 用 `safari-web-extension://` + Xcode 原生宿主。全部差异（含 `contextMenus`）隔离在 `extension/adapters/<target>/` 与 Bridge Origin 白名单。
 
 ```mermaid
@@ -54,7 +54,7 @@ flowchart LR
 
 ## 3. 全局不变量与子契约入口
 
-1. **零第三方依赖不变量**：仓库不引入任何外部 npm 运行时包或打包框架（根 `package.json` 仅允许承载 `name`/`version`/`private`/`type` 元数据与 `scripts`，`dependencies` 与 `devDependencies` 必须为空，无 `node_modules` 即可完成构建、运行与全量 `bun test`）。
+1. **零第三方依赖不变量**：仓库不引入任何外部 npm 运行时包、测试包或类型包（根 `package.json` 仅允许承载 `name`/`version`/`private`/`type` 元数据与 `scripts`，`dependencies` 与 `devDependencies` 必须为空，严禁安装 `@types/bun`、`happy-dom`、`jsdom`、`playwright` 等，无 `node_modules` 即可完成构建、运行与全量测试）。
 2. **Core 零浏览器耦合不变量**：`extension/core/**` 严禁直接引用 `chrome.*` 或 `browser.*` 全局对象，全部宿主能力通过 `BrowserAdapter` 注入。
 3. **显式模型与最低思考不变量**：翻译链路不存在隐式默认模型或静默回退；任何请求均必须指定明确模型且强制锁定 `--thinking off` 最低支持档位；模型不可用时必须向当前网页呈现可见报错并阻断无效重试风暴。
 4. **DOM 非破坏性与零快捷键不变量**：严禁覆写或移动网页原始子节点（`replace` 模式仅经纯 CSS 无损隐藏，未译/失败段落始终保留原文）；不声明任何 `commands` 全局快捷键。
