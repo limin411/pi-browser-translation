@@ -1,8 +1,8 @@
-# Pi Browser Translation 实施计划与验收矩阵（DRAFT · r5）
+# Pi Browser Translation 实施计划与验收矩阵（DRAFT · r6）
 
-[总览](README.md) · [总契约与 ADR](SPEC.md) · [本地桥接子契约](specs/bridge.md) · [跨浏览器扩展子契约](specs/extension.md) · [交互原型 v1](prototype/v1/README.md) · [最新修订 r5](changelog/r5.md) · [任务索引](../../README.md)
+[总览](README.md) · [总契约与 ADR](SPEC.md) · [本地桥接子契约](specs/bridge.md) · [跨浏览器扩展子契约](specs/extension.md) · [交互原型 v1](prototype/v1/README.md) · [最新修订 r6](changelog/r6.md) · [任务索引](../../README.md)
 
-**2026-12-26 · DRAFT r5（待复核 [SPEC.md §1](SPEC.md#1-架构决策轻量-adr) 批准冻结后按 `S1 → S2 → S3 → S4` 实施；基线环境 macOS `27.2.1` / Bun `1.3.14` / Node `v24.16.0` / Pi `1.11.0` / Chrome `159`，初估合计 `1–1.5` 人日）。**
+**2026-12-26 · DRAFT r6（待复核 [SPEC.md §1](SPEC.md#1-架构决策轻量-adr) 批准冻结后按 `S1 → S2 → S3 → S4` 实施；基线环境 macOS `27.2.1` / Bun `1.3.14` / Node `v24.16.0` / Pi `1.11.0` / Chrome `159`，初估合计 `1–1.5` 人日；真机测试验证已获授权使用 `minimax-cn/MiniMax-M3.1-Flash`，详见 [§4](#4-真机冒烟s01s06与验收记录模板)）。**
 
 ---
 
@@ -26,7 +26,7 @@
 1. **S1 · 本地桥接服务与自启脚手架（~0.4 人日）**：按 [specs/bridge.md](specs/bridge.md) 实现 `bridge/*.ts`（含 `models.ts`）与 `scripts/install-launchd.ts`，编写 Mock `pi` 夹具并跑通 **`W01–W04`、`W09`**。
 2. **S2 · 跨浏览器共享 Core + Chrome MV3 Adapter + 构建脚本（~0.5 人日）**：按 [specs/extension.md](specs/extension.md) 实现 `extension/core/`、`extension/adapters/chrome/`（参照 [prototype/v1/index.html](prototype/v1/index.html) 视觉与交互规范）与 `scripts/build-extension.ts`，跑通 **`W05–W08`**。
 3. **S3 · 全量离线门禁与文档收口（~0.2 人日）**：补齐根 `README.md` 与文档断链校验（`W10`），确认 `bun test` 与 `bun run scripts/build-extension.ts --target chrome` 全绿且零 `node_modules`。
-4. **S4 · Chrome 159 真机联调与冒烟（~0.2 人日）**：用本机真实 `pi 1.11.0` + Chrome `159` 加载 `dist/chrome/` 执行 **`S01–S06`**，落盘 `VERIFICATION.md`。
+4. **S4 · Chrome 159 真机联调与冒烟（~0.2 人日）**：使用用户授权的测试模型 `minimax-cn/MiniMax-M3.1-Flash`（不限预算，仅限测试验证，见 §4）+ 本机真实 `pi 1.11.0` + Chrome `159` 加载 `dist/chrome/` 执行 **`S01–S06`**，落盘 `VERIFICATION.md`。
 
 ---
 
@@ -51,10 +51,17 @@
 
 ## 4. 真机冒烟（`S01–S06`）与验收记录模板
 
-- **真机冒烟（Chrome `159` + 本机 Pi `1.11.0`，`PI_OFFLINE=1`）**：
-  - **`S01`（免密钥开箱连接与显式选模）**：直接 `bun run bridge/server.ts` 启动桥接，Chrome 加载 `dist/chrome/`，点击工具栏扩展图标直达设置页，确认无需密钥自动拉出本机 9 个可用模型；显式选定 `deepseek/deepseek-flash`（或 `minimax-cn/MiniMax-M3.1-Flash`）与默认显示模式并保存；
+> [!IMPORTANT]
+> **测试验证模型授权说明（`r6`）**：
+> - **授权模型**：`pi` 的 **`minimax-cn/MiniMax-M3.1-Flash`**（规格已通过 `PI_OFFLINE=1 pi --list-models` 核验：`context: 1M`、`max-out: 524.3K`、`thinking: yes`、`images: yes`；用户原口述 `minimac-cn MiniMax-M3.1-flash`，已按本机清单规范化）。
+> - **预算与用途**：**不限预算授权**，**仅限本任务测试验证**（覆盖真实 `pi --print` 联调、JSON 输出与抗注入稳定性测试、`S01–S06` 真机冒烟及异常恢复回归）。
+> - **边界约束**：① 离线合入门禁 **`W01–W10` 仍保持全离线 Mock**（零联网、零费用）；② 必须严格遵守 [SPEC.md](SPEC.md) `D04`/`D05`（显式传 `--provider minimax-cn --model MiniMax-M3.1-Flash --thinking off`，本模型实测自动钳位为 `low`），**严禁将该模型硬编码为 `bridge/` 或 `extension/` 生产默认值**；③ 注：`PI_OFFLINE=1` 仅跳过远端模型目录刷新并复用 `models-store.json`，**仍会发起真实上游模型 API 调用**；④ 若真机需额外调用其他收费模型（如 `deepseek/*`）作对照，须另行确认。
+> - **留痕要求**：真实调用后须在 `VERIFICATION.md` 中如实记录调用批次/总次数、实际生效思考档位（`low`）、单批耗时范围及 JSON 解析/失败重试情况。
+
+- **真机冒烟（Chrome `159` + 本机 Pi `1.11.0` + 授权测试模型 `minimax-cn/MiniMax-M3.1-Flash`，`PI_OFFLINE=1`）**：
+  - **`S01`（免密钥开箱连接与显式选模）**：直接 `bun run bridge/server.ts` 启动桥接，Chrome 加载 `dist/chrome/`，点击工具栏扩展图标直达设置页，确认无需密钥自动拉出本机 9 个可用模型；显式选定授权测试模型 **`minimax-cn/MiniMax-M3.1-Flash`** 与默认显示模式并保存；
   - **`S02`（右键菜单双语 / 仅译文无损切换）**：打开带代码块、标题、列表与行内 `<a>` 链接的英文技术文档（HTTPS 站点），右键 `Pi 网页翻译` → `开启 / 隐藏当前页翻译`，确认代码块不被翻译、正文双语对照；右键切至 `仅译文（覆盖原文）`，确认 0ms 零重译切为仅译文且标题字号/列表符号保持原排版；切回 `双语对照` 或隐藏翻译，确认原段落与行内链接 100% 无损恢复，React/SPA 页面无报错；
-  - **`S03`（模型不可用页面报错 + 熔断 + 切模恢复）**：将设置改为不存在/不可用模型（或未选模型）后右键开启翻译，确认网页右上角立即弹出报错条、滚动页面不刷屏、点击「打开设置」直达设置页；切换为另一可用模型后再次翻译，确认返回新模型译文且未串用旧缓存；
+  - **`S03`（模型不可用页面报错 + 熔断 + 切模恢复）**：将设置改为不存在/不可用模型（或未选模型）后右键开启翻译，确认网页右上角立即弹出报错条、滚动页面不刷屏、点击「打开设置」直达设置页；切回 `minimax-cn/MiniMax-M3.1-Flash` 后再次翻译确认恢复正常（跨模型隔离不串用旧缓存由 `W04` 离线单测全覆盖；如需真机再调另一收费模型做实盘对照，另行确认）；
   - **`S04`（中文页面零误耗）**：在纯中文页面右键开启翻译，确认桥接日志几乎零子进程拉起；
   - **`S05`（网页拦截与扩展 ID 锁定验证）**：在普通网页 DevTools Console 尝试 `fetch("http://127.0.0.1:18923/translate", ...)`（无论带不带 `X-Pi-Bridge: 1`），确认均被 CORS / `403 ORIGIN_DENIED` 拦截；配置 `PI_ALLOWED_ORIGINS` 锁定 Chrome 扩展 ID 后扩展仍正常工作；
   - **`S06`（`launchd` 后台自启，可选）**：加载生成的 plist，确认终端外后台服务启动自检通过、`GET /health` 与 `GET /models` 正常响应且无僵尸 `pi` 子进程残留。
@@ -63,6 +70,7 @@
   候选提交 / 日期 / 环境基线（OS / Bun / Node / Pi / Chrome）：
   离线全门禁命令与退出码（bun test + build-extension + plutil -lint）：
   离线验收（W01–W10）| 预期 | 实际 | 证据路径 | 通过 / 失败
-  真机冒烟（S01–S06）| 预期 | 实际 | 所选模型与首屏耗时 | 通过 / 跳过
+  真机授权模型记录（minimax-cn/MiniMax-M3.1-Flash）| 实际思考档位（low）| 调用批次与总次数 | 单批耗时范围 | JSON 解析成功率 / 失败说明
+  真机冒烟（S01–S06）| 预期 | 实际 | 证据与耗时 | 通过 / 跳过
   遗留风险与 Wave 2 待办（Firefox/Safari Adapter、bun:sqlite 等）：
   ```

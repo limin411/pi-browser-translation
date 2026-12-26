@@ -1,8 +1,8 @@
-# Pi Browser Translation 总契约与架构决策（DRAFT · r5）
+# Pi Browser Translation 总契约与架构决策（DRAFT · r6）
 
-[总览](README.md) · [本地桥接子契约](specs/bridge.md) · [跨浏览器扩展子契约](specs/extension.md) · [计划与验收](PLAN.md) · [交互原型 v1](prototype/v1/README.md) · [最新修订 r5](changelog/r5.md) · [任务索引](../../README.md)
+[总览](README.md) · [本地桥接子契约](specs/bridge.md) · [跨浏览器扩展子契约](specs/extension.md) · [计划与验收](PLAN.md) · [交互原型 v1](prototype/v1/README.md) · [最新修订 r6](changelog/r6.md) · [任务索引](../../README.md)
 
-**2026-12-26 · DRAFT r5（待复核拍板后冻结实施；子模块契约下钻至 [specs/bridge.md](specs/bridge.md) 与 [specs/extension.md](specs/extension.md)，分阶段路线与验收门禁见 [PLAN.md](PLAN.md)）。**
+**2026-12-26 · DRAFT r6（待复核拍板后冻结实施；子模块契约下钻至 [specs/bridge.md](specs/bridge.md) 与 [specs/extension.md](specs/extension.md)，分阶段路线、授权测试模型与验收门禁见 [PLAN.md](PLAN.md)）。**
 
 ---
 
@@ -30,7 +30,7 @@
 
 - **`P1` · 运行时基线与冷启动耗时**：macOS `27.2.1`（`arm64`）、Bun `1.3.14`（`/Users/lijiamin/.bun/bin/bun`）、Node `v24.16.0`（`/usr/local/bin/node`）、Pi `1.11.0`（`/Users/lijiamin/.npm-global/bin/pi`）、Google Chrome `159.0.8154.113`，端口 `18923` 空闲；实测 `pi --version` 为 `0.21s`，全封锁离线模式启动仅 `0.19s`（SDK 初始化 `~26ms`）。
 - **`P2` · `launchd` 精简 `PATH` 陷阱**：本机 `pi` 位于 `~/.npm-global/bin/pi` 且 shebang 为 `#!/usr/bin/env node`（依赖 `/usr/local/bin/node`）；macOS `launchd` 默认 `PATH` 仅 `/usr/bin:/bin:/usr/sbin:/sbin`，必须显式包含 `~/.npm-global/bin`、`/usr/local/bin` 与 `~/.bun/bin`（并传绝对 `PI_BIN`）。
-- **`P3` · 本机就绪模型与思考强度实测**：`pi --list-models` 仅输出已配置凭据的可用模型（本机为 `deepseek` 2 个 + `minimax-cn` 7 个，共 9 个，无 `google`）；全量实测 `--thinking off` 经 Pi `clampThinkingLevel` 自动收敛到最低档位：`deepseek/{deepseek-flash,deepseek-v4-pro}` 与 `minimax-cn/{MiniMax-M2.7,MiniMax-M2.7-highspeed,MiniMax-M3}` 生效为 `off`，`minimax-cn/{DeepSeek-Flash,MiniMax-M3.1-Flash,MiniMax-M4,MiniMax-M4-Highspeed}` 自动钳位为 `low`（零报错）；`models-store.json` 已缓存两渠道目录，支持 `PI_OFFLINE=1`。
+- **`P3` · 本机就绪模型与思考强度实测**：`pi --list-models` 仅输出已配置凭据的可用模型（本机为 `deepseek` 2 个 + `minimax-cn` 7 个，共 9 个，无 `google`）；全量实测 `--thinking off` 经 Pi `clampThinkingLevel` 自动收敛到最低档位：`deepseek/{deepseek-flash,deepseek-v4-pro}` 与 `minimax-cn/{MiniMax-M2.7,MiniMax-M2.7-highspeed,MiniMax-M3}` 生效为 `off`，`minimax-cn/{DeepSeek-Flash,MiniMax-M3.1-Flash,MiniMax-M4,MiniMax-M4-Highspeed}` 自动钳位为 `low`（零报错）；`models-store.json` 已缓存两渠道目录，支持 `PI_OFFLINE=1`。*注（`r6` 测试验证授权）*：用户已授权测试验证阶段不限预算调用 `minimax-cn/MiniMax-M3.1-Flash`（仅限测试验证，不改变 `D04` 无生产默认模型契约；范围与记录要求见 [PLAN.md §4](PLAN.md#4-真机冒烟s01s06与验收记录模板)）。
 - **`P4` · Pi `1.11.0` CLI 解析与零回退实测（`dist/main.js` · `args.js` · `initial-message.js` · `list-models.js`）**：① 显式传入不存在或无凭据的 `--model` 直接 `exit 1`，**不会静默回退**到其他模型；② `--provider` 须与 `--model` 成对使用，且 `--provider <p> --model <m>` 可精确解析含 `/` 的模型 ID；③ `settings.json` 含 `"defaultProjectTrust": "ask"`，须传 `--no-approve` 与 `--no-themes`；④ `buildInitialMessage` 将 `stdinContent` 与首个位置参数直接 `parts.join("")` 无分隔拼接，须显式加 `\n\n` 与 `--` 分隔符。
 - **`P5` · Bun `1.3.14` 子进程超时信号行为（已实测）**：`Bun.spawn` 传入 `signal: AbortSignal.timeout(ms)` 到期时向子进程发送 `SIGTERM` 并使 `proc.exited` **正常 resolve 为 `143`**（`proc.killed === true`、`proc.signalCode === "SIGTERM"`），**不会抛异常**；超时判断必须检查 `timeoutSignal.aborted` 并返回 HTTP `504`。
 - **`P6` · 代理隔离特性（`dist/core/http-dispatcher.js` · `scutil --proxy`）**：本机 Clash Verge 开启系统与终端代理 `127.0.0.1:7890`，`ExceptionsList` 已排除 `127.0.0.1`/`localhost`（Chrome 访问回环桥接不被劫持）；`pi` 基于 `undici.EnvHttpProxyAgent`，仅读环境变量或 `settings.json` `httpProxy`，不读 macOS 系统代理，`launchd` 不继承 shell 代理。
