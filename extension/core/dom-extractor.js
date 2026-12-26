@@ -7,14 +7,156 @@ export const SKIP_ANCESTOR_SELECTOR =
 export const MIN_SEGMENT_CHARS = 8;
 export const MAX_SEGMENT_CHARS = 3000;
 
-export function extractCleanText(_element) {
-  throw new Error("Not implemented: extension/core/dom-extractor.js#extractCleanText");
+export function extractCleanText(element) {
+  if (!element) return "";
+  let rawText = "";
+  const hasTransNode = Boolean(
+    typeof element.querySelector === "function" &&
+      element.querySelector(".pi-trans-node"),
+  );
+  if (hasTransNode && typeof element.cloneNode === "function") {
+    const clone = element.cloneNode(true);
+    const nodes = clone.querySelectorAll?.(".pi-trans-node") ?? [];
+    for (const node of nodes) {
+      if (typeof node.remove === "function") {
+        node.remove();
+      } else if (node.parentNode && typeof node.parentNode.removeChild === "function") {
+        node.parentNode.removeChild(node);
+      }
+    }
+    rawText = clone.textContent ?? "";
+  } else {
+    rawText = element.textContent ?? "";
+  }
+  return String(rawText).replace(/\s+/g, " ").trim();
 }
 
-export function shouldTranslateElement(_element, _options) {
-  throw new Error("Not implemented: extension/core/dom-extractor.js#shouldTranslateElement");
+export function shouldTranslateElement(element, options = {}) {
+  if (!element) return false;
+
+  const targetLang = options.targetLang ?? "Simplified Chinese";
+  const doc = element.ownerDocument;
+  const defaultView = doc?.defaultView;
+  const getComputedStyleFn =
+    options.getComputedStyle ??
+    defaultView?.getComputedStyle ??
+    globalThis.getComputedStyle;
+
+  const state = element.getAttribute?.("data-pi-trans-state");
+  if (state === "pending" || state === "done") return false;
+
+  if (element.closest?.(SKIP_ANCESTOR_SELECTOR)) return false;
+  if (element.querySelector?.(BLOCK_SELECTOR)) return false;
+
+  if (
+    element.hidden === true ||
+    element.hasAttribute?.("hidden") ||
+    element.getAttribute?.("aria-hidden") === "true" ||
+    element.closest?.("[hidden], [aria-hidden='true']")
+  ) {
+    return false;
+  }
+
+  if (typeof getComputedStyleFn === "function") {
+    try {
+      const computed = getComputedStyleFn.call(defaultView ?? globalThis, element);
+      if (
+        computed &&
+        (computed.display === "none" || computed.visibility === "hidden")
+      ) {
+        return false;
+      }
+    } catch {
+      // Missing/incomplete style implementations fall back to visible.
+    }
+  }
+
+  const text = extractCleanText(element);
+  if (text.length < MIN_SEGMENT_CHARS) return false;
+  if (/^[\d\s\p{P}\p{S}]+$/u.test(text)) return false;
+
+  if (/chinese|中文|zh/i.test(targetLang)) {
+    const nonWs = text.replace(/\s+/g, "");
+    if (nonWs.length > 0) {
+      const hanCount = (nonWs.match(/\p{Script=Han}/gu) || []).length;
+      const latinCount = (nonWs.match(/[A-Za-z]/g) || []).length;
+      if (
+        hanCount / nonWs.length >= 0.6 &&
+        latinCount / nonWs.length < 0.2
+      ) {
+        return false;
+      }
+    }
+  }
+
+  return true;
 }
 
-export function splitLongSegment(_text, _maxChars = MAX_SEGMENT_CHARS) {
-  throw new Error("Not implemented: extension/core/dom-extractor.js#splitLongSegment");
+export function splitLongSegment(text, maxChars = MAX_SEGMENT_CHARS) {
+  if (!Number.isInteger(maxChars) || maxChars < 1) {
+    throw new RangeError("maxChars must be an integer >= 1");
+  }
+  const source = typeof text === "string" ? text : String(text ?? "");
+  if (source.length <= maxChars) return [source];
+
+  const chunks = [];
+  let offset = 0;
+  const minBoundary = Math.max(1, Math.floor(maxChars * 0.5));
+
+  while (offset < source.length) {
+    if (source.length - offset <= maxChars) {
+      chunks.push(source.slice(offset));
+      break;
+    }
+
+    const windowStart = offset;
+    const windowEnd = offset + maxChars;
+    let cut = -1;
+
+    // Prefer sentence boundaries, keeping boundary punctuation with the
+    // preceding chunk. `. `, `! `, `? ` end after the trailing space; newline
+    // and CJK sentence punctuation end after one character.
+    for (let end = windowEnd; end >= windowStart + minBoundary; end -= 1) {
+      if (
+        end >= windowStart + 2 &&
+        (source[end - 2] === "." ||
+          source[end - 2] === "!" ||
+          source[end - 2] === "?") &&
+        source[end - 1] === " "
+      ) {
+        cut = end;
+        break;
+      }
+      const last = source[end - 1];
+      if (
+        last === "\n" ||
+        last === "。" ||
+        last === "！" ||
+        last === "？"
+      ) {
+        cut = end;
+        break;
+      }
+    }
+
+    if (cut === -1) {
+      for (let end = windowEnd; end >= windowStart + 1; end -= 1) {
+        const last = source[end - 1];
+        if (last === " " || last === "\t") {
+          cut = end;
+          break;
+        }
+      }
+    }
+
+    if (cut === -1) {
+      cut = windowEnd;
+    }
+
+    if (cut <= offset) cut = windowEnd;
+    chunks.push(source.slice(offset, cut));
+    offset = cut;
+  }
+
+  return chunks;
 }

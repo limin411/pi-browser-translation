@@ -3,22 +3,298 @@ export const TRANS_NODE_CLASS = "pi-trans-node";
 export const ERROR_BANNER_CLASS = "pi-trans-error-banner";
 export const HIDDEN_CLASS = "pi-trans-hidden";
 
-export function injectStyles(_doc) {
-  throw new Error("Not implemented: extension/core/renderer.js#injectStyles");
+const STYLES = `
+.pi-trans-node {
+  display: block;
+  margin-top: 4px;
+  margin-bottom: 6px;
+  opacity: 0.86;
+  font-size: 0.95em;
+  line-height: 1.6;
+  border-left: 2px solid rgba(100, 149, 237, 0.6);
+  padding-left: 8px;
+  font-weight: normal;
+}
+html[data-pi-display-mode="replace"]:not(.pi-trans-hidden) [data-pi-trans-has-node="1"] {
+  font-size: 0 !important;
+  line-height: 0 !important;
+}
+html[data-pi-display-mode="replace"]:not(.pi-trans-hidden) [data-pi-trans-has-node="1"] > :not(.pi-trans-node) {
+  display: none !important;
+}
+html[data-pi-display-mode="replace"]:not(.pi-trans-hidden) [data-pi-trans-has-node="1"] > .pi-trans-node {
+  display: inline !important;
+  font-size: var(--pi-orig-fs, 1rem) !important;
+  line-height: var(--pi-orig-lh, 1.6) !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  opacity: 1 !important;
+  font-weight: inherit;
+}
+html[data-pi-display-mode="replace"]:not(.pi-trans-hidden) li[data-pi-trans-has-node="1"]::marker {
+  font-size: var(--pi-orig-fs, 1rem);
+}
+.pi-trans-hidden .pi-trans-node {
+  display: none !important;
+}
+.pi-trans-error-banner {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 2147483647;
+  max-width: 360px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(185, 28, 28, 0.35);
+  background: #fef2f2;
+  color: #7f1d1d;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.2);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.pi-trans-error-banner .pi-trans-error-title {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.pi-trans-error-banner .pi-trans-error-message {
+  margin: 0 0 8px;
+  word-break: break-word;
+}
+.pi-trans-error-banner .pi-trans-error-code {
+  display: inline-block;
+  margin-bottom: 8px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(185, 28, 28, 0.12);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+}
+.pi-trans-error-banner .pi-trans-error-actions {
+  display: flex;
+  gap: 8px;
+}
+.pi-trans-error-banner button {
+  padding: 4px 10px;
+  border-radius: 5px;
+  border: 1px solid rgba(185, 28, 28, 0.35);
+  background: #ffffff;
+  color: #7f1d1d;
+  font: inherit;
+  cursor: pointer;
+}
+`;
+void STYLES;
+
+export function injectStyles(doc) {
+  if (!doc) return null;
+  const existing =
+    typeof doc.getElementById === "function"
+      ? doc.getElementById(STYLE_ELEMENT_ID)
+      : doc.querySelector?.(`#${STYLE_ELEMENT_ID}`);
+  if (existing) return existing;
+
+  const style = doc.createElement("style");
+  style.setAttribute("id", STYLE_ELEMENT_ID);
+  style.textContent = STYLES;
+  const parent = doc.head || doc.documentElement;
+  if (parent) parent.appendChild(style);
+  return style;
 }
 
-export function applyDisplayMode(_doc, _displayMode) {
-  throw new Error("Not implemented: extension/core/renderer.js#applyDisplayMode");
+export function applyDisplayMode(doc, displayMode) {
+  if (!doc || !doc.documentElement) return "bilingual";
+  const mode = displayMode === "replace" ? "replace" : "bilingual";
+  const root = doc.documentElement;
+  if (root.dataset) root.dataset.piDisplayMode = mode;
+  root.setAttribute("data-pi-display-mode", mode);
+  return mode;
 }
 
-export function renderTranslation(_element, _originalText, _translatedText, _options) {
-  throw new Error("Not implemented: extension/core/renderer.js#renderTranslation");
+function removeNode(node) {
+  if (typeof node.remove === "function") {
+    node.remove();
+  } else if (node.parentNode && typeof node.parentNode.removeChild === "function") {
+    node.parentNode.removeChild(node);
+  }
 }
 
-export function showErrorBanner(_doc, _payload, _actions) {
-  throw new Error("Not implemented: extension/core/renderer.js#showErrorBanner");
+function isTransNode(child) {
+  if (!child) return false;
+  if (child.classList?.contains?.(TRANS_NODE_CLASS)) return true;
+  if (child.getAttribute?.("class")) {
+    return String(child.getAttribute("class"))
+      .split(/\s+/)
+      .includes(TRANS_NODE_CLASS);
+  }
+  return false;
 }
 
-export function clearErrorBanner(_doc) {
-  throw new Error("Not implemented: extension/core/renderer.js#clearErrorBanner");
+export function renderTranslation(
+  element,
+  originalText,
+  translatedText,
+  options = {},
+) {
+  if (!element) return null;
+
+  const original = String(originalText ?? "").trim();
+  const translated = String(translatedText ?? "").trim();
+
+  if (!translated || translated === original) {
+    element.setAttribute("data-pi-trans-state", "done");
+    return null;
+  }
+
+  // CRITICAL: measure computed typography BEFORE setting
+  // data-pi-trans-has-node="1" (replace mode would otherwise measure 0px).
+  const doc = element.ownerDocument;
+  const defaultView = doc?.defaultView;
+  const getComputedStyleFn =
+    options.getComputedStyle ??
+    defaultView?.getComputedStyle ??
+    globalThis.getComputedStyle;
+
+  let fontSize = "1rem";
+  let lineHeight = "1.6";
+  if (typeof getComputedStyleFn === "function") {
+    try {
+      const computed = getComputedStyleFn.call(
+        defaultView ?? globalThis,
+        element,
+      );
+      if (
+        computed &&
+        typeof computed.fontSize === "string" &&
+        computed.fontSize &&
+        computed.fontSize !== "0px" &&
+        computed.fontSize !== "0"
+      ) {
+        fontSize = computed.fontSize;
+      }
+      if (
+        computed &&
+        typeof computed.lineHeight === "string" &&
+        computed.lineHeight &&
+        computed.lineHeight !== "0px" &&
+        computed.lineHeight !== "0"
+      ) {
+        lineHeight = computed.lineHeight;
+      }
+    } catch {
+      // Keep safe fallbacks in minimal/offline environments.
+    }
+  }
+
+  element.style?.setProperty?.("--pi-orig-fs", fontSize);
+  element.style?.setProperty?.("--pi-orig-lh", lineHeight);
+
+  if (!doc || typeof doc.createElement !== "function") return null;
+  const span = doc.createElement("span");
+  span.className = TRANS_NODE_CLASS;
+  span.setAttribute("class", TRANS_NODE_CLASS);
+  span.setAttribute("translate", "no");
+  span.textContent = translated;
+
+  // Remove only stale translation nodes owned directly by this element.
+  const children = Array.from(element.children ?? []);
+  for (const child of children) {
+    if (isTransNode(child)) removeNode(child);
+  }
+
+  element.appendChild(span);
+  element.setAttribute("data-pi-trans-state", "done");
+  element.setAttribute("data-pi-trans-has-node", "1");
+  return span;
+}
+
+export function clearErrorBanner(doc) {
+  if (!doc) return;
+  if (typeof doc.querySelectorAll === "function") {
+    const banners = doc.querySelectorAll(`.${ERROR_BANNER_CLASS}`);
+    for (const banner of Array.from(banners)) {
+      removeNode(banner);
+    }
+    return;
+  }
+  if (typeof doc.querySelector === "function") {
+    let banner = doc.querySelector(`.${ERROR_BANNER_CLASS}`);
+    while (banner) {
+      removeNode(banner);
+      banner = doc.querySelector(`.${ERROR_BANNER_CLASS}`);
+    }
+  }
+}
+
+export function showErrorBanner(doc, payload, actions = {}) {
+  if (!doc) return null;
+  clearErrorBanner(doc);
+
+  const isStringPayload = typeof payload === "string";
+  const code = !isStringPayload && typeof payload?.code === "string"
+    ? payload.code
+    : "";
+  const message = isStringPayload
+    ? payload
+    : String(payload?.error ?? payload?.message ?? "翻译请求失败");
+  const fatal = !isStringPayload && payload?.fatal === true;
+
+  const banner = doc.createElement("div");
+  banner.className = ERROR_BANNER_CLASS;
+  banner.setAttribute("class", ERROR_BANNER_CLASS);
+  banner.setAttribute("translate", "no");
+  banner.setAttribute("role", "alert");
+
+  const title = doc.createElement("p");
+  title.className = "pi-trans-error-title";
+  title.textContent = fatal ? "Pi 网页翻译已暂停" : "Pi 网页翻译出错";
+  banner.appendChild(title);
+
+  const messageEl = doc.createElement("p");
+  messageEl.className = "pi-trans-error-message";
+  messageEl.textContent = message;
+  banner.appendChild(messageEl);
+
+  if (code) {
+    const codeEl = doc.createElement("span");
+    codeEl.className = "pi-trans-error-code";
+    codeEl.textContent = code;
+    banner.appendChild(codeEl);
+  }
+
+  const actionsEl = doc.createElement("div");
+  actionsEl.className = "pi-trans-error-actions";
+
+  const openBtn = doc.createElement("button");
+  openBtn.setAttribute("type", "button");
+  openBtn.textContent = "打开设置";
+  openBtn.addEventListener("click", () => {
+    try {
+      const result = actions.onOpenOptions?.();
+      if (result && typeof result.catch === "function") result.catch(() => {});
+    } catch {
+      // Ignore host UI failures.
+    }
+  });
+  actionsEl.appendChild(openBtn);
+
+  const closeBtn = doc.createElement("button");
+  closeBtn.setAttribute("type", "button");
+  closeBtn.textContent = "关闭";
+  closeBtn.addEventListener("click", () => {
+    clearErrorBanner(doc);
+    try {
+      actions.onDismiss?.();
+    } catch {
+      // Ignore dismiss callback failures.
+    }
+  });
+  actionsEl.appendChild(closeBtn);
+
+  banner.appendChild(actionsEl);
+  const parent = doc.body || doc.documentElement;
+  if (parent) parent.appendChild(banner);
+  return banner;
 }

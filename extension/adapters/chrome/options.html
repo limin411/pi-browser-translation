@@ -5,15 +5,1112 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Pi Pure Translator — 设置</title>
     <link rel="icon" href="icons/icon-32.png" />
+    <style>
+      :root {
+        color-scheme: light;
+        --bg-canvas: #f3f5f8;
+        --bg-surface: #ffffff;
+        --bg-subtle: #f7f9fc;
+        --bg-recessed: #f0f3f7;
+        --border-hairline: rgba(15, 23, 42, 0.09);
+        --border-strong: rgba(15, 23, 42, 0.17);
+        --text-primary: #0f172a;
+        --text-secondary: #475569;
+        --text-muted: #64748b;
+        --accent: #2563eb;
+        --accent-hover: #1d4ed8;
+        --accent-soft: rgba(37, 99, 235, 0.09);
+        --accent-ring: rgba(37, 99, 235, 0.22);
+        --success: #047857;
+        --success-bg: #ecfdf5;
+        --success-border: rgba(4, 120, 87, 0.22);
+        --warn: #b45309;
+        --warn-bg: #fffbeb;
+        --warn-border: rgba(180, 83, 9, 0.25);
+        --danger: #b91c1c;
+        --danger-solid: #dc2626;
+        --danger-bg: #fef2f2;
+        --danger-border: rgba(185, 28, 28, 0.26);
+        --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04),
+          0 8px 24px -16px rgba(15, 23, 42, 0.14);
+        --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text",
+          "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui,
+          sans-serif;
+        --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco,
+          Consolas, monospace;
+        --radius-lg: 14px;
+        --radius-md: 10px;
+        --radius-sm: 7px;
+        --radius-pill: 999px;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          color-scheme: dark;
+          --bg-canvas: #0d1016;
+          --bg-surface: #151922;
+          --bg-subtle: #1b202b;
+          --bg-recessed: #10141c;
+          --border-hairline: rgba(148, 163, 184, 0.14);
+          --border-strong: rgba(148, 163, 184, 0.26);
+          --text-primary: #f1f5f9;
+          --text-secondary: #cbd5e1;
+          --text-muted: #94a3b8;
+          --accent: #3b82f6;
+          --accent-hover: #2563eb;
+          --accent-soft: rgba(59, 130, 246, 0.16);
+          --accent-ring: rgba(96, 165, 250, 0.3);
+          --success: #34d399;
+          --success-bg: rgba(16, 185, 129, 0.12);
+          --success-border: rgba(52, 211, 153, 0.28);
+          --warn: #fbbf24;
+          --warn-bg: rgba(245, 158, 11, 0.12);
+          --warn-border: rgba(251, 191, 36, 0.3);
+          --danger: #f87171;
+          --danger-solid: #ef4444;
+          --danger-bg: rgba(239, 68, 68, 0.12);
+          --danger-border: rgba(248, 113, 113, 0.32);
+          --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset,
+            0 12px 28px -18px rgba(0, 0, 0, 0.7);
+        }
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        min-height: 100%;
+        font-family: var(--font-sans);
+        font-size: 14px;
+        line-height: 1.5;
+        color: var(--text-primary);
+        background: radial-gradient(
+            circle at 20% -10%,
+            rgba(37, 99, 235, 0.07),
+            transparent 42%
+          ),
+          radial-gradient(
+            circle at 85% 0%,
+            rgba(99, 102, 241, 0.05),
+            transparent 36%
+          ),
+          var(--bg-canvas);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      button,
+      input,
+      select {
+        font: inherit;
+        color: inherit;
+      }
+
+      .app-shell {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 28px 20px 48px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      .app-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+        padding: 4px 2px 6px;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 13px;
+        min-width: 0;
+      }
+
+      .brand-logo {
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+        flex-shrink: 0;
+        display: block;
+        box-shadow: 0 6px 16px -6px rgba(29, 78, 216, 0.42);
+      }
+
+      .brand-text {
+        min-width: 0;
+      }
+
+      .brand-title-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .brand-title-row h1 {
+        margin: 0;
+        font-size: 19px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+
+      .brand-subtitle {
+        margin: 2px 0 0;
+        font-size: 13px;
+        color: var(--text-muted);
+      }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 1px 7px;
+        border-radius: var(--radius-pill);
+        font-family: var(--font-mono);
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--text-secondary);
+        background: var(--bg-surface);
+        border: 1px solid var(--border-hairline);
+      }
+
+      .badge:empty {
+        display: none;
+      }
+
+      .status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 5px 12px;
+        border-radius: var(--radius-pill);
+        font-size: 12px;
+        font-weight: 600;
+        border: 1px solid var(--border-hairline);
+        background: var(--bg-surface);
+        color: var(--text-secondary);
+        white-space: nowrap;
+      }
+
+      .status-pill::before {
+        content: "";
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--text-muted);
+        flex-shrink: 0;
+      }
+
+      .status-pill[data-tone="ok"] {
+        color: var(--success);
+        background: var(--success-bg);
+        border-color: var(--success-border);
+      }
+
+      .status-pill[data-tone="ok"]::before {
+        background: var(--success);
+        box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+      }
+
+      .status-pill[data-tone="warn"] {
+        color: var(--warn);
+        background: var(--warn-bg);
+        border-color: var(--warn-border);
+      }
+
+      .status-pill[data-tone="warn"]::before {
+        background: var(--warn);
+      }
+
+      .status-pill[data-tone="error"] {
+        color: var(--danger);
+        background: var(--danger-bg);
+        border-color: var(--danger-border);
+      }
+
+      .status-pill[data-tone="error"]::before {
+        background: var(--danger-solid);
+      }
+
+      .status-pill[data-tone="loading"] {
+        color: var(--accent);
+        background: var(--accent-soft);
+        border-color: rgba(37, 99, 235, 0.25);
+      }
+
+      .status-pill[data-tone="loading"]::before {
+        background: var(--accent);
+        animation: pulse 1s ease-in-out infinite;
+      }
+
+      @keyframes pulse {
+        0%,
+        100% {
+          opacity: 1;
+          transform: scale(1);
+        }
+        50% {
+          opacity: 0.45;
+          transform: scale(0.8);
+        }
+      }
+
+      .stack {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      .card {
+        background: var(--bg-surface);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-card);
+        overflow: hidden;
+      }
+
+      .card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        padding: 13px 20px;
+        border-bottom: 1px solid var(--border-hairline);
+        background: var(--bg-subtle);
+      }
+
+      .card-head h2 {
+        margin: 0;
+        font-size: 13.5px;
+        font-weight: 650;
+        letter-spacing: -0.01em;
+      }
+
+      .card-hint {
+        font-size: 12px;
+        color: var(--text-muted);
+      }
+
+      .card-body {
+        padding: 18px 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+
+      .grid-2 {
+        display: grid;
+        grid-template-columns: 180px minmax(0, 1fr);
+        gap: 14px;
+        align-items: start;
+      }
+
+      @media (max-width: 620px) {
+        .grid-2 {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 0;
+      }
+
+      .field-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .field-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text-primary);
+      }
+
+      .req {
+        color: var(--danger-solid);
+        font-weight: 700;
+      }
+
+      .field-meta {
+        font-size: 11.5px;
+        font-family: var(--font-mono);
+        color: var(--text-muted);
+      }
+
+      .field-help {
+        margin: 0;
+        font-size: 12px;
+        color: var(--text-muted);
+        line-height: 1.45;
+      }
+
+      .control {
+        width: 100%;
+        height: 38px;
+        padding: 0 12px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-strong);
+        background: var(--bg-surface);
+        color: var(--text-primary);
+        font-size: 13.5px;
+        outline: none;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease,
+          background 0.15s ease;
+      }
+
+      .control::placeholder {
+        color: var(--text-muted);
+        opacity: 0.75;
+      }
+
+      .control:hover:not(:disabled) {
+        border-color: var(--text-muted);
+      }
+
+      .control:focus-visible {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px var(--accent-ring);
+      }
+
+      .control[aria-invalid="true"] {
+        border-color: var(--danger-solid);
+        background: var(--danger-bg);
+      }
+
+      .control[aria-invalid="true"]:focus-visible {
+        box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.2);
+      }
+
+      .control:disabled {
+        opacity: 0.65;
+        cursor: not-allowed;
+        background: var(--bg-recessed);
+      }
+
+      .mono {
+        font-family: var(--font-mono);
+        font-size: 13px;
+      }
+
+      .endpoint-preview {
+        height: 38px;
+        padding: 0 12px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-hairline);
+        background: var(--bg-recessed);
+        display: flex;
+        align-items: center;
+        font-family: var(--font-mono);
+        font-size: 12.5px;
+        color: var(--text-secondary);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .inline-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .select-wrap {
+        position: relative;
+        flex: 1;
+        min-width: 0;
+      }
+
+      .select-wrap select.control {
+        appearance: none;
+        -webkit-appearance: none;
+        padding-right: 34px;
+        cursor: pointer;
+      }
+
+      .select-chevron {
+        position: absolute;
+        right: 11px;
+        top: 50%;
+        width: 8px;
+        height: 8px;
+        border-right: 1.8px solid var(--text-muted);
+        border-bottom: 1.8px solid var(--text-muted);
+        transform: translateY(-65%) rotate(45deg);
+        pointer-events: none;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        height: 38px;
+        padding: 0 14px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-strong);
+        background: var(--bg-surface);
+        color: var(--text-primary);
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background 0.15s ease, border-color 0.15s ease,
+          box-shadow 0.15s ease, transform 0.08s ease;
+      }
+
+      .btn:hover:not(:disabled) {
+        background: var(--bg-hover, var(--bg-recessed));
+      }
+
+      .btn:active:not(:disabled) {
+        transform: translateY(0.5px);
+      }
+
+      .btn:focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 3px var(--accent-ring);
+      }
+
+      .btn:disabled {
+        opacity: 0.58;
+        cursor: not-allowed;
+      }
+
+      .btn-primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #ffffff;
+        box-shadow: 0 1px 2px rgba(37, 99, 235, 0.25);
+      }
+
+      .btn-primary:hover:not(:disabled) {
+        background: var(--accent-hover);
+        border-color: var(--accent-hover);
+      }
+
+      .field-error,
+      .feedback,
+      .alert {
+        margin: 0;
+        font-size: 12.5px;
+        line-height: 1.5;
+        border-radius: var(--radius-sm);
+        word-break: break-word;
+      }
+
+      .field-error {
+        font-weight: 500;
+        color: var(--danger);
+      }
+
+      .field-error:empty,
+      .feedback:empty,
+      .alert:empty,
+      .field-meta:empty {
+        display: none;
+      }
+
+      .alert {
+        padding: 10px 12px;
+        border: 1px solid var(--border-hairline);
+        background: var(--bg-subtle);
+        color: var(--text-secondary);
+      }
+
+      .alert[data-severity="none"] {
+        display: none;
+      }
+
+      .alert[data-severity="warn"],
+      .alert[data-tone="warn"] {
+        background: var(--warn-bg);
+        border-color: var(--warn-border);
+        color: var(--warn);
+      }
+
+      .alert[data-severity="error"],
+      .alert[data-tone="error"] {
+        background: var(--danger-bg);
+        border-color: var(--danger-border);
+        color: var(--danger);
+      }
+
+      .feedback[data-tone="ok"] {
+        color: var(--success);
+        font-weight: 600;
+      }
+
+      .feedback[data-tone="error"] {
+        color: var(--danger);
+        font-weight: 600;
+      }
+
+      .info-row {
+        display: flex;
+        align-items: flex-start;
+        gap: 11px;
+        padding: 12px 14px;
+        border-radius: var(--radius-md);
+        background: var(--bg-recessed);
+        border: 1px solid var(--border-hairline);
+      }
+
+      .info-mark {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        background: var(--bg-surface);
+        border: 1px solid var(--border-hairline);
+        color: var(--text-secondary);
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      .info-main {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .info-top {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        flex-wrap: wrap;
+      }
+
+      .info-label {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text-primary);
+      }
+
+      .info-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px 8px;
+        border-radius: var(--radius-pill);
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--accent);
+        background: var(--accent-soft);
+        border: 1px solid var(--accent-ring);
+      }
+
+      .flag-code {
+        font-family: var(--font-mono);
+        font-size: 11.5px;
+        padding: 1px 6px;
+        border-radius: 5px;
+        background: var(--bg-surface);
+        border: 1px solid var(--border-hairline);
+        color: var(--text-secondary);
+      }
+
+      .info-desc {
+        margin: 5px 0 0;
+        font-size: 12px;
+        color: var(--text-muted);
+        line-height: 1.5;
+      }
+
+      .mode-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+
+      @media (max-width: 620px) {
+        .mode-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .mode-card {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 12px 13px;
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-strong);
+        background: var(--bg-surface);
+        cursor: pointer;
+        transition: border-color 0.15s ease, background 0.15s ease,
+          box-shadow 0.15s ease;
+      }
+
+      .mode-card:hover {
+        background: var(--bg-subtle);
+      }
+
+      .mode-card:has(input:checked) {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+        box-shadow: 0 0 0 2px var(--accent-ring);
+      }
+
+      .mode-card input[type="radio"] {
+        margin: 3px 0 0;
+        accent-color: var(--accent);
+        flex-shrink: 0;
+      }
+
+      .mode-card > span:last-child {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+
+      .mode-title {
+        display: block;
+        font-size: 13px;
+        font-weight: 650;
+        color: var(--text-primary);
+      }
+
+      .mode-desc {
+        display: block;
+        margin-top: 3px;
+        font-size: 12px;
+        line-height: 1.5;
+        color: var(--text-muted);
+      }
+
+      .mode-note {
+        display: block;
+        margin-top: 5px;
+        font-size: 11.5px;
+        line-height: 1.5;
+        color: var(--text-secondary);
+      }
+
+      .chip-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 2px;
+      }
+
+      .chip {
+        border: 1px solid var(--border-hairline);
+        background: var(--bg-subtle);
+        color: var(--text-secondary);
+        padding: 3px 10px;
+        border-radius: var(--radius-pill);
+        font-size: 11.5px;
+        cursor: pointer;
+        transition: background 0.15s ease, border-color 0.15s ease,
+          color 0.15s ease;
+      }
+
+      .chip:hover {
+        background: var(--bg-recessed);
+        border-color: var(--border-strong);
+        color: var(--text-primary);
+      }
+
+      .chip:focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 3px var(--accent-ring);
+      }
+
+      .trigger-note {
+        display: flex;
+        align-items: flex-start;
+        gap: 9px;
+        padding: 10px 12px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-hairline);
+        background: var(--bg-subtle);
+        font-size: 12.5px;
+        line-height: 1.5;
+        color: var(--text-secondary);
+      }
+
+      .action-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        padding-top: 2px;
+      }
+
+      .action-btns {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-left: auto;
+      }
+
+      .diag-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 10px;
+      }
+
+      .diag-item {
+        padding: 10px 12px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-hairline);
+        background: var(--bg-subtle);
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+
+      .diag-label {
+        font-size: 11.5px;
+        color: var(--text-muted);
+      }
+
+      .diag-value {
+        font-family: var(--font-mono);
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text-primary);
+        min-height: 18px;
+      }
+
+      .trust-footer {
+        text-align: center;
+        font-size: 11.5px;
+        color: var(--text-muted);
+        padding: 2px 0 6px;
+      }
+    </style>
   </head>
   <body>
-    <main id="app" data-pi-options-root>
-      <header>
-        <h1>Pi Pure Translator</h1>
-        <span id="ext-version-badge">v0.1.0</span>
+    <main id="app" class="app-shell" data-pi-options-root>
+      <header class="app-header">
+        <div class="brand">
+          <img
+            src="icons/icon-48.png"
+            alt="Pi Pure Translator"
+            width="40"
+            height="40"
+            class="brand-logo"
+          />
+          <div class="brand-text">
+            <div class="brand-title-row">
+              <h1>Pi Pure Translator</h1>
+              <span id="ext-version-badge" class="badge"></span>
+              <span class="badge">Chrome MV3</span>
+            </div>
+            <p class="brand-subtitle">
+              本地 pi --print 零依赖纯文本双语翻译 · 扩展端不存 API Key
+            </p>
+          </div>
+        </div>
+        <span
+          id="conn-status-pill"
+          class="status-pill"
+          data-tone="loading"
+          aria-live="polite"
+          >正在连接…</span
+        >
       </header>
-      <section id="settings-root"></section>
-      <section id="diagnostics-root"></section>
+
+      <section id="settings-root" class="stack">
+        <section class="card" aria-labelledby="sec-bridge">
+          <div class="card-head">
+            <h2 id="sec-bridge">本地桥接连接</h2>
+            <span class="card-hint">bridge/server.ts · 回环通信</span>
+          </div>
+          <div class="card-body">
+            <div class="grid-2">
+              <div class="field">
+                <label class="field-label" for="port-input"
+                  >本地端口 <span class="req">*</span></label
+                >
+                <input
+                  id="port-input"
+                  class="control mono"
+                  type="number"
+                  min="1024"
+                  max="65535"
+                  step="1"
+                  value="18923"
+                  placeholder="18923"
+                  inputmode="numeric"
+                  autocomplete="off"
+                />
+                <div id="port-error" class="field-error" role="alert"></div>
+              </div>
+              <div class="field">
+                <label class="field-label" for="endpoint-preview"
+                  >服务地址预览</label
+                >
+                <div
+                  id="endpoint-preview"
+                  class="endpoint-preview"
+                  aria-live="polite"
+                >
+                  http://127.0.0.1:18923
+                </div>
+                <p class="field-help">
+                  由 Service Worker 转发，规避 HTTPS Mixed Content 与 PNA 拦截。
+                </p>
+              </div>
+            </div>
+
+            <div class="info-row" role="note" aria-label="免密钥本地安全防护说明">
+              <div class="info-mark" aria-hidden="true">◎</div>
+              <div class="info-main">
+                <div class="info-top">
+                  <span class="info-label">零令牌回环安全边界</span>
+                  <code class="flag-code">127.0.0.1</code>
+                  <code class="flag-code">Host</code>
+                  <code class="flag-code">X-Pi-Bridge: 1</code>
+                  <code class="flag-code">Origin 白名单</code>
+                </div>
+                <p class="info-desc">
+                  仅监听本机回环地址，无需配置共享密钥；桥接通过严格 Host
+                  校验、固定自定义请求头 X-Pi-Bridge: 1 与扩展 Origin
+                  白名单拦截恶意网页、CSRF 与 DNS Rebinding（可选通过
+                  PI_ALLOWED_ORIGINS 锁定单个扩展 ID）。
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <form id="settings-form" class="card" aria-labelledby="sec-model" novalidate>
+          <div class="card-head">
+            <h2 id="sec-model">翻译模型与偏好</h2>
+            <span class="card-hint">必须显式选定具体模型 · 无静默回退</span>
+          </div>
+          <div class="card-body">
+            <div class="field">
+              <div class="field-header">
+                <label class="field-label" for="model-select"
+                  >翻译模型 <span class="req">*</span></label
+                >
+                <span id="model-meta" class="field-meta"
+                  >尚未同步可用列表</span
+                >
+              </div>
+              <div class="inline-row">
+                <div class="select-wrap">
+                  <select
+                    id="model-select"
+                    class="control mono"
+                    aria-required="true"
+                  >
+                    <option value="">请选择本地 Pi 模型…</option>
+                  </select>
+                  <span class="select-chevron" aria-hidden="true"></span>
+                </div>
+                <button id="refresh-models-btn" type="button" class="btn">
+                  刷新模型列表
+                </button>
+              </div>
+              <div id="model-warning" class="alert" role="status"></div>
+              <div id="model-error" class="field-error" role="alert"></div>
+              <p class="field-help">
+                打开设置页会自动从本机桥接拉取可用模型清单；不提供“跟随默认 /
+                自动选择”，也不在模型失败时静默回退到其他模型。
+              </p>
+            </div>
+
+            <div
+              class="info-row"
+              role="note"
+              aria-label="思考强度只读说明"
+            >
+              <div class="info-mark" aria-hidden="true">⌁</div>
+              <div class="info-main">
+                <div class="info-top">
+                  <span class="info-label">思考强度</span>
+                  <span class="info-pill">强制锁定最低档位（不可调）</span>
+                  <code class="flag-code">--thinking off</code>
+                </div>
+                <p class="info-desc">
+                  为控制网页翻译延迟与 token
+                  消耗，所有请求固定传入最低支持档位；支持 off
+                  的模型完全关闭思考，强制推理模型由本机 Pi 自动钳位至其最低支持档位（如
+                  low）。
+                </p>
+              </div>
+            </div>
+
+            <div class="field">
+              <div class="field-header">
+                <span class="field-label">显示模式</span>
+                <span class="field-meta">0ms 无损切换 · 不重发翻译请求</span>
+              </div>
+              <div
+                class="mode-grid"
+                role="radiogroup"
+                aria-label="显示模式"
+              >
+                <label class="mode-card" for="display-mode-bilingual">
+                  <input
+                    id="display-mode-bilingual"
+                    type="radio"
+                    name="displayMode"
+                    value="bilingual"
+                    checked
+                  />
+                  <span>
+                    <span class="mode-title">双语对照（默认）</span>
+                    <span class="mode-desc"
+                      >原文下方追加左边框译文，便于对照核验与直接点击原链接。</span
+                    >
+                  </span>
+                </label>
+                <label class="mode-card" for="display-mode-replace">
+                  <input
+                    id="display-mode-replace"
+                    type="radio"
+                    name="displayMode"
+                    value="replace"
+                  />
+                  <span>
+                    <span class="mode-title">仅译文（覆盖原文）</span>
+                    <span class="mode-desc"
+                      >纯 CSS 无损隐藏原文并还原原字号行高，不移动或删除原始节点。</span
+                    >
+                    <span class="mode-note"
+                      >提示：纯文本替换在启用期间会隐藏段落内的行内
+                      &lt;a&gt; 链接；切回双语对照或隐藏翻译后，原始内容与链接将
+                      100% 完整恢复。</span
+                    >
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="target-lang-input"
+                >目标语言</label
+              >
+              <input
+                id="target-lang-input"
+                class="control"
+                type="text"
+                value="Simplified Chinese"
+                placeholder="Simplified Chinese"
+                autocomplete="off"
+              />
+              <div class="chip-row" role="group" aria-label="目标语言快捷预设">
+                <button
+                  type="button"
+                  class="chip"
+                  data-lang-preset="Simplified Chinese"
+                >
+                  简体中文
+                </button>
+                <button
+                  type="button"
+                  class="chip"
+                  data-lang-preset="Traditional Chinese"
+                >
+                  繁体中文
+                </button>
+                <button type="button" class="chip" data-lang-preset="English">
+                  English
+                </button>
+                <button type="button" class="chip" data-lang-preset="Japanese">
+                  日本語
+                </button>
+              </div>
+              <p class="field-help">
+                目标语言为中文时，纯中文段落将自动跳过以节省模型请求。
+              </p>
+              <div id="target-lang-error" class="field-error" role="alert"></div>
+            </div>
+
+            <div class="trigger-note">
+              <span aria-hidden="true">☰</span>
+              <span
+                >触发方式：在网页正文或空白处右键 →「Pi 网页翻译」→
+                开启 / 隐藏当前页翻译、双语对照 / 仅译文（覆盖原文）、打开翻译设置。</span
+              >
+            </div>
+
+            <div class="action-bar">
+              <div
+                id="save-status"
+                class="feedback"
+                role="status"
+                aria-live="polite"
+              ></div>
+              <div class="action-btns">
+                <button id="test-conn-btn" type="button" class="btn">
+                  测试连接
+                </button>
+                <button id="save-btn" type="button" class="btn btn-primary">
+                  保存设置
+                </button>
+              </div>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <section id="diagnostics-root" class="card" aria-labelledby="sec-diag">
+        <div class="card-head">
+          <h2 id="sec-diag">诊断与版本协同</h2>
+          <span class="card-hint">扩展 / 桥接 / 协议 / 本机 Pi</span>
+        </div>
+        <div class="card-body">
+          <div class="diag-grid">
+            <div class="diag-item">
+              <span class="diag-label">扩展版本</span>
+              <span id="diag-ext-version" class="diag-value"></span>
+            </div>
+            <div class="diag-item">
+              <span class="diag-label">桥接版本</span>
+              <span id="diag-bridge-version" class="diag-value"></span>
+            </div>
+            <div class="diag-item">
+              <span class="diag-label">协议版本</span>
+              <span id="diag-protocol-version" class="diag-value"></span>
+            </div>
+            <div class="diag-item">
+              <span class="diag-label">本机 Pi 版本</span>
+              <span id="diag-pi-version" class="diag-value"></span>
+            </div>
+            <div class="diag-item">
+              <span class="diag-label">可用模型数</span>
+              <span id="diag-model-count" class="diag-value"></span>
+            </div>
+          </div>
+          <div
+            id="diag-compat-alert"
+            class="alert"
+            role="status"
+            data-severity="none"
+          ></div>
+          <div id="diag-error" class="alert" role="alert"></div>
+        </div>
+      </section>
+
+      <footer class="trust-footer">
+        零云端中转 · 扩展端零 API Key 存储 · 仅监听 127.0.0.1 ·
+        网页正文仅经 stdin 私有沙箱传递
+      </footer>
     </main>
     <script type="module" src="options.js"></script>
   </body>
