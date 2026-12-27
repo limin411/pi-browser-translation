@@ -9,7 +9,7 @@
 ## 核心特性
 
 - **彻底零本地常驻服务**：无需运行任何本机 HTTP 桥接端口、`pi` CLI 或 `launchd` 后台进程；Chrome MV3 Service Worker 内直接打包 `@earendil-works/pi-ai` 浏览器子包，开箱即用。
-- **多协议内置服务商 + 自定义端点**：内置 20 个浏览器安全 Provider（MiniMax CN/Global、DeepSeek、Moonshot CN/Global、Z.AI CN/Global、Qwen CN、Xiaomi、OpenAI、Anthropic、Google Gemini、OpenRouter、xAI、Groq、Mistral、Together、Fireworks、Cerebras、NVIDIA），并支持 `custom-openai` / `custom-anthropic` / `custom-google` 自定义 Base URL（兼容 Ollama / LM Studio / 自建网关）。
+- **多协议内置服务商 + 按需拉取最新模型**：内置 20 个浏览器安全 Provider（MiniMax CN/Global、DeepSeek、Moonshot CN/Global、Z.AI CN/Global、Qwen CN、Xiaomi、OpenAI、Anthropic、Google Gemini、OpenRouter、xAI、Groq、Mistral、Together、Fireworks、Cerebras、NVIDIA），并支持 `custom-openai` / `custom-anthropic` / `custom-google` 自定义 Base URL（兼容 Ollama / LM Studio / 自建网关）。在设置页点击「拉取最新模型」即可直接请求所选厂商的 `/models` 接口，置顶高亮新发布的未收录模型，并缓存至本机 `chrome.storage.local`（零后台静默轮询）。
 - **单套简洁 AI 配置**：在居中单栏设置页中通过自定义可搜索下拉选择器直接配置「服务商 + 模型 + API Key + 可折叠 Base URL」，支持连接测试与未保存变更提示；坚持显式选模、零静默回退。
 - **最低强制思考强度**：通过 `@earendil-works/pi-ai/models` 的 `clampThinkingLevel(model, "off")` 自动将每次翻译收敛至该模型最低支持档位（支持 `off` 的模型彻底关闭思考，强制推理模型自动钳位至 `low` 等最低档）。
 - **非破坏性双显示模式**：支持「双语对照」与「仅译文（覆盖原文）」，纯 CSS 0ms 无损切换，不移动或删除原始 DOM 节点，兼容 React / Vue 等 SPA 页面并自动还原原字号行高。
@@ -36,7 +36,7 @@ bun run build:chrome
 ### 3. 配置并测试 AI 模型
 
 1. 点击 Chrome 工具栏中的扩展图标，直达设置页（顶部胶囊导航：`模型配置` / `翻译偏好` / `使用与隐私`）；
-2. 在「模型配置」选择服务商与具体模型（或切换为自定义模型 ID）、填写 API Key（自定义本机 Ollama 端点可留空）；
+2. 在「模型配置」选择服务商与具体模型（可点击「拉取最新模型」直接从当前接口获取最新或本机模型，或手动输入自定义模型 ID）、填写 API Key（自定义本机 Ollama 端点及 OpenRouter 公开拉取模型列表可留空）；
 3. 点击「测试连接」验证连通性、延迟与最低思考档位，再点击「保存设置」生效。
 
 ## 日常使用
@@ -47,6 +47,20 @@ bun run build:chrome
 - **智能过滤、扩展覆盖与排版适配**：自动跳过 `pre`/`code`/`svg`/视觉裁剪隐藏节点（`.sr-only`、`1px` 裁剪等）/面包屑与纯按钮列表项/短文本/纯数字标点，并清理子级 `aria-hidden`/`tooltip` 计数噪声；同时覆盖正文表格单元格（跳过文件目录树表格）、Hacker News 首页标题及 `div.commtext` 等混合容器首段裸文本（就地插入，不破坏子段）；双语模式自动收敛标题字号并对 `flex` 横向容器安全换行，替换模式兜底紧凑行高；目标语言为中文时自动跳过纯中文段落；超过 `3000` 字符的长段落自动按句末无损拆块并在翻译完成后重组为单个译文节点。
 - **报错条与熔断**：当未配置模型（`MODEL_NOT_CONFIGURED`）、鉴权失败（`AUTH_ERROR`）或模型不可用（`MODEL_UNAVAILABLE`）时，页面右上角弹出纯文本报错条并立即熔断后续队列；瞬态错误（如 `TIMEOUT`、`RATE_LIMITED`）弹出报错条而不破坏已译内容。
 - **模型隔离持久化缓存、流式与并发控制**：Service Worker 内置内存 `LRUCache(2000)` 与 IndexedDB 持久化 LRU 缓存（`5000` 条，可在设置页一键清空），按 `provider/model + baseUrl + targetLang + text` 严格隔离；支持跨批次在途去重、`Semaphore(4)` 并发上限、视口优先并发分批（首包 `5` 条、后续 `10` 条、单页 `3` 路并行）与基于 `runtime.connect` 的 JSONL 流式逐段渲染；自定义/未收录模型支持显式选择禁用思考兼容协议。
+
+## 模型目录与 `@earendil-works/pi-ai` 更新追踪
+
+- **本地 / CI 目录巡检**：检查当前已安装的 `@earendil-works/pi-ai` 版本、内置目录快照日期、前后端 Provider 清单一致性、上游新增 Provider 以及 npm 最新版本：
+
+```bash
+bun run check:models            # 含 npm 最新版本检查
+bun run check:models -- --offline
+```
+
+- **GitHub 自动化工作流**：
+  - [`.github/dependabot.yml`](.github/dependabot.yml)：每周自动检查 npm 依赖与 GitHub Actions 更新；
+  - [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：每次 push 与 PR 自动执行离线测试、模型目录一致性巡检与 Chrome MV3 构建；
+  - [`.github/workflows/check-pi-ai-updates.yml`](.github/workflows/check-pi-ai-updates.yml)：每周定时检测 `@earendil-works/pi-ai` 新版本，发现更新时自动创建或更新唯一追踪 Issue 并附带同步命令。
 
 ## 打包发布与版本管理
 

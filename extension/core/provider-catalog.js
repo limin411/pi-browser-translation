@@ -1,4 +1,5 @@
 import { clampThinkingLevel } from "@earendil-works/pi-ai/models";
+import { getBuiltinModelDataGeneratedAt } from "@earendil-works/pi-ai/providers/model-data-generated-at";
 import { ANTHROPIC_MODELS } from "@earendil-works/pi-ai/providers/anthropic.models";
 import { CEREBRAS_MODELS } from "@earendil-works/pi-ai/providers/cerebras.models";
 import { DEEPSEEK_MODELS } from "@earendil-works/pi-ai/providers/deepseek.models";
@@ -48,7 +49,15 @@ function summarizeModels(modelMap) {
     .sort((a, b) => a.id.localeCompare(b.id));
 }
 
-function makeBuiltinEntry({ id, name, group, defaultBaseUrl, defaultApi, modelMap }) {
+function makeBuiltinEntry({
+  id,
+  name,
+  group,
+  defaultBaseUrl,
+  defaultApi,
+  modelMap,
+  allowsPublicModelList = false,
+}) {
   const models = summarizeModels(modelMap);
   const resolvedBaseUrl = defaultBaseUrl || models[0]?.baseUrl || "";
   const resolvedApi = defaultApi || models[0]?.api || "openai-completions";
@@ -60,9 +69,24 @@ function makeBuiltinEntry({ id, name, group, defaultBaseUrl, defaultApi, modelMa
     defaultApi: resolvedApi,
     requiresBaseUrl: false,
     allowsEmptyApiKey: false,
+    allowsPublicModelList: Boolean(allowsPublicModelList),
     models: Object.freeze(models),
   });
 }
+
+const RAW_GENERATED_AT = (() => {
+  try {
+    const ts = getBuiltinModelDataGeneratedAt();
+    return typeof ts === "number" && Number.isFinite(ts) ? ts : null;
+  } catch {
+    return null;
+  }
+})();
+
+export const BUILTIN_CATALOG_GENERATED_AT = RAW_GENERATED_AT;
+export const BUILTIN_CATALOG_DATE = RAW_GENERATED_AT
+  ? new Date(RAW_GENERATED_AT).toISOString().slice(0, 10)
+  : "";
 
 export const PROVIDER_CATALOG = Object.freeze([
   makeBuiltinEntry({
@@ -143,6 +167,7 @@ export const PROVIDER_CATALOG = Object.freeze([
     group: "builtin-global",
     defaultBaseUrl: "https://openrouter.ai/api/v1",
     defaultApi: "openai-completions",
+    allowsPublicModelList: true,
     modelMap: OPENROUTER_MODELS,
   }),
   makeBuiltinEntry({
@@ -259,6 +284,12 @@ export const PROVIDER_CATALOG = Object.freeze([
 
 const CATALOG_BY_ID = new Map(
   PROVIDER_CATALOG.map((entry) => [entry.id, entry]),
+);
+
+export const BUILTIN_PROVIDER_IDS = Object.freeze(
+  PROVIDER_CATALOG.filter((entry) => entry.group !== "custom").map(
+    (entry) => entry.id,
+  ),
 );
 
 export function getProviderCatalogEntry(providerId) {

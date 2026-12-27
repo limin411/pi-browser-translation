@@ -1118,6 +1118,82 @@
         color: var(--text-primary);
       }
 
+      .btn-inline {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 26px;
+        padding: 0 9px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-subtle);
+        background: #fafbfd;
+        color: var(--text-secondary);
+        font-size: 12px;
+        font-weight: 550;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background 0.14s ease, border-color 0.14s ease,
+          color 0.14s ease, opacity 0.14s ease;
+      }
+
+      .btn-inline svg {
+        width: 13px;
+        height: 13px;
+        flex-shrink: 0;
+      }
+
+      .btn-inline:hover:not(:disabled) {
+        background: var(--accent-soft);
+        border-color: var(--accent-border);
+        color: var(--accent-hover);
+      }
+
+      .btn-inline:focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 3px var(--accent-ring);
+      }
+
+      .btn-inline:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+
+      .btn-inline[data-loading="true"] svg {
+        animation: piSpin 0.85s linear infinite;
+      }
+
+      @keyframes piSpin {
+        from {
+          transform: rotate(0deg);
+        }
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      .model-fetch-note {
+        font-size: 12px;
+        line-height: 1.45;
+        color: var(--text-muted);
+        word-break: break-word;
+      }
+
+      .model-fetch-note:empty {
+        display: none;
+      }
+
+      .model-fetch-note[data-tone="ok"] {
+        color: var(--ok-text);
+      }
+
+      .model-fetch-note[data-tone="error"] {
+        color: var(--danger-text);
+      }
+
+      .model-fetch-note[data-tone="loading"] {
+        color: var(--accent-hover);
+      }
+
       /* ===== Feedback & Validation ===== */
       .field-error,
       .feedback {
@@ -1687,9 +1763,32 @@
             </div>
 
             <div class="field">
-              <label id="model-field-label" class="field-label" for="model-picker-trigger">
-                <span data-i18n="modelLabel">模型</span> <span class="req">*</span>
-              </label>
+              <div class="field-head">
+                <label id="model-field-label" class="field-label" for="model-picker-trigger">
+                  <span data-i18n="modelLabel">模型</span> <span class="req">*</span>
+                </label>
+                <button
+                  id="refresh-models-btn"
+                  type="button"
+                  class="btn-inline"
+                  aria-label="从当前服务商接口拉取最新可用模型列表"
+                  data-i18n-aria-label="refreshModelsAriaLabel"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                    <path d="M21 3v6h-6" />
+                  </svg>
+                  <span id="refresh-models-label" data-i18n="refreshModelsBtn">拉取最新模型</span>
+                </button>
+              </div>
               <div id="model-picker" class="cselect is-mono"></div>
               <input
                 id="custom-model-input"
@@ -1702,6 +1801,12 @@
                 hidden
               />
               <div id="thinking-info" class="thinking-note" data-tone="muted"></div>
+              <div
+                id="model-fetch-status"
+                class="model-fetch-note"
+                role="status"
+                aria-live="polite"
+              ></div>
             </div>
 
             <div id="custom-thinking-field" class="field" hidden>
@@ -2174,6 +2279,8 @@
           <span><span data-i18n="metaVersionLabel">版本</span> <span id="about-version-value" class="mono">—</span></span>
           <span class="meta-dot">·</span>
           <span class="mono">@earendil-works/pi-ai</span>
+          <span id="about-catalog-sep" class="meta-dot" hidden>·</span>
+          <span id="about-catalog-value" class="mono" hidden></span>
           <span class="meta-dot">·</span>
           <span data-i18n="metaRuntime">Chrome MV3 · 零本地常驻服务</span>
         </div>

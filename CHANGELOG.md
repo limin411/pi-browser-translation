@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **On-demand live model discovery & catalog freshness tracking**: added multi-protocol `/models` fetching (`extension/core/model-discovery.js`, `LIST_MODELS` background message, and the **Fetch Models** button in `options.html`) supporting OpenAI-compatible (with versionless `/v1/models` fallback and Together array payloads), Anthropic Messages, and Google Gemini endpoints; caches discovered models per `(provider, baseUrl)` scope in `chrome.storage.local`, highlights newly discovered unlisted models on top, enables dropdown model selection for custom endpoints (Ollama/OneAPI/self-hosted gateways), and displays the bundled catalog snapshot date in the settings footer.
+- **Maintenance CLI & GitHub open-source automation**: added `bun run check:models` (`scripts/check-models.ts`) to verify `provider-catalog.js` vs `pi-ai-client.js` parity, detect newly added upstream `@earendil-works/pi-ai` providers, and check npm for newer releases, alongside `.github/dependabot.yml`, `.github/workflows/ci.yml`, and `.github/workflows/check-pi-ai-updates.yml`.
 - **Expanded real-site DOM coverage**: added safe extraction for prose table cells (`td`/`th` inside article/main/markdown containers while skipping file-list grids, filenames, and relative-time rows), Hacker News front-page headlines (`span.titleline`), and mixed containers with leading bare text before child blocks (e.g. `div.commtext` or `li` before `<p>`/`<ul>`) using in-place `insertBefore` rendering that preserves child blocks in `replace` mode.
 
 ### Changed

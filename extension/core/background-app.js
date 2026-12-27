@@ -5,6 +5,7 @@ import {
   normalizeUiLocale,
   resolveUiLocale,
 } from "./i18n.js";
+import { fetchProviderModels } from "./model-discovery.js";
 import { createPersistentCache } from "./persistent-cache.js";
 import { createPiAiTranslator } from "./pi-ai-client.js";
 import {
@@ -140,6 +141,27 @@ export function initBackgroundApp(adapter, deps = {}) {
         return await getTranslatorService().testConnection({
           aiConfig: message?.aiConfig,
           targetLang,
+          locale: errorLocale,
+        });
+      }
+
+      if (type === MESSAGE_TYPES.LIST_MODELS) {
+        const raw = await adapter.storage.get(DEFAULT_CONFIG);
+        const config = normalizeConfig(raw);
+        const targetLang =
+          typeof message?.targetLang === "string" && message.targetLang.trim()
+            ? message.targetLang
+            : config.targetLang;
+        errorLocale =
+          message && "locale" in message && message.locale !== undefined
+            ? normalizeUiLocale(message.locale)
+            : resolveUiLocale(targetLang);
+        const listModels =
+          typeof deps.listModels === "function"
+            ? deps.listModels
+            : fetchProviderModels;
+        return await listModels({
+          aiConfig: message?.aiConfig,
           locale: errorLocale,
         });
       }

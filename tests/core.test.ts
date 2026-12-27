@@ -1651,4 +1651,177 @@ describe("batch queue, renderer, single-config background & options offline test
 
     optCtrl.destroy();
   });
+
+  test("background-app and options-app support on-demand live model fetching, caching, new-model highlighting, and custom provider picker reveal", async () => {
+    // 1. background-app dispatches LIST_MODELS with explicit locale
+    const bgMock = createMockAdapter({
+      provider: "deepseek",
+      model: "deepseek-flash",
+      apiKey: "sk-bg",
+      baseUrl: "",
+      targetLang: "Simplified Chinese",
+      displayMode: "bilingual",
+    });
+    const seenListCalls: any[] = [];
+    const background = initBackgroundApp(bgMock.adapter, {
+      translator: {
+        async translateItems() {
+          return { ok: true, items: [] };
+        },
+      },
+      listModels: async (params: any) => {
+        seenListCalls.push(params);
+        return {
+          ok: true,
+          provider: params.aiConfig.provider,
+          baseUrl: params.aiConfig.baseUrl || "",
+          fetchedAt: Date.now(),
+          models: [
+            { id: "deepseek-flash", name: "DeepSeek Flash", contextWindow: 128000, maxTokens: 8192, isNew: false },
+            { id: "deepseek-v4-next", name: "DeepSeek V4 Next", contextWindow: 256000, maxTokens: 16384, isNew: true },
+          ],
+          totalCount: 2,
+          newCount: 1,
+        };
+      },
+    });
+    const bgHandler = bgMock.listeners.message[0];
+    const listRes = await bgHandler({
+      type: MESSAGE_TYPES.LIST_MODELS,
+      locale: "en",
+      aiConfig: { provider: "deepseek", apiKey: "sk-bg", baseUrl: "" },
+    });
+    expect(listRes.ok).toBe(true);
+    expect(listRes.newCount).toBe(1);
+    expect(seenListCalls[0].locale).toBe("en");
+    background.destroy();
+
+    // 2. options-app fetches live models on built-in provider, persists cache, highlights new model, and reveals picker on custom provider
+    const optMock = createMockAdapter(
+      {
+        provider: "deepseek",
+        model: "deepseek-flash",
+        apiKey: "sk-live-key",
+        baseUrl: "",
+        targetLang: "Simplified Chinese",
+        displayMode: "bilingual",
+      },
+      {
+        sendToBackground: async (msg: any) => {
+          if (msg.type === MESSAGE_TYPES.LIST_MODELS) {
+            if (msg.aiConfig.provider === "deepseek") {
+              return {
+                ok: true,
+                provider: "deepseek",
+                baseUrl: "",
+                fetchedAt: Date.now(),
+                models: [
+                  { id: "deepseek-flash", name: "DeepSeek Flash", contextWindow: 128000, maxTokens: 8192 },
+                  { id: "deepseek-v4-next", name: "DeepSeek V4 Next", contextWindow: 256000, maxTokens: 16384 },
+                ],
+              };
+            }
+            if (msg.aiConfig.provider === CUSTOM_PROVIDERS.OPENAI) {
+              return {
+                ok: true,
+                provider: CUSTOM_PROVIDERS.OPENAI,
+                baseUrl: msg.aiConfig.baseUrl,
+                fetchedAt: Date.now(),
+                models: [
+                  { id: "llama3.3:70b", name: "llama3.3:70b", contextWindow: 131072, maxTokens: 0 },
+                  { id: "qwen2.5:14b", name: "qwen2.5:14b", contextWindow: 32768, maxTokens: 0 },
+                ],
+              };
+            }
+          }
+          return { ok: true };
+        },
+      },
+    );
+
+    const doc = createDomStub();
+    const refreshBtn = doc.createElement("button");
+    refreshBtn.id = "refresh-models-btn";
+    const refreshLabel = doc.createElement("span");
+    refreshLabel.id = "refresh-models-label";
+    refreshBtn.appendChild(refreshLabel);
+    const fetchStatus = doc.createElement("div");
+    fetchStatus.id = "model-fetch-status";
+    const customThinkingField = doc.createElement("div");
+    customThinkingField.id = "custom-thinking-field";
+    customThinkingField.hidden = true;
+    const customThinkingPicker = doc.createElement("div");
+    customThinkingPicker.id = "custom-thinking-picker";
+    customThinkingField.appendChild(customThinkingPicker);
+    const catalogSep = doc.createElement("span");
+    catalogSep.id = "about-catalog-sep";
+    catalogSep.hidden = true;
+    const catalogValue = doc.createElement("span");
+    catalogValue.id = "about-catalog-value";
+    catalogValue.hidden = true;
+    doc.body.appendChild(refreshBtn);
+    doc.body.appendChild(fetchStatus);
+    doc.body.appendChild(customThinkingField);
+    doc.body.appendChild(catalogSep);
+    doc.body.appendChild(catalogValue);
+
+    const ctrl = initOptionsApp(optMock.adapter, doc);
+    await ctrl.ready;
+
+    expect(catalogValue.hidden).toBe(false);
+    expect(catalogValue.textContent).toContain("内置目录");
+
+    // Fetch live models for built-in DeepSeek provider
+    const dsRefresh = await ctrl.refreshModels();
+    expect(dsRefresh.ok).toBe(true);
+    expect(dsRefresh.newCount).toBe(1);
+    expect(fetchStatus.textContent).toContain("发现 1 个未收录新模型");
+
+    // Open model picker: newly discovered live model appears first with "新模型" tag
+    doc.getElementById("model-picker-trigger")!.click();
+    const options = Array.from(
+      doc.querySelectorAll('#model-picker [role="option"]'),
+    );
+    expect(options[0].getAttribute("data-option-value")).toBe("deepseek-v4-next");
+    expect(options[0].textContent).toContain("新模型");
+
+    // Selecting the live-discovered unlisted model exposes customThinkingField
+    options[0].click();
+    expect(doc.getElementById("model-picker")!.getAttribute("data-value")).toBe(
+      "deepseek-v4-next",
+    );
+    expect(customThinkingField.hidden).toBe(false);
+
+    // Custom provider initially hides model picker; fetching live models reveals it
+    ctrl.setProvider(CUSTOM_PROVIDERS.OPENAI);
+    expect(doc.getElementById("model-picker")!.hidden).toBe(true);
+    doc.getElementById("baseurl-input")!.value = "http://127.0.0.1:11434/v1";
+    const ollamaRefresh = await ctrl.refreshModels();
+    expect(ollamaRefresh.ok).toBe(true);
+    expect(doc.getElementById("model-picker")!.hidden).toBe(false);
+    doc.getElementById("model-picker-trigger")!.click();
+    const ollamaOpt = doc.querySelector(
+      '#model-picker [data-option-value="qwen2.5:14b"]',
+    )!;
+    expect(ollamaOpt).not.toBeNull();
+    ollamaOpt.click();
+    const savedCustom = await ctrl.saveConfig();
+    expect(savedCustom.ok).toBe(true);
+    expect(optMock.store.model).toBe("qwen2.5:14b");
+    ctrl.destroy();
+
+    // Re-opening options page restores cached live models from storage automatically
+    const doc2 = createDomStub();
+    const fetchStatus2 = doc2.createElement("div");
+    fetchStatus2.id = "model-fetch-status";
+    doc2.body.appendChild(fetchStatus2);
+    const ctrl2 = initOptionsApp(optMock.adapter, doc2);
+    await ctrl2.ready;
+    expect(doc2.getElementById("model-picker")!.hidden).toBe(false);
+    expect(doc2.getElementById("model-picker")!.getAttribute("data-value")).toBe(
+      "qwen2.5:14b",
+    );
+    expect(fetchStatus2.textContent).toContain("已加载缓存的 2 个在线模型");
+    ctrl2.destroy();
+  });
 });

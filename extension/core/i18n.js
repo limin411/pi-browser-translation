@@ -67,6 +67,17 @@ const ERROR_TEMPLATES = Object.freeze({
     translateFailed: () => "翻译请求失败",
     testFailed: () => "连接测试失败",
     testEmptySample: () => "测试连接成功但模型返回了空译文",
+    modelListTimeout: () => "拉取模型列表超时，请检查网络或自定义地址后重试",
+    modelListAuthError: ({ provider, detail }) =>
+      `拉取 ${provider} 模型列表鉴权失败，请检查 API Key${detail ? `: ${detail}` : ""}`,
+    modelListRateLimited: ({ provider, detail }) =>
+      `拉取 ${provider} 模型列表触发限流${detail ? `: ${detail}` : ""}`,
+    modelListUnsupported: ({ provider }) =>
+      `${provider} 当前端点不支持在线拉取 /models 列表，请使用内置目录或手动输入模型 ID`,
+    modelListEmpty: ({ provider }) =>
+      `${provider} 接口返回了空模型列表，请检查端点地址或手动输入模型 ID`,
+    modelListFailed: ({ provider, detail }) =>
+      `拉取 ${provider} 模型列表失败${detail ? `: ${detail}` : ""}`,
     unknownMessageType: () => "未知的消息类型",
     backgroundFailure: () => "后台处理失败",
   }),
@@ -111,6 +122,24 @@ const ERROR_TEMPLATES = Object.freeze({
     testFailed: () => "Connection test failed.",
     testEmptySample: () =>
       "Connection succeeded, but the model returned an empty translation.",
+    modelListTimeout: () =>
+      "Fetching model list timed out. Check your network or Base URL and try again.",
+    modelListAuthError: ({ provider, detail }) =>
+      detail
+        ? `Authentication failed while fetching models for ${provider}. Please check your API Key: ${detail}`
+        : `Authentication failed while fetching models for ${provider}. Please check your API Key.`,
+    modelListRateLimited: ({ provider, detail }) =>
+      detail
+        ? `Rate limited while fetching models for ${provider}: ${detail}`
+        : `Rate limited while fetching models for ${provider}.`,
+    modelListUnsupported: ({ provider }) =>
+      `${provider} endpoint does not expose a compatible /models listing. Use the built-in catalog or enter a model ID manually.`,
+    modelListEmpty: ({ provider }) =>
+      `${provider} returned an empty model list. Verify the Base URL or enter a model ID manually.`,
+    modelListFailed: ({ provider, detail }) =>
+      detail
+        ? `Failed to fetch models for ${provider}: ${detail}`
+        : `Failed to fetch models for ${provider}.`,
     unknownMessageType: () => "Unknown message type.",
     backgroundFailure: () => "Background request failed.",
   }),
@@ -142,6 +171,34 @@ export const OPTIONS_MESSAGES = Object.freeze({
     dirtyBadge: "未保存修改",
     providerLabel: "服务商",
     modelLabel: "模型",
+    refreshModelsBtn: "拉取最新模型",
+    refreshModelsLoading: "拉取中…",
+    refreshModelsAriaLabel: "从当前服务商接口拉取最新可用模型列表",
+    modelFetchBusyError: "正在拉取模型列表",
+    modelFetchBlocked: (err) => `无法拉取：${err}`,
+    modelFetchLoading: "正在从当前服务商拉取最新模型列表…",
+    modelFetchSuccess: (total, newCount) =>
+      newCount > 0
+        ? `已拉取 ${total} 个在线模型（发现 ${newCount} 个未收录新模型，已置顶展示）`
+        : `已拉取 ${total} 个在线模型，与内置目录同步完成`,
+    modelFetchSuccessCustom: (total) =>
+      `已从自定义端点拉取 ${total} 个可用模型`,
+    modelFetchCachedHint: (total, newCount, timeLabel) =>
+      newCount > 0
+        ? `已合并本地缓存的 ${total} 个在线模型（含 ${newCount} 个新模型 · ${timeLabel}）`
+        : `已加载缓存的 ${total} 个在线模型（${timeLabel}）`,
+    modelFetchCachedHintCustom: (total, timeLabel) =>
+      `已加载缓存的 ${total} 个在线模型（${timeLabel}）`,
+    modelFetchFailed: (code, msg) => `拉取失败 (${code})：${msg}`,
+    modelGroupLiveNew: "在线拉取 · 未收录新模型",
+    modelGroupLiveAll: "在线拉取的模型",
+    modelGroupBuiltin: "内置模型目录",
+    modelTagLiveNew: "新模型",
+    modelTagLive: "在线",
+    timeJustNow: "刚刚",
+    timeMinutesAgo: (mins) => `${mins} 分钟前`,
+    timeHoursAgo: (hours) => `${hours} 小时前`,
+    timeDaysAgo: (days) => `${days} 天前`,
     customModelPlaceholder: "输入模型 ID，例如 qwen2.5:14b 或 claude-sonnet-4-5",
     apiKeyOptionalTag: "可选",
     apiKeyShowLabel: "显示 API Key",
@@ -349,6 +406,7 @@ export const OPTIONS_MESSAGES = Object.freeze({
       "API Key 仅保存在本机浏览器存储并直连所选接口，零第三方中转；译文与报错全程以纯文本写入防 XSS。",
 
     metaVersionLabel: "版本",
+    metaCatalogLabel: (date) => `内置目录 ${date}`,
     metaRuntime: "Chrome MV3 · 零本地常驻服务",
   }),
 
@@ -371,6 +429,35 @@ export const OPTIONS_MESSAGES = Object.freeze({
     dirtyBadge: "Unsaved changes",
     providerLabel: "Provider",
     modelLabel: "Model",
+    refreshModelsBtn: "Fetch Models",
+    refreshModelsLoading: "Fetching…",
+    refreshModelsAriaLabel:
+      "Fetch latest available models from the selected provider endpoint",
+    modelFetchBusyError: "Already fetching model list",
+    modelFetchBlocked: (err) => `Cannot fetch: ${err}`,
+    modelFetchLoading: "Fetching latest model list from provider…",
+    modelFetchSuccess: (total, newCount) =>
+      newCount > 0
+        ? `Fetched ${total} live models (${newCount} new unlisted models highlighted on top)`
+        : `Fetched ${total} live models (in sync with built-in catalog)`,
+    modelFetchSuccessCustom: (total) =>
+      `Fetched ${total} available models from custom endpoint`,
+    modelFetchCachedHint: (total, newCount, timeLabel) =>
+      newCount > 0
+        ? `Showing ${total} cached live models (${newCount} new · ${timeLabel})`
+        : `Showing ${total} cached live models (${timeLabel})`,
+    modelFetchCachedHintCustom: (total, timeLabel) =>
+      `Showing ${total} cached live models (${timeLabel})`,
+    modelFetchFailed: (code, msg) => `Fetch failed (${code}): ${msg}`,
+    modelGroupLiveNew: "Live Discovered · New",
+    modelGroupLiveAll: "Live Discovered Models",
+    modelGroupBuiltin: "Built-in Catalog",
+    modelTagLiveNew: "New",
+    modelTagLive: "Live",
+    timeJustNow: "just now",
+    timeMinutesAgo: (mins) => `${mins}m ago`,
+    timeHoursAgo: (hours) => `${hours}h ago`,
+    timeDaysAgo: (days) => `${days}d ago`,
     customModelPlaceholder:
       "Enter model ID, e.g. qwen2.5:14b or claude-sonnet-4-5",
     apiKeyOptionalTag: "Optional",
@@ -598,6 +685,7 @@ export const OPTIONS_MESSAGES = Object.freeze({
       "API keys stay in local browser storage with direct provider requests and no proxy. Translations and errors render as plain text to prevent XSS.",
 
     metaVersionLabel: "Version",
+    metaCatalogLabel: (date) => `Catalog ${date}`,
     metaRuntime: "Chrome MV3 · Zero local daemon",
   }),
 });

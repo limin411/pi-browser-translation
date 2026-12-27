@@ -455,6 +455,28 @@ function chromeMockBootstrap() {
           error: 'API Key 无效 <img src=x onerror="window.__xss=1">',
         });
       }
+      if (type === "LIST_MODELS") {
+        return Promise.resolve({
+          ok: true,
+          provider: message.aiConfig && message.aiConfig.provider,
+          baseUrl: (message.aiConfig && message.aiConfig.baseUrl) || "",
+          fetchedAt: Date.now(),
+          models: [
+            {
+              id: "MiniMax-M3.1-Flash",
+              name: "MiniMax M3.1 Flash",
+              contextWindow: 1000000,
+              maxTokens: 16384,
+            },
+            {
+              id: "MiniMax-M4-Live-Preview",
+              name: 'Live Preview <img src=x onerror="window.__xss=1">',
+              contextWindow: 512000,
+              maxTokens: 32768,
+            },
+          ],
+        });
+      }
       return Promise.resolve({ ok: true });
     }
     if (type === "TRANSLATE_BATCH") {
@@ -705,6 +727,17 @@ describe.skipIf(skipBrowserTest)(
                 `<!doctype html><html><body><script type="module" src="/background.js"></script></body></html>`,
                 { headers: { "Content-Type": "text/html; charset=utf-8" } },
               );
+            }
+            if (pathname === "/mock-openai/v1/models") {
+              return Response.json({
+                data: [
+                  {
+                    id: "cdp-live-model-v2",
+                    name: "CDP Live Model v2",
+                    context_length: 128000,
+                  },
+                ],
+              });
             }
             if (pathname === "/mock-openai/v1/chat/completions") {
               if (request.method === "OPTIONS") {
@@ -1063,6 +1096,50 @@ describe.skipIf(skipBrowserTest)(
           "test connection result",
         );
 
+        // Trigger on-demand live model refresh and verify XSS-safe rendering + live new-model highlighting.
+        await evaluate(
+          client,
+          `(() => {
+            const btn = document.getElementById("refresh-models-btn");
+            if (btn) btn.click();
+            return true;
+          })()`,
+        );
+        await waitForValue(
+          client,
+          `(() => {
+            const note = document.getElementById("model-fetch-status");
+            return note && note.textContent.includes("MiniMax") === false && note.textContent.includes("1 个未收录新模型");
+          })()`,
+          5000,
+          "live model refresh result",
+        );
+        const liveFetchState = JSON.parse(
+          await evaluate(
+            client,
+            `JSON.stringify((() => {
+              document.getElementById("model-picker-trigger").click();
+              const liveOpt = document.querySelector('#model-picker [data-option-value="MiniMax-M4-Live-Preview"]');
+              const liveOptText = liveOpt ? liveOpt.textContent : "";
+              const injectedImgs = document.querySelectorAll("#model-picker img, #model-fetch-status img").length;
+              document.getElementById("model-picker-trigger").click();
+              const catalogDateText = document.getElementById("about-catalog-value")?.textContent || "";
+              return {
+                hasLiveOpt: Boolean(liveOpt),
+                liveOptText,
+                injectedImgs,
+                catalogDateText,
+                xssUndefined: typeof window.__xss === "undefined",
+              };
+            })())`,
+          ),
+        );
+        expect(liveFetchState.hasLiveOpt).toBe(true);
+        expect(liveFetchState.liveOptText).toContain("新模型");
+        expect(liveFetchState.injectedImgs).toBe(0);
+        expect(liveFetchState.catalogDateText).toMatch(/20\d{2}-\d{2}-\d{2}/);
+        expect(liveFetchState.xssUndefined).toBe(true);
+
         const navState = JSON.parse(
           await evaluate(
             client,
@@ -1298,6 +1375,24 @@ describe.skipIf(skipBrowserTest)(
         );
         expect(bgEnErr.ok).toBe(false);
         expect(bgEnErr.error).toContain("Please enter an API Key for provider deepseek");
+
+        // Verify real built background.js executes LIST_MODELS against local mock OpenAI endpoint inside Chrome V8.
+        const bgListModels = await evaluate(
+          client,
+          `window.__triggerMessage({
+            type: "LIST_MODELS",
+            locale: "en",
+            aiConfig: {
+              provider: "custom-openai",
+              apiKey: "sk-cdp-secret",
+              baseUrl: ${JSON.stringify(`${baseUrl}/mock-openai/v1`)}
+            }
+          })`,
+        );
+        expect(bgListModels.ok).toBe(true);
+        expect(bgListModels.models.map((m: any) => m.id)).toEqual([
+          "cdp-live-model-v2",
+        ]);
 
         // Verify real IndexedDB persistent cache survives full page/SW reload inside Chrome V8.
         await evaluate(

@@ -54,8 +54,13 @@ export const MESSAGE_TYPES = Object.freeze({
   GET_CACHE_STATS: "GET_CACHE_STATS",
   CLEAR_CACHE: "CLEAR_CACHE",
   TEST_CONNECTION: "TEST_CONNECTION",
+  LIST_MODELS: "LIST_MODELS",
   OPEN_OPTIONS: "OPEN_OPTIONS",
 });
+
+export const FETCHED_MODELS_STORAGE_KEY = "fetchedModelsCache";
+export const MAX_FETCHED_MODEL_SCOPES = 30;
+export const MAX_FETCHED_MODELS_PER_SCOPE = 500;
 
 export const PORT_NAMES = Object.freeze({
   TRANSLATE_STREAM: "pi-trans-stream",
@@ -142,6 +147,148 @@ export function isValidHttpUrl(rawUrl) {
   } catch {
     return false;
   }
+}
+
+export function buildFetchedModelsScopeKey(provider, baseUrl = "") {
+  const cleanProvider = typeof provider === "string" ? provider.trim() : "";
+  const cleanBaseUrl =
+    typeof baseUrl === "string" ? baseUrl.trim().replace(/\/+$/, "") : "";
+  return `${cleanProvider}::${cleanBaseUrl}`;
+}
+
+export function normalizeFetchedModelEntry(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const id = typeof raw.id === "string" ? raw.id.trim() : "";
+  if (!id || /[\s\x00-\x1F\x7F]/.test(id) || id.length > 160) return null;
+  const name =
+    typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : id;
+  const contextWindow =
+    typeof raw.contextWindow === "number" &&
+    Number.isFinite(raw.contextWindow) &&
+    raw.contextWindow > 0
+      ? Math.floor(raw.contextWindow)
+      : 0;
+  const maxTokens =
+    typeof raw.maxTokens === "number" &&
+    Number.isFinite(raw.maxTokens) &&
+    raw.maxTokens > 0
+      ? Math.floor(raw.maxTokens)
+      : 0;
+  return {
+    id,
+    name,
+    contextWindow,
+    maxTokens,
+  };
+}
+
+export function normalizeFetchedModelsCache(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const entries = [];
+  for (const [scopeKey, value] of Object.entries(raw)) {
+    if (
+      typeof scopeKey !== "string" ||
+      !scopeKey.includes("::") ||
+      !value ||
+      typeof value !== "object" ||
+      Array.isArray(value)
+    ) {
+      continue;
+    }
+    const fetchedAt =
+      typeof value.fetchedAt === "number" && Number.isFinite(value.fetchedAt)
+        ? value.fetchedAt
+        : 0;
+    const rawModels = Array.isArray(value.models) ? value.models : [];
+    const seen = new Set();
+    const models = [];
+    for (const item of rawModels) {
+      const normalized = normalizeFetchedModelEntry(item);
+      if (!normalized || seen.has(normalized.id)) continue;
+      seen.add(normalized.id);
+      models.push(normalized);
+      if (models.length >= MAX_FETCHED_MODELS_PER_SCOPE) break;
+    }
+    if (models.length === 0) continue;
+    entries.push([scopeKey, { fetchedAt, models }]);
+  }
+  entries.sort((a, b) => b[1].fetchedAt - a[1].fetchedAt);
+  const result = {};
+  for (const [scopeKey, value] of entries.slice(0, MAX_FETCHED_MODEL_SCOPES)) {
+    result[scopeKey] = value;
+  }
+  return result;
+}
+
+export function validateModelListRequest(rawAiConfig, options = {}) {
+  const locale = options?.locale ?? DEFAULT_UI_LOCALE;
+  const allowsPublicModelList = Boolean(options?.allowsPublicModelList);
+  if (
+    !rawAiConfig ||
+    typeof rawAiConfig !== "object" ||
+    Array.isArray(rawAiConfig)
+  ) {
+    return {
+      ok: false,
+      code: "INVALID_CONFIG",
+      error: formatErrorMessage(locale, "invalidAiConfigFormat"),
+    };
+  }
+
+  const provider =
+    typeof rawAiConfig.provider === "string" ? rawAiConfig.provider.trim() : "";
+  const baseUrl =
+    typeof rawAiConfig.baseUrl === "string" ? rawAiConfig.baseUrl.trim() : "";
+  const apiKey =
+    typeof rawAiConfig.apiKey === "string" ? rawAiConfig.apiKey.trim() : "";
+
+  if (!provider || !PROVIDER_ID_PATTERN.test(provider)) {
+    return {
+      ok: false,
+      code: "INVALID_CONFIG",
+      error: formatErrorMessage(locale, "invalidProvider"),
+    };
+  }
+
+  const custom = isCustomProvider(provider);
+  if (custom && !baseUrl) {
+    return {
+      ok: false,
+      code: "INVALID_CONFIG",
+      error: formatErrorMessage(locale, "customBaseUrlRequired"),
+    };
+  }
+  if (baseUrl && !isValidHttpUrl(baseUrl)) {
+    return {
+      ok: false,
+      code: "INVALID_CONFIG",
+      error: formatErrorMessage(locale, "invalidBaseUrl"),
+    };
+  }
+
+  if (CONTROL_OR_NEWLINE_PATTERN.test(apiKey)) {
+    return {
+      ok: false,
+      code: "AUTH_ERROR",
+      error: formatErrorMessage(locale, "invalidApiKeyChars"),
+    };
+  }
+  if (!custom && !allowsPublicModelList && !apiKey) {
+    return {
+      ok: false,
+      code: "AUTH_ERROR",
+      error: formatErrorMessage(locale, "apiKeyRequired", { provider }),
+    };
+  }
+
+  return {
+    ok: true,
+    request: {
+      provider,
+      apiKey,
+      baseUrl: baseUrl.replace(/\/+$/, ""),
+    },
+  };
 }
 
 export function validateAiConfig(rawAiConfig, options = {}) {

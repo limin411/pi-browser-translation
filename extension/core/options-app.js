@@ -6,19 +6,24 @@ import {
   resolveUiLocale,
 } from "./i18n.js";
 import {
+  buildFetchedModelsScopeKey,
   CUSTOM_PROVIDERS,
   CUSTOM_THINKING_MODES,
   DEFAULT_CONFIG,
   DISPLAY_MODES,
+  FETCHED_MODELS_STORAGE_KEY,
   isCustomProvider,
   MESSAGE_TYPES,
   normalizeAiConfig,
   normalizeConfig,
   normalizeCustomThinkingMode,
+  normalizeFetchedModelsCache,
   validateAiConfig,
+  validateModelListRequest,
   validateTargetLang,
 } from "./protocol.js";
 import {
+  BUILTIN_CATALOG_DATE,
   formatContextWindow,
   getCatalogModel,
   getProviderCatalogEntry,
@@ -249,36 +254,117 @@ function buildProviderOptions(locale) {
   return result;
 }
 
-function buildModelOptions(entry, locale) {
-  const dict = getOptionsMessages(locale);
-  const models = entry?.models ?? [];
-  return models.map((model) => {
-    const tags = [];
-    const ctx = formatContextWindow(model.contextWindow);
-    if (ctx) {
-      tags.push({ text: ctx, tone: "neutral" });
-    }
-    if (!model.reasoning || model.lowestThinkingLevel === "off") {
-      tags.push({ text: dict.modelTagNoThinking, tone: "neutral" });
-    } else {
-      tags.push({
-        text: dict.modelTagMinThinking(model.lowestThinkingLevel),
-        tone: "accent",
-      });
-    }
-    const distinctName =
-      model.name && model.name.trim() && model.name.trim() !== model.id
-        ? model.name.trim()
-        : "";
-    return {
-      value: model.id,
-      label: model.id,
-      sublabel: distinctName,
-      tags,
-      triggerTags: tags,
-      searchText: `${model.id} ${distinctName}`,
-    };
+function formatRelativeTime(timestamp, dict) {
+  if (typeof timestamp !== "number" || !Number.isFinite(timestamp) || timestamp <= 0) {
+    return dict.timeJustNow;
+  }
+  const diffMs = Math.max(0, Date.now() - timestamp);
+  const mins = Math.floor(diffMs / 60_000);
+  if (mins < 1) return dict.timeJustNow;
+  if (mins < 60) return dict.timeMinutesAgo(mins);
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return dict.timeHoursAgo(hours);
+  const days = Math.floor(hours / 24);
+  return dict.timeDaysAgo(days);
+}
+
+function buildBuiltinModelOption(model, dict, groupMeta = null) {
+  const tags = [];
+  const ctx = formatContextWindow(model.contextWindow);
+  if (ctx) {
+    tags.push({ text: ctx, tone: "neutral" });
+  }
+  if (!model.reasoning || model.lowestThinkingLevel === "off") {
+    tags.push({ text: dict.modelTagNoThinking, tone: "neutral" });
+  } else {
+    tags.push({
+      text: dict.modelTagMinThinking(model.lowestThinkingLevel),
+      tone: "accent",
+    });
+  }
+  const distinctName =
+    model.name && model.name.trim() && model.name.trim() !== model.id
+      ? model.name.trim()
+      : "";
+  return {
+    value: model.id,
+    label: model.id,
+    sublabel: distinctName,
+    ...(groupMeta
+      ? { group: groupMeta.group, groupLabel: groupMeta.groupLabel }
+      : {}),
+    tags,
+    triggerTags: tags,
+    searchText: `${model.id} ${distinctName}`,
+  };
+}
+
+function buildLiveModelOption(model, dict, { isNew, group, groupLabel }) {
+  const tags = [];
+  const ctx = formatContextWindow(model.contextWindow);
+  if (ctx) {
+    tags.push({ text: ctx, tone: "neutral" });
+  }
+  tags.push({
+    text: isNew ? dict.modelTagLiveNew : dict.modelTagLive,
+    tone: "accent",
   });
+  const distinctName =
+    model.name && model.name.trim() && model.name.trim() !== model.id
+      ? model.name.trim()
+      : "";
+  return {
+    value: model.id,
+    label: model.id,
+    sublabel: distinctName,
+    group,
+    groupLabel,
+    tags,
+    triggerTags: tags,
+    searchText: `${model.id} ${distinctName}`,
+  };
+}
+
+function buildModelOptions(entry, locale, liveScope = null) {
+  const dict = getOptionsMessages(locale);
+  const builtinModels = entry?.models ?? [];
+  const liveModels = Array.isArray(liveScope?.models) ? liveScope.models : [];
+
+  if (isCustomProvider(entry?.id)) {
+    return liveModels.map((model) =>
+      buildLiveModelOption(model, dict, {
+        isNew: false,
+        group: "live-all",
+        groupLabel: dict.modelGroupLiveAll,
+      }),
+    );
+  }
+
+  const builtinIds = new Set(builtinModels.map((model) => model.id));
+  const newLiveModels = liveModels.filter((model) => !builtinIds.has(model.id));
+
+  if (newLiveModels.length === 0) {
+    return builtinModels.map((model) => buildBuiltinModelOption(model, dict));
+  }
+
+  const result = [];
+  for (const model of newLiveModels) {
+    result.push(
+      buildLiveModelOption(model, dict, {
+        isNew: true,
+        group: "live-new",
+        groupLabel: dict.modelGroupLiveNew,
+      }),
+    );
+  }
+  const builtinGroup = {
+    group: "builtin",
+    groupLabel: dict.modelGroupBuiltin,
+  };
+  for (const model of builtinModels) {
+    result.push(buildBuiltinModelOption(model, dict, builtinGroup));
+  }
+  return result;
 }
 
 export function initOptionsApp(adapter, rootDocument) {
@@ -303,6 +389,8 @@ export function initOptionsApp(adapter, rootDocument) {
 
   const versionBadge = ensureElement(doc, "ext-version-badge", "span", shell);
   const aboutVersionValue = findById(doc, "about-version-value");
+  const aboutCatalogSep = findById(doc, "about-catalog-sep");
+  const aboutCatalogValue = findById(doc, "about-catalog-value");
   const aiStatusPill = ensureElement(doc, "ai-status-pill", "button", shell, (el) => {
     el.setAttribute("type", "button");
   });
@@ -321,6 +409,9 @@ export function initOptionsApp(adapter, rootDocument) {
     "div",
     aiSection,
   );
+  const refreshModelsBtn = findById(doc, "refresh-models-btn");
+  const refreshModelsLabel = findById(doc, "refresh-models-label") || refreshModelsBtn;
+  const modelFetchStatus = findById(doc, "model-fetch-status");
   const customModelInput = ensureElement(
     doc,
     "custom-model-input",
@@ -479,9 +570,12 @@ export function initOptionsApp(adapter, rootDocument) {
   let baseUrlExpanded = false;
   let apiKeyVisible = false;
   let testing = false;
+  let fetchingModels = false;
   let clearingCache = false;
   let dirty = false;
   let destroyed = false;
+  let fetchedModelsCache = {};
+  let lastModelFetchFeedback = null;
   let lastConfigError = null;
   let lastTestResult = null;
   let lastTargetLangError = null;
@@ -783,10 +877,132 @@ export function initOptionsApp(adapter, rootDocument) {
         cacheStatus.textContent = dict.cacheClearFailed(lastCacheStatus.error);
       }
     }
+
+    renderModelFetchStatus();
+  }
+
+  function getActiveScopeKey(
+    providerId = selectedProviderId,
+    rawBaseUrl = baseUrlInput.value,
+  ) {
+    return buildFetchedModelsScopeKey(providerId, rawBaseUrl);
+  }
+
+  function getLiveModelsScope(
+    providerId = selectedProviderId,
+    rawBaseUrl = baseUrlInput.value,
+  ) {
+    const scopeKey = getActiveScopeKey(providerId, rawBaseUrl);
+    return fetchedModelsCache[scopeKey] ?? null;
+  }
+
+  function countNewModelsInScope(providerId, liveScope) {
+    if (!liveScope || !Array.isArray(liveScope.models)) return 0;
+    if (isCustomProvider(providerId)) return liveScope.models.length;
+    let count = 0;
+    for (const item of liveScope.models) {
+      if (!getCatalogModel(providerId, item.id)) count += 1;
+    }
+    return count;
+  }
+
+  function hasPickerModelsForProvider(
+    providerId = selectedProviderId,
+    rawBaseUrl = baseUrlInput.value,
+  ) {
+    if (!isCustomProvider(providerId)) return true;
+    const liveScope = getLiveModelsScope(providerId, rawBaseUrl);
+    return Boolean(liveScope && liveScope.models.length > 0);
+  }
+
+  function renderModelFetchStatus() {
+    if (!modelFetchStatus) return;
+    const dict = t();
+    const activeScopeKey = getActiveScopeKey();
+
+    if (
+      lastModelFetchFeedback &&
+      (!lastModelFetchFeedback.scopeKey ||
+        lastModelFetchFeedback.scopeKey === activeScopeKey)
+    ) {
+      if (lastModelFetchFeedback.kind === "loading") {
+        setTone(modelFetchStatus, "loading");
+        modelFetchStatus.textContent = dict.modelFetchLoading;
+        return;
+      }
+      if (lastModelFetchFeedback.kind === "blocked") {
+        const check = validateModelListRequest(lastModelFetchFeedback.draft, {
+          locale: currentLocale,
+          allowsPublicModelList: lastModelFetchFeedback.allowsPublicModelList,
+        });
+        setTone(modelFetchStatus, "error");
+        modelFetchStatus.textContent = dict.modelFetchBlocked(
+          check.ok ? "" : check.error,
+        );
+        return;
+      }
+      if (lastModelFetchFeedback.kind === "fail") {
+        const msg = lastModelFetchFeedback.useDefaultError
+          ? formatErrorMessage(currentLocale, "modelListFailed", {
+              provider: selectedProviderId,
+            })
+          : lastModelFetchFeedback.error;
+        setTone(modelFetchStatus, "error");
+        modelFetchStatus.textContent = dict.modelFetchFailed(
+          lastModelFetchFeedback.code,
+          msg,
+        );
+        return;
+      }
+      if (lastModelFetchFeedback.kind === "success") {
+        setTone(modelFetchStatus, "ok");
+        modelFetchStatus.textContent = isCustomProvider(selectedProviderId)
+          ? dict.modelFetchSuccessCustom(lastModelFetchFeedback.totalCount)
+          : dict.modelFetchSuccess(
+              lastModelFetchFeedback.totalCount,
+              lastModelFetchFeedback.newCount,
+            );
+        return;
+      }
+    }
+
+    const cachedScope = getLiveModelsScope();
+    if (cachedScope && cachedScope.models.length > 0) {
+      const timeLabel = formatRelativeTime(cachedScope.fetchedAt, dict);
+      setTone(modelFetchStatus, "muted");
+      if (isCustomProvider(selectedProviderId)) {
+        modelFetchStatus.textContent = dict.modelFetchCachedHintCustom(
+          cachedScope.models.length,
+          timeLabel,
+        );
+      } else {
+        const newCount = countNewModelsInScope(selectedProviderId, cachedScope);
+        modelFetchStatus.textContent = dict.modelFetchCachedHint(
+          cachedScope.models.length,
+          newCount,
+          timeLabel,
+        );
+      }
+      return;
+    }
+
+    modelFetchStatus.textContent = "";
+    setTone(modelFetchStatus, "");
+  }
+
+  function updateRefreshModelsButtonLabel() {
+    if (!refreshModelsBtn) return;
+    const dict = t();
+    if (refreshModelsLabel) {
+      refreshModelsLabel.textContent = fetchingModels
+        ? dict.refreshModelsLoading
+        : dict.refreshModelsBtn;
+    }
+    refreshModelsBtn.setAttribute?.("aria-label", dict.refreshModelsAriaLabel);
   }
 
   function updateModelFooterAction() {
-    if (isCustomProvider(selectedProviderId)) {
+    if (!hasPickerModelsForProvider(selectedProviderId)) {
       modelPicker.setFooterAction(null);
       return;
     }
@@ -804,7 +1020,7 @@ export function initOptionsApp(adapter, rootDocument) {
     const dict = t();
     customModelMode = true;
     const trimmed = String(initialValue ?? "").trim();
-    if (!isCustomProvider(selectedProviderId)) {
+    if (hasPickerModelsForProvider(selectedProviderId)) {
       modelPicker.setCustomDisplay({
         value: CUSTOM_MODEL_OPTION,
         label: dict.modelPickerCustomDisplayLabel,
@@ -824,7 +1040,7 @@ export function initOptionsApp(adapter, rootDocument) {
   }
 
   function resolveFormModelValue() {
-    if (customModelMode || isCustomProvider(selectedProviderId)) {
+    if (customModelMode || !hasPickerModelsForProvider(selectedProviderId)) {
       return String(customModelInput.value || "").trim();
     }
     return String(modelPicker.getValue() || "").trim();
@@ -997,9 +1213,11 @@ export function initOptionsApp(adapter, rootDocument) {
     const dict = t();
     const entry = getProviderCatalogEntry(providerId);
     const customProvider = isCustomProvider(providerId);
+    const liveScope = getLiveModelsScope(providerId, baseUrlInput.value);
+    const showPicker = !customProvider || Boolean(liveScope && liveScope.models.length > 0);
     const trimmedPreferred = String(preferredModel || "").trim();
 
-    if (customProvider) {
+    if (!showPicker) {
       customModelMode = true;
       setHidden(modelPickerRoot, true);
       modelPicker.setOptions([]);
@@ -1009,7 +1227,7 @@ export function initOptionsApp(adapter, rootDocument) {
       customModelInput.setAttribute("placeholder", dict.customModelPlaceholder);
       setHidden(customModelInput, false);
     } else {
-      const modelOptions = buildModelOptions(entry, currentLocale);
+      const modelOptions = buildModelOptions(entry, currentLocale, liveScope);
       const knownIds = new Set(modelOptions.map((item) => item.value));
       setHidden(modelPickerRoot, false);
       modelPicker.setOptions(modelOptions);
@@ -1039,6 +1257,7 @@ export function initOptionsApp(adapter, rootDocument) {
 
     updateProviderHints(providerId);
     updateThinkingInfo();
+    renderModelFetchStatus();
   }
 
   function handleProviderChanged(nextProviderId) {
@@ -1046,6 +1265,7 @@ export function initOptionsApp(adapter, rootDocument) {
     selectedCustomThinkingMode = CUSTOM_THINKING_MODES.AUTO;
     lastConfigError = null;
     lastTestResult = null;
+    lastModelFetchFeedback = null;
     configError.textContent = "";
     testResult.textContent = "";
     setTone(testResult, "");
@@ -1065,7 +1285,13 @@ export function initOptionsApp(adapter, rootDocument) {
 
   function selectModel(modelId) {
     const trimmed = String(modelId || "").trim();
-    if (isCustomProvider(selectedProviderId)) {
+    const showPicker = hasPickerModelsForProvider(selectedProviderId);
+    const liveScope = getLiveModelsScope(selectedProviderId, baseUrlInput.value);
+    const isKnownOption =
+      Boolean(getCatalogModel(selectedProviderId, trimmed)) ||
+      Boolean(liveScope?.models?.some((m) => m.id === trimmed));
+
+    if (!showPicker) {
       customModelMode = true;
       customModelInput.value = trimmed;
       setHidden(customModelInput, false);
@@ -1076,9 +1302,11 @@ export function initOptionsApp(adapter, rootDocument) {
       customModelInput.value = "";
       setHidden(customModelInput, true);
       updateModelFooterAction();
-    } else if (getCatalogModel(selectedProviderId, trimmed)) {
+    } else if (isKnownOption) {
       customModelMode = false;
-      selectedCustomThinkingMode = CUSTOM_THINKING_MODES.AUTO;
+      if (getCatalogModel(selectedProviderId, trimmed)) {
+        selectedCustomThinkingMode = CUSTOM_THINKING_MODES.AUTO;
+      }
       modelPicker.setValue(trimmed, { silent: true });
       customModelInput.value = "";
       setHidden(customModelInput, true);
@@ -1180,9 +1408,10 @@ export function initOptionsApp(adapter, rootDocument) {
       emptyText: dict.modelPickerEmptyText,
       clearLabel: dict.modelPickerClearLabel,
     });
-    if (!isCustomProvider(selectedProviderId)) {
+    if (hasPickerModelsForProvider(selectedProviderId)) {
       const entry = getProviderCatalogEntry(selectedProviderId);
-      modelPicker.setOptions(buildModelOptions(entry, currentLocale));
+      const liveScope = getLiveModelsScope(selectedProviderId, baseUrlInput.value);
+      modelPicker.setOptions(buildModelOptions(entry, currentLocale, liveScope));
       if (customModelMode) {
         modelPicker.setCustomDisplay({
           value: CUSTOM_MODEL_OPTION,
@@ -1192,6 +1421,12 @@ export function initOptionsApp(adapter, rootDocument) {
       }
     }
     customModelInput.setAttribute("placeholder", dict.customModelPlaceholder);
+    updateRefreshModelsButtonLabel();
+    if (aboutCatalogValue && BUILTIN_CATALOG_DATE) {
+      aboutCatalogValue.textContent = dict.metaCatalogLabel(BUILTIN_CATALOG_DATE);
+      setHidden(aboutCatalogValue, false);
+      setHidden(aboutCatalogSep, false);
+    }
     updateModelFooterAction();
     updateProviderHints(selectedProviderId);
     updateApiKeyToggleLabel();
@@ -1202,11 +1437,149 @@ export function initOptionsApp(adapter, rootDocument) {
     renderFeedbackStates();
   }
 
+  async function refreshModels() {
+    if (destroyed) {
+      return { ok: false, code: "BAD_REQUEST", error: t().destroyedError };
+    }
+    if (fetchingModels) {
+      return { ok: false, code: "BUSY", error: t().modelFetchBusyError };
+    }
+
+    const draft = readAiDraft();
+    const entry = getProviderCatalogEntry(draft.provider);
+    const allowsPublicModelList = Boolean(entry?.allowsPublicModelList);
+    const scopeKey = buildFetchedModelsScopeKey(draft.provider, draft.baseUrl);
+    const validation = validateModelListRequest(draft, {
+      locale: currentLocale,
+      allowsPublicModelList,
+    });
+    if (!validation.ok) {
+      lastModelFetchFeedback = {
+        kind: "blocked",
+        scopeKey,
+        draft,
+        allowsPublicModelList,
+      };
+      renderModelFetchStatus();
+      return validation;
+    }
+
+    fetchingModels = true;
+    if (refreshModelsBtn) {
+      refreshModelsBtn.setAttribute?.("disabled", "");
+      refreshModelsBtn.disabled = true;
+      refreshModelsBtn.setAttribute?.("data-loading", "true");
+    }
+    updateRefreshModelsButtonLabel();
+    lastModelFetchFeedback = { kind: "loading", scopeKey };
+    renderModelFetchStatus();
+
+    let response;
+    try {
+      response = await adapter.messaging.sendToBackground({
+        type: MESSAGE_TYPES.LIST_MODELS,
+        aiConfig: validation.request,
+        targetLang: readSelectedTargetLang(),
+        locale: currentLocale,
+      });
+    } catch (err) {
+      response = {
+        ok: false,
+        code: "UPSTREAM_ERROR",
+        error:
+          err instanceof Error
+            ? err.message
+            : formatErrorMessage(currentLocale, "modelListFailed", {
+                provider: validation.request.provider,
+              }),
+      };
+    } finally {
+      fetchingModels = false;
+      if (refreshModelsBtn) {
+        refreshModelsBtn.removeAttribute?.("disabled");
+        refreshModelsBtn.disabled = false;
+        refreshModelsBtn.removeAttribute?.("data-loading");
+      }
+      updateRefreshModelsButtonLabel();
+    }
+
+    if (destroyed) {
+      return { ok: false, code: "BAD_REQUEST", error: t().destroyedError };
+    }
+
+    if (!response || !response.ok || !Array.isArray(response.models)) {
+      const code = response?.code || "UPSTREAM_ERROR";
+      const hasError = Boolean(response?.error);
+      const msg = hasError
+        ? response.error
+        : formatErrorMessage(currentLocale, "modelListFailed", {
+            provider: validation.request.provider,
+          });
+      lastModelFetchFeedback = {
+        kind: "fail",
+        scopeKey,
+        code,
+        error: msg,
+        useDefaultError: !hasError,
+      };
+      renderModelFetchStatus();
+      return response || { ok: false, code, error: msg };
+    }
+
+    const fetchedAt =
+      typeof response.fetchedAt === "number" && Number.isFinite(response.fetchedAt)
+        ? response.fetchedAt
+        : Date.now();
+    fetchedModelsCache = normalizeFetchedModelsCache({
+      ...fetchedModelsCache,
+      [scopeKey]: {
+        fetchedAt,
+        models: response.models,
+      },
+    });
+    const storedScope = fetchedModelsCache[scopeKey];
+    const totalCount = storedScope?.models?.length ?? response.models.length;
+    const newCount = countNewModelsInScope(
+      validation.request.provider,
+      storedScope,
+    );
+    lastModelFetchFeedback = {
+      kind: "success",
+      scopeKey,
+      totalCount,
+      newCount,
+    };
+
+    try {
+      await adapter.storage.set({
+        [FETCHED_MODELS_STORAGE_KEY]: fetchedModelsCache,
+      });
+    } catch {
+      // Keep in-memory fetched list even if storage persistence fails.
+    }
+
+    if (getActiveScopeKey() === scopeKey) {
+      const preservedModel = resolveFormModelValue();
+      populateModelForProvider(selectedProviderId, preservedModel);
+      updateDirtyState();
+    } else {
+      renderModelFetchStatus();
+    }
+
+    return {
+      ...response,
+      totalCount,
+      newCount,
+    };
+  }
+
   function resetAiFormToSaved() {
+    lastModelFetchFeedback = null;
     applyConfigToForm();
     lastTestResult = null;
     testResult.textContent = "";
     setTone(testResult, "");
+    renderModelFetchStatus();
     return { ok: true, aiConfig: normalizeAiConfig(config) };
   }
 
@@ -1398,9 +1771,16 @@ export function initOptionsApp(adapter, rootDocument) {
 
   baseUrlInput.addEventListener?.("input", () => {
     lastConfigError = null;
+    lastModelFetchFeedback = null;
     configError.textContent = "";
+    const preservedModel = resolveFormModelValue();
+    populateModelForProvider(selectedProviderId, preservedModel);
     updateBaseUrlUi();
     updateDirtyState();
+  });
+
+  refreshModelsBtn?.addEventListener("click", () => {
+    void refreshModels();
   });
 
   baseUrlToggleBtn?.addEventListener?.("click", () => {
@@ -1469,6 +1849,18 @@ export function initOptionsApp(adapter, rootDocument) {
             prefsChanged = true;
             targetLangChanged = true;
           }
+          if (
+            Object.prototype.hasOwnProperty.call(
+              changes,
+              FETCHED_MODELS_STORAGE_KEY,
+            )
+          ) {
+            fetchedModelsCache = normalizeFetchedModelsCache(
+              changes[FETCHED_MODELS_STORAGE_KEY]?.newValue,
+            );
+            const preservedModel = resolveFormModelValue();
+            populateModelForProvider(selectedProviderId, preservedModel);
+          }
           config = normalizeConfig(next);
           if (aiChanged) {
             if (!dirty) {
@@ -1491,6 +1883,16 @@ export function initOptionsApp(adapter, rootDocument) {
       config = normalizeConfig(raw);
     } catch {
       config = normalizeConfig(DEFAULT_CONFIG);
+    }
+    try {
+      const rawCache = await adapter.storage.get({
+        [FETCHED_MODELS_STORAGE_KEY]: {},
+      });
+      fetchedModelsCache = normalizeFetchedModelsCache(
+        rawCache?.[FETCHED_MODELS_STORAGE_KEY],
+      );
+    } catch {
+      fetchedModelsCache = {};
     }
     applyConfigToForm();
     populatePreferences();
@@ -1531,6 +1933,7 @@ export function initOptionsApp(adapter, rootDocument) {
     toggleBaseUrl: () => updateBaseUrlUi(!baseUrlExpanded),
     clearCache,
     refreshCacheStats,
+    refreshModels,
     destroy,
   };
 }

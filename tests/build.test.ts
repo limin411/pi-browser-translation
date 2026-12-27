@@ -228,6 +228,20 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
         target: "bun",
       });
       expect(dryRun.success).toBe(true);
+
+      const checkDryRun = await Bun.build({
+        entrypoints: [path.join(repoRoot, "scripts", "check-models.ts")],
+        target: "bun",
+      });
+      expect(checkDryRun.success).toBe(true);
+
+      for (const ghFile of [
+        ".github/dependabot.yml",
+        ".github/workflows/ci.yml",
+        ".github/workflows/check-pi-ai-updates.yml",
+      ]) {
+        expect(existsSync(path.join(repoRoot, ghFile))).toBe(true);
+      }
     } finally {
       rmSync(tempRoot, { recursive: true, force: true });
     }

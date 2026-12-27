@@ -7,6 +7,7 @@
   "scripts": {
     "build:chrome": "bun run scripts/build-extension.ts --target chrome",
     "release:chrome": "bun run scripts/build-extension.ts --target chrome --zip",
+    "check:models": "bun run scripts/check-models.ts",
     "test": "bun test",
     "test:live": "PI_LIVE_TEST=1 bun test tests/live-pi-ai.test.ts"
   },
