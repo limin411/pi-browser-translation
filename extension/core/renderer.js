@@ -1,12 +1,16 @@
-import { findLeadingBlockBoundary } from "./dom-extractor.js";
+import {
+  computeTextSignature,
+  findLeadingBlockBoundary,
+} from "./dom-extractor.js";
 import { DEFAULT_UI_LOCALE, getContentMessages } from "./i18n-runtime.js";
 
 export const STYLE_ELEMENT_ID = "pi-pure-trans-style";
+const SHADOW_STATE_STYLE_ID = "pi-pure-trans-shadow-state";
 export const TRANS_NODE_CLASS = "pi-trans-node";
 export const ERROR_BANNER_CLASS = "pi-trans-error-banner";
 export const HIDDEN_CLASS = "pi-trans-hidden";
 
-const STYLES = `
+const BASE_NODE_STYLES = `
 .pi-trans-node {
   display: block;
   margin-top: 4px;
@@ -23,6 +27,45 @@ const STYLES = `
   font-weight: 400;
   line-height: 1.45;
 }
+`;
+
+const SHADOW_REPLACE_STYLES = `
+[data-pi-trans-has-node="1"] {
+  font-size: 0 !important;
+  line-height: 0 !important;
+}
+[data-pi-trans-has-node="1"] > :not(.pi-trans-node) {
+  display: none !important;
+}
+[data-pi-trans-has-node="1"] > .pi-trans-node {
+  display: inline !important;
+  font-size: var(--pi-orig-fs, 1rem) !important;
+  line-height: var(--pi-orig-lh, 1.6) !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  opacity: 1 !important;
+  font-weight: inherit;
+}
+li[data-pi-trans-has-node="1"]::marker {
+  font-size: var(--pi-orig-fs, 1rem);
+}
+`;
+
+const SHADOW_HIDDEN_STYLES = ".pi-trans-node { display: none !important; }";
+
+const SHADOW_FLEX_STYLES = `
+[data-pi-trans-flex-row="1"] {
+  flex-wrap: wrap !important;
+}
+[data-pi-trans-flex-row="1"] > .pi-trans-node {
+  flex: 0 0 100%;
+  width: 100%;
+  box-sizing: border-box;
+}
+`;
+
+const STYLES = `${BASE_NODE_STYLES}
 html:not([data-pi-display-mode="replace"]):not(.pi-trans-hidden) [data-pi-trans-flex-row="1"] {
   flex-wrap: wrap !important;
 }
@@ -120,12 +163,86 @@ export function injectStyles(doc) {
   return style;
 }
 
+const shadowRootsByDoc = new WeakMap();
+
+function findStyleInRoot(root, id) {
+  if (typeof root.getElementById === "function") {
+    const found = root.getElementById(id);
+    if (found) return found;
+  }
+  return root.querySelector?.(`#${id}`) ?? null;
+}
+
+function getShadowStateCss(doc) {
+  const root = doc?.documentElement;
+  const hidden = Boolean(root?.classList?.contains?.(HIDDEN_CLASS));
+  if (hidden) return SHADOW_HIDDEN_STYLES;
+  const mode = root?.getAttribute?.("data-pi-display-mode");
+  if (mode === "replace") return SHADOW_REPLACE_STYLES;
+  return SHADOW_FLEX_STYLES;
+}
+
+export function syncShadowStyles(doc) {
+  if (!doc) return;
+  const set = shadowRootsByDoc.get(doc);
+  if (!set || set.size === 0) return;
+  const css = getShadowStateCss(doc);
+  for (const sr of Array.from(set)) {
+    if (sr.host?.isConnected === false) {
+      set.delete(sr);
+      continue;
+    }
+    let stateStyle = findStyleInRoot(sr, SHADOW_STATE_STYLE_ID);
+    if (!stateStyle && typeof doc.createElement === "function") {
+      stateStyle = doc.createElement("style");
+      stateStyle.setAttribute("id", SHADOW_STATE_STYLE_ID);
+      sr.appendChild?.(stateStyle);
+    }
+    if (stateStyle) stateStyle.textContent = css;
+  }
+}
+
+export function registerShadowRoot(doc, shadowRoot) {
+  if (!doc || !shadowRoot) return;
+  let set = shadowRootsByDoc.get(doc);
+  if (!set) {
+    set = new Set();
+    shadowRootsByDoc.set(doc, set);
+  }
+  set.add(shadowRoot);
+  if (
+    !findStyleInRoot(shadowRoot, STYLE_ELEMENT_ID) &&
+    typeof doc.createElement === "function"
+  ) {
+    const style = doc.createElement("style");
+    style.setAttribute("id", STYLE_ELEMENT_ID);
+    style.textContent = BASE_NODE_STYLES;
+    shadowRoot.appendChild?.(style);
+  }
+  syncShadowStyles(doc);
+}
+
+export function clearElementTranslation(element) {
+  if (!element) return;
+  const children = Array.from(element.children ?? []);
+  for (const child of children) {
+    if (isTransNode(child)) removeNode(child);
+  }
+  element.removeAttribute?.("data-pi-trans-state");
+  element.removeAttribute?.("data-pi-trans-has-node");
+  element.removeAttribute?.("data-pi-trans-src");
+  element.removeAttribute?.("data-pi-trans-flex-row");
+  element.style?.removeProperty?.("--pi-orig-fs");
+  element.style?.removeProperty?.("--pi-orig-lh");
+}
+
 export function applyDisplayMode(doc, displayMode) {
   if (!doc?.documentElement) return "bilingual";
   const mode = displayMode === "replace" ? "replace" : "bilingual";
   const root = doc.documentElement;
   if (root.dataset) root.dataset.piDisplayMode = mode;
   root.setAttribute("data-pi-display-mode", mode);
+  syncShadowStyles(doc);
   return mode;
 }
 
@@ -164,6 +281,7 @@ export function renderTranslation(
 
   if (!translated || translated === original) {
     element.setAttribute("data-pi-trans-state", "done");
+    element.setAttribute("data-pi-trans-src", computeTextSignature(original));
     return null;
   }
 
@@ -258,12 +376,14 @@ export function renderTranslation(
   if (boundary && typeof element.insertBefore === "function") {
     element.insertBefore(span, boundary);
     element.setAttribute("data-pi-trans-state", "done");
+    element.setAttribute("data-pi-trans-src", computeTextSignature(original));
     element.removeAttribute?.("data-pi-trans-has-node");
     return span;
   }
 
   element.appendChild(span);
   element.setAttribute("data-pi-trans-state", "done");
+  element.setAttribute("data-pi-trans-src", computeTextSignature(original));
   element.setAttribute("data-pi-trans-has-node", "1");
   return span;
 }

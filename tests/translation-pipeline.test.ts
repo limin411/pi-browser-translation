@@ -834,4 +834,94 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     expect("apiKey" in mock.calls.storageGet[0]).toBe(false);
     ctrl.destroy();
   });
+
+  test("in-place text mutation re-translates done elements and open Shadow DOM roots sync styles", async () => {
+    const doc = createDomStub();
+    const para = makeTextElement(doc, "Initial dynamic paragraph text.");
+    const host = doc.createElement("div");
+    const shadowRoot = doc.createElement("div") as any;
+    shadowRoot.host = host;
+    const shadowPara = makeTextElement(
+      doc,
+      "Text inside an open shadow root.",
+      "p",
+      shadowRoot,
+    );
+    (host as any).shadowRoot = shadowRoot;
+    doc.body.appendChild(host);
+
+    let moCallback: ((records: any[]) => void) | null = null;
+    class MockMO {
+      constructor(cb: (records: any[]) => void) {
+        if (!moCallback) moCallback = cb;
+      }
+      observe() {}
+      disconnect() {}
+    }
+
+    const mock = createMockAdapter(
+      {},
+      {
+        sendToBackground: async (msg: any) => {
+          if (msg.type === MESSAGE_TYPES.CACHE_LOOKUP) {
+            return { ok: true, hits: msg.texts.map(() => null), cacheHits: 0 };
+          }
+          if (msg.type === MESSAGE_TYPES.TRANSLATE_BATCH) {
+            return {
+              ok: true,
+              translations: msg.texts.map((t: string) => `ZH:${t}`),
+            };
+          }
+          return { ok: true };
+        },
+      },
+    );
+
+    const ctrl = initContentApp(mock.adapter, doc, {
+      MutationObserver: MockMO,
+    });
+    await ctrl.ready;
+    ctrl.toggle();
+
+    await waitFor(
+      () =>
+        para.querySelector(`.${TRANS_NODE_CLASS}`)?.textContent ===
+          "ZH:Initial dynamic paragraph text." &&
+        shadowPara.querySelector(`.${TRANS_NODE_CLASS}`)?.textContent ===
+          "ZH:Text inside an open shadow root.",
+      1500,
+      "initial light & shadow translations",
+    );
+
+    // Shadow root received injected state style synced with displayMode & hidden state.
+    ctrl.setDisplayMode("replace");
+    const stateStyle = shadowRoot.querySelector("#pi-pure-trans-shadow-state");
+    expect(stateStyle).not.toBeNull();
+    expect(stateStyle!.textContent).toContain("font-size: 0 !important");
+
+    ctrl.toggle();
+    expect(stateStyle!.textContent).toContain("display: none !important");
+    ctrl.toggle();
+    expect(stateStyle!.textContent).toContain("font-size: 0 !important");
+
+    // In-place text change inside a done element triggers clear + re-translation.
+    para.textContent = "Updated dynamic paragraph text.";
+    moCallback!([
+      {
+        type: "characterData",
+        target: { parentElement: para },
+        addedNodes: [],
+        removedNodes: [],
+      },
+    ]);
+
+    await waitFor(
+      () =>
+        para.querySelector(`.${TRANS_NODE_CLASS}`)?.textContent ===
+        "ZH:Updated dynamic paragraph text.",
+      2000,
+      "in-place re-translation",
+    );
+    ctrl.destroy();
+  });
 });

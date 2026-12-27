@@ -423,6 +423,27 @@ function chromeMockBootstrap() {
       if (text.indexOf("Frontier AI arrives") !== -1) {
         return "HN 首页标题译文";
       }
+      if (text === "Setup") {
+        return "安装配置";
+      }
+      if (text === "Feature") {
+        return "功能特性";
+      }
+      if (text.indexOf("Simple table summary") !== -1) {
+        return "正文外表格译文";
+      }
+      if (text.indexOf("Modern single-page apps") !== -1) {
+        return "SPA 叶子 div 译文";
+      }
+      if (text.indexOf("Paragraph living inside an open shadow") !== -1) {
+        return "Shadow DOM 段落译文";
+      }
+      if (text.indexOf("Initial mutable paragraph") !== -1) {
+        return "初始可变段落译文";
+      }
+      if (text.indexOf("Updated mutable paragraph") !== -1) {
+        return "已更新的可变段落译文";
+      }
       if (text.indexOf("Untranslated paragraph") !== -1) {
         return "";
       }
@@ -612,6 +633,7 @@ const ARTICLE_HTML = `<!doctype html>
   </head>
   <body>
     <h1 id="title" style="font-size: 32px; line-height: 40px;">Heading About Local Translation</h1>
+    <h2 id="short-heading" style="font-size: 20px; line-height: 28px;">Setup</h2>
     <h2 id="sr-heading" class="sr-only">Hidden Navigation Menu Heading</h2>
     <h2 id="clip-heading" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0);">Clipped Repository Heading</h2>
     <h2 id="tight-lh" style="font-size: 35px; line-height: 28px;">Tight Heading Line Height</h2>
@@ -625,9 +647,16 @@ const ARTICLE_HTML = `<!doctype html>
     </ul>
     <pre><code id="code-block">const shouldSkipThisCodeBlock = true;</code></pre>
     <p id="untranslated" style="font-size: 16px;">Untranslated paragraph stays visible always.</p>
+    <p id="mutable-para" style="font-size: 16px;">Initial mutable paragraph text.</p>
+    <div id="spa-card" style="font-size: 15px;">Modern single-page apps render prose inside div wrappers.</div>
+    <div id="shadow-host"></div>
+    <table id="outside-table">
+      <thead><tr><th id="tbl-num-th">2026</th></tr></thead>
+      <tbody><tr><td id="outside-td">Simple table summary outside article container.</td></tr></tbody>
+    </table>
     <article>
       <table>
-        <thead><tr><th id="tbl-short-th">JavaScript</th></tr></thead>
+        <thead><tr><th id="tbl-short-th">Feature</th></tr></thead>
         <tbody><tr><td id="tbl-prose-td">Object-oriented comparison sentence inside main article table.</td></tr></tbody>
       </table>
       <table aria-labelledby="folders-and-files">
@@ -636,6 +665,15 @@ const ARTICLE_HTML = `<!doctype html>
       <div id="hn-comment" class="commtext c00">I have a few qualms with this app:<p id="hn-comment-p2">Second comment paragraph stays visible under replace mode.</p></div>
     </article>
     <table><tr><td class="title"><span id="hn-titleline" class="titleline"><a href="https://example.com/post">Frontier AI arrives in laptop-sized open models</a></span></td></tr></table>
+    <script>
+      const host = document.getElementById("shadow-host");
+      const sr = host.attachShadow({ mode: "open" });
+      const sp = document.createElement("p");
+      sp.id = "shadow-para";
+      sp.style.fontSize = "16px";
+      sp.textContent = "Paragraph living inside an open shadow root.";
+      sr.appendChild(sp);
+    </script>
     <script src="/content.js"></script>
   </body>
 </html>
@@ -836,11 +874,17 @@ describe.skipIf(skipBrowserTest)(
           client,
           `Boolean(
             document.querySelector("#title .pi-trans-node") &&
+            document.querySelector("#short-heading .pi-trans-node") &&
             document.querySelector("#para .pi-trans-node") &&
             document.querySelector("#item .pi-trans-node") &&
             document.querySelector("#flex-item .pi-trans-node") &&
             document.querySelector("#tight-lh .pi-trans-node") &&
+            document.querySelector("#tbl-short-th .pi-trans-node") &&
             document.querySelector("#tbl-prose-td .pi-trans-node") &&
+            document.querySelector("#outside-td .pi-trans-node") &&
+            document.querySelector("#spa-card .pi-trans-node") &&
+            document.querySelector("#mutable-para .pi-trans-node") &&
+            document.getElementById("shadow-host")?.shadowRoot?.querySelector("#shadow-para .pi-trans-node") &&
             document.querySelector("#hn-comment > .pi-trans-node") &&
             document.querySelector("#hn-comment-p2 .pi-trans-node") &&
             document.querySelector("#hn-titleline .pi-trans-node")
@@ -862,11 +906,13 @@ describe.skipIf(skipBrowserTest)(
               const hnTrans = document.querySelector("#hn-comment > .pi-trans-node");
               const hnP2 = document.getElementById("hn-comment-p2");
               const untranslated = document.getElementById("untranslated");
+              const shadowPara = document.getElementById("shadow-host")?.shadowRoot?.querySelector("#shadow-para .pi-trans-node");
               const sent = Array.isArray(window.__sentTexts) ? window.__sentTexts.join(" | ") : "";
               return {
                 titleDisplay: titleTrans ? getComputedStyle(titleTrans).display : "",
                 titleTransFs: titleTrans ? getComputedStyle(titleTrans).fontSize : "",
                 titleTransFw: titleTrans ? getComputedStyle(titleTrans).fontWeight : "",
+                shortHeadingText: document.querySelector("#short-heading .pi-trans-node")?.textContent || "",
                 itemDisplay: itemTrans ? getComputedStyle(itemTrans).display : "",
                 flexRowAttr: flexItem ? flexItem.getAttribute("data-pi-trans-flex-row") : "",
                 flexWrap: flexItem ? getComputedStyle(flexItem).flexWrap : "",
@@ -879,8 +925,12 @@ describe.skipIf(skipBrowserTest)(
                 prevHasNode: Boolean(document.querySelector("#prev-item .pi-trans-node")),
                 actionHasNode: Boolean(document.querySelector("#action-item .pi-trans-node")),
                 sentIncludesHidden: /Hidden Navigation|Clipped Repository|JavaScript Guide|Previous Chapter|Notifications/.test(sent),
-                tblShortThHasNode: Boolean(document.querySelector("#tbl-short-th .pi-trans-node")),
+                tblShortThText: document.querySelector("#tbl-short-th .pi-trans-node")?.textContent || "",
+                tblNumThHasNode: Boolean(document.querySelector("#tbl-num-th .pi-trans-node")),
                 tblProseTdText: document.querySelector("#tbl-prose-td .pi-trans-node")?.textContent || "",
+                outsideTdText: document.querySelector("#outside-td .pi-trans-node")?.textContent || "",
+                spaCardText: document.querySelector("#spa-card .pi-trans-node")?.textContent || "",
+                shadowParaText: shadowPara ? shadowPara.textContent : "",
                 tblDirTdHasNode: Boolean(document.querySelector("#tbl-dir-td .pi-trans-node")),
                 hnTransBeforeP2: Boolean(hnTrans && hnP2 && hnTrans.nextElementSibling === hnP2),
                 hnCommentHasNodeAttr: hnComment ? hnComment.hasAttribute("data-pi-trans-has-node") : true,
@@ -897,6 +947,7 @@ describe.skipIf(skipBrowserTest)(
         expect(bilingualState.titleDisplay).toBe("block");
         expect(bilingualState.titleTransFs).toBe("20px");
         expect(bilingualState.titleTransFw).toBe("400");
+        expect(bilingualState.shortHeadingText).toBe("安装配置");
         expect(bilingualState.itemDisplay).toBe("block");
         expect(bilingualState.flexRowAttr).toBe("1");
         expect(bilingualState.flexWrap).toBe("wrap");
@@ -910,8 +961,12 @@ describe.skipIf(skipBrowserTest)(
         expect(bilingualState.prevHasNode).toBe(false);
         expect(bilingualState.actionHasNode).toBe(false);
         expect(bilingualState.sentIncludesHidden).toBe(false);
-        expect(bilingualState.tblShortThHasNode).toBe(false);
+        expect(bilingualState.tblShortThText).toBe("功能特性");
+        expect(bilingualState.tblNumThHasNode).toBe(false);
         expect(bilingualState.tblProseTdText).toBe("表格正文单元格译文");
+        expect(bilingualState.outsideTdText).toBe("正文外表格译文");
+        expect(bilingualState.spaCardText).toBe("SPA 叶子 div 译文");
+        expect(bilingualState.shadowParaText).toBe("Shadow DOM 段落译文");
         expect(bilingualState.tblDirTdHasNode).toBe(false);
         expect(bilingualState.hnTransBeforeP2).toBe(true);
         expect(bilingualState.hnCommentHasNodeAttr).toBe(false);
@@ -921,6 +976,18 @@ describe.skipIf(skipBrowserTest)(
         expect(bilingualState.preHasNode).toBe(false);
         expect(bilingualState.untranslatedHasNode).toBe(false);
         expect(bilingualState.untranslatedHasAttr).toBe(false);
+
+        // Verify in-place DOM text mutation triggers re-translation in real Chrome.
+        await evaluate(
+          client,
+          `document.getElementById("mutable-para").firstChild.nodeValue = "Updated mutable paragraph text.";`,
+        );
+        await waitForValue(
+          client,
+          `document.querySelector("#mutable-para .pi-trans-node")?.textContent === "已更新的可变段落译文"`,
+          5000,
+          "in-place mutable paragraph re-translation",
+        );
 
         await evaluate(
           client,
@@ -945,6 +1012,7 @@ describe.skipIf(skipBrowserTest)(
               const untranslated = document.getElementById("untranslated");
               const titleStyle = getComputedStyle(titleTrans);
               const itemStyle = getComputedStyle(itemTrans);
+              const shadowTrans = document.getElementById("shadow-host")?.shadowRoot?.querySelector("#shadow-para .pi-trans-node");
               return {
                 titleOrigFs: title.style.getPropertyValue("--pi-orig-fs"),
                 titleOrigLh: title.style.getPropertyValue("--pi-orig-lh"),
@@ -952,6 +1020,7 @@ describe.skipIf(skipBrowserTest)(
                 titleTransDisplay: titleStyle.display,
                 itemTransFontSize: itemStyle.fontSize,
                 itemTransDisplay: itemStyle.display,
+                shadowTransDisplay: shadowTrans ? getComputedStyle(shadowTrans).display : "",
                 paraContainsLink: para.contains(link),
                 linkDisplay: getComputedStyle(link).display,
                 untranslatedFontSize: getComputedStyle(untranslated).fontSize,
@@ -967,6 +1036,7 @@ describe.skipIf(skipBrowserTest)(
         expect(replaceState.titleTransDisplay).toBe("inline");
         expect(replaceState.itemTransFontSize).toBe("18px");
         expect(replaceState.itemTransDisplay).toBe("inline");
+        expect(replaceState.shadowTransDisplay).toBe("inline");
         expect(replaceState.paraContainsLink).toBe(true);
         expect(replaceState.linkDisplay).toBe("none");
         expect(replaceState.untranslatedFontSize).toBe("16px");
@@ -989,10 +1059,12 @@ describe.skipIf(skipBrowserTest)(
             client,
             `JSON.stringify((() => {
               const titleTrans = document.querySelector("#title .pi-trans-node");
+              const shadowTrans = document.getElementById("shadow-host")?.shadowRoot?.querySelector("#shadow-para .pi-trans-node");
               const para = document.getElementById("para");
               const link = document.getElementById("inline-link");
               return {
                 titleTransDisplay: getComputedStyle(titleTrans).display,
+                shadowTransDisplay: shadowTrans ? getComputedStyle(shadowTrans).display : "",
                 paraFontSize: getComputedStyle(para).fontSize,
                 linkDisplay: getComputedStyle(link).display,
               };
@@ -1000,6 +1072,7 @@ describe.skipIf(skipBrowserTest)(
           ),
         );
         expect(hiddenState.titleTransDisplay).toBe("none");
+        expect(hiddenState.shadowTransDisplay).toBe("none");
         expect(hiddenState.paraFontSize).toBe("16px");
         expect(hiddenState.linkDisplay).not.toBe("none");
 

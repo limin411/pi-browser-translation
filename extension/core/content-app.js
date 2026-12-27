@@ -5,9 +5,10 @@ import {
   MUTATION_DEBOUNCE_MS,
 } from "./batch-queue.js";
 import {
+  collectTranslatableElements,
+  computeTextSignature,
   extractBlockText,
   shouldTranslateElement,
-  TRANSLATE_SELECTOR,
 } from "./dom-extractor.js";
 import { getContentMessages, resolveUiLocale } from "./i18n-runtime.js";
 import {
@@ -19,11 +20,14 @@ import {
 } from "./protocol-constants.js";
 import {
   applyDisplayMode,
+  clearElementTranslation,
   clearErrorBanner,
   HIDDEN_CLASS,
   injectStyles,
+  registerShadowRoot,
   renderTranslation,
   showErrorBanner,
+  syncShadowStyles,
 } from "./renderer.js";
 
 const EXTENSION_OWNED_SELECTOR =
@@ -80,6 +84,8 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   let mutationTimer = null;
   let mutationFullScanPending = false;
   const pendingMutationRoots = new Set();
+  const pendingDoneRechecks = new Set();
+  const observedShadowRoots = new Map();
   let observedElements = new Set();
   let initSettled = false;
 
@@ -218,10 +224,12 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
 
   function removeHiddenClass() {
     doc?.documentElement?.classList?.remove?.(HIDDEN_CLASS);
+    syncShadowStyles(doc);
   }
 
   function addHiddenClass() {
     doc?.documentElement?.classList?.add?.(HIDDEN_CLASS);
+    syncShadowStyles(doc);
   }
 
   function disconnectObservers() {
@@ -230,6 +238,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       mutationTimer = null;
     }
     pendingMutationRoots.clear();
+    pendingDoneRechecks.clear();
     mutationFullScanPending = false;
     if (intersectionObserver) {
       try {
@@ -247,6 +256,14 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       }
       mutationObserver = null;
     }
+    for (const observer of observedShadowRoots.values()) {
+      try {
+        observer.disconnect?.();
+      } catch {
+        // Ignore shadow observer teardown failures.
+      }
+    }
+    observedShadowRoots.clear();
     observedElements = new Set();
   }
 
@@ -317,28 +334,163 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     }
   }
 
-  function scanSubtree(root) {
+  function observeShadowRoot(shadowRoot) {
+    if (!shadowRoot || observedShadowRoots.has(shadowRoot)) return;
+    registerShadowRoot(doc, shadowRoot);
+    const view = doc?.defaultView ?? {};
+    const MutationObserverCtor =
+      deps.MutationObserver ??
+      view.MutationObserver ??
+      globalThis.MutationObserver;
+    if (typeof MutationObserverCtor === "function") {
+      try {
+        const obs = new MutationObserverCtor(handleMutationRecords);
+        obs.observe(shadowRoot, {
+          childList: true,
+          subtree: true,
+          characterData: true,
+        });
+        observedShadowRoots.set(shadowRoot, obs);
+      } catch {
+        // Ignore shadow root observer errors.
+      }
+    } else {
+      observedShadowRoots.set(shadowRoot, null);
+    }
+  }
+
+  function discoverShadowRoots(root, visited = new Set()) {
+    if (!enabled || !root) return;
+    const all =
+      typeof root.querySelectorAll === "function"
+        ? Array.from(root.querySelectorAll("*"))
+        : [];
+    if (root.shadowRoot) all.unshift(root);
+    for (const el of all) {
+      const sr = el?.shadowRoot;
+      if (!sr || visited.has(sr) || isExtensionOwnedNode(el)) continue;
+      visited.add(sr);
+      const isNew = !observedShadowRoots.has(sr);
+      observeShadowRoot(sr);
+      if (isNew) {
+        scanSubtree(sr, visited);
+      }
+    }
+  }
+
+  function scanSubtree(root, visitedShadows = new Set()) {
     if (!enabled || !root) return;
     if (root.isConnected === false) return;
     if (isExtensionOwnedNode(root)) return;
-    const candidates = [];
-    if (
-      typeof root.matches === "function" &&
-      root.matches(TRANSLATE_SELECTOR)
-    ) {
-      candidates.push(root);
-    }
-    if (typeof root.querySelectorAll === "function") {
-      for (const el of root.querySelectorAll(TRANSLATE_SELECTOR)) {
-        candidates.push(el);
-      }
-    }
-    scanElements(candidates);
+    scanElements(collectTranslatableElements(root));
+    discoverShadowRoots(root, visitedShadows);
   }
 
   function scanDocument() {
     if (!enabled || !doc || typeof doc.querySelectorAll !== "function") return;
-    scanElements(doc.querySelectorAll(TRANSLATE_SELECTOR));
+    scanSubtree(doc);
+  }
+
+  function handleMutationRecords(records) {
+    if (!enabled) return;
+    if (!Array.isArray(records)) {
+      mutationFullScanPending = true;
+    } else {
+      let sawRelevant = false;
+      for (const record of records) {
+        if (!record) continue;
+        if (record.type === "characterData") {
+          const targetEl = record.target?.parentElement;
+          if (targetEl && !isExtensionOwnedNode(targetEl)) {
+            const doneHost = targetEl.closest?.("[data-pi-trans-state='done']");
+            if (doneHost && !isExtensionOwnedNode(doneHost)) {
+              pendingDoneRechecks.add(doneHost);
+            } else {
+              pendingMutationRoots.add(targetEl);
+            }
+            sawRelevant = true;
+          }
+          continue;
+        }
+        const added = Array.from(record.addedNodes ?? []);
+        const removed = Array.from(record.removedNodes ?? []);
+        if (added.length === 0 && removed.length === 0) continue;
+        let hasExternalNode = false;
+        for (const node of added) {
+          if (!node || isExtensionOwnedNode(node)) continue;
+          hasExternalNode = true;
+          if (node.nodeType === 3) {
+            if (record.target && !isExtensionOwnedNode(record.target)) {
+              pendingMutationRoots.add(record.target);
+            }
+          } else if (node.nodeType !== 8) {
+            pendingMutationRoots.add(node);
+          }
+        }
+        if (!hasExternalNode) {
+          for (const node of removed) {
+            if (node && !isExtensionOwnedNode(node)) {
+              hasExternalNode = true;
+              break;
+            }
+          }
+        }
+        if (hasExternalNode) {
+          sawRelevant = true;
+          if (record.target && !isExtensionOwnedNode(record.target)) {
+            const doneHost = record.target.closest?.(
+              "[data-pi-trans-state='done']",
+            );
+            if (doneHost && !isExtensionOwnedNode(doneHost)) {
+              pendingDoneRechecks.add(doneHost);
+            } else {
+              pendingMutationRoots.add(record.target);
+            }
+          }
+        }
+      }
+      if (
+        !sawRelevant &&
+        !mutationFullScanPending &&
+        pendingDoneRechecks.size === 0
+      ) {
+        return;
+      }
+    }
+
+    if (mutationTimer !== null) clearTimeout(mutationTimer);
+    mutationTimer = setTimeout(() => {
+      mutationTimer = null;
+      if (!enabled) return;
+      const fullScan = mutationFullScanPending;
+      const rechecks = Array.from(pendingDoneRechecks);
+      const roots = Array.from(pendingMutationRoots);
+      mutationFullScanPending = false;
+      pendingDoneRechecks.clear();
+      pendingMutationRoots.clear();
+
+      for (const host of rechecks) {
+        if (!host || host.isConnected === false) continue;
+        if (host.getAttribute?.("data-pi-trans-state") !== "done") continue;
+        const nextText = extractBlockText(host);
+        if (
+          computeTextSignature(nextText) !==
+          host.getAttribute?.("data-pi-trans-src")
+        ) {
+          clearElementTranslation(host);
+          unobserveElement(host);
+          roots.push(host);
+        }
+      }
+
+      if (fullScan) {
+        scanDocument();
+      } else {
+        for (const root of roots) {
+          scanSubtree(root);
+        }
+      }
+    }, MUTATION_DEBOUNCE_MS);
   }
 
   function startObservers() {
@@ -401,79 +553,13 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
 
     if (!mutationObserver && typeof MutationObserverCtor === "function") {
       try {
-        mutationObserver = new MutationObserverCtor((records) => {
-          if (!enabled) return;
-          if (!Array.isArray(records)) {
-            mutationFullScanPending = true;
-          } else {
-            let sawRelevant = false;
-            for (const record of records) {
-              if (!record) continue;
-              if (record.type === "characterData") {
-                if (
-                  !isExtensionOwnedNode(record.target) &&
-                  record.target?.parentElement
-                ) {
-                  pendingMutationRoots.add(record.target.parentElement);
-                  sawRelevant = true;
-                }
-                continue;
-              }
-              const added = Array.from(record.addedNodes ?? []);
-              const removed = Array.from(record.removedNodes ?? []);
-              if (added.length === 0 && removed.length === 0) continue;
-              let hasExternalNode = false;
-              for (const node of added) {
-                if (!node || isExtensionOwnedNode(node)) continue;
-                hasExternalNode = true;
-                if (node.nodeType === 3) {
-                  if (record.target && !isExtensionOwnedNode(record.target)) {
-                    pendingMutationRoots.add(record.target);
-                  }
-                } else if (node.nodeType !== 8) {
-                  pendingMutationRoots.add(node);
-                }
-              }
-              if (!hasExternalNode) {
-                for (const node of removed) {
-                  if (node && !isExtensionOwnedNode(node)) {
-                    hasExternalNode = true;
-                    break;
-                  }
-                }
-              }
-              if (hasExternalNode) {
-                sawRelevant = true;
-                if (record.target && !isExtensionOwnedNode(record.target)) {
-                  pendingMutationRoots.add(record.target);
-                }
-              }
-            }
-            if (!sawRelevant && !mutationFullScanPending) return;
-          }
-
-          if (mutationTimer !== null) clearTimeout(mutationTimer);
-          mutationTimer = setTimeout(() => {
-            mutationTimer = null;
-            if (!enabled) return;
-            const fullScan = mutationFullScanPending;
-            const roots = Array.from(pendingMutationRoots);
-            mutationFullScanPending = false;
-            pendingMutationRoots.clear();
-            if (fullScan) {
-              scanDocument();
-            } else {
-              for (const root of roots) {
-                scanSubtree(root);
-              }
-            }
-          }, MUTATION_DEBOUNCE_MS);
-        });
+        mutationObserver = new MutationObserverCtor(handleMutationRecords);
         const target = doc?.body || doc?.documentElement;
         if (target) {
           mutationObserver.observe(target, {
             childList: true,
             subtree: true,
+            characterData: true,
           });
         }
       } catch {

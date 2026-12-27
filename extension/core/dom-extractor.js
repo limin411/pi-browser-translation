@@ -1,27 +1,119 @@
 import { matchTargetLangLocale, UI_LOCALES } from "./i18n-runtime.js";
 
 export const BLOCK_SELECTOR =
-  "p, li, h1, h2, h3, h4, h5, h6, blockquote, dd, figcaption";
+  "p, li, h1, h2, h3, h4, h5, h6, blockquote, dd, dt, summary, figcaption, caption, legend";
 
 export const TRANSLATE_SELECTOR =
-  "p, li, h1, h2, h3, h4, h5, h6, blockquote, dd, figcaption, td, th, div.commtext, span.titleline";
+  "p, li, h1, h2, h3, h4, h5, h6, blockquote, dd, dt, summary, figcaption, caption, legend, td, th, div.commtext, span.titleline, [data-testid='tweetText']";
+
+export const SPA_CANDIDATE_SELECTOR = "div, article, section, span";
 
 export const NESTED_BOUNDARY_SELECTOR =
-  "p, li, ul, ol, h1, h2, h3, h4, h5, h6, blockquote, dd, figcaption, pre, table, div, hr";
+  "p, li, ul, ol, h1, h2, h3, h4, h5, h6, blockquote, dd, dt, summary, figcaption, caption, legend, pre, table, div, section, article, hr";
 
 export const SKIP_ANCESTOR_SELECTOR =
-  "pre, code, script, style, noscript, svg, math, textarea, input, select, button, nav, footer, [role='navigation'], [role='menu'], [contenteditable='true'], [translate='no'], .notranslate, .sr-only, .visually-hidden, .screen-reader-text, .pi-trans-node, .pi-trans-error-banner";
-
-const PROSE_TABLE_ANCESTOR_SELECTOR =
-  "article, main, [role='main'], .markdown-body, #mw-content-text, .content-section";
+  "pre, code, script, style, noscript, svg, math, textarea, input, select, button, nav, footer, [role='navigation'], [role='menu'], [role='toolbar'], [role='tablist'], [role='tab'], [role='menubar'], [role='listbox'], [contenteditable='true'], [translate='no'], .notranslate, .sr-only, .visually-hidden, .screen-reader-text, .pi-trans-node, .pi-trans-error-banner, .pi-trans-selection-popover";
 
 const SKIP_TABLE_ANCESTOR_SELECTOR =
   "[role='grid'], [role='treegrid'], [role='presentation'], [role='none'], [aria-labelledby='folders-and-files']";
+
+const SPA_FORBIDDEN_CHILD_SELECTOR = `${BLOCK_SELECTOR}, table, ul, ol, pre, form, nav, footer, hr`;
+
+const HEADING_LABEL_TAGS = new Set([
+  "H1",
+  "H2",
+  "H3",
+  "H4",
+  "H5",
+  "H6",
+  "TH",
+  "DT",
+  "SUMMARY",
+  "FIGCAPTION",
+  "CAPTION",
+  "LEGEND",
+]);
+
+const PHRASING_TAGS = new Set([
+  "SPAN",
+  "A",
+  "EM",
+  "STRONG",
+  "B",
+  "I",
+  "U",
+  "S",
+  "MARK",
+  "SMALL",
+  "SUB",
+  "SUP",
+  "ABBR",
+  "TIME",
+  "CODE",
+  "BR",
+  "WBR",
+]);
 
 const RELATIVE_TIME_RE =
   /^\d+\s+(?:second|minute|hour|day|week|month|year)s?\s+ago$/i;
 const FILENAME_RE =
   /^[.\w\-/@]+\.(?:js|mjs|cjs|ts|tsx|jsx|json|md|yml|yaml|toml|css|scss|html|py|go|rs|java|c|cpp|h|txt|sh|lock)$/i;
+const VERSION_RE = /^v?\d+(?:\.\d+)+(?:-[\w.-]+)?$/i;
+const URL_OR_EMAIL_RE = /^(?:https?:\/\/|mailto:|www\.)\S+$/i;
+const HANDLE_RE = /^@[\w.-]+$/;
+const DATE_LIKE_RE =
+  /^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?$/;
+const CODE_IDENT_RE = /^[\w$]+(?:[._:/-][\w$]+)+$/;
+const LETTER_RE = /\p{L}/u;
+
+export const MIN_HEADING_CHARS = 2;
+export const MIN_PROSE_CHARS = 4;
+export const MIN_SPA_LEAF_CHARS = 12;
+export const MIN_SEGMENT_CHARS = MIN_PROSE_CHARS;
+export const MAX_SEGMENT_CHARS = 3000;
+
+export function computeTextSignature(text) {
+  const src = String(text ?? "").trim();
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < src.length; i += 1) {
+    hash ^= src.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `${src.length}:${(hash >>> 0).toString(16)}`;
+}
+
+function isNonTranslatableToken(text) {
+  return (
+    /^[\d\s\p{P}\p{S}]+$/u.test(text) ||
+    !LETTER_RE.test(text) ||
+    VERSION_RE.test(text) ||
+    FILENAME_RE.test(text) ||
+    RELATIVE_TIME_RE.test(text) ||
+    URL_OR_EMAIL_RE.test(text) ||
+    HANDLE_RE.test(text) ||
+    DATE_LIKE_RE.test(text)
+  );
+}
+
+function minCharsForElement(element) {
+  const tag = element?.tagName;
+  if (tag && HEADING_LABEL_TAGS.has(tag)) return MIN_HEADING_CHARS;
+  if (
+    tag === "DIV" ||
+    tag === "ARTICLE" ||
+    tag === "SECTION" ||
+    tag === "SPAN"
+  ) {
+    if (
+      typeof element.matches === "function" &&
+      element.matches(TRANSLATE_SELECTOR)
+    ) {
+      return MIN_PROSE_CHARS;
+    }
+    return MIN_SPA_LEAF_CHARS;
+  }
+  return MIN_PROSE_CHARS;
+}
 
 function isVisuallyHiddenStyle(computed) {
   if (!computed) return false;
@@ -95,15 +187,19 @@ function hasNavListAncestor(element) {
 }
 
 const CONTROL_ITEM_SELECTOR =
-  "button, [role='button'], a[role='button'], a[type='button'], a[data-component='Button'], summary";
+  "button, [role='button'], a[role='button'], a[type='button'], a[data-component='Button'], summary, input, select";
 
-function isControlOnlyListItem(element) {
-  if (element?.tagName !== "LI") return false;
-  if (element.querySelector?.("a[rel='prev'], a[rel='next']")) {
+function isControlOnlyElement(element, minChars = MIN_PROSE_CHARS) {
+  const tag = element?.tagName;
+  const isLi = tag === "LI";
+  const isSpaContainer =
+    tag === "DIV" || tag === "ARTICLE" || tag === "SECTION" || tag === "SPAN";
+  if (!isLi && !isSpaContainer) return false;
+  if (isLi && element.querySelector?.("a[rel='prev'], a[rel='next']")) {
     return true;
   }
   const cleanText = extractCleanText(element);
-  if (/^skip to\s/i.test(cleanText) && element.querySelector?.("a")) {
+  if (isLi && /^skip to\s/i.test(cleanText) && element.querySelector?.("a")) {
     return true;
   }
   if (!element.querySelector?.(CONTROL_ITEM_SELECTOR)) {
@@ -128,11 +224,8 @@ function isControlOnlyListItem(element) {
   const remaining = String(clone.textContent ?? "")
     .replace(/\s+/g, " ")
     .trim();
-  return remaining.length < MIN_SEGMENT_CHARS;
+  return remaining.length < minChars;
 }
-
-export const MIN_SEGMENT_CHARS = 8;
-export const MAX_SEGMENT_CHARS = 3000;
 
 const HIDDEN_CHILD_SELECTOR =
   ".pi-trans-node, [aria-hidden='true'], [role='tooltip'], .sr-only, .visually-hidden, .screen-reader-text";
@@ -224,13 +317,119 @@ function isTranslatableTableCell(element, text) {
     return true;
   }
   if (element.closest?.(SKIP_TABLE_ANCESTOR_SELECTOR)) return false;
-  if (!element.closest?.(PROSE_TABLE_ANCESTOR_SELECTOR)) return false;
   if (element.closest?.("tr")?.querySelector?.("relative-time")) return false;
-  if (text.length < 20) return false;
-  const words = text.split(/\s+/).filter(Boolean);
-  if (words.length < 4) return false;
-  if (RELATIVE_TIME_RE.test(text) || FILENAME_RE.test(text)) return false;
+  const minLen = element.tagName === "TH" ? MIN_HEADING_CHARS : MIN_PROSE_CHARS;
+  if (text.length < minLen) return false;
+  if (isNonTranslatableToken(text)) return false;
   return true;
+}
+
+function isShortHeaderLinkBar(element, text) {
+  if (text.length >= 25) return false;
+  if (!element.closest?.("header, aside")) return false;
+  if (typeof element.cloneNode !== "function") return false;
+  const clone = element.cloneNode(true);
+  const links = clone.querySelectorAll?.("a") ?? [];
+  if (links.length === 0) return false;
+  for (const node of links) {
+    if (typeof node.remove === "function") {
+      node.remove();
+    } else if (
+      node.parentNode &&
+      typeof node.parentNode.removeChild === "function"
+    ) {
+      node.parentNode.removeChild(node);
+    }
+  }
+  const nonLink = String(clone.textContent ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return nonLink.length === 0;
+}
+
+function hasTextDescendantContainer(element) {
+  const nested = element.querySelectorAll?.("div, article, section") ?? [];
+  for (const child of nested) {
+    if (extractCleanText(child).length > 0) return true;
+  }
+  return false;
+}
+
+function isInlineOnlyOrDirectText(element) {
+  const children = Array.from(element.children ?? []);
+  if (children.length === 0) return true;
+  if (element.childNodes && element.childNodes.length > 0) {
+    for (const node of element.childNodes) {
+      if (node && node.nodeType === 3 && String(node.nodeValue ?? "").trim()) {
+        return true;
+      }
+    }
+  }
+  return children.every((child) => child && PHRASING_TAGS.has(child.tagName));
+}
+
+function hasSelectedAncestor(element, selectedSet) {
+  let cur = element?.parentElement ?? null;
+  while (cur) {
+    if (selectedSet.has(cur)) return true;
+    cur = cur.parentElement ?? null;
+  }
+  return false;
+}
+
+export function isSpaLeafCandidate(element) {
+  if (!element) return false;
+  const tag = element.tagName;
+  if (
+    tag !== "DIV" &&
+    tag !== "ARTICLE" &&
+    tag !== "SECTION" &&
+    tag !== "SPAN"
+  ) {
+    return false;
+  }
+  if (element.closest?.(SKIP_ANCESTOR_SELECTOR)) return false;
+  if (element.parentElement?.closest?.(TRANSLATE_SELECTOR)) return false;
+  if (element.querySelector?.(TRANSLATE_SELECTOR)) return false;
+  if (element.querySelector?.(SPA_FORBIDDEN_CHILD_SELECTOR)) return false;
+  if (hasTextDescendantContainer(element)) return false;
+  if (!isInlineOnlyOrDirectText(element)) return false;
+  const text = extractCleanText(element);
+  if (text.length < MIN_SPA_LEAF_CHARS) return false;
+  if (isNonTranslatableToken(text) || CODE_IDENT_RE.test(text)) return false;
+  if (isShortHeaderLinkBar(element, text)) return false;
+  return true;
+}
+
+export function collectTranslatableElements(root) {
+  if (!root) return [];
+  const combinedSelector = `${TRANSLATE_SELECTOR}, ${SPA_CANDIDATE_SELECTOR}`;
+  const rawList = [];
+  if (typeof root.matches === "function" && root.matches(combinedSelector)) {
+    rawList.push(root);
+  }
+  if (typeof root.querySelectorAll === "function") {
+    for (const el of root.querySelectorAll(combinedSelector)) {
+      rawList.push(el);
+    }
+  }
+  const result = [];
+  const selectedSet = new Set();
+  for (const el of rawList) {
+    if (!el || selectedSet.has(el)) continue;
+    const isPrimary =
+      typeof el.matches === "function" && el.matches(TRANSLATE_SELECTOR);
+    if (isPrimary) {
+      selectedSet.add(el);
+      result.push(el);
+      continue;
+    }
+    if (hasSelectedAncestor(el, selectedSet)) continue;
+    if (!isSpaLeafCandidate(el)) continue;
+    selectedSet.add(el);
+    result.push(el);
+  }
+  return result;
 }
 
 const SIMPLIFIED_ONLY_HAN_RE =
@@ -323,7 +522,8 @@ export function shouldTranslateElement(element, options = {}) {
   const hasChildBlock = Boolean(element.querySelector?.(BLOCK_SELECTOR));
   if (hasChildBlock && !findLeadingBlockBoundary(element)) return false;
   if (hasNavListAncestor(element)) return false;
-  if (isControlOnlyListItem(element)) return false;
+  const minChars = minCharsForElement(element);
+  if (isControlOnlyElement(element, minChars)) return false;
 
   if (
     element.hidden === true ||
@@ -351,8 +551,14 @@ export function shouldTranslateElement(element, options = {}) {
   const text = hasChildBlock
     ? extractLeadingText(element)
     : extractBlockText(element);
-  if (text.length < MIN_SEGMENT_CHARS) return false;
-  if (/^[\d\s\p{P}\p{S}]+$/u.test(text)) return false;
+  if (text.length < minChars) return false;
+  if (isNonTranslatableToken(text)) return false;
+  if (
+    minChars === MIN_SPA_LEAF_CHARS &&
+    (CODE_IDENT_RE.test(text) || isShortHeaderLinkBar(element, text))
+  ) {
+    return false;
+  }
   if (!isTranslatableTableCell(element, text)) return false;
 
   if (isAlreadyInTargetLanguage(text, targetLang)) {

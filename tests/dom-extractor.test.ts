@@ -1,8 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import {
+  collectTranslatableElements,
+  computeTextSignature,
   extractCleanText,
   MAX_SEGMENT_CHARS,
+  MIN_HEADING_CHARS,
+  MIN_PROSE_CHARS,
   MIN_SEGMENT_CHARS,
+  MIN_SPA_LEAF_CHARS,
   shouldTranslateElement,
   splitLongSegment,
 } from "../extension/core/dom-extractor.js";
@@ -29,7 +34,10 @@ describe("dom-extractor offline tests", () => {
   test("shouldTranslateElement enforces skip ancestors, leaf blocks, hidden states, length, symbols, and Chinese prefilter", () => {
     const doc = createDomStub();
     const longEn = "This is a sufficiently long English paragraph.";
-    expect(MIN_SEGMENT_CHARS).toBe(8);
+    expect(MIN_HEADING_CHARS).toBe(2);
+    expect(MIN_PROSE_CHARS).toBe(4);
+    expect(MIN_SEGMENT_CHARS).toBe(4);
+    expect(MIN_SPA_LEAF_CHARS).toBe(12);
 
     const pre = doc.createElement("pre");
     doc.body.appendChild(pre);
@@ -57,7 +65,23 @@ describe("dom-extractor offline tests", () => {
     hiddenEl.setAttribute("aria-hidden", "true");
     expect(shouldTranslateElement(hiddenEl)).toBe(false);
 
-    expect(shouldTranslateElement(makeTextElement(doc, "Short"))).toBe(false);
+    expect(shouldTranslateElement(makeTextElement(doc, "Short"))).toBe(true);
+    expect(shouldTranslateElement(makeTextElement(doc, "No"))).toBe(false);
+    expect(shouldTranslateElement(makeTextElement(doc, "Setup", "h2"))).toBe(
+      true,
+    );
+    expect(shouldTranslateElement(makeTextElement(doc, "12", "h2"))).toBe(
+      false,
+    );
+    expect(shouldTranslateElement(makeTextElement(doc, "v2.4.1", "h3"))).toBe(
+      false,
+    );
+    expect(shouldTranslateElement(makeTextElement(doc, "FAQ", "summary"))).toBe(
+      true,
+    );
+    expect(shouldTranslateElement(makeTextElement(doc, "Notes", "dt"))).toBe(
+      true,
+    );
     expect(shouldTranslateElement(makeTextElement(doc, "12345678"))).toBe(
       false,
     );
@@ -203,7 +227,22 @@ describe("dom-extractor offline tests", () => {
     headingWithHidden.appendChild(srCounter);
     expect(extractCleanText(headingWithHidden)).toBe("Releases");
 
-    // Table cells: prose cells inside article/main qualify; short headers, filenames, relative times, and grid/file-list tables skip.
+    // Table cells: ordinary tables qualify (even outside main/article); short headers >=2 chars qualify;
+    // numeric/filename/relative-time/grid/file-tree cells stay skipped.
+    const outsideTable = doc.createElement("table");
+    const outsideRow = doc.createElement("tr");
+    const outsideTd = makeTextElement(
+      doc,
+      "Concise table value",
+      "td",
+      outsideRow,
+    );
+    const numericTh = makeTextElement(doc, "2026", "th", outsideRow);
+    outsideTable.appendChild(outsideRow);
+    doc.body.appendChild(outsideTable);
+    expect(shouldTranslateElement(outsideTd)).toBe(true);
+    expect(shouldTranslateElement(numericTh)).toBe(false);
+
     const article = doc.createElement("article");
     const proseTable = doc.createElement("table");
     const proseRow = doc.createElement("tr");
@@ -245,7 +284,7 @@ describe("dom-extractor offline tests", () => {
     article.appendChild(dirTable);
 
     doc.body.appendChild(article);
-    expect(shouldTranslateElement(proseTh)).toBe(false);
+    expect(shouldTranslateElement(proseTh)).toBe(true);
     expect(shouldTranslateElement(proseTd)).toBe(true);
     expect(shouldTranslateElement(fileTd)).toBe(false);
     expect(shouldTranslateElement(gridTd)).toBe(false);
@@ -259,6 +298,62 @@ describe("dom-extractor offline tests", () => {
     );
     titleLine.className = "titleline";
     expect(shouldTranslateElement(titleLine)).toBe(true);
+
+    // SPA leaf div/span candidates and nested wrapper deduplication
+    const spaDoc = createDomStub();
+    const wrapper = spaDoc.createElement("div");
+    const leafDiv = makeTextElement(
+      spaDoc,
+      "Modern single-page apps render text in plain div elements.",
+      "div",
+      wrapper,
+    );
+    const inlineSpan = makeTextElement(
+      spaDoc,
+      "Nested span inside already-selected leaf div.",
+      "span",
+      leafDiv,
+    );
+    const shortDiv = makeTextElement(spaDoc, "Too short", "div", wrapper);
+    const identDiv = makeTextElement(
+      spaDoc,
+      "my_package.sub_module.handler",
+      "div",
+      wrapper,
+    );
+    const header = spaDoc.createElement("header");
+    const navBarDiv = spaDoc.createElement("div");
+    const navLink = makeTextElement(spaDoc, "Documentation", "a", navBarDiv);
+    navLink.setAttribute("href", "/docs");
+    header.appendChild(navBarDiv);
+    const toolbar = spaDoc.createElement("div");
+    toolbar.setAttribute("role", "toolbar");
+    const toolbarDiv = makeTextElement(
+      spaDoc,
+      "Formatting toolbar button label",
+      "div",
+      toolbar,
+    );
+    spaDoc.body.appendChild(wrapper);
+    spaDoc.body.appendChild(header);
+    spaDoc.body.appendChild(toolbar);
+
+    const collected = collectTranslatableElements(spaDoc);
+    expect(collected).toContain(leafDiv);
+    expect(collected).not.toContain(wrapper);
+    expect(collected).not.toContain(inlineSpan);
+    expect(collected).not.toContain(shortDiv);
+    expect(collected).not.toContain(identDiv);
+    expect(collected).not.toContain(navBarDiv);
+    expect(collected).not.toContain(toolbarDiv);
+
+    // computeTextSignature detects changes deterministically.
+    expect(computeTextSignature("Hello world")).toBe(
+      computeTextSignature("  Hello world  "),
+    );
+    expect(computeTextSignature("Hello world")).not.toBe(
+      computeTextSignature("Hello planet"),
+    );
   });
 
   test("splitLongSegment splits >3000-char paragraphs losslessly at sentence boundaries", () => {
