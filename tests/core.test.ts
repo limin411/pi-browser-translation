@@ -240,6 +240,121 @@ describe("dom-extractor offline tests", () => {
     );
     expect(shouldTranslateElement(pureChinese, { targetLang: "Simplified Chinese" })).toBe(false);
     expect(shouldTranslateElement(pureChinese, { targetLang: "French" })).toBe(true);
+
+    // Visually hidden (sr-only / clip / clip-path / 1px overflow hidden)
+    const srOnly = makeTextElement(doc, "Repository navigation heading", "h2");
+    srOnly.className = "sr-only";
+    expect(shouldTranslateElement(srOnly)).toBe(false);
+
+    const clipped = makeTextElement(doc, "Hidden visually clipped heading", "h2");
+    expect(
+      shouldTranslateElement(clipped, {
+        getComputedStyle: () => ({
+          display: "block",
+          visibility: "visible",
+          clip: "rect(0px, 0px, 0px, 0px)",
+        }),
+      }),
+    ).toBe(false);
+    expect(
+      shouldTranslateElement(clipped, {
+        getComputedStyle: () => ({
+          display: "block",
+          visibility: "visible",
+          clipPath: "inset(50%)",
+        }),
+      }),
+    ).toBe(false);
+    expect(
+      shouldTranslateElement(clipped, {
+        getComputedStyle: () => ({
+          display: "block",
+          visibility: "visible",
+          overflow: "hidden",
+          width: "1px",
+          height: "1px",
+        }),
+      }),
+    ).toBe(false);
+
+    // Navigation / breadcrumb / button-only list items
+    const roleNav = doc.createElement("div");
+    roleNav.setAttribute("role", "navigation");
+    doc.body.appendChild(roleNav);
+    expect(shouldTranslateElement(makeTextElement(doc, longEn, "p", roleNav))).toBe(false);
+
+    const breadcrumb = doc.createElement("ol");
+    breadcrumb.setAttribute("aria-label", "Breadcrumb");
+    doc.body.appendChild(breadcrumb);
+    expect(shouldTranslateElement(makeTextElement(doc, "JavaScript Guide", "li", breadcrumb))).toBe(false);
+
+    const prevLi = doc.createElement("li");
+    const prevLink = doc.createElement("a");
+    prevLink.setAttribute("rel", "prev");
+    prevLink.textContent = "Previous Article";
+    prevLi.appendChild(prevLink);
+    doc.body.appendChild(prevLi);
+    expect(shouldTranslateElement(prevLi)).toBe(false);
+
+    const controlLi = doc.createElement("li");
+    const btn = doc.createElement("button");
+    btn.textContent = "Notifications";
+    controlLi.appendChild(btn);
+    doc.body.appendChild(controlLi);
+    expect(shouldTranslateElement(controlLi)).toBe(false);
+
+    const proseLi = doc.createElement("li");
+    proseLi.textContent = "Useful guide explaining browser extension permissions ";
+    const inlineBtn = doc.createElement("button");
+    inlineBtn.textContent = "Copy";
+    proseLi.appendChild(inlineBtn);
+    doc.body.appendChild(proseLi);
+    expect(shouldTranslateElement(proseLi)).toBe(true);
+
+    // GitHub-style <a type="button" data-component="Button"> action li + tooltip, breadcrumbs-bar, skip-to link
+    const ghActionLi = doc.createElement("li");
+    const ghBtnLink = doc.createElement("a");
+    ghBtnLink.setAttribute("type", "button");
+    ghBtnLink.setAttribute("data-component", "Button");
+    ghBtnLink.textContent = "Star 15k";
+    const tooltip = doc.createElement("span");
+    tooltip.setAttribute("role", "tooltip");
+    tooltip.setAttribute("aria-hidden", "true");
+    tooltip.textContent = "You must be signed in to star a repository";
+    ghActionLi.appendChild(ghBtnLink);
+    ghActionLi.appendChild(tooltip);
+    doc.body.appendChild(ghActionLi);
+    expect(shouldTranslateElement(ghActionLi)).toBe(false);
+
+    const breadcrumbsBar = doc.createElement("div");
+    breadcrumbsBar.className = "breadcrumbs-bar";
+    const crumbList = doc.createElement("ol");
+    breadcrumbsBar.appendChild(crumbList);
+    doc.body.appendChild(breadcrumbsBar);
+    expect(shouldTranslateElement(makeTextElement(doc, "Introduction", "li", crumbList))).toBe(false);
+
+    const skipLi = doc.createElement("li");
+    const skipLink = doc.createElement("a");
+    skipLink.setAttribute("href", "#content");
+    skipLink.textContent = "Skip to main content";
+    skipLi.appendChild(skipLink);
+    doc.body.appendChild(skipLi);
+    expect(shouldTranslateElement(skipLi)).toBe(false);
+
+    // extractCleanText strips aria-hidden / tooltip / sr-only noise
+    const headingWithHidden = doc.createElement("h2");
+    const labelSpan = doc.createElement("span");
+    labelSpan.textContent = "Releases";
+    const counterSpan = doc.createElement("span");
+    counterSpan.setAttribute("aria-hidden", "true");
+    counterSpan.textContent = "170";
+    const srCounter = doc.createElement("span");
+    srCounter.className = "sr-only";
+    srCounter.textContent = "(170)";
+    headingWithHidden.appendChild(labelSpan);
+    headingWithHidden.appendChild(counterSpan);
+    headingWithHidden.appendChild(srCounter);
+    expect(extractCleanText(headingWithHidden)).toBe("Releases");
   });
 
   test("splitLongSegment splits >3000-char paragraphs losslessly at sentence boundaries", () => {
@@ -335,6 +450,21 @@ describe("batch queue, renderer, single-config background & options offline test
     expect(batches.length).toBeGreaterThanOrEqual(2);
     expect(p.querySelectorAll(`.${TRANS_NODE_CLASS}`).length).toBe(1);
     expect(p.getAttribute("data-pi-trans-has-node")).toBe("1");
+    expect(p.getAttribute("data-pi-trans-flex-row")).toBeNull();
+
+    const flexLi = doc.createElement("li");
+    flexLi.textContent = "Sponsor entry with flexible layout text.";
+    doc.body.appendChild(flexLi);
+    renderTranslation(flexLi, flexLi.textContent, "赞助商条目", {
+      getComputedStyle: () => ({
+        display: "flex",
+        flexDirection: "row",
+        fontSize: "35.2px",
+        lineHeight: "28.8px",
+      }),
+    });
+    expect(flexLi.getAttribute("data-pi-trans-flex-row")).toBe("1");
+    expect(flexLi.style.getPropertyValue("--pi-orig-lh")).toBe("45.76px");
 
     // Stale response dropped on disable.
     let resolvePending: ((v: any) => void) | null = null;
@@ -381,6 +511,21 @@ describe("batch queue, renderer, single-config background & options offline test
       doc.styleCalls.filter((c) => c.element === p).every((c) => c.hasNodeAtCall === null),
     ).toBe(true);
     expect(p.getAttribute("data-pi-trans-has-node")).toBe("1");
+    expect(p.getAttribute("data-pi-trans-flex-row")).toBeNull();
+
+    const flexLi = doc.createElement("li");
+    flexLi.textContent = "Sponsor entry with flexible layout text.";
+    doc.body.appendChild(flexLi);
+    renderTranslation(flexLi, flexLi.textContent, "赞助商条目", {
+      getComputedStyle: () => ({
+        display: "flex",
+        flexDirection: "row",
+        fontSize: "35.2px",
+        lineHeight: "28.8px",
+      }),
+    });
+    expect(flexLi.getAttribute("data-pi-trans-flex-row")).toBe("1");
+    expect(flexLi.style.getPropertyValue("--pi-orig-lh")).toBe("45.76px");
 
     const banner = showErrorBanner(doc, {
       code: "MODEL_NOT_CONFIGURED",

@@ -15,6 +15,19 @@ const STYLES = `
   padding-left: 8px;
   font-weight: normal;
 }
+:is(h1, h2, h3, h4, h5, h6) > .pi-trans-node {
+  font-size: clamp(13px, 0.72em, 20px);
+  font-weight: 400;
+  line-height: 1.45;
+}
+html:not([data-pi-display-mode="replace"]):not(.pi-trans-hidden) [data-pi-trans-flex-row="1"] {
+  flex-wrap: wrap !important;
+}
+html:not([data-pi-display-mode="replace"]):not(.pi-trans-hidden) [data-pi-trans-flex-row="1"] > .pi-trans-node {
+  flex: 0 0 100%;
+  width: 100%;
+  box-sizing: border-box;
+}
 html[data-pi-display-mode="replace"]:not(.pi-trans-hidden) [data-pi-trans-has-node="1"] {
   font-size: 0 !important;
   line-height: 0 !important;
@@ -159,6 +172,7 @@ export function renderTranslation(
 
   let fontSize = "1rem";
   let lineHeight = "1.6";
+  let isFlexRow = false;
   if (typeof getComputedStyleFn === "function") {
     try {
       const computed = getComputedStyleFn.call(
@@ -183,13 +197,40 @@ export function renderTranslation(
       ) {
         lineHeight = computed.lineHeight;
       }
+      if (
+        computed &&
+        (computed.display === "flex" || computed.display === "inline-flex") &&
+        (!computed.flexDirection ||
+          String(computed.flexDirection).startsWith("row"))
+      ) {
+        isFlexRow = true;
+      }
     } catch {
       // Keep safe fallbacks in minimal/offline environments.
     }
   }
 
+  const fsNum = parseFloat(fontSize);
+  const lhNum = parseFloat(lineHeight);
+  if (
+    Number.isFinite(fsNum) &&
+    fsNum > 0 &&
+    Number.isFinite(lhNum) &&
+    lhNum > 0 &&
+    /px$/i.test(fontSize.trim()) &&
+    /px$/i.test(lineHeight.trim()) &&
+    lhNum < fsNum * 1.15
+  ) {
+    lineHeight = `${Math.round(fsNum * 1.3 * 100) / 100}px`;
+  }
+
   element.style?.setProperty?.("--pi-orig-fs", fontSize);
   element.style?.setProperty?.("--pi-orig-lh", lineHeight);
+  if (isFlexRow) {
+    element.setAttribute("data-pi-trans-flex-row", "1");
+  } else {
+    element.removeAttribute?.("data-pi-trans-flex-row");
+  }
 
   if (!doc || typeof doc.createElement !== "function") return null;
   const span = doc.createElement("span");

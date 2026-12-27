@@ -394,6 +394,10 @@ function chromeMockBootstrap() {
       };
     }
     const list = Array.isArray(texts) ? texts : [];
+    if (!Array.isArray(window.__sentTexts)) window.__sentTexts = [];
+    for (let i = 0; i < list.length; i += 1) {
+      window.__sentTexts.push(list[i]);
+    }
     const translations = list.map(function (text) {
       if (typeof text !== "string") return "";
       if (text.indexOf("Heading About Local Translation") !== -1) {
@@ -408,13 +412,19 @@ function chromeMockBootstrap() {
       if (text.indexOf("First list item") !== -1) {
         return "带实用英文内容的列表项";
       }
+      if (text.indexOf("Sponsor profile description") !== -1) {
+        return "弹性行列表项译文";
+      }
+      if (text.indexOf("Tight Heading Line Height") !== -1) {
+        return "紧凑行高标题译文";
+      }
       if (text.indexOf("Untranslated paragraph") !== -1) {
         return "";
       }
       if (text.indexOf("triggers a fatal") !== -1) {
         return "触发致命错误的段落";
       }
-      return "";
+      return "兜底译文";
     });
     return {
       ok: true,
@@ -585,13 +595,21 @@ const ARTICLE_HTML = `<!doctype html>
     <style>
       body { margin: 0; padding: 24px; font-family: sans-serif; background: #ffffff; color: #0f172a; }
       ul { margin: 12px 0; padding-left: 24px; }
+      .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
     </style>
   </head>
   <body>
     <h1 id="title" style="font-size: 32px; line-height: 40px;">Heading About Local Translation</h1>
+    <h2 id="sr-heading" class="sr-only">Hidden Navigation Menu Heading</h2>
+    <h2 id="clip-heading" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0);">Clipped Repository Heading</h2>
+    <h2 id="tight-lh" style="font-size: 35px; line-height: 28px;">Tight Heading Line Height</h2>
+    <ol aria-label="Breadcrumb"><li id="crumb-item" style="display: flex;">JavaScript Guide</li></ol>
+    <ul class="pager"><li id="prev-item"><a rel="prev" href="#prev">Previous Chapter</a></li></ul>
+    <ul class="actions"><li id="action-item"><button>Notifications</button><span>15k</span></li></ul>
     <p id="para" style="font-size: 16px; line-height: 24px;">Read the <a id="inline-link" href="https://example.com/guide">official guide</a> for browser details.</p>
     <ul>
       <li id="item" style="font-size: 18px; line-height: 28px;">First list item with useful English content.</li>
+      <li id="flex-item" style="display: flex; flex-direction: row; gap: 8px; font-size: 16px; line-height: 24px;"><span>Sponsor profile description text.</span></li>
     </ul>
     <pre><code id="code-block">const shouldSkipThisCodeBlock = true;</code></pre>
     <p id="untranslated" style="font-size: 16px;">Untranslated paragraph stays visible always.</p>
@@ -775,7 +793,9 @@ describe.skipIf(skipBrowserTest)(
           `Boolean(
             document.querySelector("#title .pi-trans-node") &&
             document.querySelector("#para .pi-trans-node") &&
-            document.querySelector("#item .pi-trans-node")
+            document.querySelector("#item .pi-trans-node") &&
+            document.querySelector("#flex-item .pi-trans-node") &&
+            document.querySelector("#tight-lh .pi-trans-node")
           )`,
           8000,
           "bilingual translations",
@@ -787,10 +807,27 @@ describe.skipIf(skipBrowserTest)(
             `JSON.stringify((() => {
               const titleTrans = document.querySelector("#title .pi-trans-node");
               const itemTrans = document.querySelector("#item .pi-trans-node");
+              const flexItem = document.getElementById("flex-item");
+              const flexTrans = document.querySelector("#flex-item .pi-trans-node");
+              const tightLh = document.getElementById("tight-lh");
               const untranslated = document.getElementById("untranslated");
+              const sent = Array.isArray(window.__sentTexts) ? window.__sentTexts.join(" | ") : "";
               return {
                 titleDisplay: titleTrans ? getComputedStyle(titleTrans).display : "",
+                titleTransFs: titleTrans ? getComputedStyle(titleTrans).fontSize : "",
+                titleTransFw: titleTrans ? getComputedStyle(titleTrans).fontWeight : "",
                 itemDisplay: itemTrans ? getComputedStyle(itemTrans).display : "",
+                flexRowAttr: flexItem ? flexItem.getAttribute("data-pi-trans-flex-row") : "",
+                flexWrap: flexItem ? getComputedStyle(flexItem).flexWrap : "",
+                flexTransTop: flexTrans ? flexTrans.getBoundingClientRect().top : 0,
+                flexOrigBottom: flexItem && flexItem.firstElementChild ? flexItem.firstElementChild.getBoundingClientRect().bottom : 0,
+                tightOrigLh: tightLh ? tightLh.style.getPropertyValue("--pi-orig-lh") : "",
+                srHasNode: Boolean(document.querySelector("#sr-heading .pi-trans-node")),
+                clipHasNode: Boolean(document.querySelector("#clip-heading .pi-trans-node")),
+                crumbHasNode: Boolean(document.querySelector("#crumb-item .pi-trans-node")),
+                prevHasNode: Boolean(document.querySelector("#prev-item .pi-trans-node")),
+                actionHasNode: Boolean(document.querySelector("#action-item .pi-trans-node")),
+                sentIncludesHidden: /Hidden Navigation|Clipped Repository|JavaScript Guide|Previous Chapter|Notifications/.test(sent),
                 codeHasNode: Boolean(document.querySelector("#code-block .pi-trans-node")),
                 preHasNode: Boolean(document.querySelector("pre .pi-trans-node")),
                 untranslatedHasNode: Boolean(document.querySelector("#untranslated .pi-trans-node")),
@@ -800,7 +837,19 @@ describe.skipIf(skipBrowserTest)(
           ),
         );
         expect(bilingualState.titleDisplay).toBe("block");
+        expect(bilingualState.titleTransFs).toBe("20px");
+        expect(bilingualState.titleTransFw).toBe("400");
         expect(bilingualState.itemDisplay).toBe("block");
+        expect(bilingualState.flexRowAttr).toBe("1");
+        expect(bilingualState.flexWrap).toBe("wrap");
+        expect(bilingualState.flexTransTop).toBeGreaterThanOrEqual(bilingualState.flexOrigBottom - 1);
+        expect(bilingualState.tightOrigLh).toBe("45.5px");
+        expect(bilingualState.srHasNode).toBe(false);
+        expect(bilingualState.clipHasNode).toBe(false);
+        expect(bilingualState.crumbHasNode).toBe(false);
+        expect(bilingualState.prevHasNode).toBe(false);
+        expect(bilingualState.actionHasNode).toBe(false);
+        expect(bilingualState.sentIncludesHidden).toBe(false);
         expect(bilingualState.codeHasNode).toBe(false);
         expect(bilingualState.preHasNode).toBe(false);
         expect(bilingualState.untranslatedHasNode).toBe(false);
