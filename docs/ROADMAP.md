@@ -41,5 +41,5 @@
 
 ## 演进来源与归档参考
 
-- 当前架构契约：[`docs/tasks/activate/2026-12-27-direct-pi-ai/SPEC.md`](tasks/activate/2026-12-27-direct-pi-ai/SPEC.md)
+- 当前架构契约（已归档）：[`docs/tasks/archive/2026-12-27-direct-pi-ai/SPEC.md`](tasks/archive/2026-12-27-direct-pi-ai/SPEC.md)
 - 已归档历史方案（原本地桥接架构）：[`docs/tasks/archive/2026-12-26-init/SPEC.md`](tasks/archive/2026-12-26-init/SPEC.md)

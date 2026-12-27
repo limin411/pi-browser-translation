@@ -2,7 +2,7 @@
 
 轻量网页纯文本双语翻译浏览器扩展（Chrome MV3 首发 · 扩展内直连 `@earendil-works/pi-ai` 多协议模型 · **零本地常驻服务** · 最低强制思考 · 双语 / 仅译文 0ms 无损切换 · 纯右键菜单）。
 
-> 当前架构：纯浏览器扩展方案（参见 [2026-12-27-direct-pi-ai 方案说明](docs/tasks/activate/2026-12-27-direct-pi-ai/SPEC.md)）；早期本地桥接设计已归档至 [2026-12-26-init](docs/tasks/archive/2026-12-26-init/README.md)。
+> 当前架构：纯浏览器扩展方案（参见 [2026-12-27-direct-pi-ai 方案说明（已归档）](docs/tasks/archive/2026-12-27-direct-pi-ai/SPEC.md)）；早期本地桥接设计已归档至 [2026-12-26-init](docs/tasks/archive/2026-12-26-init/README.md)。
 
 ## 核心特性
 
@@ -77,7 +77,7 @@ env -u http_proxy -u https_proxy -u all_proxy -u HTTP_PROXY -u HTTPS_PROXY -u AL
 
 ## 相关文档
 
-- [当前纯扩展直连方案契约](docs/tasks/activate/2026-12-27-direct-pi-ai/SPEC.md)
+- [当前纯扩展直连方案契约（已归档）](docs/tasks/archive/2026-12-27-direct-pi-ai/SPEC.md)
 - [产品 Logo 与图标规范](assets/logo/README.md)
 - [变更日志](CHANGELOG.md)
 - [后续路线与功能备忘](docs/ROADMAP.md)

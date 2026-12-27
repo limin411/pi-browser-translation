@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Direct `@earendil-works/pi-ai` browser architecture (zero local daemon)**: replaced the local Bun HTTP bridge (`bridge/`) and macOS `launchd` generator (`scripts/install-launchd.ts`) with direct `@earendil-works/pi-ai` multi-protocol execution inside the extension Service Worker.
-- **Single AI configuration & sidebar settings UI**: simplified configuration to a single global AI provider/model/API key/Base URL setup (removed multi-profile storage and submenu switching) and redesigned `options.html` with a layered left-sidebar navigation layout (`模型配置` / `翻译偏好` / `使用与隐私`).
+- **Single AI configuration, light single-column settings UI & minimal context menu**: simplified configuration to a single global AI provider/model/API key/Base URL setup (removed multi-profile storage and submenu switching), redesigned `options.html` as a light single-column centered layout with top pill navigation (`模型配置` / `翻译偏好` / `使用与隐私`) and custom searchable pickers, and simplified the context menu to a single `翻译/原文` toggle button.
 - **Browser-safe provider catalog**: bundled 20 built-in `@earendil-works/pi-ai` providers (MiniMax CN/Global, DeepSeek, Moonshot CN/Global, Z.AI CN/Global, Qwen CN, Xiaomi, OpenAI, Anthropic, Google Gemini, OpenRouter, xAI, Groq, Mistral, Together, Fireworks, Cerebras, NVIDIA) plus `custom-openai` / `custom-anthropic` / `custom-google` endpoints with forced lowest-tier thinking (`clampThinkingLevel(model, "off")`).
 
 ### Fixed
