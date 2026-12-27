@@ -654,15 +654,20 @@ describe("batch queue, renderer, single-config background & options offline test
     });
 
     await mock.listeners.installed[0]();
-    const menuIds = mock.calls.menuSetups[0].map((item: any) => item.id);
-    expect(menuIds).toEqual([
-      CONTEXT_MENU_IDS.ROOT,
-      CONTEXT_MENU_IDS.TOGGLE,
-      CONTEXT_MENU_IDS.SEP_1,
-      CONTEXT_MENU_IDS.MODE_BILINGUAL,
-      CONTEXT_MENU_IDS.MODE_REPLACE,
-      CONTEXT_MENU_IDS.SEP_2,
-      CONTEXT_MENU_IDS.OPEN_OPTIONS,
+    expect(mock.calls.menuSetups[0]).toEqual([
+      {
+        id: CONTEXT_MENU_IDS.TOGGLE,
+        title: "翻译/原文",
+        contexts: ["page", "selection", "link"],
+      },
+    ]);
+
+    await mock.listeners.menuClicked[0](
+      { menuItemId: CONTEXT_MENU_IDS.TOGGLE },
+      { id: 42 },
+    );
+    expect(mock.calls.tabMessages).toEqual([
+      { tabId: 42, type: MESSAGE_TYPES.TOGGLE_TRANSLATE },
     ]);
 
     const msgHandler = mock.listeners.message[0];
@@ -692,12 +697,9 @@ describe("batch queue, renderer, single-config background & options offline test
       "custom-openai/qwen2.5:14b",
     ]);
 
-    // Updating displayMode updates radio menu checkmarks without rebuilding menu.
+    // Updating displayMode does not touch context menus (configured solely in options page).
     await mock.adapter.storage.set({ displayMode: DISPLAY_MODES.REPLACE });
-    expect(mock.calls.menuUpdates).toEqual([
-      { id: CONTEXT_MENU_IDS.MODE_BILINGUAL, checked: false },
-      { id: CONTEXT_MENU_IDS.MODE_REPLACE, checked: true },
-    ]);
+    expect(mock.calls.menuUpdates).toEqual([]);
 
     // TEST_CONNECTION runs connectivity test cleanly.
     const ping = await msgHandler({

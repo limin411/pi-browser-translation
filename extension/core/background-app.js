@@ -2,7 +2,6 @@ import { assertBrowserAdapter } from "./adapter.js";
 import { createPiAiTranslator } from "./pi-ai-client.js";
 import {
   DEFAULT_CONFIG,
-  DISPLAY_MODES,
   MESSAGE_TYPES,
   normalizeConfig,
   validateTranslateConfig,
@@ -10,63 +9,16 @@ import {
 import { createTranslatorService } from "./translator-service.js";
 
 export const CONTEXT_MENU_IDS = Object.freeze({
-  ROOT: "pi-trans-root",
   TOGGLE: "pi-trans-toggle",
-  SEP_1: "pi-trans-sep-1",
-  MODE_BILINGUAL: "pi-trans-mode-bilingual",
-  MODE_REPLACE: "pi-trans-mode-replace",
-  SEP_2: "pi-trans-sep-2",
-  OPEN_OPTIONS: "pi-trans-open-options",
 });
 
 const MENU_CONTEXTS = ["page", "selection", "link"];
 
-export function buildMenuItems(config) {
-  const normalized = normalizeConfig(config);
+export function buildMenuItems() {
   return [
     {
-      id: CONTEXT_MENU_IDS.ROOT,
-      title: "Pi 网页翻译",
-      contexts: [...MENU_CONTEXTS],
-    },
-    {
       id: CONTEXT_MENU_IDS.TOGGLE,
-      parentId: CONTEXT_MENU_IDS.ROOT,
-      title: "开启 / 隐藏当前页翻译",
-      contexts: [...MENU_CONTEXTS],
-    },
-    {
-      id: CONTEXT_MENU_IDS.SEP_1,
-      parentId: CONTEXT_MENU_IDS.ROOT,
-      type: "separator",
-      contexts: [...MENU_CONTEXTS],
-    },
-    {
-      id: CONTEXT_MENU_IDS.MODE_BILINGUAL,
-      parentId: CONTEXT_MENU_IDS.ROOT,
-      type: "radio",
-      title: "双语对照",
-      checked: normalized.displayMode !== DISPLAY_MODES.REPLACE,
-      contexts: [...MENU_CONTEXTS],
-    },
-    {
-      id: CONTEXT_MENU_IDS.MODE_REPLACE,
-      parentId: CONTEXT_MENU_IDS.ROOT,
-      type: "radio",
-      title: "仅译文（覆盖原文）",
-      checked: normalized.displayMode === DISPLAY_MODES.REPLACE,
-      contexts: [...MENU_CONTEXTS],
-    },
-    {
-      id: CONTEXT_MENU_IDS.SEP_2,
-      parentId: CONTEXT_MENU_IDS.ROOT,
-      type: "separator",
-      contexts: [...MENU_CONTEXTS],
-    },
-    {
-      id: CONTEXT_MENU_IDS.OPEN_OPTIONS,
-      parentId: CONTEXT_MENU_IDS.ROOT,
-      title: "打开翻译设置…",
+      title: "翻译/原文",
       contexts: [...MENU_CONTEXTS],
     },
   ];
@@ -85,10 +37,7 @@ export function initBackgroundApp(adapter, deps = {}) {
   }
 
   async function setupMenus() {
-    const raw = await adapter.storage.get(DEFAULT_CONFIG);
-    const config = normalizeConfig(raw);
-    await adapter.contextMenus.setup(buildMenuItems(config));
-    return config;
+    await adapter.contextMenus.setup(buildMenuItems());
   }
 
   const offInstalled = adapter.triggers.onInstalledOrStartup(() => setupMenus());
@@ -104,53 +53,10 @@ export function initBackgroundApp(adapter, deps = {}) {
         : info?.menuItemId ?? info?.id ?? info?.menuId;
     const tabId = tab && tab.id !== undefined && tab.id !== null ? tab.id : null;
 
-    if (menuId === CONTEXT_MENU_IDS.TOGGLE) {
-      if (tabId !== null) {
-        await adapter.tabs.sendToTab(tabId, {
-          type: MESSAGE_TYPES.TOGGLE_TRANSLATE,
-        });
-      }
-      return;
-    }
-
-    if (
-      menuId === CONTEXT_MENU_IDS.MODE_BILINGUAL ||
-      menuId === CONTEXT_MENU_IDS.MODE_REPLACE
-    ) {
-      const displayMode =
-        menuId === CONTEXT_MENU_IDS.MODE_REPLACE
-          ? DISPLAY_MODES.REPLACE
-          : DISPLAY_MODES.BILINGUAL;
-      await adapter.storage.set({ displayMode });
-      if (tabId !== null) {
-        await adapter.tabs.sendToTab(tabId, {
-          type: MESSAGE_TYPES.SET_DISPLAY_MODE,
-          displayMode,
-          ensureEnabled: true,
-        });
-      }
-      return;
-    }
-
-    if (menuId === CONTEXT_MENU_IDS.OPEN_OPTIONS) {
-      await adapter.ui.openOptionsPage();
-    }
-  });
-
-  const offStorageChanged = adapter.storage.onChanged(async (changes) => {
-    if (!changes || typeof changes !== "object") return;
-    if (Object.prototype.hasOwnProperty.call(changes, "displayMode")) {
-      const next = normalizeConfig({
-        displayMode: changes.displayMode?.newValue,
-      }).displayMode;
-      await Promise.all([
-        adapter.contextMenus.update(CONTEXT_MENU_IDS.MODE_BILINGUAL, {
-          checked: next !== DISPLAY_MODES.REPLACE,
-        }),
-        adapter.contextMenus.update(CONTEXT_MENU_IDS.MODE_REPLACE, {
-          checked: next === DISPLAY_MODES.REPLACE,
-        }),
-      ]);
+    if (menuId === CONTEXT_MENU_IDS.TOGGLE && tabId !== null) {
+      await adapter.tabs.sendToTab(tabId, {
+        type: MESSAGE_TYPES.TOGGLE_TRANSLATE,
+      });
     }
   });
 
@@ -211,7 +117,6 @@ export function initBackgroundApp(adapter, deps = {}) {
     offInstalled,
     offAction,
     offMenuClicked,
-    offStorageChanged,
     offMessage,
   ].filter((fn) => typeof fn === "function");
 
