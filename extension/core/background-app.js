@@ -51,9 +51,32 @@ export function initBackgroundApp(adapter, deps = {}) {
     return serviceInstance;
   }
 
+  const hasStorageOnChanged = typeof adapter.storage.onChanged === "function";
+  let cachedRawConfig = null;
+
+  async function getRawConfig() {
+    if (hasStorageOnChanged && cachedRawConfig !== null) {
+      return cachedRawConfig;
+    }
+    const raw = await adapter.storage.get(DEFAULT_CONFIG);
+    if (hasStorageOnChanged) {
+      cachedRawConfig =
+        raw && typeof raw === "object" ? { ...raw } : { ...DEFAULT_CONFIG };
+      return cachedRawConfig;
+    }
+    return raw;
+  }
+
+  async function resolveValidatedTranslateContext() {
+    const raw = await getRawConfig();
+    const locale = resolveUiLocale(normalizeConfig(raw).targetLang);
+    const validation = validateTranslateConfig(raw, { locale });
+    return { raw, locale, validation };
+  }
+
   async function readConfiguredLocale() {
     try {
-      const raw = await adapter.storage.get(DEFAULT_CONFIG);
+      const raw = await getRawConfig();
       return resolveUiLocale(normalizeConfig(raw).targetLang);
     } catch {
       return DEFAULT_UI_LOCALE;
@@ -97,16 +120,20 @@ export function initBackgroundApp(adapter, deps = {}) {
     setupMenus(),
   );
 
-  const offStorage =
-    typeof adapter.storage.onChanged === "function"
-      ? adapter.storage.onChanged((changes) => {
-          if (!changes || typeof changes !== "object") return;
-          if (Object.hasOwn(changes, "targetLang")) {
-            const nextLocale = resolveUiLocale(changes.targetLang?.newValue);
-            void syncChromeUiLocale(nextLocale);
-          }
-        })
-      : null;
+  const offStorage = hasStorageOnChanged
+    ? adapter.storage.onChanged((changes) => {
+        if (!changes || typeof changes !== "object") return;
+        if (
+          Object.keys(changes).some((key) => Object.hasOwn(DEFAULT_CONFIG, key))
+        ) {
+          cachedRawConfig = null;
+        }
+        if (Object.hasOwn(changes, "targetLang")) {
+          const nextLocale = resolveUiLocale(changes.targetLang?.newValue);
+          void syncChromeUiLocale(nextLocale);
+        }
+      })
+    : null;
 
   const offAction = adapter.triggers.onActionClicked(() =>
     adapter.ui.openOptionsPage(),
@@ -136,12 +163,9 @@ export function initBackgroundApp(adapter, deps = {}) {
       const type = message?.type;
 
       if (type === MESSAGE_TYPES.TRANSLATE_BATCH) {
-        const raw = await adapter.storage.get(DEFAULT_CONFIG);
-        const resolvedLocale = resolveUiLocale(normalizeConfig(raw).targetLang);
+        const { locale: resolvedLocale, validation } =
+          await resolveValidatedTranslateContext();
         errorLocale = resolvedLocale;
-        const validation = validateTranslateConfig(raw, {
-          locale: resolvedLocale,
-        });
         if (!validation.ok) {
           return {
             ok: false,
@@ -158,12 +182,9 @@ export function initBackgroundApp(adapter, deps = {}) {
       }
 
       if (type === MESSAGE_TYPES.CACHE_LOOKUP) {
-        const raw = await adapter.storage.get(DEFAULT_CONFIG);
-        const resolvedLocale = resolveUiLocale(normalizeConfig(raw).targetLang);
+        const { locale: resolvedLocale, validation } =
+          await resolveValidatedTranslateContext();
         errorLocale = resolvedLocale;
-        const validation = validateTranslateConfig(raw, {
-          locale: resolvedLocale,
-        });
         if (!validation.ok) {
           return {
             ok: false,
@@ -188,7 +209,7 @@ export function initBackgroundApp(adapter, deps = {}) {
       }
 
       if (type === MESSAGE_TYPES.TEST_CONNECTION) {
-        const raw = await adapter.storage.get(DEFAULT_CONFIG);
+        const raw = await getRawConfig();
         const config = normalizeConfig(raw);
         const targetLang =
           typeof message?.targetLang === "string" && message.targetLang.trim()
@@ -206,7 +227,7 @@ export function initBackgroundApp(adapter, deps = {}) {
       }
 
       if (type === MESSAGE_TYPES.LIST_MODELS) {
-        const raw = await adapter.storage.get(DEFAULT_CONFIG);
+        const raw = await getRawConfig();
         const config = normalizeConfig(raw);
         const targetLang =
           typeof message?.targetLang === "string" && message.targetLang.trim()
@@ -299,12 +320,10 @@ export function initBackgroundApp(adapter, deps = {}) {
 
             let resolvedLocale = DEFAULT_UI_LOCALE;
             try {
-              const raw = await adapter.storage.get(DEFAULT_CONFIG);
+              const ctx = await resolveValidatedTranslateContext();
               if (disconnected) return;
-              resolvedLocale = resolveUiLocale(normalizeConfig(raw).targetLang);
-              const validation = validateTranslateConfig(raw, {
-                locale: resolvedLocale,
-              });
+              resolvedLocale = ctx.locale;
+              const validation = ctx.validation;
               if (!validation.ok) {
                 safePost({
                   requestId,

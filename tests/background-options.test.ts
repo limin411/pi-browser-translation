@@ -110,15 +110,46 @@ describe("background-app & options-app offline tests", () => {
     expect(ping.sample).toBe("[deepseek-flash] Hello, world!");
 
     // Clearing config blocks translation with MODEL_NOT_CONFIGURED.
-    mock.store.provider = "";
-    mock.store.model = "";
-    mock.store.apiKey = "";
-    mock.store.baseUrl = "";
+    await mock.adapter.storage.set({
+      provider: "",
+      model: "",
+      apiKey: "",
+      baseUrl: "",
+    });
     const blocked = await msgHandler({
       type: MESSAGE_TYPES.TRANSLATE_BATCH,
       texts: ["Blocked"],
     });
     expect(blocked).toMatchObject({ ok: false, code: "MODEL_NOT_CONFIGURED" });
+
+    // Consecutive reads reuse cached config until storage.onChanged fires.
+    await mock.adapter.storage.set({
+      provider: "deepseek",
+      model: "deepseek-flash",
+      apiKey: "sk-cached",
+      baseUrl: "",
+    });
+    const getsBefore = mock.calls.storageGet.length;
+    await msgHandler({
+      type: MESSAGE_TYPES.TRANSLATE_BATCH,
+      texts: ["Cache check 1"],
+    });
+    await msgHandler({
+      type: MESSAGE_TYPES.CACHE_LOOKUP,
+      texts: ["Cache check 1"],
+    });
+    await msgHandler({
+      type: MESSAGE_TYPES.TRANSLATE_BATCH,
+      texts: ["Cache check 2"],
+    });
+    expect(mock.calls.storageGet.length - getsBefore).toBe(1);
+
+    await mock.adapter.storage.set({ model: "deepseek-v3" });
+    await msgHandler({
+      type: MESSAGE_TYPES.TRANSLATE_BATCH,
+      texts: ["Cache check 3"],
+    });
+    expect(mock.calls.storageGet.length - getsBefore).toBe(2);
 
     background.destroy();
   });

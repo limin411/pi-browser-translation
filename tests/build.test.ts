@@ -228,6 +228,12 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
       expect(contentJs).not.toContain("onActionClicked");
       expect(contentJs).not.toContain("apiKey");
 
+      // options.js must ship only the slimmed browser-compatible catalog snapshot.
+      const optionsJs = readFileSync(path.join(outDir, "options.js"), "utf8");
+      expect(Buffer.byteLength(optionsJs, "utf8")).toBeLessThan(350_000);
+      expect(optionsJs).not.toContain("amazon-bedrock");
+      expect(optionsJs).not.toContain("openai-codex");
+
       // background.js must have zero static node: imports.
       const backgroundJs = readFileSync(
         path.join(outDir, "background.js"),

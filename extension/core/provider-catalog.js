@@ -1,32 +1,16 @@
-import { clampThinkingLevel } from "@earendil-works/pi-ai/models";
-import {
-  getBuiltinModelDataGeneratedAt,
-  getBuiltinModels,
-  getBuiltinProviders,
-} from "@earendil-works/pi-ai/providers/all";
 import { CUSTOM_PROVIDERS } from "./protocol.js";
+import {
+  isUnsupportedBrowserProvider,
+  loadBuiltinCatalogSnapshot,
+  resolveLowestThinkingLevel,
+  UNSUPPORTED_BROWSER_PROVIDERS,
+} from "./provider-catalog-source.js";
 
-/**
- * Official @earendil-works/pi-ai built-in providers that cannot run cleanly in a
- * Chrome MV3 browser extension using a single API key (+ optional Base URL).
- *
- * Every other official provider with API-key auth and chat models is imported
- * automatically from `@earendil-works/pi-ai/providers/all`.
- */
-export const UNSUPPORTED_BROWSER_PROVIDERS = Object.freeze({
-  "amazon-bedrock":
-    "Requires AWS SDK SigV4 / IAM credentials (non-browser auth flow)",
-  "cloudflare-ai-gateway":
-    "Requires cf-aig-authorization header and separate account/gateway IDs across mixed sub-paths",
-  "google-ai-ultra":
-    "Requires dedicated host Google OAuth client (google-interactions)",
-  "openai-codex": "OAuth-only ChatGPT subscription (no API key auth)",
-  typesafe: "Classifier-only provider (0 chat models)",
-});
-
-export function isUnsupportedBrowserProvider(providerId) {
-  return Object.hasOwn(UNSUPPORTED_BROWSER_PROVIDERS, String(providerId ?? ""));
-}
+export {
+  isUnsupportedBrowserProvider,
+  resolveLowestThinkingLevel,
+  UNSUPPORTED_BROWSER_PROVIDERS,
+};
 
 /**
  * Optional display metadata (grouping, friendly labels, Base URL hints, and sort order)
@@ -322,8 +306,6 @@ const PROVIDER_DISPLAY_META = Object.freeze({
   },
 });
 
-const TEMPLATE_URL_PATTERN = /\{[^}]+\}/;
-
 const GROUP_SORT_ORDER = Object.freeze({
   "builtin-cn": 0,
   "builtin-global": 1,
@@ -349,82 +331,31 @@ function formatProviderTitle(providerId) {
     .join(" ");
 }
 
-export function resolveLowestThinkingLevel(model) {
-  if (!model?.reasoning) return "off";
-  try {
-    return clampThinkingLevel(model, "off");
-  } catch {
-    return "off";
-  }
-}
-
-function summarizeModels(modelList) {
-  const list = Array.isArray(modelList)
-    ? modelList
-    : Object.values(modelList ?? {});
-  return list
-    .filter(
-      (entry) => entry && typeof entry.id === "string" && entry.id.length > 0,
-    )
-    .map((entry) =>
-      Object.freeze({
-        id: entry.id,
-        name: entry.name || entry.id,
-        api: entry.api,
-        baseUrl: entry.baseUrl || "",
-        contextWindow: entry.contextWindow ?? 0,
-        maxTokens: entry.maxTokens ?? 0,
-        reasoning: Boolean(entry.reasoning),
-        lowestThinkingLevel: resolveLowestThinkingLevel(entry),
-      }),
-    )
-    .sort((a, b) => a.id.localeCompare(b.id));
-}
-
-function pickDefaultApi(models) {
-  const preferred = [
-    "openai-completions",
-    "openai-responses",
-    "anthropic-messages",
-    "google-generative-ai",
-  ];
-  for (const api of preferred) {
-    if (models.some((model) => model.api === api)) {
-      return api;
-    }
-  }
-  return models[0]?.api || "openai-completions";
-}
-
-function pickConcreteBaseUrl(models, preferredApi) {
-  const preferredModel = models.find(
-    (model) =>
-      model.api === preferredApi &&
-      model.baseUrl &&
-      !TEMPLATE_URL_PATTERN.test(model.baseUrl),
-  );
-  if (preferredModel) return preferredModel.baseUrl;
-  const anyConcrete = models.find(
-    (model) => model.baseUrl && !TEMPLATE_URL_PATTERN.test(model.baseUrl),
-  );
-  return anyConcrete?.baseUrl || "";
-}
+const BUILTIN_SNAPSHOT = loadBuiltinCatalogSnapshot();
 
 function buildOfficialBuiltinEntries() {
   const entries = [];
-  for (const providerId of getBuiltinProviders()) {
-    if (isUnsupportedBrowserProvider(providerId)) continue;
-    const rawModels = getBuiltinModels(providerId);
-    const models = summarizeModels(rawModels);
+  for (const snapshotProvider of BUILTIN_SNAPSHOT.providers) {
+    const providerId = snapshotProvider.id;
+    const models = (snapshotProvider.models || []).map((entry) =>
+      Object.freeze({
+        id: entry.id,
+        name: entry.name || entry.id,
+        ...(entry.api ? { api: entry.api } : {}),
+        contextWindow: entry.contextWindow ?? 0,
+        reasoning: Boolean(entry.reasoning),
+        lowestThinkingLevel: entry.lowestThinkingLevel || "off",
+      }),
+    );
     if (models.length === 0) continue;
 
     const meta = PROVIDER_DISPLAY_META[providerId];
-    const resolvedApi = meta?.defaultApi || pickDefaultApi(models);
-    const inferredBaseUrl = pickConcreteBaseUrl(models, resolvedApi);
+    const resolvedApi =
+      meta?.defaultApi || snapshotProvider.defaultApi || "openai-completions";
     const resolvedBaseUrl =
       meta && Object.hasOwn(meta, "defaultBaseUrl")
         ? meta.defaultBaseUrl
-        : inferredBaseUrl;
+        : snapshotProvider.defaultBaseUrl || "";
     const requiresBaseUrl =
       meta && typeof meta.requiresBaseUrl === "boolean"
         ? meta.requiresBaseUrl
@@ -464,14 +395,11 @@ function buildOfficialBuiltinEntries() {
   return entries.map((item) => item.entry);
 }
 
-const RAW_GENERATED_AT = (() => {
-  try {
-    const ts = getBuiltinModelDataGeneratedAt();
-    return typeof ts === "number" && Number.isFinite(ts) ? ts : null;
-  } catch {
-    return null;
-  }
-})();
+const RAW_GENERATED_AT =
+  typeof BUILTIN_SNAPSHOT.generatedAt === "number" &&
+  Number.isFinite(BUILTIN_SNAPSHOT.generatedAt)
+    ? BUILTIN_SNAPSHOT.generatedAt
+    : null;
 
 export const BUILTIN_CATALOG_GENERATED_AT = RAW_GENERATED_AT;
 export const BUILTIN_CATALOG_DATE = RAW_GENERATED_AT

@@ -8,6 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
+import { loadBuiltinCatalogSnapshot } from "../extension/core/provider-catalog-source.js";
 
 export const SUPPORTED_TARGETS = ["chrome"] as const;
 export type ExtensionTarget = (typeof SUPPORTED_TARGETS)[number];
@@ -108,6 +109,68 @@ export async function buildExtension(
     { file: "options.js", format: "esm", minify: true },
   ];
 
+  const slimCatalogPlugin: Bun.BunPlugin = {
+    name: "slim-provider-catalog-source",
+    setup(build) {
+      build.onLoad({ filter: /provider-catalog-source\.js$/ }, () => {
+        const snapshot = loadBuiltinCatalogSnapshot() as {
+          generatedAt: number | null;
+          providers: Array<{
+            id: string;
+            defaultApi: string;
+            defaultBaseUrl: string;
+            models: Array<{
+              id: string;
+              name: string;
+              contextWindow?: number;
+              reasoning?: boolean;
+              lowestThinkingLevel?: string;
+            }>;
+          }>;
+        };
+        const packedProviders = snapshot.providers.map((p) => [
+          p.id,
+          p.defaultApi,
+          p.defaultBaseUrl,
+          p.models.map((m) => [
+            m.id,
+            m.name === m.id ? "" : m.name,
+            m.contextWindow || 0,
+            m.reasoning ? 1 : 0,
+            m.lowestThinkingLevel === "off" ? "" : m.lowestThinkingLevel,
+          ]),
+        ]);
+        const contents = [
+          "export const UNSUPPORTED_BROWSER_PROVIDERS = Object.freeze({});",
+          "export function isUnsupportedBrowserProvider() { return false; }",
+          "export function resolveLowestThinkingLevel(model) {",
+          '  if (!model || !model.reasoning) return "off";',
+          '  return model.lowestThinkingLevel || "off";',
+          "}",
+          `const GENERATED_AT = ${JSON.stringify(snapshot.generatedAt)};`,
+          `const PACKED = ${JSON.stringify(packedProviders)};`,
+          "const SNAPSHOT = {",
+          "  generatedAt: GENERATED_AT,",
+          "  providers: PACKED.map(([id, defaultApi, defaultBaseUrl, models]) => ({",
+          "    id,",
+          "    defaultApi,",
+          "    defaultBaseUrl,",
+          "    models: models.map(([mid, name, contextWindow, reasoning, lvl]) => ({",
+          "      id: mid,",
+          "      name: name || mid,",
+          "      contextWindow,",
+          "      reasoning: Boolean(reasoning),",
+          '      lowestThinkingLevel: lvl || "off",',
+          "    })),",
+          "  })),",
+          "};",
+          "export function loadBuiltinCatalogSnapshot() { return SNAPSHOT; }",
+        ].join("\n");
+        return { contents, loader: "js" };
+      });
+    },
+  };
+
   for (const spec of bundleSpecs) {
     const entry = path.join(adapterDir, spec.file);
     const result = await Bun.build({
@@ -117,6 +180,7 @@ export async function buildExtension(
       target: "browser",
       minify: spec.minify,
       naming: spec.file,
+      ...(spec.file === "options.js" ? { plugins: [slimCatalogPlugin] } : {}),
     });
     if (!result.success) {
       throw new Error(

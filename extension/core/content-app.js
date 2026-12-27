@@ -26,6 +26,28 @@ import {
   showErrorBanner,
 } from "./renderer.js";
 
+const EXTENSION_OWNED_SELECTOR =
+  ".pi-trans-node, .pi-trans-error-banner, .pi-trans-selection-popover, #pi-pure-trans-style";
+
+function isExtensionOwnedNode(node) {
+  if (!node) return false;
+  const el = node.nodeType === 3 ? node.parentElement : node;
+  if (!el) return false;
+  if (
+    typeof el.matches === "function" &&
+    el.matches(EXTENSION_OWNED_SELECTOR)
+  ) {
+    return true;
+  }
+  if (
+    typeof el.closest === "function" &&
+    el.closest(EXTENSION_OWNED_SELECTOR)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 function isElementInViewport(element, doc) {
   if (!element || typeof element.getBoundingClientRect !== "function") {
     return false;
@@ -56,6 +78,8 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   let intersectionObserver = null;
   let mutationObserver = null;
   let mutationTimer = null;
+  let mutationFullScanPending = false;
+  const pendingMutationRoots = new Set();
   let observedElements = new Set();
   let initSettled = false;
 
@@ -205,6 +229,8 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       clearTimeout(mutationTimer);
       mutationTimer = null;
     }
+    pendingMutationRoots.clear();
+    mutationFullScanPending = false;
     if (intersectionObserver) {
       try {
         intersectionObserver.disconnect?.();
@@ -224,6 +250,16 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     observedElements = new Set();
   }
 
+  function unobserveElement(element) {
+    if (!element) return;
+    observedElements.delete(element);
+    try {
+      intersectionObserver?.unobserve?.(element);
+    } catch {
+      // Ignore unobserve failures.
+    }
+  }
+
   function enqueueIfEligible(element, priority = "normal") {
     if (!enabled || !element) return false;
     if (
@@ -238,13 +274,15 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     return batchQueue.enqueueElement(element, text, { priority });
   }
 
-  function scanDocument() {
-    if (!enabled || !doc || typeof doc.querySelectorAll !== "function") return;
-    const elements = doc.querySelectorAll(TRANSLATE_SELECTOR);
+  function scanElements(elements) {
+    if (!enabled || !elements) return;
     const highFallback = [];
     const normalFallback = [];
     for (const element of elements) {
       if (!element) continue;
+      if (observedElements.has(element)) continue;
+      const transState = element.getAttribute?.("data-pi-trans-state");
+      if (transState === "pending" || transState === "done") continue;
       if (
         !shouldTranslateElement(element, {
           targetLang: currentTargetLang,
@@ -253,15 +291,14 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
         continue;
       }
       if (intersectionObserver) {
-        if (!observedElements.has(element)) {
-          observedElements.add(element);
-          try {
-            intersectionObserver.observe?.(element);
-          } catch {
-            // Fall back to immediate enqueue if observing fails.
-            if (isElementInViewport(element, doc)) highFallback.push(element);
-            else normalFallback.push(element);
-          }
+        observedElements.add(element);
+        try {
+          intersectionObserver.observe?.(element);
+        } catch {
+          observedElements.delete(element);
+          // Fall back to immediate enqueue if observing fails.
+          if (isElementInViewport(element, doc)) highFallback.push(element);
+          else normalFallback.push(element);
         }
       } else {
         if (isElementInViewport(element, doc)) highFallback.push(element);
@@ -278,6 +315,30 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
         priority: "normal",
       });
     }
+  }
+
+  function scanSubtree(root) {
+    if (!enabled || !root) return;
+    if (root.isConnected === false) return;
+    if (isExtensionOwnedNode(root)) return;
+    const candidates = [];
+    if (
+      typeof root.matches === "function" &&
+      root.matches(TRANSLATE_SELECTOR)
+    ) {
+      candidates.push(root);
+    }
+    if (typeof root.querySelectorAll === "function") {
+      for (const el of root.querySelectorAll(TRANSLATE_SELECTOR)) {
+        candidates.push(el);
+      }
+    }
+    scanElements(candidates);
+  }
+
+  function scanDocument() {
+    if (!enabled || !doc || typeof doc.querySelectorAll !== "function") return;
+    scanElements(doc.querySelectorAll(TRANSLATE_SELECTOR));
   }
 
   function startObservers() {
@@ -307,6 +368,13 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
             for (const entry of entries || []) {
               if (entry && entry.isIntersecting === false) continue;
               const target = entry?.target ?? entry;
+              if (!target) continue;
+              if (!enabled) continue;
+              const transState = target.getAttribute?.("data-pi-trans-state");
+              if (transState === "pending" || transState === "done") {
+                unobserveElement(target);
+                continue;
+              }
               const rect = entry?.boundingClientRect;
               const inViewport =
                 rect && viewHeight > 0
@@ -317,9 +385,11 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
             }
             for (const target of highTargets) {
               enqueueIfEligible(target, "high");
+              unobserveElement(target);
             }
             for (const target of normalTargets) {
               enqueueIfEligible(target, "normal");
+              unobserveElement(target);
             }
           },
           { rootMargin: INTERSECTION_ROOT_MARGIN },
@@ -331,12 +401,72 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
 
     if (!mutationObserver && typeof MutationObserverCtor === "function") {
       try {
-        mutationObserver = new MutationObserverCtor(() => {
+        mutationObserver = new MutationObserverCtor((records) => {
           if (!enabled) return;
+          if (!Array.isArray(records)) {
+            mutationFullScanPending = true;
+          } else {
+            let sawRelevant = false;
+            for (const record of records) {
+              if (!record) continue;
+              if (record.type === "characterData") {
+                if (
+                  !isExtensionOwnedNode(record.target) &&
+                  record.target?.parentElement
+                ) {
+                  pendingMutationRoots.add(record.target.parentElement);
+                  sawRelevant = true;
+                }
+                continue;
+              }
+              const added = Array.from(record.addedNodes ?? []);
+              const removed = Array.from(record.removedNodes ?? []);
+              if (added.length === 0 && removed.length === 0) continue;
+              let hasExternalNode = false;
+              for (const node of added) {
+                if (!node || isExtensionOwnedNode(node)) continue;
+                hasExternalNode = true;
+                if (node.nodeType === 3) {
+                  if (record.target && !isExtensionOwnedNode(record.target)) {
+                    pendingMutationRoots.add(record.target);
+                  }
+                } else if (node.nodeType !== 8) {
+                  pendingMutationRoots.add(node);
+                }
+              }
+              if (!hasExternalNode) {
+                for (const node of removed) {
+                  if (node && !isExtensionOwnedNode(node)) {
+                    hasExternalNode = true;
+                    break;
+                  }
+                }
+              }
+              if (hasExternalNode) {
+                sawRelevant = true;
+                if (record.target && !isExtensionOwnedNode(record.target)) {
+                  pendingMutationRoots.add(record.target);
+                }
+              }
+            }
+            if (!sawRelevant && !mutationFullScanPending) return;
+          }
+
           if (mutationTimer !== null) clearTimeout(mutationTimer);
           mutationTimer = setTimeout(() => {
             mutationTimer = null;
-            if (enabled) scanDocument();
+            if (!enabled) return;
+            const fullScan = mutationFullScanPending;
+            const roots = Array.from(pendingMutationRoots);
+            mutationFullScanPending = false;
+            pendingMutationRoots.clear();
+            if (fullScan) {
+              scanDocument();
+            } else {
+              for (const root of roots) {
+                scanSubtree(root);
+              }
+            }
           }, MUTATION_DEBOUNCE_MS);
         });
         const target = doc?.body || doc?.documentElement;
