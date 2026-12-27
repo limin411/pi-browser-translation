@@ -24,9 +24,22 @@
 
 ## 미리보기
 
-| 번역문 전용 웹 읽기 | 간결한 단일 열 설정 페이지 |
+| 번역문 전용 웹 읽기 | 학습 모드 및 음성 읽기 |
 | :---: | :---: |
-| ![웹 번역 미리보기](assets/screenshots/bilingual-preview.png) | ![Pi Browser Translation 설정 페이지](assets/screenshots/options-en.png) |
+| ![번역문 전용 웹 읽기 미리보기](assets/screenshots/translation-preview.png) | ![학습 모드 팝오버 및 음성 읽기 표시줄](assets/screenshots/study-popover-en.png) |
+
+| 6탭 설정 페이지 · 모델 | 최근 7일 토큰 사용량 |
+| :---: | :---: |
+| ![Pi Browser Translation 설정 페이지](assets/screenshots/options-en.png) | ![로컬 최근 7일 토큰 사용량 통계](assets/screenshots/options-usage-en.png) |
+
+<details>
+<summary>추가 설정 화면 보기: 음성 읽기(TTS) 및 사용자 지정 단축키</summary>
+
+| 음성 읽기(TTS) | 사용자 지정 단축키 |
+| :---: | :---: |
+| ![음성 읽기 TTS 설정 탭](assets/screenshots/options-tts-en.png) | ![사용자 지정 단축키 설정 탭](assets/screenshots/options-shortcuts-en.png) |
+
+</details>
 
 ## 주요 기능
 
@@ -39,7 +52,7 @@
 - **독립 선택 읽기(TTS)**: 전용 **음성 읽기** 탭에서 임의의 OpenAI `/v1/audio/speech` 클라우드/로컬 서버를 지원하며(OS·브라우저 `speechSynthesis` 미사용), 현재 모델 URL/Key 복사, **음성 테스트**, Web Audio(`AudioContext`) 메모리 재생, 150개 IndexedDB 오디오 캐시, 우클릭 **선택한 텍스트 읽기**(최대 2,000자), 우하단 상태/중지 바를 제공합니다.
 - **사용자 지정 단축키**: 전용 **단축키** 탭에서 **전체 페이지 번역 / 원문**(기본 `Alt+P` / macOS `Option+P`, 선택 불필요), **선택한 텍스트 번역**(기본 `Alt+T` / macOS `Option+T`), **선택한 텍스트 읽기**(기본 `Alt+S` / macOS `Option+S`)를 설정 화면에서 직접 기록해 읽기 활성화 시 Chrome 하위 메뉴를 우회할 수 있습니다. 물리 `e.code` 매칭(macOS `Option` 호환), 입력란/편집기 및(선택 기능의) 빈 선택 자동 무시, 3개 항목 중복 차단 및 플랫폼별 브라우저/OS 예약 키 차단(`Cmd/Ctrl + C/V/X/A/Z/T/W/N/Q/R/L/F/P/S`, `F5/F11/F12`, `Alt+F4` 등)을 지원합니다.
 - **최근 7일 로컬 토큰 사용량 통계**: 전용 `사용량` 탭에서 실제 번역 요청의 토큰 소비량(총합, 입력, 출력, 요청 수, 프롬프트 캐시 읽기 메모, 일별 추이 막대)을 `chrome.storage.local`에만 저장·표시하며 원클릭 초기화가 가능합니다(캐시 적중 0, 연결 테스트 제외).
-- **병렬 스트리밍·영구 캐시·경량 번들**: 메모리 `LRUCache(2000)` + 5,000건 IndexedDB 영구 캐시(`provider + model + baseUrl + targetLang + text` 격리), 중복 요청 병합, `Semaphore(4)`, 뷰포트 우선 배치, JSONL 스트리밍, 증분 Mutation 스캔, 백그라운드 설정 캐시, 빌드 시 카탈로그 경량화(`options.js` < 350 KB, 약 335 KB).
+- **병렬 스트리밍·영구 캐시·경량 번들**: 메모리 `LRUCache(2000)` + 5,000건 IndexedDB 영구 캐시(`provider + model + baseUrl + targetLang + text` 격리), 중복 요청 병합, `Semaphore(4)`, 뷰포트 우선 배치, JSONL 스트리밍, 증분 Mutation 스캔, 백그라운드 설정 캐시에 더해 엄격한 경량 번들 한도를 적용합니다(`content.js < 100 KB` 비압축 IIFE, `options.js < 350 KB` 경량 카탈로그 스냅샷, 기존 1.24 MB).
 - **8개 언어 전체 현지화 및 보안 설계**: `zh-CN`, `zh-TW`, `en`, `ja`, `ko`, `fr`, `ru`, `hi` 지원. API 키는 브라우저 로컬에만 저장되고 오류에서 자동 마스킹되며, 모든 번역 및 팝오버는 `textContent`로만 렌더링됩니다(`innerHTML` 제로). 자세한 내용은 [PRIVACY.md](PRIVACY.md) 참고.
 
 ## 빠른 시작
@@ -65,14 +78,23 @@ bun run build:chrome
 2. **압축해제된 확장 프로그램을 로드합니다**를 눌러 `dist/chrome/`을 선택합니다.
 3. 재빌드 후에는 확장 프로그램을 새로고침하고 **열려 있는 대상 탭도 새로고침**하세요.
 
+### AI 모델 설정
+
+1. Chrome 툴바의 **Pi Browser Translation** 아이콘을 눌러 설정 페이지(`모델 설정` / `번역 환경` / `음성 읽기` / `단축키` / `사용량` / `사용 및 개인정보`)를 엽니다.
+2. 공급자와 모델을 선택하고(`최신 모델 불러오기`로 신규·로컬 모델 조회 가능) API 키를 입력합니다(로컬 커스텀 및 OpenRouter 공개 목록은 비워둘 수 있음).
+3. `연결 테스트`로 지연 시간과 최소 사고 단계를 확인한 뒤 `설정 저장`을 클릭합니다.
+
 ## 일상 사용법
 
-- **전체 페이지 토글**: 빈 공간이나 링크에서 우클릭 **`번역 / 원문`** 또는 단축키(기본 `Alt+P` / macOS `Option+P`, 선택 불필요). 다시 실행하면 캐시를 유지하며 0ms 복원합니다.
-- **선택 번역**: 단어나 문장을 드래그해 우클릭 **`선택한 텍스트 번역`** 또는 단축키(기본 `Alt+T` / macOS `Option+T`)로 드래그 가능한 팝오버를 엽니다(**닫기** 또는 `Esc`로 닫기).
-- **선택 읽기**: **음성 읽기** 탭에서 OpenAI `/v1/audio/speech` 엔드포인트를 설정한 뒤 텍스트를 선택해 우클릭 **`선택한 텍스트 읽기`** 또는 단축키(기본 `Alt+S` / macOS `Option+S`)를 누릅니다. 우하단 바 또는 `Esc`로 중지합니다.
-- **설정 및 사용량**: 툴바 아이콘으로 설정을 열어 대상 언어, 빠른/학습 모드, 단축키, 캐시 비우기, 7일 토큰 사용량을 관리합니다.
+| 기능 | 우클릭 메뉴 | 기본 단축키 | 설명 |
+| --- | --- | --- | --- |
+| **전체 페이지 번역 / 원문** | **`번역 / 원문`** (빈 공간/링크) | `Alt+P` / macOS `Option+P` | 선택 불필요. 다시 실행하면 캐시를 유지한 채 0ms 복원 |
+| **선택한 텍스트 번역** | **`선택한 텍스트 번역`** | `Alt+T` / macOS `Option+T` | 드래그 가능한 팝오버 표시(**닫기** 또는 `Esc`로 닫기) |
+| **선택한 텍스트 읽기** | **`선택한 텍스트 읽기`** | `Alt+S` / macOS `Option+S` | **음성 읽기** 탭에서 OpenAI `/v1/audio/speech` 설정 시 사용 가능. 우하단 바 또는 `Esc`로 중지 |
 
-내장 보호: 본문 요소, `dt`/`summary`/`caption`/`legend`, 짧은 제목·표 헤더(문자 포함 2자 이상), 일반 표(파일 트리·그리드·상대 시간 제외), SPA 리프 `div`/`span`/`article`/`section`(12자 이상), Hacker News 제목, 혼합 컨테이너, 오픈 Shadow DOM, 제자리 텍스트 변경(`characterData`)을 지원합니다. 코드·SVG·숨김 요소·동일 언어 문단을 건너뛰며 3,000자 초과는 문장 경계에서 무손실 분할합니다. 치명적 오류 시 배너와 함께 대기열을 즉시 중지합니다.
+- **설정 및 사용량**: 툴바 아이콘으로 설정을 열어 대상 언어, 빠른/학습 모드, 페이지·선택 단축키, 캐시 비우기, 7일 토큰 사용량을 관리합니다.
+
+내장 보호: 본문 요소, `dt`/`summary`/`caption`/`legend`, 짧은 제목·표 헤더(문자 포함 2자 이상), 일반 표(파일 트리·그리드·상대 시간 제외), SPA 리프 `div`/`span`/`article`/`section`(12자 이상), Hacker News 제목, 혼합 컨테이너, 오픈 Shadow DOM, 제자리 텍스트 변경(`characterData`)을 지원합니다. 레이아웃 보존과 토큰 절약을 위해 내비게이션(`<nav>`), 푸터(`<footer>`), 브레드크럼/페이지네이션, 버튼/컨트롤, 코드·SVG·숨김 요소·동일 언어 문단은 의도적으로 건너뛰며 3,000자 초과는 문장 경계에서 무손실 분할합니다. 치명적 오류 시 배너와 함께 대기열을 즉시 중지합니다.
 
 ## 카탈로그 점검 및 자동화
 

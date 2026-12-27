@@ -24,9 +24,22 @@
 
 ## Aperçu
 
-| Lecture en traduction seule | Paramètres épurés sur une colonne |
+| Lecture en traduction seule | Mode étude et lecture audio |
 | :---: | :---: |
-| ![Aperçu de la traduction web](assets/screenshots/bilingual-preview.png) | ![Page de paramètres Pi Browser Translation](assets/screenshots/options-en.png) |
+| ![Aperçu de lecture en traduction seule](assets/screenshots/translation-preview.png) | ![Fenêtre mode étude et barre de lecture audio](assets/screenshots/study-popover-en.png) |
+
+| Paramètres à 6 onglets · Modèle | Consommation de tokens (7 jours) |
+| :---: | :---: |
+| ![Page de paramètres Pi Browser Translation](assets/screenshots/options-en.png) | ![Statistiques locales de tokens sur 7 jours](assets/screenshots/options-usage-en.png) |
+
+<details>
+<summary>Plus de captures des paramètres : Lecture audio (TTS) et Raccourcis personnalisés</summary>
+
+| Lecture audio (TTS) | Raccourcis clavier personnalisés |
+| :---: | :---: |
+| ![Onglet paramètres lecture audio TTS](assets/screenshots/options-tts-en.png) | ![Onglet paramètres raccourcis clavier](assets/screenshots/options-shortcuts-en.png) |
+
+</details>
 
 ## Fonctionnalités clés
 
@@ -39,7 +52,7 @@
 - **Lecture audio autonome (TTS)** : l’onglet **Lecture audio** est compatible avec tout serveur cloud ou local OpenAI `/v1/audio/speech` (aucune voix système/`speechSynthesis`), avec copie de l’URL/clé IA actuelle, **Tester la voix**, lecture Web Audio en mémoire (`AudioContext`), cache IndexedDB de 150 extraits, action **Lire la sélection** (2 000 caractères max.) et barre d’arrêt en bas à droite.
 - **Raccourcis clavier personnalisés** : l’onglet **Raccourcis** permet d’enregistrer directement vos touches pour **Page entière : Traduire / Original** (`Alt+P` / macOS `Option+P` par défaut, sans sélection), **Traduire la sélection** (`Alt+T` / macOS `Option+T` par défaut) et **Lire la sélection** (`Alt+S` / macOS `Option+S` par défaut) afin de contourner le sous-menu contextuel Chrome lorsque la lecture audio est active. Correspondance par `e.code` physique (compatible `Option` sur macOS), ignoré dans les champs de saisie ou sans sélection (pour les actions de sélection), détection des doublons sur les 3 touches et blocage par plateforme des raccourcis réservés (`Cmd/Ctrl + C/V/X/A/Z/T/W/N/Q/R/L/F/P/S`, `F5/F11/F12`, `Alt+F4`).
 - **Statistiques de tokens sur 7 jours (locales)** : l’onglet **Utilisation** suit de manière glissante sur 7 jours la consommation réelle (total, entrée, sortie, requêtes, note de cache prompt, graphique quotidien) uniquement dans `chrome.storage.local`, avec réinitialisation en un clic (hits de cache = 0, tests de connexion exclus).
-- **Streaming concurrent, cache persistant et bundle allégé** : `LRUCache(2000)` en mémoire + cache IndexedDB de 5 000 entrées (isolé par `fournisseur + modèle + URL + langue + texte`), déduplication en vol, `Semaphore(4)`, priorisation du viewport, streaming JSONL, scan Mutation incrémental, cache de configuration en mémoire et catalogue `options.js` allégé (< 350 Ko, ~335 Ko).
+- **Streaming concurrent, cache persistant et bundle allégé** : `LRUCache(2000)` en mémoire + cache IndexedDB de 5 000 entrées (isolé par `fournisseur + modèle + URL + langue + texte`), déduplication en vol, `Semaphore(4)`, priorisation du viewport, streaming JSONL, scan Mutation incrémental, cache de configuration en mémoire et plafonds de bundle stricts (`content.js < 100 Ko` IIFE non minifié ; `options.js < 350 Ko` catalogue allégé, contre 1,24 Mo auparavant).
 - **Internationalisation complète en 8 langues & confidentialité** : `zh-CN`, `zh-TW`, `en`, `ja`, `ko`, `fr`, `ru`, `hi`. Les clés API restent locales et sont masquées dans les erreurs ; tout rendu utilise exclusivement `textContent` (zéro `innerHTML`). Voir [PRIVACY.md](PRIVACY.md).
 
 ## Démarrage rapide
@@ -65,14 +78,23 @@ bun run build:chrome
 2. Cliquez sur **Charger l’extension non empaquetée** et sélectionnez `dist/chrome/`.
 3. Après une recompilation, actualisez l’extension et **rechargez les onglets ouverts**.
 
+### Configurer votre modèle IA
+
+1. Cliquez sur l’icône **Pi Browser Translation** dans la barre d’outils Chrome pour ouvrir les paramètres (`Modèle` / `Préférences` / `Lecture audio` / `Raccourcis` / `Utilisation` / `Guide & vie privée`).
+2. Choisissez un fournisseur et un modèle (**Actualiser les modèles** pour découvrir les modèles récents ou locaux), puis saisissez votre clé API (facultative pour les points de terminaison locaux ou la liste publique OpenRouter).
+3. Cliquez sur **Tester la connexion** pour vérifier la latence et le niveau de réflexion minimal, puis sur **Enregistrer**.
+
 ## Utilisation quotidienne
 
-- **Page entière** : clic droit sur la page → **`Traduire / Original`** ou raccourci (`Alt+P` / macOS `Option+P` par défaut, sans sélection ; répétition pour restaurer en 0ms avec conservation du cache).
-- **Sélection** : surlignez un mot ou passage, puis clic droit **`Traduire la sélection`** ou raccourci (`Alt+T` / macOS `Option+T` par défaut) pour ouvrir la fenêtre déplaçable (**Fermer** ou `Échap` pour fermer).
-- **Lecture audio** : configurez un serveur OpenAI `/v1/audio/speech` dans **Lecture audio**, puis sélectionnez du texte et utilisez **`Lire la sélection`** ou le raccourci (`Alt+S` / macOS `Option+S`). Arrêtez la lecture via la barre en bas à droite ou `Échap`.
-- **Paramètres et suivi** : cliquez sur l’icône de la barre d’outils pour choisir la langue cible, basculer entre Rapide/Étude, régler les raccourcis, vider le cache ou consulter/réinitialiser l’utilisation sur 7 jours.
+| Action | Menu contextuel | Raccourci par défaut | Notes |
+| --- | --- | --- | --- |
+| **Page entière : Traduire / Original** | **`Traduire / Original`** (page/lien) | `Alt+P` / macOS `Option+P` | Sans sélection ; répéter pour restaurer en `0ms` en conservant le cache |
+| **Traduire la sélection** | **`Traduire la sélection`** | `Alt+T` / macOS `Option+T` | Ouvre la fenêtre déplaçable (**Fermer** ou `Échap` pour fermer) |
+| **Lire la sélection** | **`Lire la sélection`** | `Alt+S` / macOS `Option+S` | Nécessite OpenAI `/v1/audio/speech` activé dans **Lecture audio** ; arrêt via la barre en bas à droite ou `Échap` |
 
-Protections intégrées : couvre les blocs éditoriaux, `dt`/`summary`/`caption`/`legend`, les titres et en-têtes courts (`>= 2` caractères avec lettres), les tableaux courants (hors grilles/arborescences/dates relatives), les feuilles SPA `div`/`span`/`article`/`section` (`>= 12` caractères), les titres Hacker News, les conteneurs mixtes, les Shadow DOM ouverts et les mises à jour de texte sur place (`characterData`). Ignore le code, les SVG, les nœuds masqués et les paragraphes de même langue ; découpe sans perte au-delà de `3000` caractères.
+- **Paramètres et suivi** : cliquez sur l’icône de la barre d’outils pour choisir la langue cible, basculer entre Rapide/Étude, personnaliser les raccourcis de page et de sélection, vider le cache ou consulter/réinitialiser l’utilisation sur 7 jours.
+
+Protections intégrées : couvre les blocs éditoriaux, `dt`/`summary`/`caption`/`legend`, les titres et en-têtes courts (`>= 2` caractères avec lettres), les tableaux courants (hors grilles/arborescences/dates relatives), les feuilles SPA `div`/`span`/`article`/`section` (`>= 12` caractères), les titres Hacker News, les conteneurs mixtes, les Shadow DOM ouverts et les mises à jour de texte sur place (`characterData`). Ignore volontairement les barres de navigation (`<nav>`), pieds de page (`<footer>`), fils d’Ariane/pagination, boutons/contrôles, le code, les SVG, les nœuds masqués et les paragraphes de même langue afin de préserver la mise en page et d’économiser des tokens ; découpe sans perte au-delà de `3000` caractères.
 
 ## Audit du catalogue & automatisation
 

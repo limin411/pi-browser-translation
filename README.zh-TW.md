@@ -24,9 +24,22 @@
 
 ## 效果預覽
 
-| 網頁僅譯文閱讀 | 極簡單欄設定頁 |
+| 網頁僅譯文閱讀 | 學習模式劃詞與朗讀 |
 | :---: | :---: |
-| ![網頁翻譯效果預覽](assets/screenshots/bilingual-preview.png) | ![Pi Browser Translation 設定頁](assets/screenshots/options-zh.png) |
+| ![網頁僅譯文閱讀效果預覽](assets/screenshots/translation-preview.png) | ![學習模式劃詞卡片與朗讀狀態列](assets/screenshots/study-popover-zh.png) |
+
+| 6 分頁設定頁 · 模型設定 | 近 7 天用量統計 |
+| :---: | :---: |
+| ![Pi Browser Translation 設定頁](assets/screenshots/options-zh.png) | ![本機近 7 天 Token 用量統計](assets/screenshots/options-usage-zh.png) |
+
+<details>
+<summary>展開更多設定頁截圖：劃詞朗讀（TTS）與自訂快捷鍵</summary>
+
+| 劃詞朗讀（TTS） | 自訂快捷鍵 |
+| :---: | :---: |
+| ![劃詞朗讀 TTS 設定分頁](assets/screenshots/options-tts-zh.png) | ![自訂快捷鍵設定分頁](assets/screenshots/options-shortcuts-zh.png) |
+
+</details>
 
 ## 核心特色
 
@@ -39,7 +52,7 @@
 - **獨立劃詞朗讀（TTS）**：獨立 **劃詞朗讀** 分頁相容任意 OpenAI `/v1/audio/speech` 雲端或本機/自建服務（不使用瀏覽器/系統 `speechSynthesis`），支援一鍵填入目前模型位址與 Key、**試聽語音**、Web Audio 記憶體解碼播放（`AudioContext`）、150 筆本機 IndexedDB 音訊快取、右鍵 **朗讀選取文字**（上限 2,000 字元）與右下角狀態/停止列。
 - **自訂快捷鍵**：獨立 **快捷鍵** 分頁支援頁內直接錄鍵，分別綁定 **全頁面 翻譯/原文**（預設 `Alt+P` / macOS `Option+P`，無需選取文字）、**劃詞翻譯**（預設 `Alt+T` / macOS `Option+T`）與 **劃詞朗讀**（預設 `Alt+S` / macOS `Option+S`），避開啟用朗讀後 Chrome 強制收合的右鍵二級選單。依實體 `e.code` 比對（相容 macOS `Option`），輸入框/編輯區與（針對劃詞項）無選區時自動略過，內建三項互斥檢查與依平台區分的瀏覽器/系統保留快捷鍵攔截（如 `Cmd/Ctrl + C/V/X/A/Z/T/W/N/Q/R/L/F/P/S`、`F5/F11/F12`、`Alt+F4`）。
 - **本機近 7 天 Token 用量統計**：獨立「用量統計」分頁依自然日滾動統計最近 7 天實際翻譯消耗（總計、輸入、輸出、呼叫次數、快取讀取提示與每日趨勢條），僅存 `chrome.storage.local` 並可一鍵清空（快取命中計 0，不含測試連線）。
-- **並行串流、持久化快取與輕量建置**：結合記憶體 `LRUCache(2000)` 與 5,000 筆 IndexedDB 持久化快取（依 `provider + model + baseUrl + targetLang + text` 隔離）、在途去重、`Semaphore(4)` 並行上限、視口優先分批、JSONL 串流渲染、增量 DOM 偵測、背景設定快取與建置期目錄瘦身（`options.js` < 350 KB，約 335 KB）。
+- **並行串流、持久化快取與輕量建置**：結合記憶體 `LRUCache(2000)` 與 5,000 筆 IndexedDB 持久化快取（依 `provider + model + baseUrl + targetLang + text` 隔離）、在途去重、`Semaphore(4)` 並行上限、視口優先分批、JSONL 串流渲染、增量 DOM 偵測、背景設定快取，並強制約束輕量化建置上限（`content.js < 100 KB` 未壓縮 IIFE；`options.js < 350 KB` 目錄瘦身快照，原 1.24 MB）。
 - **8 語言全端在地化與隱私安全**：支援 `zh-CN`、`zh-TW`、`en`、`ja`、`ko`、`fr`、`ru`、`hi` 完整介面與錯誤訊息在地化；API Key 僅保存於本機並自動遮罩，譯文與浮層全程以 `textContent` 渲染（零 `innerHTML`）。詳見 [PRIVACY.md](PRIVACY.md)。
 
 ## 快速開始
@@ -73,12 +86,15 @@ bun run build:chrome
 
 ## 日常使用
 
-- **整頁翻譯切換**：於空白或連結處右鍵選擇 **`翻譯/原文`** 或按下快捷鍵（預設 `Alt+P` / macOS `Option+P`，無需選區），再次觸發 0ms 還原原文並保留快取。
-- **劃詞翻譯**：選取文字後右鍵選擇 **`翻譯選取文字`** 或按下快捷鍵（預設 `Alt+T` / macOS `Option+T`），開啟可拖曳的純文字浮層（點擊 **`關閉`** 或按 `Esc` 關閉）。
-- **劃詞朗讀**：於「劃詞朗讀」分頁啟用並設定 OpenAI `/v1/audio/speech` 服務後，選取文字右鍵 **`朗讀選取文字`** 或按下快捷鍵（預設 `Alt+S` / macOS `Option+S`），由右下角狀態列或 `Esc` 停止播放。
-- **偏好與用量**：於設定頁透過自訂下拉選單切換目標語言、切換快速/學習模式、自訂快捷鍵、清空快取或檢視／重置近 7 天 Token 用量。
+| 功能 | 右鍵選單項目 | 預設快捷鍵 | 說明 |
+| --- | --- | --- | --- |
+| **全頁面 翻譯/原文** | **`翻譯/原文`**（空白/連結處） | `Alt+P` / macOS `Option+P` | 無需選取文字；再次觸發 0ms 還原原文並保留快取 |
+| **劃詞翻譯** | **`翻譯選取文字`** | `Alt+T` / macOS `Option+T` | 開啟可拖曳純文字浮層（點擊 **`關閉`** 或 `Esc` 關閉） |
+| **劃詞朗讀** | **`朗讀選取文字`** | `Alt+S` / macOS `Option+S` | 需先於「劃詞朗讀」啟用並設定 OpenAI `/v1/audio/speech`；右下角狀態列或 `Esc` 停止 |
 
-內建防護：覆蓋常規正文、`dt`/`summary`/`caption`/`legend`、短標題與表頭（含字母且 `>= 2` 字元）、一般表格（排除檔案樹／網格／檔名／相對時間）、SPA 葉子 `div`/`span`/`article`/`section`（`>= 12` 字元）、Hacker News 標題、混合容器首段裸文字、開放 Shadow DOM 及原地文字更新；跳過程式碼／SVG、視覺隱藏節點與同語種段落（不阻礙簡繁互譯），超 `3000` 字元無損拆塊。致命錯誤立即顯示純文字提示條並熔斷佇列。
+- **偏好與用量**：於設定頁透過自訂下拉選單切換目標語言、切換快速/學習模式、自訂整頁與劃詞快捷鍵、清空快取或檢視／重置近 7 天 Token 用量。
+
+內建防護：覆蓋常規正文、`dt`/`summary`/`caption`/`legend`、短標題與表頭（含字母且 `>= 2` 字元）、一般表格（排除檔案樹／網格／檔名／相對時間）、SPA 葉子 `div`/`span`/`article`/`section`（`>= 12` 字元）、Hacker News 標題、混合容器首段裸文字、開放 Shadow DOM 及原地文字更新；為維護版面並節省 Token，刻意跳過導覽列（`<nav>`）、頁尾（`<footer>`）、麵包屑／分頁、按鈕與控制項、程式碼／SVG、視覺隱藏節點及同語種段落（不阻礙簡繁互譯），超 `3000` 字元無損拆塊。致命錯誤立即顯示純文字提示條並熔斷佇列。
 
 ## 模型目錄與自動化
 

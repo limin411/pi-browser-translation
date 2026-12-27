@@ -24,9 +24,22 @@
 
 ## 效果预览
 
-| 网页仅译文阅读 | 极简单栏设置页 |
+| 网页仅译文阅读 | 学习模式划词与朗读 |
 | :---: | :---: |
-| ![网页翻译效果预览](assets/screenshots/bilingual-preview.png) | ![Pi Browser Translation 设置页](assets/screenshots/options-zh.png) |
+| ![网页仅译文阅读效果预览](assets/screenshots/translation-preview.png) | ![学习模式划词卡片与朗读状态条](assets/screenshots/study-popover-zh.png) |
+
+| 6 页签设置页 · 模型配置 | 近 7 天用量统计 |
+| :---: | :---: |
+| ![Pi Browser Translation 设置页](assets/screenshots/options-zh.png) | ![本地近 7 天 Token 用量统计](assets/screenshots/options-usage-zh.png) |
+
+<details>
+<summary>展开更多设置页截图：划词朗读（TTS）与自定义快捷键</summary>
+
+| 划词朗读（TTS） | 自定义快捷键 |
+| :---: | :---: |
+| ![划词朗读 TTS 设置页签](assets/screenshots/options-tts-zh.png) | ![自定义快捷键设置页签](assets/screenshots/options-shortcuts-zh.png) |
+
+</details>
 
 ## 核心特性
 
@@ -39,7 +52,7 @@
 - **独立划词朗读（TTS）**：独立 **划词朗读** 页签兼容任意 OpenAI `/v1/audio/speech` 云端或本地/自建服务（绝不使用浏览器/系统 `speechSynthesis`），支持一键填入当前模型地址与 Key、**试听语音**、Web Audio 内存解码播放（`AudioContext`）、150 条本地 IndexedDB 音频缓存、独立右键项 **朗读选中文本**（上限 2,000 字符）及右下角状态/停止条。
 - **自定义快捷键**：独立 **快捷键** 页签支持设置页内直接录键，分别绑定 **全页面 翻译/原文**（默认 `Alt+P` / macOS `Option+P`，无需选中文本）、**划词翻译**（默认 `Alt+T` / macOS `Option+T`）与 **划词朗读**（默认 `Alt+S` / macOS `Option+S`），避开启用朗读后 Chrome 强制折叠的右键二级菜单。基于物理 `e.code` 匹配（兼容 macOS `Option`），输入框/编辑区与（针对划词项）无选区时自动放行，内置三项互斥校验与按平台区分的浏览器/系统常用保留键拦截（如 `Cmd/Ctrl + C/V/X/A/Z/T/W/N/Q/R/L/F/P/S`、`F5/F11/F12`、`Alt+F4`）。
 - **本地近 7 天 Token 用量统计**：独立的「用量统计」页签按自然日滚动统计最近 7 天实际翻译消耗（总 Token、输入、输出、调用次数、缓存读取提示与每日趋势条），仅存 `chrome.storage.local` 并支持一键清零（缓存命中计 0，不含测试连接）。
-- **并发流式、持久化缓存与精简构建**：结合内存 `LRUCache(2000)` 与 5,000 条 IndexedDB 持久化缓存（按 `provider + model + baseUrl + targetLang + text` 隔离）、在途去重、`Semaphore(4)` 并发上限、视口优先分批、JSONL 流式逐段渲染、增量 Mutation 扫描、后台配置内存缓存与构建期目录瘦身（`options.js` < 350 KB，约 335 KB，原 1.24 MB）。
+- **并发流式、持久化缓存与精简构建**：结合内存 `LRUCache(2000)` 与 5,000 条 IndexedDB 持久化缓存（按 `provider + model + baseUrl + targetLang + text` 隔离）、在途去重、`Semaphore(4)` 并发上限、视口优先分批、JSONL 流式逐段渲染、增量 Mutation 扫描、后台配置内存缓存，并强制约束轻量化构建体积上限（`content.js < 100 KB` 未压缩 IIFE；`options.js < 350 KB` 目录瘦身快照，原 1.24 MB）。
 - **8 语言全链路国际化与隐私安全**：完整本地化设置页、右键菜单、工具栏提示、划词浮层、网页报错条与后台错误（`zh-CN`、`zh-TW`、`en`、`ja`、`ko`、`fr`、`ru`、`hi`）；API Key 仅保存在本机并自动脱敏，全程通过 `textContent` 安全渲染（零 `innerHTML`）。详见 [PRIVACY.md](PRIVACY.md)。
 
 ## 快速开始
@@ -73,13 +86,16 @@ bun run build:chrome
 
 ## 日常使用
 
-- **整页翻译开关**：在空白或链接处右键点击 **`翻译/原文`** 或按下快捷键（默认 `Alt+P` / macOS `Option+P`，无需选区），再次触发 0ms 还原原文并保留缓存。
-- **划词翻译**：选中任意单词、句子或长段落后，右键点击 **`翻译选中文本`** 或按下快捷键（默认 `Alt+T` / macOS `Option+T`），弹出可拖拽的纯文本译文/学习卡片（点击 **`关闭`** 或按 `Esc` 关闭）。
-- **划词朗读**：在「划词朗读」页签启用并配置兼容 OpenAI `/v1/audio/speech` 的服务后，选中文本右键点击 **`朗读选中文本`** 或按下快捷键（默认 `Alt+S` / macOS `Option+S`），通过右下角状态条或 `Esc` 停止播放。
-- **偏好与统计**：通过工具栏图标打开设置页，通过自定义下拉框选择目标语言、切换快速/学习模式、录制划词快捷键、清空本地缓存或查看/清零近 7 天 Token 用量。
+| 功能 | 右键菜单项 | 默认快捷键 | 说明 |
+| --- | --- | --- | --- |
+| **全页面 翻译/原文** | **`翻译/原文`**（空白/链接处） | `Alt+P` / macOS `Option+P` | 无需选中文本；再次触发 0ms 还原原文并保留缓存 |
+| **划词翻译** | **`翻译选中文本`** | `Alt+T` / macOS `Option+T` | 弹出可拖拽纯文本译文/学习卡片（点击 **`关闭`** 或 `Esc` 关闭） |
+| **划词朗读** | **`朗读选中文本`** | `Alt+S` / macOS `Option+S` | 需先在「划词朗读」启用并配置 OpenAI `/v1/audio/speech`；右下角状态条或 `Esc` 停止 |
+
+- **偏好与统计**：通过工具栏图标打开设置页，通过自定义下拉框选择目标语言、切换快速/学习模式、自定义整页与划词快捷键、清空本地缓存或查看/清零近 7 天 Token 用量。
 
 内置保护机制：
-- **精准 DOM 提取与动态更新**：覆盖常规正文（`p`/`li`/`h1`–`h6`/`blockquote`/`dd`/`dt`/`summary`/`figcaption`/`caption`/`legend`）、短标题与表头（含字母且 `>= 2` 字符）、普通表格（排除文件树/网格/文件名/相对时间）、SPA 正文叶子 `div`/`span`/`article`/`section`（`>= 12` 字符，排除工具栏与导航）、Hacker News 标题、`div.commtext` 混合容器、开放 Shadow DOM 及原地文本变更（`characterData`）。自动跳过代码块/SVG、视觉隐藏节点、面包屑、纯控件项及同语种段落（不阻碍简繁互译），超 `3000` 字符按句末无损拆块（含中文与印地语 `।`）。
+- **精准 DOM 提取与动态更新**：覆盖常规正文（`p`/`li`/`h1`–`h6`/`blockquote`/`dd`/`dt`/`summary`/`figcaption`/`caption`/`legend`）、短标题与表头（含字母且 `>= 2` 字符）、普通表格（排除文件树/网格/文件名/相对时间）、SPA 正文叶子 `div`/`span`/`article`/`section`（`>= 12` 字符，排除工具栏与导航）、Hacker News 标题、`div.commtext` 混合容器、开放 Shadow DOM 及原地文本变更（`characterData`）。为保护原站排版并节省 Token，刻意跳过导航栏（`<nav>`）、页脚（`<footer>`）、面包屑/分页栏、按钮与纯控件项、代码块/SVG、视觉隐藏节点及同语种段落（不阻碍简繁互译），超 `3000` 字符按句末无损拆块（含中文与印地语 `।`）。
 - **报错条与熔断**：致命错误（`MODEL_NOT_CONFIGURED`、`AUTH_ERROR`、`MODEL_UNAVAILABLE`）在右上角弹出纯文本报错条并立即熔断后续队列；瞬态错误（`TIMEOUT`、`RATE_LIMITED`）提示用户而不破坏已译段落。
 
 ## 模型目录与更新追踪

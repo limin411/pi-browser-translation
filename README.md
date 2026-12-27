@@ -24,9 +24,22 @@
 
 ## Preview
 
-| Web Page Translation | Minimal Single-Column Settings |
+| Translation-Only Web Reading | Study Mode & Read Aloud |
 | :---: | :---: |
-| ![Web translation preview](assets/screenshots/bilingual-preview.png) | ![Pi Browser Translation settings page](assets/screenshots/options-en.png) |
+| ![Translation-only web reading preview](assets/screenshots/translation-preview.png) | ![Study mode popover and read aloud bar](assets/screenshots/study-popover-en.png) |
+
+| 6-Tab Settings — Model | 7-Day Token Usage |
+| :---: | :---: |
+| ![Pi Browser Translation settings page](assets/screenshots/options-en.png) | ![Local 7-day token usage statistics](assets/screenshots/options-usage-en.png) |
+
+<details>
+<summary>More Settings Screenshots: Read Aloud (TTS) & Custom Shortcuts</summary>
+
+| Read Aloud (TTS) | Custom Keyboard Shortcuts |
+| :---: | :---: |
+| ![Read aloud TTS settings tab](assets/screenshots/options-tts-en.png) | ![Custom keyboard shortcuts settings tab](assets/screenshots/options-shortcuts-en.png) |
+
+</details>
 
 ## Key Features
 
@@ -39,7 +52,7 @@
 - **Standalone Read Aloud (TTS)**: Dedicated **Read Aloud** tab supporting any OpenAI `/v1/audio/speech` cloud or local/self-hosted server (never OS/browser `speechSynthesis`), with one-click copy of current AI Base URL & API Key, live **Test Voice**, in-memory Web Audio playback (`AudioContext`), a 150-clip local IndexedDB audio cache, standalone selection menu **Read Aloud Selection** (up to 2,000 chars), and a compact bottom-right status/stop bar.
 - **Custom Keyboard Shortcuts**: Dedicated **Shortcuts** tab lets you record keys directly in Settings for **Page Translate / Original** (default `Alt+P` / macOS `Option+P`, no selection required), **Translate Selection** (default `Alt+T` / macOS `Option+T`), and **Read Aloud Selection** (default `Alt+S` / macOS `Option+S`) to bypass Chrome's nested context submenu when Read Aloud is enabled. Matches physical `e.code` (macOS `Option`-safe), ignores inputs/editors and empty selections (for selection actions), blocks duplicate bindings across all three actions, and rejects platform-aware reserved browser/OS shortcuts (e.g., `Cmd/Ctrl + C/V/X/A/Z/T/W/N/Q/R/L/F/P/S`, `F5/F11/F12`, `Alt+F4`).
 - **Local 7-Day Token Usage Stats**: Dedicated **Usage** tab tracks rolling 7-day actual translation token consumption (total, input, output, requests, optional prompt cache-read note, and daily trend bars) strictly in `chrome.storage.local` with one-click reset. Cache hits count as `0` tokens and connection tests are excluded.
-- **Concurrent Streaming, Persistent Cache & Lean Bundles**: Combines an in-memory `LRUCache(2000)` with a 5,000-entry IndexedDB persistent cache (isolated by `provider + model + baseUrl + targetLang + text`), cross-batch in-flight deduplication, `Semaphore(4)` concurrency capping, viewport-prioritized batching, JSONL streaming over `runtime.connect`, incremental DOM mutation scanning, background config caching, and a build-time slimmed `options.js` catalog snapshot (< 350 KB, ~335 KB, down from 1.24 MB).
+- **Concurrent Streaming, Persistent Cache & Lean Bundles**: Combines an in-memory `LRUCache(2000)` with a 5,000-entry IndexedDB persistent cache (isolated by `provider + model + baseUrl + targetLang + text`), cross-batch in-flight deduplication, `Semaphore(4)` concurrency capping, viewport-prioritized batching, JSONL streaming over `runtime.connect`, incremental DOM mutation scanning, background config caching, and enforced lean bundle caps (`content.js < 100 KB` unminified IIFE; `options.js < 350 KB` slimmed catalog snapshot, down from 1.24 MB).
 - **8-Language Full-Stack i18n & Privacy by Construction**: Localized UI, context menus, toolbar tooltips, selection popover, in-page banners, and background errors across `zh-CN`, `zh-TW`, `en`, `ja`, `ko`, `fr`, `ru`, and `hi`. API keys stay solely in `chrome.storage.local` and are redacted from errors; all translations and overlays render strictly via `textContent` (zero `innerHTML`). See [PRIVACY.md](PRIVACY.md).
 
 ## Quick Start
@@ -73,13 +86,16 @@ bun run build:chrome
 
 ## Daily Usage
 
-- **Whole-page toggle**: Right-click any article or empty area and click **Translate / Original**, or press your shortcut (default `Alt+P` / macOS `Option+P`, no selection needed). Trigger again to restore original text in `0ms` while retaining cached translations.
-- **Selection translation**: Highlight any word, sentence, or long passage, then right-click **Translate Selection** or press your shortcut (default `Alt+T` / macOS `Option+T`) to open a draggable plain-text popover (Fast or Study Mode; click **Close** or press `Esc` to dismiss).
-- **Read aloud**: Enable and configure an OpenAI `/v1/audio/speech` endpoint in the **Read Aloud** tab, then select text and right-click **Read Aloud Selection** or press your shortcut (default `Alt+S` / macOS `Option+S`). Use the compact bottom-right bar (or `Esc`) to stop playback.
-- **Settings & usage**: Open the settings page from the toolbar icon to pick target language via the custom dropdown, switch Fast/Study mode, customize selection shortcuts, clear local cache, or review/reset 7-day token usage.
+| Action | Context Menu | Default Shortcut | Notes |
+| --- | --- | --- | --- |
+| **Page Translate / Original** | **Translate / Original** (page/link) | `Alt+P` / macOS `Option+P` | No selection needed; repeat to restore original in `0ms` while keeping cache |
+| **Translate Selection** | **Translate Selection** | `Alt+T` / macOS `Option+T` | Opens draggable plain-text popover (Fast or Study Mode; **Close** or `Esc` to dismiss) |
+| **Read Aloud Selection** | **Read Aloud Selection** | `Alt+S` / macOS `Option+S` | Requires OpenAI `/v1/audio/speech` enabled in **Read Aloud**; stop via bottom-right bar or `Esc` |
+
+- **Settings & usage**: Open the settings page from the toolbar icon to pick target language via the custom dropdown, switch Fast/Study mode, customize page and selection shortcuts, clear local cache, or review/reset 7-day token usage.
 
 Built-in protections:
-- **Precision DOM extraction & live updates**: Covers prose blocks (`p`, `li`, `h1`–`h6`, `blockquote`, `dd`, `dt`, `summary`, `figcaption`, `caption`, `legend`), short headings/table headers (`>= 2` chars with letters), ordinary tables (skipping file-tree/grid tables, filenames, and relative times), SPA leaf `div`/`span`/`article`/`section` text blocks (`>= 12` chars outside toolbars/nav), Hacker News headlines, mixed containers (`div.commtext`), open Shadow DOM trees, and in-place DOM text mutations (`characterData`). Skips `pre`/`code`/`svg`, visually hidden nodes (`.sr-only`, `1px` clips), breadcrumbs, control-only items, and same-script paragraphs (without blocking Simplified ↔ Traditional Chinese conversion). Segments over `3000` characters split losslessly at sentence boundaries (including CJK and Devanagari `।`).
+- **Precision DOM extraction & live updates**: Covers prose blocks (`p`, `li`, `h1`–`h6`, `blockquote`, `dd`, `dt`, `summary`, `figcaption`, `caption`, `legend`), short headings/table headers (`>= 2` chars with letters), ordinary tables (skipping file-tree/grid tables, filenames, and relative times), SPA leaf `div`/`span`/`article`/`section` text blocks (`>= 12` chars outside toolbars/nav), Hacker News headlines, mixed containers (`div.commtext`), open Shadow DOM trees, and in-place DOM text mutations (`characterData`). Intentionally skips navigation bars (`<nav>`), footers (`<footer>`), breadcrumbs/pagination, buttons/controls, `pre`/`code`/`svg`, visually hidden nodes (`.sr-only`, `1px` clips), and same-script paragraphs (without blocking Simplified ↔ Traditional Chinese conversion) to preserve layout and save tokens. Segments over `3000` characters split losslessly at sentence boundaries (including CJK and Devanagari `।`).
 - **Error banner & circuit breaker**: Fatal errors (`MODEL_NOT_CONFIGURED`, `AUTH_ERROR`, `MODEL_UNAVAILABLE`) surface a plain-text top-right banner and halt pending batches immediately; transient errors (`TIMEOUT`, `RATE_LIMITED`) display a notice without disturbing already translated paragraphs.
 
 ## Keeping `@earendil-works/pi-ai` & Model Catalog Up to Date

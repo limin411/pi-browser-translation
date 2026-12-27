@@ -10,13 +10,13 @@ flowchart LR
   BG["MV3 Service Worker<br/>(background.js · ESM)"]
   Options["Settings Page<br/>(options.html + options.css + options.js)"]
   Storage["chrome.storage.local<br/>+ IndexedDB L2 Cache"]
-  Provider["User-Configured AI Provider<br/>(OpenAI / Anthropic / Gemini / 39 Built-in / Ollama)"]
+  Provider["User-Configured AI Provider<br/>(OpenAI / Anthropic / Gemini / 39 Built-in / Ollama)<br/>+ Optional /v1/audio/speech TTS"]
 
   Page <-->|"CACHE_LOOKUP + runtime.connect JSONL Stream"| BG
-  Options <-->|"Config, TEST_CONNECTION, LIST_MODELS, Cache Stats"| BG
+  Options <-->|"Config, TEST_CONNECTION, TEST_TTS, LIST_MODELS, Cache & Usage Stats"| BG
   Options <-->|"Settings & Fetched Models"| Storage
   BG <-->|"Settings & Persistent LRU Cache"| Storage
-  BG -->|"Direct HTTPS / localhost via @earendil-works/pi-ai"| Provider
+  BG -->|"Direct HTTPS / localhost via @earendil-works/pi-ai & TTS fetch"| Provider
 ```
 
 ## 2. Repository & Module Layout
@@ -25,14 +25,14 @@ flowchart LR
 extension/
 ├── core/                         # Browser-agnostic business logic (ZERO chrome.*/browser.* globals)
 │   ├── adapter.js                # BrowserAdapter & ContentBrowserAdapter contract assertions
-│   ├── protocol-constants.js     # Content-safe message/event constants & preference normalizer
-│   ├── protocol.js               # Full MESSAGE_TYPES, config validation, JSON/JSONL parsing, redaction
+│   ├── protocol-constants.js     # Content-safe constants, DEFAULT_CONTENT_PREFS, shortcut matching, study/TTS limits
+│   ├── protocol.js               # Full MESSAGE_TYPES, AI/TTS/shortcut validation, JSON/JSONL parsing, redaction
 │   ├── dom-extractor.js          # Visibility/noise filtering, SPA leaf/table/mixed extraction, chunking, text signatures
 │   ├── batch-queue.js            # Viewport-prioritized batching, generation tokens, circuit breaker
 │   ├── renderer.js               # Non-destructive translation-only rendering, inline formatting preservation, Shadow DOM styles & error banner
-│   ├── selection-popover.js      # Lightweight plain-text selection translation popover (Listen/Copy/Close/Esc)
+│   ├── selection-popover.js      # Draggable plain-text selection popover (Copy/Close/Esc) & bottom-right Read Aloud speech bar
 │   ├── audio-player.js           # Shared CSP-safe Web Audio (AudioContext) base64 player
-│   ├── content-app.js            # Page-side lifecycle, incremental observers, Shadow DOM & selection handling
+│   ├── content-app.js            # Page-side lifecycle, incremental observers, Shadow DOM, shortcuts, selection & Read Aloud handling
 │   ├── provider-catalog-source.js # Unslimmed @earendil-works/pi-ai catalog snapshot loader (build-time plugin source)
 │   ├── provider-catalog.js       # Catalog facade layered over provider-catalog-source.js + 3 custom endpoints
 │   ├── pi-ai-client.js           # Direct @earendil-works/pi-ai multi-protocol execution, thinking clamp & usage
@@ -41,15 +41,18 @@ extension/
 │   ├── model-discovery.js        # On-demand multi-protocol /models fetcher
 │   ├── persistent-cache.js       # IndexedDB L2 persistent LRU cache (5,000 entries)
 │   ├── translator-service.js     # L1 memory LRU(2000) + L2 IndexedDB, in-flight dedup, Semaphore(4), onUsage hook
-│   ├── background-app.js         # Mutually exclusive context menus, cached config, message/port routing
+│   ├── background-app.js         # Context menus (page/link toggle, selection translate & optional Read Aloud), cached config, routing, TTS & usage
 │   ├── custom-select.js          # Accessible searchable dropdown picker component
 │   ├── options-app.js            # Settings page orchestrator
 │   ├── options/                  # Modular settings helpers, option builders, views, and async actions
+│   ├── i18n-locales.js           # Shared locale constants & target-language/locale matchers (8 locales)
+│   ├── i18n-options.js           # Settings UI dictionary aggregator & selectable target-language metadata (OPTIONS_MESSAGES, TARGET_LANGUAGE_ENTRIES)
 │   ├── i18n-runtime.js           # Lightweight runtime/content localization & locale matching (8 locales)
 │   ├── i18n-browser-ui.js        # Chrome context-menu & action tooltip localization (8 locales)
-│   ├── i18n-errors.js            # Localized validation & API error templates (8 locales)
+│   ├── i18n-errors.js            # Localized runtime & API error templates (8 locales)
+│   ├── i18n-validation-errors.js # Localized AI/TTS/shortcut validation error formatter (options & background, 8 locales)
 │   ├── i18n-study.js             # Localized study-card section labels (background/options only, 8 locales)
-│   ├── i18n.js                   # Aggregated options + runtime i18n facade
+│   ├── i18n.js                   # Thin aggregated i18n facade
 │   └── locales/*.js              # Modular settings UI dictionaries (en, zh-cn, zh-tw, ja, ko, fr, ru, hi)
 └── adapters/
     └── chrome/                   # Thin Chrome MV3 platform adapter
@@ -58,7 +61,7 @@ extension/
         ├── content-adapter.js    # Lean chrome.* -> ContentBrowserAdapter (storage + messaging only)
         ├── background.js         # Service Worker entry (4-line bootstrap)
         ├── content.js            # Content script entry (4-line bootstrap)
-        ├── options.html          # Centered single-column settings markup
+        ├── options.html          # Centered single-column 6-tab settings markup (Model / Preferences / Read Aloud / Shortcuts / Usage / Guide & Privacy)
         ├── options.css           # Settings stylesheet
         ├── options.js            # Options page entry (4-line bootstrap)
         └── _locales/*/messages.json
@@ -76,10 +79,14 @@ assets/
 
 ### 3.1 Page Translation & Progressive Streaming
 
-1. Right-click menus stay mutually exclusive with zero submenus: blank/link areas show **Translate / Original** (`contexts: ["page", "link"]`), while selected text shows **Translate Selection** (`contexts: ["selection"]`), opening a lightweight plain-text popover positioned near the selection independently of the whole-page toggle (with optional cross-platform **OpenAI `/v1/audio/speech`** Read Aloud playback decoded in memory via `AudioContext` for selections `<= 400` chars, zero OS/browser `speechSynthesis`, and a dedicated 150-clip IndexedDB audio cache). Under **Preferences → Selection Mode**, **Fast Translate** (default) uses `TRANSLATE_BATCH`, while **Study Mode** routes words, phrases, and single-line sentences (`isStudySelectionCandidate`, `<= 280` chars / `<= 120` no-space CJK) to `TRANSLATE_SELECTION_STUDY` with the containing source sentence captured silently for contextual disambiguation (context-hashed cache key isolation): `classifyStudyKind` picks between vocabulary notes (phonetic/POS+optional lemma/word-part/usage/collocation/example/related) and concise sentence analysis (structure/key terms/usage, without echoing the source sentence in the header), localized via `i18n-study.js` while staying minimal for simple words or sentences. Multi-line or longer passages always fall back to the chunked fast path.
+1. **Context menus, selection popover, Read Aloud & custom shortcuts**:
+   - Right-click entries target mutually exclusive contexts: `contexts: ["page", "link"]` → **Translate / Original**; `contexts: ["selection"]` → **Translate Selection** (plus standalone **Read Aloud Selection** when TTS is enabled).
+   - **Selection popover (`selection-popover.js`)**: opens a `textContent`-only popover near the selection independently of the whole-page toggle. Its header is draggable (viewport-clamped, position preserved across `loading` → `ready`); it stays open on outside clicks and closes explicitly via **Close** or `Esc`. Under **Preferences → Selection Mode**, **Fast Translate** (default) uses `TRANSLATE_BATCH`, while **Study Mode** routes words, phrases, and single-line sentences (`isStudySelectionCandidate`, `<= 280` chars / `<= 120` no-space CJK) to `TRANSLATE_SELECTION_STUDY` with the containing source sentence captured silently for contextual disambiguation (context-hashed cache key isolation): `classifyStudyKind` picks between vocabulary notes (phonetic/POS+optional `lemma`/word-part/usage/collocation/example/related) and concise sentence analysis (structure/key terms/usage, without echoing the source sentence in the header), localized via `i18n-study.js` while staying minimal for simple words or sentences. Multi-line or longer passages fall back to the chunked fast path.
+   - **Standalone Read Aloud (`#tts` tab, `tts-client.js`, `audio-player.js`)**: calls any user-configured OpenAI `/v1/audio/speech` cloud or localhost endpoint (zero browser/OS `speechSynthesis`), supports selections up to `2,000` chars, decodes in memory via Web Audio `AudioContext`, caches up to 150 clips in IndexedDB (`pi-browser-translation-tts-cache`), and renders a compact bottom-right `pi-trans-speech-bar` (`Stop` / `Esc`).
+   - **In-page custom shortcuts (`#shortcuts` tab)**: binds `shortcutTogglePage` (`Alt+KeyP`, works with **empty selection** to toggle whole-page translation / 0ms restore), `shortcutTranslateSelection` (`Alt+KeyT`), and `shortcutSpeakSelection` (`Alt+KeyS`), matched via physical `KeyboardEvent.code`, ignoring repeat/IME composition/editable targets, with 3-way conflict prevention and platform-aware reserved browser/OS shortcut rejection.
 2. `content-app.js` toggles page state:
    - If translations already exist, pure CSS toggles visibility in `0ms` without re-requesting the model (including synced styles in open Shadow DOM roots).
-   - Otherwise, `dom-extractor.js` collects translatable blocks (`p`, `li`, `h1`–`h6`, `blockquote`, `dd`, `dt`, `summary`, `figcaption`, `caption`, `legend`), short headings/table headers (`>= 2` chars with letters), ordinary tables (skipping file-tree/grid tables, filenames, and relative times), SPA leaf `div`/`span`/`article`/`section` blocks (`>= 12` chars), Hacker News headlines, mixed containers with leading bare text, and open Shadow DOM trees. `MutationObserver` ignores extension-owned nodes, scans dirty subtrees incrementally, and re-translates `done` elements on in-place `characterData`/text changes via `data-pi-trans-src` signatures. Segments `> 3000` characters split losslessly at sentence boundaries (including CJK and Devanagari `।`).
+   - Otherwise, `dom-extractor.js` collects translatable blocks (`p`, `li`, `h1`–`h6`, `blockquote`, `dd`, `dt`, `summary`, `figcaption`, `caption`, `legend`), short headings/table headers (`>= 2` chars with letters), ordinary tables (skipping file-tree/grid tables, filenames, and relative times), SPA leaf `div`/`span`/`article`/`section` blocks (`>= 12` chars), Hacker News headlines, mixed containers with leading bare text, and open Shadow DOM trees. It intentionally skips navigation bars (`<nav>`), footers (`<footer>`), breadcrumbs/pagination, buttons/controls, code/SVG, visually hidden nodes, and same-script paragraphs to protect layout and save tokens. `MutationObserver` ignores extension-owned nodes, scans dirty subtrees incrementally, and re-translates `done` elements on in-place `characterData`/text changes via `data-pi-trans-src` signatures. Segments `> 3000` characters split losslessly at sentence boundaries (including CJK and Devanagari `।`).
 3. `batch-queue.js` schedules viewport-visible nodes ahead of offscreen nodes using adaptive batch sizes (`5` items for the initial visible batch, `10` items / `3000` chars for subsequent batches, up to `3` concurrent in-flight batches per tab).
 4. Before streaming a batch, `content-app.js` runs a fast `CACHE_LOOKUP` against the Service Worker so cached paragraphs render immediately.
 5. Uncached segments stream over a `chrome.runtime.connect` port (`pi-trans-stream`). The Service Worker runs `translator-service.js`:
@@ -106,10 +113,13 @@ assets/
 ### 3.4 Full-Stack 8-Language Localization
 
 Eight locales (`zh-CN`, `zh-TW`, `en`, `ja`, `ko`, `fr`, `ru`, `hi`) are kept in lockstep across:
-- Settings page UI (`extension/core/locales/*.js`)
-- Runtime/content banners and locale matching (`extension/core/i18n-runtime.js`)
+- Settings page UI (`extension/core/locales/*.js`, `extension/core/i18n-options.js`)
+- Shared locale constants & target-language matching (`extension/core/i18n-locales.js`)
+- Runtime/content banners and selection/speech copy (`extension/core/i18n-runtime.js`)
 - Dynamic Chrome context-menu / action tooltip (`extension/core/i18n-browser-ui.js`)
-- Validation & API error templates (`extension/core/i18n-errors.js`)
+- Runtime & API error templates (`extension/core/i18n-errors.js`)
+- AI/TTS/shortcut validation error formatter (`extension/core/i18n-validation-errors.js`)
+- Study-card section labels (`extension/core/i18n-study.js`)
 - Chrome manifest localization (`extension/adapters/chrome/_locales/*/messages.json`)
 
 ## 4. Build Isolation & Enforced Static Boundaries
@@ -118,8 +128,8 @@ Eight locales (`zh-CN`, `zh-TW`, `en`, `ja`, `ko`, `fr`, `ru`, `hi`) are kept in
 
 | Artifact | Format | Bundle Boundary |
 | --- | --- | --- |
-| `content.js` | IIFE (unminified) | `< 100 KB`; zero model SDK, zero `OPTIONS_MESSAGES`, `ERROR_TEMPLATES`, `CHROME_UI_MESSAGES`, `TARGET_LANGUAGE_ENTRIES`, `CUSTOM_THINKING_MODES`, background adapter APIs, or `apiKey` |
-| `options.js` | ESM (minified) | `< 350 KB` via build-time `Bun.build` plugin slimming `provider-catalog-source.js` (excludes unsupported providers, pricing, and image/classifier catalogs); zero runtime inference SDK |
+| `content.js` | IIFE (unminified) | `< 100 KB`; zero model SDK, zero `OPTIONS_MESSAGES`, `STUDY_SECTION_LABELS`, `ERROR_TEMPLATES`, `CHROME_UI_MESSAGES`, `TARGET_LANGUAGE_ENTRIES`, `CUSTOM_THINKING_MODES`, background adapter APIs, `apiKey`, `ttsApiKey`, `ttsBaseUrl`, `speechSynthesis`, or `SpeechSynthesisUtterance` |
+| `options.js` | ESM (minified) | `< 350 KB` via build-time `Bun.build` plugin slimming `provider-catalog-source.js` (excludes unsupported providers, pricing, and image/classifier catalogs); zero runtime inference SDK, zero `speechSynthesis` |
 | `background.js` | ESM (minified) | Bundles browser-safe `@earendil-works/pi-ai` runtime; zero static `node:` imports |
 | `options.html` + `options.css` | Static assets | Copied directly with zero inline CSS bloat |
 | `icons/icon-{16,32,48,128}.png` | PNG assets | Copied byte-for-byte from `assets/logo/` SSOT |
