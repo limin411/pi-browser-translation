@@ -11,68 +11,9 @@ export const UI_LOCALES = Object.freeze({
 
 export const DEFAULT_UI_LOCALE = UI_LOCALES.ZH_CN;
 
-export const TARGET_LANGUAGE_ENTRIES = Object.freeze([
-  Object.freeze({
-    locale: UI_LOCALES.ZH_CN,
-    value: "Simplified Chinese",
-    id: "target-lang-zh-cn",
-    nativeLabel: "简体中文",
-  }),
-  Object.freeze({
-    locale: UI_LOCALES.ZH_TW,
-    value: "Traditional Chinese",
-    id: "target-lang-zh-tw",
-    nativeLabel: "繁體中文",
-  }),
-  Object.freeze({
-    locale: UI_LOCALES.EN,
-    value: "English",
-    id: "target-lang-en",
-    nativeLabel: "English",
-  }),
-  Object.freeze({
-    locale: UI_LOCALES.JA,
-    value: "Japanese",
-    id: "target-lang-ja",
-    nativeLabel: "日本語",
-  }),
-  Object.freeze({
-    locale: UI_LOCALES.KO,
-    value: "Korean",
-    id: "target-lang-ko",
-    nativeLabel: "한국어",
-  }),
-  Object.freeze({
-    locale: UI_LOCALES.FR,
-    value: "French",
-    id: "target-lang-fr",
-    nativeLabel: "Français",
-  }),
-  Object.freeze({
-    locale: UI_LOCALES.RU,
-    value: "Russian",
-    id: "target-lang-ru",
-    nativeLabel: "Русский",
-  }),
-  Object.freeze({
-    locale: UI_LOCALES.HI,
-    value: "Hindi",
-    id: "target-lang-hi",
-    nativeLabel: "हिन्दी",
-  }),
-]);
-
-export const SUPPORTED_UI_LOCALES = Object.freeze(
-  TARGET_LANGUAGE_ENTRIES.map((entry) => entry.locale),
-);
+export const SUPPORTED_UI_LOCALES = Object.freeze(Object.values(UI_LOCALES));
 
 const SUPPORTED_LOCALE_SET = new Set(SUPPORTED_UI_LOCALES);
-
-const TARGET_LANG_BY_LOCALE = Object.freeze(
-  Object.fromEntries(
-    TARGET_LANGUAGE_ENTRIES.map((entry) => [entry.locale, entry.value]),
-  ),
-);
 
 const LOCALE_MATCHERS = Object.freeze([
   // Check Traditional Chinese before Simplified/generic Chinese.
@@ -149,20 +90,6 @@ export function normalizeUiLocale(rawLocale) {
     return rawLocale;
   }
   return resolveUiLocale(rawLocale);
-}
-
-/**
- * Maps any targetLang string to one of the 8 canonical selectable targetLang
- * names. Unknown values fall back to "Simplified Chinese".
- *
- * @param {unknown} rawTargetLang
- * @returns {string}
- */
-export function resolveSelectableTargetLang(rawTargetLang) {
-  const locale = resolveUiLocale(rawTargetLang);
-  return (
-    TARGET_LANG_BY_LOCALE[locale] ?? TARGET_LANG_BY_LOCALE[DEFAULT_UI_LOCALE]
-  );
 }
 
 export const CONTENT_MESSAGES = Object.freeze({
@@ -245,44 +172,4 @@ export const CONTENT_MESSAGES = Object.freeze({
 export function getContentMessages(locale) {
   const resolved = normalizeUiLocale(locale);
   return CONTENT_MESSAGES[resolved] ?? CONTENT_MESSAGES[DEFAULT_UI_LOCALE];
-}
-
-export const CHROME_UI_MESSAGES = Object.freeze({
-  [UI_LOCALES.ZH_CN]: Object.freeze({
-    contextMenuToggle: "翻译/原文",
-    actionTitle: "Pi Browser Translation — 打开设置",
-  }),
-  [UI_LOCALES.ZH_TW]: Object.freeze({
-    contextMenuToggle: "翻譯/原文",
-    actionTitle: "Pi Browser Translation — 開啟設定",
-  }),
-  [UI_LOCALES.EN]: Object.freeze({
-    contextMenuToggle: "Translate / Original",
-    actionTitle: "Pi Browser Translation — Open Settings",
-  }),
-  [UI_LOCALES.JA]: Object.freeze({
-    contextMenuToggle: "翻訳 / 原文",
-    actionTitle: "Pi Browser Translation — 設定を開く",
-  }),
-  [UI_LOCALES.KO]: Object.freeze({
-    contextMenuToggle: "번역 / 원문",
-    actionTitle: "Pi Browser Translation — 설정 열기",
-  }),
-  [UI_LOCALES.FR]: Object.freeze({
-    contextMenuToggle: "Traduire / Original",
-    actionTitle: "Pi Browser Translation — Ouvrir les paramètres",
-  }),
-  [UI_LOCALES.RU]: Object.freeze({
-    contextMenuToggle: "Перевести / Оригинал",
-    actionTitle: "Pi Browser Translation — Открыть настройки",
-  }),
-  [UI_LOCALES.HI]: Object.freeze({
-    contextMenuToggle: "अनुवाद / मूल",
-    actionTitle: "Pi Browser Translation — सेटिंग्स खोलें",
-  }),
-});
-
-export function getChromeUiMessages(locale) {
-  const resolved = normalizeUiLocale(locale);
-  return CHROME_UI_MESSAGES[resolved] ?? CHROME_UI_MESSAGES[DEFAULT_UI_LOCALE];
 }

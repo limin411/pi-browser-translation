@@ -17,6 +17,18 @@
  * @property {(handler: () => void) => () => void} onDisconnect
  * @property {() => void} disconnect
  *
+ * @typedef {Object} ContentBrowserAdapter
+ * @property {{
+ *   get: (defaults: Record<string, unknown>) => Promise<Record<string, unknown>>,
+ *   set: (partial: Record<string, unknown>) => Promise<void>,
+ *   onChanged: (callback: (changes: Record<string, { oldValue?: unknown, newValue?: unknown }>) => void) => () => void
+ * }} storage
+ * @property {{
+ *   sendToBackground: (message: Record<string, unknown>) => Promise<any>,
+ *   onMessage: (handler: (message: any, sender: any) => Promise<any> | any) => () => void,
+ *   openPort?: (name: string) => MessagePort | null
+ * }} messaging
+ *
  * @typedef {Object} BrowserAdapter
  * @property {{
  *   get: (defaults: ExtensionConfig) => Promise<ExtensionConfig>,
@@ -50,6 +62,26 @@
  *   extensionVersion: string
  * }} meta
  */
+
+export const REQUIRED_CONTENT_ADAPTER_DOMAINS = Object.freeze([
+  "storage",
+  "messaging",
+]);
+
+/**
+ * @param {ContentBrowserAdapter} adapter
+ */
+export function assertContentAdapter(adapter) {
+  if (!adapter || typeof adapter !== "object") {
+    throw new TypeError("BrowserAdapter instance is required");
+  }
+  for (const domain of REQUIRED_CONTENT_ADAPTER_DOMAINS) {
+    if (!adapter[domain] || typeof adapter[domain] !== "object") {
+      throw new TypeError(`BrowserAdapter missing required domain: ${domain}`);
+    }
+  }
+  return adapter;
+}
 
 export const REQUIRED_ADAPTER_DOMAINS = Object.freeze([
   "storage",

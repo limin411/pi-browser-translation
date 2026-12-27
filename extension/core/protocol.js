@@ -1,59 +1,116 @@
 import { DEFAULT_UI_LOCALE, formatErrorMessage } from "./i18n-errors.js";
 import {
-  CUSTOM_PROVIDERS,
-  CUSTOM_THINKING_MODES,
-  DEFAULT_CACHE_CAPACITY,
-  DEFAULT_CONFIG,
-  DEFAULT_MAX_CONCURRENCY,
-  DEFAULT_PERSISTENT_CACHE_CAPACITY,
+  DEFAULT_CONTENT_PREFS,
   DEFAULT_TARGET_LANG,
-  DEFAULT_TIMEOUT_MS,
   DISPLAY_MODES,
   FATAL_ERROR_CODES,
-  FETCHED_MODELS_STORAGE_KEY,
-  isCustomProvider,
-  MAX_BATCH_CHARS,
-  MAX_FETCHED_MODEL_SCOPES,
-  MAX_FETCHED_MODELS_PER_SCOPE,
-  MAX_SEGMENT_CHARS,
-  MAX_TEXTS_PER_BATCH,
   MESSAGE_TYPES,
-  normalizeAiConfig,
-  normalizeConfig,
-  normalizeCustomThinkingMode,
+  normalizeContentPrefs,
   PORT_NAMES,
-  PROVIDERS_REQUIRING_BASE_URL,
-  providerRequiresBaseUrl,
   STREAM_EVENT_TYPES,
 } from "./protocol-constants.js";
 
 export {
-  CUSTOM_PROVIDERS,
-  CUSTOM_THINKING_MODES,
-  DEFAULT_CACHE_CAPACITY,
-  DEFAULT_CONFIG,
-  DEFAULT_MAX_CONCURRENCY,
-  DEFAULT_PERSISTENT_CACHE_CAPACITY,
+  DEFAULT_CONTENT_PREFS,
   DEFAULT_TARGET_LANG,
-  DEFAULT_TIMEOUT_MS,
   DISPLAY_MODES,
   FATAL_ERROR_CODES,
-  FETCHED_MODELS_STORAGE_KEY,
-  isCustomProvider,
-  MAX_BATCH_CHARS,
-  MAX_FETCHED_MODEL_SCOPES,
-  MAX_FETCHED_MODELS_PER_SCOPE,
-  MAX_SEGMENT_CHARS,
-  MAX_TEXTS_PER_BATCH,
   MESSAGE_TYPES,
-  normalizeAiConfig,
-  normalizeConfig,
-  normalizeCustomThinkingMode,
+  normalizeContentPrefs,
   PORT_NAMES,
-  PROVIDERS_REQUIRING_BASE_URL,
-  providerRequiresBaseUrl,
   STREAM_EVENT_TYPES,
 };
+
+export const CUSTOM_PROVIDERS = Object.freeze({
+  OPENAI: "custom-openai",
+  ANTHROPIC: "custom-anthropic",
+  GOOGLE: "custom-google",
+});
+
+export const CUSTOM_THINKING_MODES = Object.freeze({
+  AUTO: "auto",
+  DISABLED_DEEPSEEK: "disabled-deepseek",
+  DISABLED_ZAI: "disabled-zai",
+  DISABLED_QWEN: "disabled-qwen",
+  DISABLED_QWEN_CHAT_TEMPLATE: "disabled-qwen-chat-template",
+  DISABLED_OPENAI: "disabled-openai",
+  DISABLED_OPENROUTER: "disabled-openrouter",
+  DISABLED_ANTHROPIC: "disabled-anthropic",
+  DISABLED_GOOGLE: "disabled-google",
+});
+
+const CUSTOM_THINKING_MODE_VALUES = Object.freeze(
+  new Set(Object.values(CUSTOM_THINKING_MODES)),
+);
+
+export const MAX_TEXTS_PER_BATCH = 30;
+export const MAX_SEGMENT_CHARS = 4_000;
+export const MAX_BATCH_CHARS = 12_000;
+export const DEFAULT_TIMEOUT_MS = 45_000;
+export const DEFAULT_MAX_CONCURRENCY = 4;
+export const DEFAULT_CACHE_CAPACITY = 2000;
+export const DEFAULT_PERSISTENT_CACHE_CAPACITY = 5000;
+
+export const DEFAULT_CONFIG = Object.freeze({
+  provider: "",
+  model: "",
+  apiKey: "",
+  baseUrl: "",
+  customThinkingMode: CUSTOM_THINKING_MODES.AUTO,
+  ...DEFAULT_CONTENT_PREFS,
+});
+
+export const FETCHED_MODELS_STORAGE_KEY = "fetchedModelsCache";
+export const MAX_FETCHED_MODEL_SCOPES = 30;
+export const MAX_FETCHED_MODELS_PER_SCOPE = 500;
+
+export const PROVIDERS_REQUIRING_BASE_URL = Object.freeze(
+  new Set(["azure", "cloudflare-workers-ai"]),
+);
+
+export function isCustomProvider(providerId) {
+  return (
+    providerId === CUSTOM_PROVIDERS.OPENAI ||
+    providerId === CUSTOM_PROVIDERS.ANTHROPIC ||
+    providerId === CUSTOM_PROVIDERS.GOOGLE
+  );
+}
+
+export function providerRequiresBaseUrl(providerId, explicitRequiresBaseUrl) {
+  if (typeof explicitRequiresBaseUrl === "boolean") {
+    return explicitRequiresBaseUrl;
+  }
+  return (
+    isCustomProvider(providerId) ||
+    PROVIDERS_REQUIRING_BASE_URL.has(String(providerId ?? "").trim())
+  );
+}
+
+export function normalizeCustomThinkingMode(raw) {
+  const value = typeof raw === "string" ? raw.trim() : "";
+  return CUSTOM_THINKING_MODE_VALUES.has(value)
+    ? value
+    : CUSTOM_THINKING_MODES.AUTO;
+}
+
+export function normalizeAiConfig(raw) {
+  const source =
+    raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  return {
+    provider: typeof source.provider === "string" ? source.provider.trim() : "",
+    model: typeof source.model === "string" ? source.model.trim() : "",
+    apiKey: typeof source.apiKey === "string" ? source.apiKey.trim() : "",
+    baseUrl: typeof source.baseUrl === "string" ? source.baseUrl.trim() : "",
+    customThinkingMode: normalizeCustomThinkingMode(source.customThinkingMode),
+  };
+}
+
+export function normalizeConfig(rawConfig) {
+  return {
+    ...normalizeAiConfig(rawConfig),
+    ...normalizeContentPrefs(rawConfig),
+  };
+}
 
 const PROVIDER_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 const TARGET_LANG_PATTERN = /^[\p{L}\p{N} ()/_-]{1,64}$/u;

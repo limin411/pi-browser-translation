@@ -1,4 +1,4 @@
-import { assertBrowserAdapter } from "./adapter.js";
+import { assertContentAdapter } from "./adapter.js";
 import {
   createBatchQueue,
   INTERSECTION_ROOT_MARGIN,
@@ -11,9 +11,9 @@ import {
 } from "./dom-extractor.js";
 import { getContentMessages, resolveUiLocale } from "./i18n-runtime.js";
 import {
-  DEFAULT_CONFIG,
+  DEFAULT_CONTENT_PREFS,
   MESSAGE_TYPES,
-  normalizeConfig,
+  normalizeContentPrefs,
   PORT_NAMES,
   STREAM_EVENT_TYPES,
 } from "./protocol-constants.js";
@@ -42,10 +42,10 @@ function isElementInViewport(element, doc) {
 }
 
 export function initContentApp(adapter, rootDocument, deps = {}) {
-  assertBrowserAdapter(adapter);
+  assertContentAdapter(adapter);
   const doc = rootDocument;
 
-  let currentConfig = normalizeConfig(DEFAULT_CONFIG);
+  let currentConfig = normalizeContentPrefs(DEFAULT_CONTENT_PREFS);
   let currentTargetLang = currentConfig.targetLang;
   const getCurrentLocale = () => resolveUiLocale(currentTargetLang);
   const getCopy = () => getContentMessages(getCurrentLocale());
@@ -448,8 +448,8 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
 
   const ready = (async () => {
     try {
-      const raw = await adapter.storage.get(DEFAULT_CONFIG);
-      const config = normalizeConfig(raw);
+      const raw = await adapter.storage.get(DEFAULT_CONTENT_PREFS);
+      const config = normalizeContentPrefs(raw);
       currentConfig = {
         ...config,
         displayMode: displayModeTouched
@@ -481,7 +481,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
             currentConfig = { ...currentConfig, displayMode: applied };
           }
           if (Object.hasOwn(changes, "targetLang")) {
-            currentTargetLang = normalizeConfig({
+            currentTargetLang = normalizeContentPrefs({
               targetLang: changes.targetLang?.newValue,
             }).targetLang;
           }

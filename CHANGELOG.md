@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Slimmer `content.js` bundle & least-privilege content adapter**: isolated Chrome UI strings (`extension/core/i18n-browser-ui.js`), options target-language metadata (`extension/core/i18n.js`), AI/provider/cache/thinking constants (`extension/core/protocol.js`), and a minimal `storage + messaging` content adapter (`extension/adapters/chrome/content-adapter.js`, validated by `assertContentAdapter`), and narrowed `content-app.js` storage reads to `DEFAULT_CONTENT_PREFS` (`targetLang` and `displayMode` only, excluding `apiKey`).
+
 ## [0.2.0] - 2026-12-27
 
 ### Added

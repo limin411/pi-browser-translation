@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { createChromeAdapter } from "../extension/adapters/chrome/adapter.js";
+import { createChromeContentAdapter } from "../extension/adapters/chrome/content-adapter.js";
+import {
+  assertBrowserAdapter,
+  assertContentAdapter,
+} from "../extension/core/adapter.js";
 import { initBackgroundApp } from "../extension/core/background-app.js";
 import {
   BATCH_DELAY_MS,
@@ -13,6 +18,7 @@ import { initContentApp } from "../extension/core/content-app.js";
 import { extractCleanText } from "../extension/core/dom-extractor.js";
 import {
   CUSTOM_PROVIDERS,
+  DEFAULT_CONTENT_PREFS,
   FATAL_ERROR_CODES,
   MESSAGE_TYPES,
   normalizeConfig,
@@ -722,5 +728,110 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     expect(unsubMsgCount).toBe(1);
     expect(unsubDiscCount).toBe(1);
     bg.destroy();
+  });
+
+  test("content adapter contract, least-privilege storage read, and full adapter compatibility", async () => {
+    // assertContentAdapter accepts minimal { storage, messaging } and rejects missing domains.
+    const minimalAdapter = { storage: {}, messaging: {} } as any;
+    expect(assertContentAdapter(minimalAdapter)).toBe(minimalAdapter);
+    expect(() => assertContentAdapter(null as any)).toThrow(TypeError);
+    expect(() => assertContentAdapter({ storage: {} } as any)).toThrow(
+      TypeError,
+    );
+    expect(() => assertContentAdapter({ messaging: {} } as any)).toThrow(
+      TypeError,
+    );
+
+    const prevChrome = (globalThis as any).chrome;
+    try {
+      let shouldThrow = true;
+      (globalThis as any).chrome = {
+        runtime: {
+          getManifest: () => ({ version: "0.2.0" }),
+          connect: ({ name }: { name: string }) => ({
+            name,
+            postMessage: () => {
+              if (shouldThrow) {
+                throw new Error("Attempting to use a disconnected port object");
+              }
+            },
+            onMessage: { addListener: () => {}, removeListener: () => {} },
+            onDisconnect: { addListener: () => {}, removeListener: () => {} },
+            disconnect: () => {},
+          }),
+          onConnect: { addListener: () => {}, removeListener: () => {} },
+          onMessage: { addListener: () => {}, removeListener: () => {} },
+          sendMessage: (_msg: any, cb: any) => cb({ ok: true }),
+        },
+        storage: {
+          local: {
+            get: (defaults: any, cb: any) => cb({ ...defaults }),
+            set: (_partial: any, cb: any) => cb(),
+          },
+          onChanged: { addListener: () => {}, removeListener: () => {} },
+        },
+      };
+
+      const contentAdapter = createChromeContentAdapter() as any;
+      expect(Object.keys(contentAdapter).sort()).toEqual([
+        "messaging",
+        "storage",
+      ]);
+      expect(contentAdapter.messaging.onConnect).toBeUndefined();
+      expect(contentAdapter.tabs).toBeUndefined();
+      expect(contentAdapter.contextMenus).toBeUndefined();
+      expect(contentAdapter.triggers).toBeUndefined();
+      expect(contentAdapter.ui).toBeUndefined();
+      expect(contentAdapter.meta).toBeUndefined();
+      expect(assertContentAdapter(contentAdapter)).toBe(contentAdapter);
+
+      const contentPort = contentAdapter.messaging.openPort("pi-trans-stream");
+      expect(() =>
+        contentPort.postMessage({ requestId: "c1", texts: ["hi"] }),
+      ).toThrow("disconnected port");
+      shouldThrow = false;
+      expect(() =>
+        contentPort.postMessage({ requestId: "c2", texts: ["hi"] }),
+      ).toThrow("disconnected");
+
+      const contentDoc = createDomStub();
+      const contentCtrl = initContentApp(contentAdapter, contentDoc);
+      await contentCtrl.ready;
+      contentCtrl.destroy();
+
+      const fullAdapter = createChromeAdapter() as any;
+      expect(assertBrowserAdapter(fullAdapter)).toBe(fullAdapter);
+      expect(typeof fullAdapter.messaging.onConnect).toBe("function");
+      expect(Object.keys(fullAdapter).sort()).toEqual([
+        "contextMenus",
+        "messaging",
+        "meta",
+        "storage",
+        "tabs",
+        "triggers",
+        "ui",
+      ]);
+    } finally {
+      (globalThis as any).chrome = prevChrome;
+    }
+
+    // initContentApp reads only DEFAULT_CONTENT_PREFS (never apiKey or AI config fields).
+    const mock = createMockAdapter({
+      provider: "openai",
+      model: "gpt-4o-mini",
+      apiKey: "secret-key",
+      targetLang: "English",
+      displayMode: "replace",
+    });
+    const doc = createDomStub();
+    const ctrl = initContentApp(mock.adapter, doc);
+    await ctrl.ready;
+    expect(mock.calls.storageGet).toEqual([DEFAULT_CONTENT_PREFS]);
+    expect(Object.keys(mock.calls.storageGet[0]).sort()).toEqual([
+      "displayMode",
+      "targetLang",
+    ]);
+    expect("apiKey" in mock.calls.storageGet[0]).toBe(false);
+    ctrl.destroy();
   });
 });
