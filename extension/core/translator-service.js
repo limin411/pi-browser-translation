@@ -82,13 +82,130 @@ export class Semaphore {
   }
 }
 
+function createDeferred() {
+  let resolve;
+  const promise = new Promise((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
 export function createTranslatorService(options) {
   const translator = options?.translator;
   if (!translator || typeof translator.translateItems !== "function") {
     throw new TypeError("createTranslatorService requires a translator with translateItems()");
   }
   const cache = options.cache ?? new LRUCache(DEFAULT_CACHE_CAPACITY);
+  const persistentCache = options.persistentCache ?? null;
   const semaphore = options.semaphore ?? new Semaphore(DEFAULT_MAX_CONCURRENCY);
+  const inFlight = new Map();
+
+  async function resolveCachedValues(validatedAiConfig, validatedLang, normalizedTexts) {
+    const hits = new Array(normalizedTexts.length).fill(null);
+    const missingKeys = [];
+    const missingPositions = [];
+
+    for (let i = 0; i < normalizedTexts.length; i += 1) {
+      const text = normalizedTexts[i];
+      if (!text) continue;
+      const key = buildCacheKey(validatedAiConfig, validatedLang, text);
+      const mem = cache.get(key);
+      if (mem !== undefined) {
+        hits[i] = mem;
+      } else {
+        missingKeys.push(key);
+        missingPositions.push({ index: i, key });
+      }
+    }
+
+    if (persistentCache && missingKeys.length > 0) {
+      let persisted;
+      try {
+        persisted = await persistentCache.getMany(missingKeys);
+      } catch {
+        persisted = null;
+      }
+      if (persisted && persisted.size > 0) {
+        for (const { index, key } of missingPositions) {
+          const val = persisted.get(key);
+          if (typeof val === "string" && val.length > 0) {
+            cache.set(key, val);
+            hits[index] = val;
+          }
+        }
+      }
+    }
+
+    return hits;
+  }
+
+  async function lookupCache({
+    aiConfig,
+    targetLang,
+    texts,
+    locale = DEFAULT_UI_LOCALE,
+  }) {
+    const aiCheck = validateAiConfig(aiConfig, { locale });
+    if (!aiCheck.ok) return aiCheck;
+    const langCheck = validateTargetLang(targetLang, { locale });
+    if (!langCheck.ok) return langCheck;
+    if (!Array.isArray(texts)) {
+      return {
+        ok: false,
+        code: "BAD_REQUEST",
+        error: "Invalid request payload: texts must be an array",
+      };
+    }
+    const normalizedTexts = texts
+      .slice(0, MAX_TEXTS_PER_BATCH)
+      .map((item) => (typeof item === "string" ? item.trim() : ""));
+    const hits = await resolveCachedValues(
+      aiCheck.aiConfig,
+      langCheck.targetLang,
+      normalizedTexts,
+    );
+    let cacheHits = 0;
+    for (const hit of hits) {
+      if (typeof hit === "string" && hit.length > 0) cacheHits += 1;
+    }
+    return { ok: true, hits, cacheHits };
+  }
+
+  async function getCacheStats() {
+    let persistentCount = 0;
+    const persistentAvailable = Boolean(persistentCache?.available);
+    if (persistentAvailable) {
+      try {
+        persistentCount = await persistentCache.count();
+      } catch {
+        persistentCount = 0;
+      }
+    }
+    return {
+      ok: true,
+      memoryCount: cache.size,
+      memoryCapacity: cache.capacity,
+      persistentCount,
+      persistentCapacity: persistentCache?.capacity ?? 0,
+      persistentAvailable,
+    };
+  }
+
+  async function clearCache() {
+    cache.clear();
+    if (persistentCache && typeof persistentCache.clear === "function") {
+      try {
+        await persistentCache.clear();
+      } catch {
+        // Ignore persistent clear failures.
+      }
+    }
+    return {
+      ok: true,
+      memoryCount: 0,
+      persistentCount: 0,
+    };
+  }
 
   async function translateBatch({
     aiConfig,
@@ -96,6 +213,8 @@ export function createTranslatorService(options) {
     texts,
     timeoutMs,
     locale = DEFAULT_UI_LOCALE,
+    onItem,
+    signal,
   }) {
     const startedAt = Date.now();
     const aiCheck = validateAiConfig(aiConfig, { locale });
@@ -129,32 +248,69 @@ export function createTranslatorService(options) {
     }
 
     const translations = new Array(normalizedTexts.length).fill("");
+    const emittedIndices = new Set();
+    const emitItem = (index, text, cacheHit) => {
+      if (emittedIndices.has(index)) return;
+      if (typeof text !== "string" || !text.trim()) return;
+      const trimmed = text.trim();
+      translations[index] = trimmed;
+      emittedIndices.add(index);
+      if (typeof onItem === "function") {
+        onItem({ index, text: trimmed, cacheHit });
+      }
+    };
+
+    const cachedValues = await resolveCachedValues(
+      validatedAiConfig,
+      validatedLang,
+      normalizedTexts,
+    );
+
     let cacheHits = 0;
     let translated = 0;
+    let dedupedInFlight = 0;
     let uncachedChars = 0;
 
     const uniqueMisses = [];
-    const missesByText = new Map();
+    const missesByKey = new Map();
+    const awaitingInFlight = [];
 
     for (let i = 0; i < normalizedTexts.length; i += 1) {
       const text = normalizedTexts[i];
       if (!text) continue;
-      const key = buildCacheKey(validatedAiConfig, validatedLang, text);
-      const cached = cache.get(key);
-      if (cached !== undefined) {
-        translations[i] = cached;
+
+      const cached = cachedValues[i];
+      if (cached !== null) {
         cacheHits += 1;
+        emitItem(i, cached, true);
         continue;
       }
 
-      let group = missesByText.get(text);
-      if (!group) {
-        group = { text, indices: [] };
-        missesByText.set(text, group);
-        uniqueMisses.push(group);
-        uncachedChars += text.length;
+      const key = buildCacheKey(validatedAiConfig, validatedLang, text);
+      let group = missesByKey.get(key);
+      if (group) {
+        group.indices.push(i);
+        translated += 1;
+        continue;
       }
-      group.indices.push(i);
+
+      const existingFlight = inFlight.get(key);
+      if (existingFlight) {
+        dedupedInFlight += 1;
+        awaitingInFlight.push({ index: i, key, promise: existingFlight.promise });
+        continue;
+      }
+
+      group = {
+        key,
+        text,
+        indices: [i],
+        deferred: createDeferred(),
+        settled: false,
+      };
+      missesByKey.set(key, group);
+      uniqueMisses.push(group);
+      uncachedChars += text.length;
       translated += 1;
     }
 
@@ -166,12 +322,54 @@ export function createTranslatorService(options) {
       };
     }
 
+    // Register owned in-flight entries only after batch validation succeeds.
+    for (const group of uniqueMisses) {
+      inFlight.set(group.key, group.deferred);
+    }
+
+    const inFlightWaitersPromise = Promise.all(
+      awaitingInFlight.map(async (entry) => {
+        const res = await entry.promise;
+        if (res && typeof res.value === "string" && res.value.trim().length > 0) {
+          emitItem(entry.index, res.value, true);
+          return { ok: true };
+        }
+        return res?.error ? { ok: false, ...res.error } : { ok: true };
+      }),
+    );
+
+    const settleGroup = (group, value, errorPayload = null) => {
+      if (group.settled) return;
+      group.settled = true;
+      inFlight.delete(group.key);
+      group.deferred.resolve({ value, error: errorPayload });
+    };
+
     let thinkingLevel = "off";
+    let upstreamError = null;
+    const toPersist = [];
+
     if (uniqueMisses.length > 0) {
-      const batchItems = uniqueMisses.map((group) => ({
-        id: group.indices[0],
-        t: group.text,
-      }));
+      const groupByBatchId = new Map();
+      const batchItems = uniqueMisses.map((group) => {
+        const batchId = group.indices[0];
+        groupByBatchId.set(batchId, group);
+        return { id: batchId, t: group.text };
+      });
+
+      const handleStreamItem = (row) => {
+        if (!row || typeof row.t !== "string") return;
+        const trimmed = row.t.trim();
+        if (!trimmed) return;
+        const group = groupByBatchId.get(row.id);
+        if (!group || group.settled) return;
+        cache.set(group.key, trimmed);
+        toPersist.push({ key: group.key, value: trimmed });
+        settleGroup(group, trimmed);
+        for (const index of group.indices) {
+          emitItem(index, trimmed, false);
+        }
+      };
 
       await semaphore.acquire();
       let result;
@@ -182,39 +380,62 @@ export function createTranslatorService(options) {
           items: batchItems,
           timeoutMs,
           locale,
+          signal,
+          onItem: handleStreamItem,
         });
+      } catch (err) {
+        result = {
+          ok: false,
+          code: "UPSTREAM_ERROR",
+          error:
+            err instanceof Error
+              ? err.message
+              : formatErrorMessage(locale, "translateFailed"),
+        };
       } finally {
         semaphore.release();
       }
 
       if (!result || !result.ok) {
-        return {
-          ok: false,
+        upstreamError = {
           code: result?.code || "UPSTREAM_ERROR",
           error: result?.error || formatErrorMessage(locale, "translateFailed"),
         };
-      }
-
-      thinkingLevel = result.thinkingLevel || "off";
-      const byId = new Map();
-      for (const row of result.items || []) {
-        byId.set(row.id, row.t);
-      }
-
-      for (const group of uniqueMisses) {
-        const batchId = group.indices[0];
-        const translatedText = byId.get(batchId);
-        if (typeof translatedText === "string" && translatedText.trim().length > 0) {
-          const key = buildCacheKey(
-            validatedAiConfig,
-            validatedLang,
-            group.text,
-          );
-          cache.set(key, translatedText);
-          for (const index of group.indices) {
-            translations[index] = translatedText;
-          }
+        for (const group of uniqueMisses) {
+          settleGroup(group, "", upstreamError);
         }
+      } else {
+        thinkingLevel = result.thinkingLevel || "off";
+        for (const row of result.items || []) {
+          handleStreamItem(row);
+        }
+        for (const group of uniqueMisses) {
+          settleGroup(group, "");
+        }
+      }
+
+      if (persistentCache && toPersist.length > 0) {
+        void persistentCache.setMany(toPersist);
+      }
+    }
+
+    const waiterResults = await inFlightWaitersPromise;
+    if (upstreamError) {
+      return {
+        ok: false,
+        code: upstreamError.code,
+        error: upstreamError.error,
+      };
+    }
+
+    if (uniqueMisses.length === 0) {
+      const waiterErr = waiterResults.find((res) => res && !res.ok);
+      if (waiterErr && emittedIndices.size === 0) {
+        return {
+          ok: false,
+          code: waiterErr.code,
+          error: waiterErr.error,
+        };
       }
     }
 
@@ -228,6 +449,7 @@ export function createTranslatorService(options) {
         thinkingLevel,
         total: normalizedTexts.length,
         cacheHits,
+        dedupedInFlight,
         translated,
         durationMs: Date.now() - startedAt,
       },
@@ -295,7 +517,11 @@ export function createTranslatorService(options) {
 
   return {
     cache,
+    persistentCache,
     semaphore,
+    lookupCache,
+    getCacheStats,
+    clearCache,
     translateBatch,
     testConnection,
   };

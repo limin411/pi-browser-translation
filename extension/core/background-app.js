@@ -5,11 +5,14 @@ import {
   normalizeUiLocale,
   resolveUiLocale,
 } from "./i18n.js";
+import { createPersistentCache } from "./persistent-cache.js";
 import { createPiAiTranslator } from "./pi-ai-client.js";
 import {
   DEFAULT_CONFIG,
   MESSAGE_TYPES,
   normalizeConfig,
+  PORT_NAMES,
+  STREAM_EVENT_TYPES,
   validateTranslateConfig,
 } from "./protocol.js";
 import { createTranslatorService } from "./translator-service.js";
@@ -37,7 +40,14 @@ export function initBackgroundApp(adapter, deps = {}) {
   function getTranslatorService() {
     if (!serviceInstance) {
       const translator = deps.translator ?? createPiAiTranslator();
-      serviceInstance = createTranslatorService({ translator });
+      const persistentCache =
+        "persistentCache" in deps
+          ? deps.persistentCache
+          : createPersistentCache();
+      serviceInstance = createTranslatorService({
+        translator,
+        persistentCache,
+      });
     }
     return serviceInstance;
   }
@@ -91,6 +101,31 @@ export function initBackgroundApp(adapter, deps = {}) {
         });
       }
 
+      if (type === MESSAGE_TYPES.CACHE_LOOKUP) {
+        const raw = await adapter.storage.get(DEFAULT_CONFIG);
+        const validation = validateTranslateConfig(raw);
+        if (!validation.ok) {
+          return {
+            ok: false,
+            code: validation.code,
+            error: validation.error,
+          };
+        }
+        return await getTranslatorService().lookupCache({
+          aiConfig: validation.aiConfig,
+          targetLang: validation.config.targetLang,
+          texts: message?.texts,
+        });
+      }
+
+      if (type === MESSAGE_TYPES.GET_CACHE_STATS) {
+        return await getTranslatorService().getCacheStats();
+      }
+
+      if (type === MESSAGE_TYPES.CLEAR_CACHE) {
+        return await getTranslatorService().clearCache();
+      }
+
       if (type === MESSAGE_TYPES.TEST_CONNECTION) {
         const raw = await adapter.storage.get(DEFAULT_CONFIG);
         const config = normalizeConfig(raw);
@@ -131,11 +166,120 @@ export function initBackgroundApp(adapter, deps = {}) {
     }
   });
 
+  const offConnect =
+    typeof adapter.messaging.onConnect === "function"
+      ? adapter.messaging.onConnect((port) => {
+          if (!port || port.name !== PORT_NAMES.TRANSLATE_STREAM) return;
+          let disconnected = false;
+          const activeControllers = new Map();
+
+          const safePost = (payload) => {
+            if (disconnected) return;
+            try {
+              port.postMessage(payload);
+            } catch {
+              disconnected = true;
+            }
+          };
+
+          const offPortDisconnect = port.onDisconnect?.(() => {
+            disconnected = true;
+            for (const controller of activeControllers.values()) {
+              try {
+                controller.abort();
+              } catch {
+                // Ignore abort errors.
+              }
+            }
+            activeControllers.clear();
+          });
+
+          port.onMessage?.(async (message) => {
+            if (disconnected || !message) return;
+            const requestId = message.requestId;
+            if (requestId === undefined || requestId === null) return;
+
+            const controller = new AbortController();
+            activeControllers.set(requestId, controller);
+
+            try {
+              const raw = await adapter.storage.get(DEFAULT_CONFIG);
+              if (disconnected) return;
+              const validation = validateTranslateConfig(raw);
+              if (!validation.ok) {
+                safePost({
+                  requestId,
+                  type: STREAM_EVENT_TYPES.ERROR,
+                  code: validation.code,
+                  error: validation.error,
+                });
+                return;
+              }
+
+              const result = await getTranslatorService().translateBatch({
+                aiConfig: validation.aiConfig,
+                targetLang: validation.config.targetLang,
+                texts: message.texts,
+                signal: controller.signal,
+                onItem: ({ index, text, cacheHit }) => {
+                  safePost({
+                    requestId,
+                    type: STREAM_EVENT_TYPES.ITEM,
+                    index,
+                    text,
+                    cacheHit,
+                  });
+                },
+              });
+
+              if (disconnected) return;
+              if (!result || !result.ok) {
+                safePost({
+                  requestId,
+                  type: STREAM_EVENT_TYPES.ERROR,
+                  code: result?.code || "UPSTREAM_ERROR",
+                  error:
+                    result?.error ||
+                    formatErrorMessage(DEFAULT_UI_LOCALE, "translateFailed"),
+                });
+                return;
+              }
+
+              safePost({
+                requestId,
+                type: STREAM_EVENT_TYPES.DONE,
+                meta: result.meta,
+              });
+            } catch (err) {
+              safePost({
+                requestId,
+                type: STREAM_EVENT_TYPES.ERROR,
+                code: "INTERNAL_ERROR",
+                error:
+                  err instanceof Error
+                    ? err.message
+                    : formatErrorMessage(DEFAULT_UI_LOCALE, "backgroundFailure"),
+              });
+            } finally {
+              activeControllers.delete(requestId);
+              if (disconnected) {
+                try {
+                  offPortDisconnect?.();
+                } catch {
+                  // Ignore cleanup failures.
+                }
+              }
+            }
+          });
+        })
+      : null;
+
   const unsubscribers = [
     offInstalled,
     offAction,
     offMenuClicked,
     offMessage,
+    offConnect,
   ].filter((fn) => typeof fn === "function");
 
   function destroy() {

@@ -441,6 +441,7 @@ describe("batch queue, renderer, single-config background & options offline test
       model: "",
       apiKey: "",
       baseUrl: "",
+      customThinkingMode: "auto",
       targetLang: "Simplified Chinese",
       displayMode: "bilingual",
     });
@@ -457,6 +458,7 @@ describe("batch queue, renderer, single-config background & options offline test
       model: "deepseek-flash",
       apiKey: "sk-1",
       baseUrl: "",
+      customThinkingMode: "auto",
       targetLang: "Simplified Chinese",
       displayMode: "replace",
     });
@@ -477,7 +479,7 @@ describe("batch queue, renderer, single-config background & options offline test
   });
 
   test("batch queue aggregates 20 items / 3000 chars / 180ms, reassembles >3000-char chunks, and guards stale responses", async () => {
-    expect(BATCH_MAX_ITEMS).toBe(20);
+    expect(BATCH_MAX_ITEMS).toBe(10);
     expect(BATCH_MAX_CHARS).toBe(3000);
     expect(BATCH_DELAY_MS).toBe(180);
     expect(INTERSECTION_ROOT_MARGIN).toBe("450px 0px");
@@ -539,6 +541,126 @@ describe("batch queue, renderer, single-config background & options offline test
     resolvePending?.({ ok: true, translations: ["Dropped"] });
     await flushPromise;
     expect(staleEl.querySelector(`.${TRANS_NODE_CLASS}`)).toBeNull();
+  });
+
+  test("batch queue runs concurrent batches, prioritizes viewport items, separates cache fast-path, and renders streamed items progressively", async () => {
+    const doc = createDomStub();
+
+    // 1. Concurrent batches + adaptive first batch (5 items first)
+    let active = 0;
+    let peak = 0;
+    const batchSizes: number[] = [];
+    const concurrentQueue = createBatchQueue({
+      concurrency: 3,
+      firstBatchMaxItems: 5,
+      firstBatchMaxChars: 800,
+      batchMaxItems: 6,
+      batchMaxChars: 3000,
+      batchDelayMs: 20,
+      firstBatchDelayMs: 20,
+      translateBatch: async (texts: string[]) => {
+        batchSizes.push(texts.length);
+        active += 1;
+        peak = Math.max(peak, active);
+        await Bun.sleep(40);
+        active -= 1;
+        return { ok: true, translations: texts.map((t) => `ZH:${t}`) };
+      },
+    });
+    concurrentQueue.enable();
+    for (let i = 0; i < 12; i += 1) {
+      const el = makeTextElement(doc, `Concurrent item ${i} text content`);
+      concurrentQueue.enqueueElement(el, el.textContent, { priority: "normal" });
+    }
+    await concurrentQueue.flush();
+    expect(peak).toBeGreaterThanOrEqual(2);
+    expect(batchSizes[0]).toBe(5);
+
+    // 1b. High-priority viewport items jump ahead of already-queued normal items.
+    const seenOrder: string[] = [];
+    const priorityQueue = createBatchQueue({
+      concurrency: 1,
+      firstBatchMaxItems: 10,
+      firstBatchMaxChars: 3000,
+      firstBatchDelayMs: 200,
+      batchMaxItems: 10,
+      batchMaxChars: 3000,
+      batchDelayMs: 200,
+      translateBatch: async (texts: string[]) => {
+        seenOrder.push(...texts);
+        return { ok: true, translations: texts.map((t) => `ZH:${t}`) };
+      },
+    });
+    priorityQueue.enable();
+    for (let i = 0; i < 4; i += 1) {
+      const el = makeTextElement(doc, `Normal item ${i} text content`);
+      priorityQueue.enqueueElement(el, el.textContent, { priority: "normal" });
+    }
+    for (let i = 0; i < 4; i += 1) {
+      const el = makeTextElement(doc, `Viewport item ${i} text content`);
+      priorityQueue.enqueueElement(el, el.textContent, { priority: "high" });
+    }
+    await priorityQueue.flush();
+    expect(seenOrder.slice(0, 4).every((t) => t.startsWith("Viewport"))).toBe(true);
+
+    // 2. Cache fast-path renders hits BEFORE slow uncached LLM call resolves
+    const cachedEl = makeTextElement(doc, "Already cached paragraph");
+    const missEl = makeTextElement(doc, "Needs upstream LLM paragraph");
+    const timeline: string[] = [];
+    let releaseMiss: ((v: any) => void) | null = null;
+    const fastPathQueue = createBatchQueue({
+      batchDelayMs: 0,
+      lookupCache: async (texts: string[]) => ({
+        ok: true,
+        hits: texts.map((t) => (t.includes("cached") ? "缓存命中" : null)),
+      }),
+      translateBatch: () =>
+        new Promise((resolve) => {
+          releaseMiss = resolve;
+        }),
+      onRender: (el: any, _orig: string, trans: string) => {
+        timeline.push(`${el === cachedEl ? "cached" : "miss"}:${trans}`);
+      },
+    });
+    fastPathQueue.enable();
+    fastPathQueue.enqueueElement(cachedEl, cachedEl.textContent);
+    fastPathQueue.enqueueElement(missEl, missEl.textContent);
+    const fastFlush = fastPathQueue.flush();
+    await waitFor(() => timeline.includes("cached:缓存命中"), 1000, "cached fast-path render");
+    expect(timeline).toEqual(["cached:缓存命中"]);
+    releaseMiss?.({ ok: true, translations: ["上游译文"] });
+    await fastFlush;
+    expect(timeline).toEqual(["cached:缓存命中", "miss:上游译文"]);
+
+    // 3. Streaming renders item 0 BEFORE stream completes for item 1
+    const s1 = makeTextElement(doc, "Stream paragraph one content");
+    const s2 = makeTextElement(doc, "Stream paragraph two content");
+    const streamed: string[] = [];
+    let finishStream: ((v: any) => void) | null = null;
+    const streamQueue = createBatchQueue({
+      batchDelayMs: 200,
+      firstBatchDelayMs: 200,
+      translateBatchStream: async (_texts: string[], { onItem }: any) => {
+        onItem({ index: 0, text: "流式首段" });
+        await new Promise((resolve) => {
+          finishStream = resolve;
+        });
+        onItem({ index: 1, text: "流式二段" });
+        return { ok: true, translations: ["流式首段", "流式二段"] };
+      },
+      onRender: (_el: any, _orig: string, trans: string) => {
+        streamed.push(trans);
+      },
+    });
+    streamQueue.enable();
+    streamQueue.enqueueElement(s1, s1.textContent);
+    streamQueue.enqueueElement(s2, s2.textContent);
+    const streamFlush = streamQueue.flush();
+    await waitFor(() => streamed.includes("流式首段"), 1000, "streamed first item");
+    expect(streamed).toEqual(["流式首段"]);
+    finishStream?.(undefined);
+    await streamFlush;
+    expect(streamed).toEqual(["流式首段", "流式二段"]);
   });
 
   test("renderer measures computed typography before has-node, preserves original nodes, and prevents XSS", () => {
@@ -1052,6 +1174,174 @@ describe("batch queue, renderer, single-config background & options offline test
     expect(enFallback.error).toBe("Connection test failed.");
     expect(seenLocales).toEqual(["en"]);
 
+    background.destroy();
+  });
+
+  test("options-app exposes custom thinking disable selector on custom/unlisted models and cache stats/clear controls", async () => {
+    const mock = createMockAdapter(
+      {
+        provider: "deepseek",
+        model: "deepseek-flash",
+        apiKey: "sk-key",
+        baseUrl: "",
+        customThinkingMode: "auto",
+        targetLang: "Simplified Chinese",
+        displayMode: "bilingual",
+      },
+      {
+        sendToBackground: async (msg: any) => {
+          if (msg.type === MESSAGE_TYPES.GET_CACHE_STATS) {
+            return {
+              ok: true,
+              memoryCount: 12,
+              memoryCapacity: 2000,
+              persistentCount: 48,
+              persistentCapacity: 5000,
+              persistentAvailable: true,
+            };
+          }
+          if (msg.type === MESSAGE_TYPES.CLEAR_CACHE) {
+            return { ok: true, memoryCount: 0, persistentCount: 0 };
+          }
+          return { ok: true };
+        },
+      },
+    );
+
+    const doc = createDomStub();
+    const customThinkingField = doc.createElement("div");
+    customThinkingField.id = "custom-thinking-field";
+    customThinkingField.hidden = true;
+    const customThinkingPicker = doc.createElement("div");
+    customThinkingPicker.id = "custom-thinking-picker";
+    customThinkingField.appendChild(customThinkingPicker);
+    doc.body.appendChild(customThinkingField);
+
+    const cacheStatsMeta = doc.createElement("span");
+    cacheStatsMeta.id = "cache-stats-meta";
+    const clearCacheBtn = doc.createElement("button");
+    clearCacheBtn.id = "clear-cache-btn";
+    const cacheStatus = doc.createElement("div");
+    cacheStatus.id = "cache-status";
+    doc.body.appendChild(cacheStatsMeta);
+    doc.body.appendChild(clearCacheBtn);
+    doc.body.appendChild(cacheStatus);
+
+    const ctrl = initOptionsApp(mock.adapter, doc);
+    await ctrl.ready;
+    await waitFor(
+      () => cacheStatsMeta.textContent.includes("48 / 5000"),
+      1000,
+      "initial cache stats loaded",
+    );
+
+    // Built-in catalog model hides custom thinking compatibility picker.
+    expect(customThinkingField.hidden).toBe(true);
+    expect(cacheStatsMeta.textContent).toContain("48 / 5000");
+
+    // Switching to custom OpenAI provider reveals custom thinking picker and saves mode.
+    ctrl.setProvider(CUSTOM_PROVIDERS.OPENAI);
+    expect(customThinkingField.hidden).toBe(false);
+    doc.getElementById("custom-model-input")!.value = "deepseek-r1-local";
+    doc.getElementById("baseurl-input")!.value = "http://127.0.0.1:11434/v1";
+    doc.getElementById("custom-thinking-picker-trigger")!.click();
+    doc.querySelector('#custom-thinking-picker [data-option-value="disabled-deepseek"]')!.click();
+    const saved = await ctrl.saveConfig();
+    expect(saved.ok).toBe(true);
+    expect(mock.store.customThinkingMode).toBe("disabled-deepseek");
+    expect(doc.getElementById("thinking-info")!.textContent).toContain("禁用思考");
+
+    // Clear cache button resets displayed stats cleanly.
+    const cleared = await ctrl.clearCache();
+    expect(cleared.ok).toBe(true);
+    expect(cacheStatsMeta.textContent).toContain("0 / 5000");
+    expect(cacheStatus.textContent).toContain("已清空");
+
+    ctrl.destroy();
+  });
+
+  test("content-app and background-app stream translations over port end-to-end", async () => {
+    const doc = createDomStub();
+    const p1 = makeTextElement(doc, "First streamed sentence over port.");
+    const p2 = makeTextElement(doc, "Second streamed sentence over port.");
+
+    const mock = createMockAdapter({
+      provider: "deepseek",
+      model: "deepseek-flash",
+      apiKey: "sk-stream",
+      baseUrl: "",
+      targetLang: "Simplified Chinese",
+      displayMode: "bilingual",
+    });
+
+    // Wire virtual in-memory port pair between adapter.messaging.openPort and onConnect.
+    const connectListeners: Array<(port: any) => void> = [];
+    (mock.adapter.messaging as any).onConnect = (handler: any) => {
+      connectListeners.push(handler);
+      return () => {
+        const idx = connectListeners.indexOf(handler);
+        if (idx !== -1) connectListeners.splice(idx, 1);
+      };
+    };
+    (mock.adapter.messaging as any).openPort = (name: string) => {
+      const clientHandlers: Array<(m: any) => void> = [];
+      const serverHandlers: Array<(m: any) => void> = [];
+      const clientDisc: Array<() => void> = [];
+      const serverDisc: Array<() => void> = [];
+      const serverPort = {
+        name,
+        postMessage: (m: any) => clientHandlers.forEach((h) => h(m)),
+        onMessage: (h: any) => { serverHandlers.push(h); return () => {}; },
+        onDisconnect: (h: any) => { serverDisc.push(h); return () => {}; },
+        disconnect: () => clientDisc.forEach((h) => h()),
+      };
+      const clientPort = {
+        name,
+        postMessage: (m: any) => serverHandlers.forEach((h) => h(m)),
+        onMessage: (h: any) => { clientHandlers.push(h); return () => {}; },
+        onDisconnect: (h: any) => { clientDisc.push(h); return () => {}; },
+        disconnect: () => serverDisc.forEach((h) => h()),
+      };
+      connectListeners.forEach((h) => h(serverPort));
+      return clientPort;
+    };
+
+    const background = initBackgroundApp(mock.adapter, {
+      translator: {
+        async translateItems({ items, onItem }: any) {
+          for (const item of items) {
+            onItem?.({ id: item.id, t: `流译:${item.t}` });
+            await Bun.sleep(10);
+          }
+          return {
+            ok: true,
+            thinkingLevel: "off",
+            api: "openai-completions",
+            items: items.map((item: any) => ({ id: item.id, t: `流译:${item.t}` })),
+          };
+        },
+      },
+      persistentCache: null,
+    });
+
+    const content = initContentApp(mock.adapter, doc);
+    await content.ready;
+    content.toggle();
+    await waitFor(
+      () =>
+        p1.querySelector(`.${TRANS_NODE_CLASS}`) !== null &&
+        p2.querySelector(`.${TRANS_NODE_CLASS}`) !== null,
+      2000,
+      "streamed translations over port",
+    );
+    expect(p1.querySelector(`.${TRANS_NODE_CLASS}`)!.textContent).toBe(
+      "流译:First streamed sentence over port.",
+    );
+    expect(p2.querySelector(`.${TRANS_NODE_CLASS}`)!.textContent).toBe(
+      "流译:Second streamed sentence over port.",
+    );
+
+    content.destroy();
     background.destroy();
   });
 });

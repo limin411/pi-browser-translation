@@ -8,7 +8,9 @@ import {
 } from "../extension/core/pi-ai-client.js";
 import {
   buildSystemPrompt,
+  createIncrementalTranslationParser,
   CUSTOM_PROVIDERS,
+  CUSTOM_THINKING_MODES,
   formatSegmentsUserMessage,
   parseTranslationArray,
   redactErrorText,
@@ -391,5 +393,245 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
     );
     expect(results.every((r) => r.ok)).toBe(true);
     expect(peak).toBe(2);
+  });
+
+  test("incremental parser handles chunked JSONL, JSON arrays, escaped braces/quotes, and code fences", () => {
+    const streamedJsonl: Array<{ id: number; t: string }> = [];
+    const p1 = createIncrementalTranslationParser((item) => streamedJsonl.push(item));
+    p1.push('{"id":0,"t":"你好 {世界} ');
+    expect(streamedJsonl).toEqual([]);
+    p1.push('\\"引用\\" \\\\ 路径"}\n{"id":1,');
+    expect(streamedJsonl).toEqual([{ id: 0, t: '你好 {世界} "引用" \\ 路径' }]);
+    p1.push('"t":"第二行"}\n');
+    expect(streamedJsonl).toEqual([
+      { id: 0, t: '你好 {世界} "引用" \\ 路径' },
+      { id: 1, t: "第二行" },
+    ]);
+
+    const streamedArr: Array<{ id: number; t: string }> = [];
+    const p2 = createIncrementalTranslationParser((item) => streamedArr.push(item));
+    p2.push('```json\n[{"id":0,"t":"甲"}');
+    expect(streamedArr).toEqual([{ id: 0, t: "甲" }]);
+    p2.push(',{"id":1,"t":"乙"}]\n```');
+    expect(streamedArr).toEqual([
+      { id: 0, t: "甲" },
+      { id: 1, t: "乙" },
+    ]);
+
+    expect(parseTranslationArray('{"id":0,"t":"A"}\n{"id":1,"t":"B"}')).toEqual([
+      { id: 0, t: "A" },
+      { id: 1, t: "B" },
+    ]);
+  });
+
+  test("pi-ai client streams items before SSE completion and sends explicit disable-thinking payload for custom endpoints", async () => {
+    const seenBodies: any[] = [];
+    let streamEventsAtEmit: number[] = [];
+
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch(req) {
+        const body = await req.json();
+        seenBodies.push(body);
+        const encoder = new TextEncoder();
+        const stream = new ReadableStream({
+          async start(controller) {
+            const sendChunk = (content: string) => {
+              controller.enqueue(
+                encoder.encode(
+                  `data: ${JSON.stringify({
+                    id: "chatcmpl-stream",
+                    object: "chat.completion.chunk",
+                    created: 1,
+                    model: body.model,
+                    choices: [{ index: 0, delta: { content }, finish_reason: null }],
+                  })}\n\n`,
+                ),
+              );
+            };
+            sendChunk('{"id":0,"t":"流式第一条"}\n');
+            await Bun.sleep(60);
+            sendChunk('{"id":1,"t":"流式第二条"}\n');
+            controller.enqueue(
+              encoder.encode(
+                `data: ${JSON.stringify({
+                  id: "chatcmpl-stream",
+                  object: "chat.completion.chunk",
+                  created: 1,
+                  model: body.model,
+                  choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+                })}\n\n`,
+              ),
+            );
+            controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+            controller.close();
+          },
+        });
+        return new Response(stream, {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream; charset=utf-8" },
+        });
+      },
+    });
+    servers.push(server);
+
+    const translator = createPiAiTranslator();
+    const t0 = Date.now();
+    const streamed = await translator.translateItems({
+      aiConfig: {
+        provider: CUSTOM_PROVIDERS.OPENAI,
+        model: "custom-reasoning-model",
+        apiKey: "sk-local",
+        baseUrl: `http://127.0.0.1:${server.port}/v1`,
+        customThinkingMode: CUSTOM_THINKING_MODES.DISABLED_DEEPSEEK,
+      },
+      targetLang: "Simplified Chinese",
+      items: [
+        { id: 0, t: "First" },
+        { id: 1, t: "Second" },
+      ],
+      onItem: () => {
+        streamEventsAtEmit.push(Date.now() - t0);
+      },
+    });
+    expect(streamed.ok).toBe(true);
+    expect(streamed.items).toEqual([
+      { id: 0, t: "流式第一条" },
+      { id: 1, t: "流式第二条" },
+    ]);
+    expect(streamEventsAtEmit.length).toBe(2);
+    expect(streamEventsAtEmit[1] - streamEventsAtEmit[0]).toBeGreaterThanOrEqual(40);
+    expect(seenBodies[0].thinking).toEqual({ type: "disabled" });
+
+    // Verify Qwen, ZAI, OpenAI, OpenRouter disable-thinking wire payloads.
+    const modeChecks: Array<[string, (b: any) => boolean]> = [
+      [CUSTOM_THINKING_MODES.DISABLED_ZAI, (b) => b.thinking?.type === "disabled"],
+      [CUSTOM_THINKING_MODES.DISABLED_QWEN, (b) => b.enable_thinking === false],
+      [
+        CUSTOM_THINKING_MODES.DISABLED_QWEN_CHAT_TEMPLATE,
+        (b) => b.chat_template_kwargs?.enable_thinking === false,
+      ],
+      [CUSTOM_THINKING_MODES.DISABLED_OPENAI, (b) => b.reasoning_effort === "none"],
+      [CUSTOM_THINKING_MODES.DISABLED_OPENROUTER, (b) => b.reasoning?.effort === "none"],
+    ];
+    for (const [mode, assertFn] of modeChecks) {
+      seenBodies.length = 0;
+      const res = await translator.translateItems({
+        aiConfig: {
+          provider: CUSTOM_PROVIDERS.OPENAI,
+          model: "custom-model",
+          apiKey: "sk-local",
+          baseUrl: `http://127.0.0.1:${server.port}/v1`,
+          customThinkingMode: mode,
+        },
+        targetLang: "Simplified Chinese",
+        items: [{ id: 0, t: "Ping" }],
+      });
+      expect(res.ok).toBe(true);
+      expect(assertFn(seenBodies[0])).toBe(true);
+    }
+  });
+
+  test("translator service deduplicates concurrent in-flight texts across batches and persists across L1 restarts via L2 store", async () => {
+    const backingStore = new Map<string, string>();
+    const fakePersistentCache = {
+      available: true,
+      capacity: 5000,
+      async getMany(keys: string[]) {
+        const out = new Map<string, string>();
+        for (const k of keys) {
+          if (backingStore.has(k)) out.set(k, backingStore.get(k)!);
+        }
+        return out;
+      },
+      async setMany(entries: Array<{ key: string; value: string }>) {
+        for (const { key, value } of entries) {
+          backingStore.set(key, value);
+        }
+      },
+      async count() {
+        return backingStore.size;
+      },
+      async clear() {
+        backingStore.clear();
+      },
+    };
+
+    let upstreamCalls = 0;
+    const translator = {
+      async translateItems({ items }: any) {
+        upstreamCalls += 1;
+        await Bun.sleep(40);
+        return {
+          ok: true,
+          thinkingLevel: "off",
+          api: "openai-completions",
+          items: items.map((item: any) => ({ id: item.id, t: `ZH:${item.t}` })),
+        };
+      },
+    };
+
+    const aiConfig = {
+      provider: "deepseek",
+      model: "deepseek-flash",
+      apiKey: "sk-key",
+      baseUrl: "",
+      customThinkingMode: "auto",
+    };
+
+    const serviceA = createTranslatorService({
+      translator,
+      persistentCache: fakePersistentCache,
+    });
+    const [r1, r2] = await Promise.all([
+      serviceA.translateBatch({
+        aiConfig,
+        targetLang: "Simplified Chinese",
+        texts: ["Shared text"],
+      }),
+      serviceA.translateBatch({
+        aiConfig,
+        targetLang: "Simplified Chinese",
+        texts: ["Shared text"],
+      }),
+    ]);
+    expect(r1.ok && r2.ok).toBe(true);
+    expect(r1.translations).toEqual(["ZH:Shared text"]);
+    expect(r2.translations).toEqual(["ZH:Shared text"]);
+    expect(upstreamCalls).toBe(1);
+    expect(r1.meta.dedupedInFlight + r2.meta.dedupedInFlight).toBe(1);
+
+    // Simulate MV3 Service Worker restart: brand-new L1 cache sharing only L2 persistent store.
+    await Bun.sleep(10);
+    const serviceB = createTranslatorService({
+      translator,
+      persistentCache: fakePersistentCache,
+    });
+    const lookup = await serviceB.lookupCache({
+      aiConfig,
+      targetLang: "Simplified Chinese",
+      texts: ["Shared text", "Never seen"],
+    });
+    expect(lookup.ok).toBe(true);
+    expect(lookup.hits).toEqual(["ZH:Shared text", null]);
+    expect(lookup.cacheHits).toBe(1);
+
+    const statsBefore = await serviceB.getCacheStats();
+    expect(statsBefore.persistentCount).toBe(1);
+
+    const hitBatch = await serviceB.translateBatch({
+      aiConfig,
+      targetLang: "Simplified Chinese",
+      texts: ["Shared text"],
+    });
+    expect(hitBatch.ok).toBe(true);
+    expect(hitBatch.meta.cacheHits).toBe(1);
+    expect(upstreamCalls).toBe(1);
+
+    await serviceB.clearCache();
+    const statsAfter = await serviceB.getCacheStats();
+    expect(statsAfter.persistentCount).toBe(0);
+    expect(statsAfter.memoryCount).toBe(0);
   });
 });

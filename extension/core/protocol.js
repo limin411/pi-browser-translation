@@ -11,19 +11,37 @@ export const CUSTOM_PROVIDERS = Object.freeze({
   GOOGLE: "custom-google",
 });
 
+export const CUSTOM_THINKING_MODES = Object.freeze({
+  AUTO: "auto",
+  DISABLED_DEEPSEEK: "disabled-deepseek",
+  DISABLED_ZAI: "disabled-zai",
+  DISABLED_QWEN: "disabled-qwen",
+  DISABLED_QWEN_CHAT_TEMPLATE: "disabled-qwen-chat-template",
+  DISABLED_OPENAI: "disabled-openai",
+  DISABLED_OPENROUTER: "disabled-openrouter",
+  DISABLED_ANTHROPIC: "disabled-anthropic",
+  DISABLED_GOOGLE: "disabled-google",
+});
+
+const CUSTOM_THINKING_MODE_VALUES = Object.freeze(
+  new Set(Object.values(CUSTOM_THINKING_MODES)),
+);
+
 export const DEFAULT_TARGET_LANG = "Simplified Chinese";
 export const MAX_TEXTS_PER_BATCH = 30;
 export const MAX_SEGMENT_CHARS = 4_000;
 export const MAX_BATCH_CHARS = 12_000;
 export const DEFAULT_TIMEOUT_MS = 45_000;
-export const DEFAULT_MAX_CONCURRENCY = 2;
+export const DEFAULT_MAX_CONCURRENCY = 4;
 export const DEFAULT_CACHE_CAPACITY = 2000;
+export const DEFAULT_PERSISTENT_CACHE_CAPACITY = 5000;
 
 export const DEFAULT_CONFIG = Object.freeze({
   provider: "",
   model: "",
   apiKey: "",
   baseUrl: "",
+  customThinkingMode: CUSTOM_THINKING_MODES.AUTO,
   targetLang: DEFAULT_TARGET_LANG,
   displayMode: DISPLAY_MODES.BILINGUAL,
 });
@@ -32,8 +50,21 @@ export const MESSAGE_TYPES = Object.freeze({
   TOGGLE_TRANSLATE: "TOGGLE_TRANSLATE",
   SET_DISPLAY_MODE: "SET_DISPLAY_MODE",
   TRANSLATE_BATCH: "TRANSLATE_BATCH",
+  CACHE_LOOKUP: "CACHE_LOOKUP",
+  GET_CACHE_STATS: "GET_CACHE_STATS",
+  CLEAR_CACHE: "CLEAR_CACHE",
   TEST_CONNECTION: "TEST_CONNECTION",
   OPEN_OPTIONS: "OPEN_OPTIONS",
+});
+
+export const PORT_NAMES = Object.freeze({
+  TRANSLATE_STREAM: "pi-trans-stream",
+});
+
+export const STREAM_EVENT_TYPES = Object.freeze({
+  ITEM: "ITEM",
+  DONE: "DONE",
+  ERROR: "ERROR",
 });
 
 export const FATAL_ERROR_CODES = Object.freeze(
@@ -59,6 +90,13 @@ export function isCustomProvider(providerId) {
   );
 }
 
+export function normalizeCustomThinkingMode(raw) {
+  const value = typeof raw === "string" ? raw.trim() : "";
+  return CUSTOM_THINKING_MODE_VALUES.has(value)
+    ? value
+    : CUSTOM_THINKING_MODES.AUTO;
+}
+
 export function normalizeAiConfig(raw) {
   const source =
     raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
@@ -67,6 +105,7 @@ export function normalizeAiConfig(raw) {
     model: typeof source.model === "string" ? source.model.trim() : "",
     apiKey: typeof source.apiKey === "string" ? source.apiKey.trim() : "",
     baseUrl: typeof source.baseUrl === "string" ? source.baseUrl.trim() : "",
+    customThinkingMode: normalizeCustomThinkingMode(source.customThinkingMode),
   };
 }
 
@@ -197,6 +236,9 @@ export function validateAiConfig(rawAiConfig, options = {}) {
       model,
       apiKey,
       baseUrl: baseUrl.replace(/\/+$/, ""),
+      customThinkingMode: normalizeCustomThinkingMode(
+        rawAiConfig.customThinkingMode,
+      ),
     },
   };
 }
@@ -269,9 +311,10 @@ Translation rules:
 - If a segment is already in ${targetLang} or consists solely of code, URLs, or untranslatable identifiers, keep its original text unchanged.
 
 Output rules:
-- Output ONLY a valid raw JSON array (no Markdown code fences, no preamble, no explanation).
+- Output ONLY NDJSON / JSONL: one valid raw JSON object per line (no wrapping JSON array brackets, no Markdown code fences, no preamble, no explanation).
 - Keep the exact input count, order, and numeric "id" values; do not merge, split, skip, or add items.
-- Schema: [{"id":0,"t":"translated text"}]
+- Emit each translated object immediately on its own line in input order.
+- Schema per line: {"id":0,"t":"translated text"}
 - Use valid JSON escaping inside "t" strings (quotes, backslashes, newlines).`;
 }
 
@@ -281,6 +324,117 @@ export function formatSegmentsUserMessage(items) {
     "\\u003c$1",
   );
   return `<segments_json>\n${escaped}\n</segments_json>\n\nTranslate the <segments_json> array above into the target language now.`;
+}
+
+function normalizeParsedItem(row) {
+  if (typeof row !== "object" || row === null || Array.isArray(row)) return null;
+  if (
+    typeof row.id === "number" &&
+    Number.isInteger(row.id) &&
+    typeof row.t === "string"
+  ) {
+    return { id: row.id, t: row.t };
+  }
+  return null;
+}
+
+/**
+ * Incrementally extracts completed {"id":number,"t":string} JSON objects from
+ * streamed NDJSON/JSONL or JSON-array text (even inside Markdown code fences).
+ */
+export function createIncrementalTranslationParser(onItem) {
+  const items = [];
+  let buffer = "";
+  let scanPos = 0;
+  let objectStart = -1;
+  let braceDepth = 0;
+  let inString = false;
+  let escaped = false;
+
+  function emitObject(rawJson) {
+    let parsed;
+    try {
+      parsed = JSON.parse(rawJson);
+    } catch {
+      return;
+    }
+    const item = normalizeParsedItem(parsed);
+    if (!item) return;
+    items.push(item);
+    if (typeof onItem === "function") {
+      onItem(item);
+    }
+  }
+
+  function scan() {
+    while (scanPos < buffer.length) {
+      const ch = buffer[scanPos];
+      if (objectStart === -1) {
+        if (ch === "{") {
+          objectStart = scanPos;
+          braceDepth = 1;
+          inString = false;
+          escaped = false;
+        }
+        scanPos += 1;
+        continue;
+      }
+
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (ch === "\\") {
+          escaped = true;
+        } else if (ch === '"') {
+          inString = false;
+        }
+        scanPos += 1;
+        continue;
+      }
+
+      if (ch === '"') {
+        inString = true;
+        scanPos += 1;
+        continue;
+      }
+
+      if (ch === "{") {
+        braceDepth += 1;
+        scanPos += 1;
+        continue;
+      }
+
+      if (ch === "}") {
+        braceDepth -= 1;
+        if (braceDepth === 0) {
+          const rawJson = buffer.slice(objectStart, scanPos + 1);
+          buffer = buffer.slice(scanPos + 1);
+          scanPos = 0;
+          objectStart = -1;
+          emitObject(rawJson);
+          continue;
+        }
+      }
+
+      scanPos += 1;
+    }
+
+    if (objectStart === -1 && buffer.length > 0) {
+      buffer = "";
+      scanPos = 0;
+    }
+  }
+
+  return {
+    push(chunk) {
+      if (typeof chunk !== "string" || chunk.length === 0) return;
+      buffer += chunk;
+      scan();
+    },
+    getItems() {
+      return items;
+    },
+  };
 }
 
 export function parseTranslationArray(rawOutput) {
@@ -301,34 +455,39 @@ export function parseTranslationArray(rawOutput) {
     }
   }
 
+  // First try incremental JSON object extraction when text starts with `{`
+  // or looks like JSONL/NDJSON; also try array parsing when `[...]` wraps items.
+  const firstObj = text.indexOf("{");
   const start = text.indexOf("[");
   const end = text.lastIndexOf("]");
-  if (start === -1 || end === -1 || end < start) {
-    throw new Error("Model output does not contain a JSON array");
-  }
-
-  let parsed;
-  try {
-    parsed = JSON.parse(text.slice(start, end + 1));
-  } catch {
-    throw new Error("Model output is not valid JSON");
-  }
-  if (!Array.isArray(parsed)) {
-    throw new Error("Model output is not a JSON array");
-  }
-
-  const items = [];
-  for (const row of parsed) {
-    if (typeof row !== "object" || row === null || Array.isArray(row)) continue;
-    if (
-      typeof row.id === "number" &&
-      Number.isInteger(row.id) &&
-      typeof row.t === "string"
-    ) {
-      items.push({ id: row.id, t: row.t });
+  if (start !== -1 && end !== -1 && end > start && (firstObj === -1 || start < firstObj)) {
+    let parsed;
+    try {
+      parsed = JSON.parse(text.slice(start, end + 1));
+    } catch {
+      parsed = null;
+    }
+    if (Array.isArray(parsed)) {
+      const items = [];
+      for (const row of parsed) {
+        const item = normalizeParsedItem(row);
+        if (item) items.push(item);
+      }
+      return items;
     }
   }
-  return items;
+
+  const parser = createIncrementalTranslationParser();
+  parser.push(text);
+  const extracted = parser.getItems();
+  if (extracted.length > 0) {
+    return extracted;
+  }
+
+  if (start === -1 || end === -1 || end < start) {
+    throw new Error("Model output does not contain a JSON array or JSONL objects");
+  }
+  throw new Error("Model output is not valid JSON");
 }
 
 export function redactErrorText(raw, secrets = [], sourceTexts = []) {

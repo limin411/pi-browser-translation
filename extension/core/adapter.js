@@ -6,8 +6,16 @@
  * @property {string} model
  * @property {string} apiKey
  * @property {string} baseUrl
+ * @property {string} customThinkingMode
  * @property {string} targetLang
  * @property {"bilingual" | "replace"} displayMode
+ *
+ * @typedef {Object} MessagePort
+ * @property {string} [name]
+ * @property {(message: Record<string, unknown>) => void} postMessage
+ * @property {(handler: (message: any) => void) => () => void} onMessage
+ * @property {(handler: () => void) => () => void} onDisconnect
+ * @property {() => void} disconnect
  *
  * @typedef {Object} BrowserAdapter
  * @property {{
@@ -17,7 +25,9 @@
  * }} storage
  * @property {{
  *   sendToBackground: (message: Record<string, unknown>) => Promise<any>,
- *   onMessage: (handler: (message: any, sender: any) => Promise<any> | any) => () => void
+ *   onMessage: (handler: (message: any, sender: any) => Promise<any> | any) => () => void,
+ *   openPort?: (name: string) => MessagePort | null,
+ *   onConnect?: (handler: (port: MessagePort) => void) => () => void
  * }} messaging
  * @property {{
  *   sendToTab: (tabId: number, message: Record<string, unknown>) => Promise<void>

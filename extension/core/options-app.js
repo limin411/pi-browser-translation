@@ -6,12 +6,15 @@ import {
   resolveUiLocale,
 } from "./i18n.js";
 import {
+  CUSTOM_PROVIDERS,
+  CUSTOM_THINKING_MODES,
   DEFAULT_CONFIG,
   DISPLAY_MODES,
   isCustomProvider,
   MESSAGE_TYPES,
   normalizeAiConfig,
   normalizeConfig,
+  normalizeCustomThinkingMode,
   validateAiConfig,
   validateTargetLang,
 } from "./protocol.js";
@@ -151,8 +154,50 @@ function isSameAiConfig(a, b) {
     a.provider === b.provider &&
     a.model === b.model &&
     a.apiKey === b.apiKey &&
-    a.baseUrl === b.baseUrl
+    a.baseUrl === b.baseUrl &&
+    normalizeCustomThinkingMode(a.customThinkingMode) ===
+      normalizeCustomThinkingMode(b.customThinkingMode)
   );
+}
+
+function buildCustomThinkingOptions(providerId, locale) {
+  const dict = getOptionsMessages(locale);
+  const entry = getProviderCatalogEntry(providerId);
+  const api = entry?.defaultApi || "openai-completions";
+  let modeKeys;
+  if (providerId === CUSTOM_PROVIDERS.ANTHROPIC || api === "anthropic-messages") {
+    modeKeys = [
+      CUSTOM_THINKING_MODES.AUTO,
+      CUSTOM_THINKING_MODES.DISABLED_ANTHROPIC,
+    ];
+  } else if (
+    providerId === CUSTOM_PROVIDERS.GOOGLE ||
+    api === "google-generative-ai"
+  ) {
+    modeKeys = [
+      CUSTOM_THINKING_MODES.AUTO,
+      CUSTOM_THINKING_MODES.DISABLED_GOOGLE,
+    ];
+  } else {
+    modeKeys = [
+      CUSTOM_THINKING_MODES.AUTO,
+      CUSTOM_THINKING_MODES.DISABLED_DEEPSEEK,
+      CUSTOM_THINKING_MODES.DISABLED_ZAI,
+      CUSTOM_THINKING_MODES.DISABLED_QWEN,
+      CUSTOM_THINKING_MODES.DISABLED_QWEN_CHAT_TEMPLATE,
+      CUSTOM_THINKING_MODES.DISABLED_OPENAI,
+      CUSTOM_THINKING_MODES.DISABLED_OPENROUTER,
+    ];
+  }
+  return modeKeys.map((value) => {
+    const copy = dict.customThinkingModes[value] || dict.customThinkingModes.auto;
+    return {
+      value,
+      label: copy.label,
+      sublabel: copy.sublabel,
+      searchText: `${value} ${copy.label} ${copy.sublabel}`,
+    };
+  });
 }
 
 function buildProviderOptions(locale) {
@@ -314,6 +359,8 @@ export function initOptionsApp(adapter, rootDocument) {
   const baseUrlHint = findById(doc, "baseurl-hint");
 
   const thinkingInfo = ensureElement(doc, "thinking-info", "div", aiSection);
+  const customThinkingField = findById(doc, "custom-thinking-field");
+  const customThinkingPickerRoot = findById(doc, "custom-thinking-picker");
   const configError = ensureElement(doc, "config-error", "div", aiSection);
   const testConnectionBtn = ensureElement(
     doc,
@@ -408,6 +455,9 @@ export function initOptionsApp(adapter, rootDocument) {
     },
   );
   const prefsStatus = ensureElement(doc, "prefs-status", "div", prefsSection);
+  const cacheStatsMeta = findById(doc, "cache-stats-meta");
+  const clearCacheBtn = findById(doc, "clear-cache-btn");
+  const cacheStatus = findById(doc, "cache-status");
 
   const navButtons = Array.from(doc.querySelectorAll?.("[data-nav-target]") ?? []);
 
@@ -419,16 +469,20 @@ export function initOptionsApp(adapter, rootDocument) {
   let currentLocale = resolveUiLocale(config.targetLang);
   let activeSection = readSectionFromHash(doc);
   let selectedProviderId = PROVIDER_CATALOG[0]?.id || "minimax-cn";
+  let selectedCustomThinkingMode = CUSTOM_THINKING_MODES.AUTO;
   let customModelMode = false;
   let baseUrlExpanded = false;
   let apiKeyVisible = false;
   let testing = false;
+  let clearingCache = false;
   let dirty = false;
   let destroyed = false;
   let lastConfigError = null;
   let lastTestResult = null;
   let lastTargetLangError = null;
   let lastPrefsStatus = null;
+  let lastCacheStats = null;
+  let lastCacheStatus = null;
 
   const t = () => getOptionsMessages(currentLocale);
 
@@ -483,12 +537,32 @@ export function initOptionsApp(adapter, rootDocument) {
     },
   });
 
+  const customThinkingPicker = customThinkingPickerRoot
+    ? createCustomSelect(doc, customThinkingPickerRoot, {
+        idPrefix: "custom-thinking-picker",
+        labelledBy: findById(doc, "custom-thinking-field-label")
+          ? "custom-thinking-field-label"
+          : undefined,
+        ariaLabel: initialDict.customThinkingPickerAriaLabel,
+        placeholder: initialDict.customThinkingPickerPlaceholder,
+        searchPlaceholder: initialDict.customThinkingPickerSearchPlaceholder,
+        emptyText: initialDict.modelPickerEmptyText,
+        clearLabel: initialDict.modelPickerClearLabel,
+        onChange(nextMode) {
+          selectedCustomThinkingMode = normalizeCustomThinkingMode(nextMode);
+          updateThinkingInfo();
+          updateDirtyState();
+        },
+      })
+    : null;
+
   function applySectionVisibility(sectionId, updateHash = false) {
     const resolved = SECTION_KEYS.includes(sectionId) ? sectionId : "ai";
     activeSection = resolved;
 
     providerPicker.close(false);
     modelPicker.close(false);
+    customThinkingPicker?.close(false);
 
     for (const key of SECTION_KEYS) {
       const section = sectionElements[key];
@@ -510,7 +584,89 @@ export function initOptionsApp(adapter, rootDocument) {
     if (updateHash) {
       writeSectionHash(doc, resolved);
     }
+    if (resolved === "preferences") {
+      void refreshCacheStats();
+    }
     return resolved;
+  }
+
+  function renderCacheStats() {
+    if (!cacheStatsMeta) return;
+    if (!lastCacheStats) {
+      cacheStatsMeta.textContent = "";
+      return;
+    }
+    const dict = t();
+    if (lastCacheStats.persistentAvailable) {
+      cacheStatsMeta.textContent = dict.cacheStatsText(
+        lastCacheStats.persistentCount ?? 0,
+        lastCacheStats.persistentCapacity ?? 0,
+        lastCacheStats.memoryCount ?? 0,
+      );
+    } else {
+      cacheStatsMeta.textContent = dict.cacheStatsMemoryOnly(
+        lastCacheStats.memoryCount ?? 0,
+        lastCacheStats.memoryCapacity ?? 2000,
+      );
+    }
+  }
+
+  async function refreshCacheStats() {
+    if (destroyed || !cacheStatsMeta) return;
+    try {
+      const stats = await adapter.messaging.sendToBackground({
+        type: MESSAGE_TYPES.GET_CACHE_STATS,
+      });
+      if (stats && stats.ok && !destroyed) {
+        lastCacheStats = stats;
+        renderCacheStats();
+      }
+    } catch {
+      // Ignore cache stats failures.
+    }
+  }
+
+  async function clearCache() {
+    if (destroyed || clearingCache) return { ok: false };
+    clearingCache = true;
+    const dict = t();
+    if (clearCacheBtn) {
+      clearCacheBtn.disabled = true;
+      clearCacheBtn.setAttribute?.("disabled", "");
+    }
+    lastCacheStatus = { kind: "clearing" };
+    renderFeedbackStates();
+    try {
+      const res = await adapter.messaging.sendToBackground({
+        type: MESSAGE_TYPES.CLEAR_CACHE,
+      });
+      if (res && res.ok) {
+        lastCacheStats = {
+          ...(lastCacheStats || {}),
+          memoryCount: 0,
+          persistentCount: 0,
+        };
+        renderCacheStats();
+        lastCacheStatus = { kind: "cleared" };
+        renderFeedbackStates();
+        return res;
+      }
+      const errMsg = res?.error || dict.cacheClearFailed("UNKNOWN");
+      lastCacheStatus = { kind: "failed", error: errMsg };
+      renderFeedbackStates();
+      return res || { ok: false, error: errMsg };
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      lastCacheStatus = { kind: "failed", error: errMsg };
+      renderFeedbackStates();
+      return { ok: false, error: errMsg };
+    } finally {
+      clearingCache = false;
+      if (clearCacheBtn) {
+        clearCacheBtn.disabled = false;
+        clearCacheBtn.removeAttribute?.("disabled");
+      }
+    }
   }
 
   function updateApiKeyToggleLabel() {
@@ -596,6 +752,22 @@ export function initOptionsApp(adapter, rootDocument) {
         check.ok ? "" : check.error,
       );
     }
+
+    if (cacheStatus) {
+      if (!lastCacheStatus) {
+        cacheStatus.textContent = "";
+        setTone(cacheStatus, "");
+      } else if (lastCacheStatus.kind === "clearing") {
+        setTone(cacheStatus, "muted");
+        cacheStatus.textContent = dict.cacheClearing;
+      } else if (lastCacheStatus.kind === "cleared") {
+        setTone(cacheStatus, "ok");
+        cacheStatus.textContent = dict.cacheCleared;
+      } else if (lastCacheStatus.kind === "failed") {
+        setTone(cacheStatus, "error");
+        cacheStatus.textContent = dict.cacheClearFailed(lastCacheStatus.error);
+      }
+    }
   }
 
   function updateModelFooterAction() {
@@ -649,6 +821,7 @@ export function initOptionsApp(adapter, rootDocument) {
       model: resolveFormModelValue(),
       apiKey: apiKeyInput.value,
       baseUrl: baseUrlInput.value,
+      customThinkingMode: selectedCustomThinkingMode,
     });
   }
 
@@ -666,10 +839,28 @@ export function initOptionsApp(adapter, rootDocument) {
     }
   }
 
+  function updateCustomThinkingUi() {
+    if (!customThinkingField && !customThinkingPicker) return;
+    const modelId = resolveFormModelValue();
+    const isUnlisted =
+      isCustomProvider(selectedProviderId) ||
+      (modelId.length > 0 && !getCatalogModel(selectedProviderId, modelId));
+    setHidden(customThinkingField, !isUnlisted);
+    if (!customThinkingPicker) return;
+    const options = buildCustomThinkingOptions(selectedProviderId, currentLocale);
+    customThinkingPicker.setOptions(options);
+    const allowed = new Set(options.map((opt) => opt.value));
+    if (!allowed.has(selectedCustomThinkingMode)) {
+      selectedCustomThinkingMode = CUSTOM_THINKING_MODES.AUTO;
+    }
+    customThinkingPicker.setValue(selectedCustomThinkingMode, { silent: true });
+  }
+
   function updateThinkingInfo() {
     const dict = t();
     const providerId = selectedProviderId;
     const modelId = resolveFormModelValue();
+    updateCustomThinkingUi();
     if (!modelId) {
       setTone(thinkingInfo, "muted");
       thinkingInfo.textContent = dict.thinkingEmpty;
@@ -677,8 +868,18 @@ export function initOptionsApp(adapter, rootDocument) {
     }
     const catalogModel = getCatalogModel(providerId, modelId);
     if (!catalogModel) {
-      setTone(thinkingInfo, "neutral");
-      thinkingInfo.textContent = dict.thinkingCustom(modelId);
+      const mode = normalizeCustomThinkingMode(selectedCustomThinkingMode);
+      if (mode !== CUSTOM_THINKING_MODES.AUTO) {
+        const modeLabel = dict.customThinkingModes[mode]?.label || mode;
+        setTone(thinkingInfo, "ok");
+        thinkingInfo.textContent = dict.thinkingCustomDisabled(
+          modelId,
+          modeLabel,
+        );
+      } else {
+        setTone(thinkingInfo, "neutral");
+        thinkingInfo.textContent = dict.thinkingCustom(modelId);
+      }
       return;
     }
     if (!catalogModel.reasoning || catalogModel.lowestThinkingLevel === "off") {
@@ -820,6 +1021,7 @@ export function initOptionsApp(adapter, rootDocument) {
 
   function handleProviderChanged(nextProviderId) {
     selectedProviderId = String(nextProviderId || "").trim();
+    selectedCustomThinkingMode = CUSTOM_THINKING_MODES.AUTO;
     lastConfigError = null;
     lastTestResult = null;
     configError.textContent = "";
@@ -888,6 +1090,9 @@ export function initOptionsApp(adapter, rootDocument) {
   function applyConfigToForm() {
     const defaultProvider = PROVIDER_CATALOG[0]?.id || "minimax-cn";
     selectedProviderId = config.provider || defaultProvider;
+    selectedCustomThinkingMode = normalizeCustomThinkingMode(
+      config.customThinkingMode,
+    );
     providerPicker.setValue(selectedProviderId, { silent: true });
     apiKeyInput.value = config.apiKey;
     baseUrlInput.value = config.baseUrl;
@@ -925,6 +1130,15 @@ export function initOptionsApp(adapter, rootDocument) {
     resetConfigBtn.textContent = dict.resetConfigBtn;
     saveConfigBtn.textContent = dict.saveConfigBtn;
     savePrefsBtn.textContent = dict.savePrefsBtn;
+    if (clearCacheBtn) clearCacheBtn.textContent = dict.clearCacheBtn;
+
+    customThinkingPicker?.setLabels({
+      ariaLabel: dict.customThinkingPickerAriaLabel,
+      placeholder: dict.customThinkingPickerPlaceholder,
+      searchPlaceholder: dict.customThinkingPickerSearchPlaceholder,
+      emptyText: dict.modelPickerEmptyText,
+      clearLabel: dict.modelPickerClearLabel,
+    });
 
     providerPicker.setLabels({
       ariaLabel: dict.providerPickerAriaLabel,
@@ -960,6 +1174,7 @@ export function initOptionsApp(adapter, rootDocument) {
     updateThinkingInfo();
     updateBaseUrlUi();
     updateStatusViews();
+    renderCacheStats();
     renderFeedbackStates();
   }
 
@@ -994,6 +1209,7 @@ export function initOptionsApp(adapter, rootDocument) {
       model: saved.model,
       apiKey: saved.apiKey,
       baseUrl: saved.baseUrl,
+      customThinkingMode: saved.customThinkingMode,
     });
 
     updateDirtyState();
@@ -1190,6 +1406,9 @@ export function initOptionsApp(adapter, rootDocument) {
   savePrefsBtn.addEventListener("click", () => {
     void savePreferences();
   });
+  clearCacheBtn?.addEventListener("click", () => {
+    void clearCache();
+  });
   for (const radio of [targetLangZhCn, targetLangEn]) {
     radio.addEventListener?.("change", () => {
       lastTargetLangError = null;
@@ -1205,7 +1424,13 @@ export function initOptionsApp(adapter, rootDocument) {
           let aiChanged = false;
           let prefsChanged = false;
           let targetLangChanged = false;
-          for (const key of ["provider", "model", "apiKey", "baseUrl"]) {
+          for (const key of [
+            "provider",
+            "model",
+            "apiKey",
+            "baseUrl",
+            "customThinkingMode",
+          ]) {
             if (Object.prototype.hasOwnProperty.call(changes, key)) {
               next[key] = changes[key]?.newValue;
               aiChanged = true;
@@ -1247,12 +1472,14 @@ export function initOptionsApp(adapter, rootDocument) {
     populatePreferences();
     applyLocale(config.targetLang);
     applySectionVisibility(readSectionFromHash(doc), false);
+    void refreshCacheStats();
   })();
 
   function destroy() {
     destroyed = true;
     providerPicker.destroy();
     modelPicker.destroy();
+    customThinkingPicker?.destroy();
     try {
       offStorage?.();
     } catch {
@@ -1278,6 +1505,8 @@ export function initOptionsApp(adapter, rootDocument) {
     setModel: (modelId) => selectModel(modelId),
     isBaseUrlExpanded: () => baseUrlExpanded,
     toggleBaseUrl: () => updateBaseUrlUi(!baseUrlExpanded),
+    clearCache,
+    refreshCacheStats,
     destroy,
   };
 }

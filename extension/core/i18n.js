@@ -169,9 +169,56 @@ export const OPTIONS_MESSAGES = Object.freeze({
       "选定模型后自动锁定最低思考档位（off 或 low），以保证低延迟。",
     thinkingCustom: (modelId) =>
       `自定义模型 ${modelId}：默认关闭额外思考强度，不启用重型推理。`,
+    thinkingCustomDisabled: (modelId, label) =>
+      `自定义模型 ${modelId}：已显式下发禁用思考参数（${label}）。`,
     thinkingOff: "最低思考档位：off（已关闭额外思考，最低延迟与成本）",
     thinkingClamped: (level) =>
       `最低思考档位：${level}（强制推理模型，已自动钳位至最低档）`,
+
+    customThinkingLabel: "思考参数兼容",
+    customThinkingHelp:
+      "若自定义端点指向默认开启思考的推理模型，可显式选择禁用协议以大幅降低首字延迟。",
+    customThinkingPickerAriaLabel: "选择思考参数兼容模式",
+    customThinkingPickerPlaceholder: "自动（不发送额外参数）",
+    customThinkingPickerSearchPlaceholder: "搜索兼容协议（如 DeepSeek、Qwen、OpenAI）…",
+    customThinkingModes: Object.freeze({
+      auto: Object.freeze({
+        label: "自动（默认不发送）",
+        sublabel: "保持标准兼容请求，适合普通非推理模型",
+      }),
+      "disabled-deepseek": Object.freeze({
+        label: "DeepSeek / 通用 thinking: disabled",
+        sublabel: "发送 thinking: { type: \"disabled\" }",
+      }),
+      "disabled-zai": Object.freeze({
+        label: "Z.AI / GLM (thinking: disabled)",
+        sublabel: "发送 thinking: { type: \"disabled\", clear_thinking: false }",
+      }),
+      "disabled-qwen": Object.freeze({
+        label: "Qwen (enable_thinking: false)",
+        sublabel: "发送 enable_thinking: false",
+      }),
+      "disabled-qwen-chat-template": Object.freeze({
+        label: "Qwen vLLM/SGLang (chat_template_kwargs)",
+        sublabel: "发送 chat_template_kwargs.enable_thinking: false",
+      }),
+      "disabled-openai": Object.freeze({
+        label: "OpenAI (reasoning_effort: none)",
+        sublabel: "发送 reasoning_effort: \"none\"",
+      }),
+      "disabled-openrouter": Object.freeze({
+        label: "OpenRouter (reasoning.effort: none)",
+        sublabel: "发送 reasoning: { effort: \"none\" }",
+      }),
+      "disabled-anthropic": Object.freeze({
+        label: "Anthropic (thinking: disabled)",
+        sublabel: "按 Anthropic Messages 协议禁用思考",
+      }),
+      "disabled-google": Object.freeze({
+        label: "Google Gemini (thinkingConfig disabled)",
+        sublabel: "按 Gemini 协议禁用思考预算",
+      }),
+    }),
 
     providerGroups: Object.freeze({
       "builtin-cn": Object.freeze({
@@ -263,6 +310,18 @@ export const OPTIONS_MESSAGES = Object.freeze({
     prefsSaveFailed: (err) => `保存失败：${err}`,
     prefsSaved: "翻译偏好已保存",
 
+    cacheSectionLabel: "本地翻译缓存",
+    cacheSectionHelp:
+      "使用 IndexedDB 持久化保存译文（按服务商、模型、地址与目标语言严格隔离），重启扩展或刷新页面秒开。",
+    cacheStatsText: (persistentCount, persistentCapacity, memoryCount) =>
+      `持久化 ${persistentCount} / ${persistentCapacity} 条 · 内存 ${memoryCount} 条`,
+    cacheStatsMemoryOnly: (memoryCount, memoryCapacity) =>
+      `内存 ${memoryCount} / ${memoryCapacity} 条`,
+    clearCacheBtn: "清空缓存",
+    cacheClearing: "正在清空…",
+    cacheCleared: "缓存已清空",
+    cacheClearFailed: (err) => `清空失败：${err}`,
+
     guideCardTitle: "右键菜单操作",
     guideCardDesc: "零全局快捷键占用，右键菜单仅保留「翻译/原文」一键切换",
     guideStep1Prefix: "在任意网页点击右键，选择 ",
@@ -280,9 +339,9 @@ export const OPTIONS_MESSAGES = Object.freeze({
     cap2Title: "致命错误熔断",
     cap2Desc:
       "未配置模型、鉴权失败或模型不可用时立即弹出纯文本报错条并暂停后续队列，绝不静默切换其他模型。",
-    cap3Title: "隔离缓存与并发上限",
+    cap3Title: "持久化隔离缓存与并发流式",
     cap3Desc:
-      "内置 2000 条 LRU 缓存（按服务商、模型、地址与目标语言隔离），最大并发请求上限为 2。",
+      "内置 5000 条 IndexedDB 持久化 LRU 缓存与 2000 条内存缓存（按服务商、模型、地址与目标语言隔离），支持流式逐段渲染与并发上限 4。",
     cap4Title: "本地存储与安全渲染",
     cap4Desc:
       "API Key 仅保存在本机浏览器存储并直连所选接口，零第三方中转；译文与报错全程以纯文本写入防 XSS。",
@@ -346,10 +405,57 @@ export const OPTIONS_MESSAGES = Object.freeze({
       "Automatically clamps to the lowest thinking level (off or low) for low latency once a model is selected.",
     thinkingCustom: (modelId) =>
       `Custom model ${modelId}: extra thinking is disabled by default (no heavy reasoning).`,
+    thinkingCustomDisabled: (modelId, label) =>
+      `Custom model ${modelId}: explicitly sends disable-thinking parameter (${label}).`,
     thinkingOff:
       "Lowest thinking level: off (extra thinking disabled for lowest latency and cost)",
     thinkingClamped: (level) =>
       `Lowest thinking level: ${level} (reasoning model clamped to its lowest level)`,
+
+    customThinkingLabel: "Thinking Disable Mode",
+    customThinkingHelp:
+      "If a custom endpoint serves a hybrid reasoning model that thinks by default, explicitly select its disable protocol to reduce latency.",
+    customThinkingPickerAriaLabel: "Select thinking compatibility mode",
+    customThinkingPickerPlaceholder: "Auto (send no extra field)",
+    customThinkingPickerSearchPlaceholder: "Search protocol (e.g. DeepSeek, Qwen, OpenAI)…",
+    customThinkingModes: Object.freeze({
+      auto: Object.freeze({
+        label: "Auto (default, omitted)",
+        sublabel: "Standard request; best for non-reasoning models",
+      }),
+      "disabled-deepseek": Object.freeze({
+        label: "DeepSeek / Generic thinking: disabled",
+        sublabel: "Sends thinking: { type: \"disabled\" }",
+      }),
+      "disabled-zai": Object.freeze({
+        label: "Z.AI / GLM (thinking: disabled)",
+        sublabel: "Sends thinking: { type: \"disabled\", clear_thinking: false }",
+      }),
+      "disabled-qwen": Object.freeze({
+        label: "Qwen (enable_thinking: false)",
+        sublabel: "Sends enable_thinking: false",
+      }),
+      "disabled-qwen-chat-template": Object.freeze({
+        label: "Qwen vLLM/SGLang (chat_template_kwargs)",
+        sublabel: "Sends chat_template_kwargs.enable_thinking: false",
+      }),
+      "disabled-openai": Object.freeze({
+        label: "OpenAI (reasoning_effort: none)",
+        sublabel: "Sends reasoning_effort: \"none\"",
+      }),
+      "disabled-openrouter": Object.freeze({
+        label: "OpenRouter (reasoning.effort: none)",
+        sublabel: "Sends reasoning: { effort: \"none\" }",
+      }),
+      "disabled-anthropic": Object.freeze({
+        label: "Anthropic (thinking: disabled)",
+        sublabel: "Disables thinking via Anthropic Messages API",
+      }),
+      "disabled-google": Object.freeze({
+        label: "Google Gemini (thinkingConfig disabled)",
+        sublabel: "Disables thinking budget via Gemini API",
+      }),
+    }),
 
     providerGroups: Object.freeze({
       "builtin-cn": Object.freeze({
@@ -451,6 +557,18 @@ export const OPTIONS_MESSAGES = Object.freeze({
     prefsSaveFailed: (err) => `Save failed: ${err}`,
     prefsSaved: "Preferences saved",
 
+    cacheSectionLabel: "Local Translation Cache",
+    cacheSectionHelp:
+      "Persists translations in IndexedDB (strictly scoped by provider, model, base URL, and target language) for instant reloads and repeat visits.",
+    cacheStatsText: (persistentCount, persistentCapacity, memoryCount) =>
+      `${persistentCount} / ${persistentCapacity} persisted · ${memoryCount} in memory`,
+    cacheStatsMemoryOnly: (memoryCount, memoryCapacity) =>
+      `${memoryCount} / ${memoryCapacity} in memory`,
+    clearCacheBtn: "Clear Cache",
+    cacheClearing: "Clearing…",
+    cacheCleared: "Cache cleared",
+    cacheClearFailed: (err) => `Clear failed: ${err}`,
+
     guideCardTitle: "Context Menu Usage",
     guideCardDesc:
       "No global shortcuts; the context menu keeps a single “翻译/原文” toggle.",
@@ -470,9 +588,9 @@ export const OPTIONS_MESSAGES = Object.freeze({
     cap2Title: "Fatal Error Circuit Breaker",
     cap2Desc:
       "Unconfigured models, auth failures, or unavailable models show a plain-text banner and pause the queue without silently switching models.",
-    cap3Title: "Scoped Cache & Concurrency Cap",
+    cap3Title: "Persistent Scoped Cache & Streaming",
     cap3Desc:
-      "Built-in 2,000-entry LRU cache scoped by provider, model, base URL, and target language, with max concurrency capped at 2.",
+      "5,000-entry IndexedDB LRU cache plus 2,000-entry in-memory cache scoped by provider, model, base URL, and target language, with streaming rendering and max concurrency 4.",
     cap4Title: "Local Storage & Safe Rendering",
     cap4Desc:
       "API keys stay in local browser storage with direct provider requests and no proxy. Translations and errors render as plain text to prevent XSS.",

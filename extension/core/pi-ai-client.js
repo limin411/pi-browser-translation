@@ -29,9 +29,12 @@ import { zaiCodingCnProvider } from "@earendil-works/pi-ai/providers/zai-coding-
 import { DEFAULT_UI_LOCALE, formatErrorMessage } from "./i18n.js";
 import {
   buildSystemPrompt,
+  createIncrementalTranslationParser,
   CUSTOM_PROVIDERS,
+  CUSTOM_THINKING_MODES,
   DEFAULT_TIMEOUT_MS,
   formatSegmentsUserMessage,
+  normalizeCustomThinkingMode,
   parseTranslationArray,
   redactErrorText,
 } from "./protocol.js";
@@ -64,6 +67,74 @@ function makeCustomProvider(id, name, api) {
     models: [],
     api,
   });
+}
+
+function applyCustomThinkingMode(model, rawMode) {
+  const mode = normalizeCustomThinkingMode(rawMode);
+  if (mode === CUSTOM_THINKING_MODES.AUTO) {
+    return model;
+  }
+
+  switch (mode) {
+    case CUSTOM_THINKING_MODES.DISABLED_DEEPSEEK:
+      return {
+        ...model,
+        reasoning: true,
+        compat: { ...(model.compat || {}), thinkingFormat: "deepseek" },
+      };
+    case CUSTOM_THINKING_MODES.DISABLED_ZAI:
+      return {
+        ...model,
+        reasoning: true,
+        compat: { ...(model.compat || {}), thinkingFormat: "zai" },
+      };
+    case CUSTOM_THINKING_MODES.DISABLED_QWEN:
+      return {
+        ...model,
+        reasoning: true,
+        compat: { ...(model.compat || {}), thinkingFormat: "qwen" },
+      };
+    case CUSTOM_THINKING_MODES.DISABLED_QWEN_CHAT_TEMPLATE:
+      return {
+        ...model,
+        reasoning: true,
+        compat: {
+          ...(model.compat || {}),
+          thinkingFormat: "qwen-chat-template",
+        },
+      };
+    case CUSTOM_THINKING_MODES.DISABLED_OPENAI:
+      return {
+        ...model,
+        reasoning: true,
+        compat: {
+          ...(model.compat || {}),
+          thinkingFormat: "openai",
+          supportsReasoningEffort: true,
+        },
+        thinkingLevelMap: { off: "none" },
+      };
+    case CUSTOM_THINKING_MODES.DISABLED_OPENROUTER:
+      return {
+        ...model,
+        reasoning: true,
+        compat: { ...(model.compat || {}), thinkingFormat: "openrouter" },
+        thinkingLevelMap: { off: "none" },
+      };
+    case CUSTOM_THINKING_MODES.DISABLED_ANTHROPIC:
+      return {
+        ...model,
+        reasoning: true,
+        thinkingLevelMap: { off: "off" },
+      };
+    case CUSTOM_THINKING_MODES.DISABLED_GOOGLE:
+      return {
+        ...model,
+        reasoning: true,
+      };
+    default:
+      return model;
+  }
 }
 
 export function createBrowserModels(extraProviders = []) {
@@ -149,7 +220,7 @@ export function resolveModelForConfig(models, aiConfig) {
     return null;
   }
 
-  return {
+  const baseModel = {
     id: modelId,
     name: modelId,
     api: fallbackApi,
@@ -161,6 +232,8 @@ export function resolveModelForConfig(models, aiConfig) {
     contextWindow: 128_000,
     maxTokens: 16_384,
   };
+
+  return applyCustomThinkingMode(baseModel, aiConfig.customThinkingMode);
 }
 
 export function classifyUpstreamError(
@@ -218,6 +291,28 @@ function extractTextFromAssistantMessage(message) {
     .join("\n");
 }
 
+function combineAbortSignals(timeoutMs, externalSignal) {
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  if (!externalSignal) {
+    return { signal: timeoutSignal, timeoutSignal };
+  }
+  if (typeof AbortSignal.any === "function") {
+    return {
+      signal: AbortSignal.any([timeoutSignal, externalSignal]),
+      timeoutSignal,
+    };
+  }
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  if (timeoutSignal.aborted || externalSignal.aborted) {
+    controller.abort();
+  } else {
+    timeoutSignal.addEventListener("abort", onAbort, { once: true });
+    externalSignal.addEventListener("abort", onAbort, { once: true });
+  }
+  return { signal: controller.signal, timeoutSignal };
+}
+
 export function createPiAiTranslator(options = {}) {
   const models = options.models ?? createBrowserModels(options.extraProviders);
   const defaultTimeoutMs =
@@ -231,6 +326,8 @@ export function createPiAiTranslator(options = {}) {
     items,
     timeoutMs = defaultTimeoutMs,
     locale = DEFAULT_UI_LOCALE,
+    signal: externalSignal,
+    onItem,
   }) {
     const model = resolveModelForConfig(models, aiConfig);
     if (!model) {
@@ -243,8 +340,12 @@ export function createPiAiTranslator(options = {}) {
       };
     }
 
+    const customMode = normalizeCustomThinkingMode(aiConfig.customThinkingMode);
+    const isCustomDisabled =
+      customMode !== CUSTOM_THINKING_MODES.AUTO && !models.getModel(aiConfig.provider, aiConfig.model);
+
     let lowestThinking = "off";
-    if (model.reasoning) {
+    if (model.reasoning && !isCustomDisabled) {
       try {
         lowestThinking = clampThinkingLevel(model, "off");
       } catch {
@@ -263,19 +364,50 @@ export function createPiAiTranslator(options = {}) {
       ],
     };
 
-    const timeoutSignal = AbortSignal.timeout(timeoutMs);
+    const { signal, timeoutSignal } = combineAbortSignals(timeoutMs, externalSignal);
     const requestOptions = {
       apiKey: aiConfig.apiKey || "not-needed",
-      signal: timeoutSignal,
+      signal,
     };
-    if (model.reasoning && lowestThinking !== "off") {
+    if (model.reasoning && !isCustomDisabled && lowestThinking !== "off") {
       requestOptions.reasoning = lowestThinking;
     }
 
     const sourceTexts = items.map((item) => item.t);
+    const emittedIds = new Set();
+    const emittedItems = [];
+    const emit = (row) => {
+      if (!row || emittedIds.has(row.id)) return;
+      emittedIds.add(row.id);
+      emittedItems.push(row);
+      if (typeof onItem === "function") {
+        onItem(row);
+      }
+    };
+
     let response;
+    let rawStreamText = "";
     try {
-      response = await models.completeSimple(model, context, requestOptions);
+      if (typeof models.streamSimple === "function") {
+        const eventStream = models.streamSimple(model, context, requestOptions);
+        const parser = createIncrementalTranslationParser(emit);
+        for await (const event of eventStream) {
+          if (!event) continue;
+          if (event.type === "text_delta" && typeof event.delta === "string") {
+            rawStreamText += event.delta;
+            parser.push(event.delta);
+          } else if (event.type === "done" && event.message) {
+            response = event.message;
+          } else if (event.type === "error" && event.error) {
+            response = event.error;
+          }
+        }
+        if (!response && typeof eventStream.result === "function") {
+          response = await eventStream.result();
+        }
+      } else {
+        response = await models.completeSimple(model, context, requestOptions);
+      }
     } catch (err) {
       return classifyUpstreamError(
         err instanceof Error ? err.message : String(err),
@@ -314,16 +446,36 @@ export function createPiAiTranslator(options = {}) {
       );
     }
 
-    const rawText = extractTextFromAssistantMessage(response);
-    let parsed;
-    try {
-      parsed = parseTranslationArray(rawText);
-    } catch {
-      return {
-        ok: false,
-        code: "UPSTREAM_ERROR",
-        error: formatErrorMessage(locale, "invalidJsonOutput"),
-      };
+    let parsed = emittedItems;
+    if (parsed.length === 0) {
+      const rawText = rawStreamText || extractTextFromAssistantMessage(response);
+      try {
+        parsed = parseTranslationArray(rawText);
+      } catch {
+        return {
+          ok: false,
+          code: "UPSTREAM_ERROR",
+          error: formatErrorMessage(locale, "invalidJsonOutput"),
+        };
+      }
+      for (const row of parsed) {
+        if (typeof onItem === "function" && !emittedIds.has(row.id)) {
+          emittedIds.add(row.id);
+          onItem(row);
+        }
+      }
+    } else {
+      // Catch any tail objects if the provider emitted text in final message without text_delta.
+      const finalText = extractTextFromAssistantMessage(response);
+      if (finalText && finalText.length > rawStreamText.length) {
+        try {
+          for (const row of parseTranslationArray(finalText)) {
+            emit(row);
+          }
+        } catch {
+          // Keep already-parsed streamed items.
+        }
+      }
     }
 
     return {

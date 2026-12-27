@@ -13,6 +13,8 @@ import {
   DEFAULT_CONFIG,
   MESSAGE_TYPES,
   normalizeConfig,
+  PORT_NAMES,
+  STREAM_EVENT_TYPES,
 } from "./protocol.js";
 import {
   applyDisplayMode,
@@ -22,6 +24,23 @@ import {
   renderTranslation,
   showErrorBanner,
 } from "./renderer.js";
+
+function isElementInViewport(element, doc) {
+  if (!element || typeof element.getBoundingClientRect !== "function") {
+    return false;
+  }
+  try {
+    const rect = element.getBoundingClientRect();
+    const viewHeight =
+      doc?.defaultView?.innerHeight ??
+      doc?.documentElement?.clientHeight ??
+      0;
+    if (!rect || viewHeight <= 0) return false;
+    return rect.bottom >= 0 && rect.top <= viewHeight;
+  } catch {
+    return false;
+  }
+}
 
 export function initContentApp(adapter, rootDocument, deps = {}) {
   assertBrowserAdapter(adapter);
@@ -39,8 +58,124 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   let observedElements = new Set();
   let initSettled = false;
 
+  let streamPort = null;
+  let streamSeq = 0;
+  const pendingStreams = new Map();
+
   injectStyles(doc);
   applyDisplayMode(doc, currentConfig.displayMode);
+
+  function closeStreamPort() {
+    const port = streamPort;
+    streamPort = null;
+    if (port) {
+      try {
+        port.disconnect?.();
+      } catch {
+        // Ignore disconnect failures.
+      }
+    }
+    for (const entry of pendingStreams.values()) {
+      entry.resolve({
+        ok: false,
+        code: "UPSTREAM_ERROR",
+        error: "翻译连接已中断",
+      });
+    }
+    pendingStreams.clear();
+  }
+
+  function ensureStreamPort() {
+    if (streamPort) return streamPort;
+    if (typeof adapter.messaging.openPort !== "function") return null;
+    const port = adapter.messaging.openPort(PORT_NAMES.TRANSLATE_STREAM);
+    if (!port) return null;
+
+    port.onMessage?.((message) => {
+      if (!message) return;
+      const entry = pendingStreams.get(message.requestId);
+      if (!entry) return;
+
+      if (message.type === STREAM_EVENT_TYPES.ITEM) {
+        if (
+          typeof message.index === "number" &&
+          message.index >= 0 &&
+          message.index < entry.translations.length &&
+          typeof message.text === "string"
+        ) {
+          entry.translations[message.index] = message.text;
+          entry.onItem?.({
+            index: message.index,
+            text: message.text,
+            cacheHit: Boolean(message.cacheHit),
+          });
+        }
+        return;
+      }
+
+      if (message.type === STREAM_EVENT_TYPES.DONE) {
+        pendingStreams.delete(message.requestId);
+        entry.resolve({
+          ok: true,
+          translations: entry.translations,
+          meta: message.meta,
+        });
+        return;
+      }
+
+      if (message.type === STREAM_EVENT_TYPES.ERROR) {
+        pendingStreams.delete(message.requestId);
+        entry.resolve({
+          ok: false,
+          code: message.code || "UPSTREAM_ERROR",
+          error: message.error || "翻译请求失败",
+        });
+      }
+    });
+
+    port.onDisconnect?.(() => {
+      if (streamPort === port) streamPort = null;
+      for (const entry of pendingStreams.values()) {
+        entry.resolve({
+          ok: false,
+          code: "UPSTREAM_ERROR",
+          error: "翻译连接已中断，请重试",
+        });
+      }
+      pendingStreams.clear();
+    });
+
+    streamPort = port;
+    return port;
+  }
+
+  function translateBatchStream(texts, { onItem } = {}) {
+    const port = ensureStreamPort();
+    if (!port) {
+      return adapter.messaging.sendToBackground({
+        type: MESSAGE_TYPES.TRANSLATE_BATCH,
+        texts,
+      });
+    }
+    const requestId = `req-${++streamSeq}`;
+    return new Promise((resolve) => {
+      pendingStreams.set(requestId, {
+        translations: new Array(texts.length).fill(""),
+        onItem,
+        resolve,
+      });
+      try {
+        port.postMessage({ requestId, texts });
+      } catch (err) {
+        pendingStreams.delete(requestId);
+        resolve({
+          ok: false,
+          code: "UPSTREAM_ERROR",
+          error: err instanceof Error ? err.message : "翻译连接发送失败",
+        });
+      }
+    });
+  }
 
   function removeHiddenClass() {
     doc?.documentElement?.classList?.remove?.(HIDDEN_CLASS);
@@ -74,7 +209,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     observedElements = new Set();
   }
 
-  function enqueueIfEligible(element) {
+  function enqueueIfEligible(element, priority = "normal") {
     if (!enabled || !element) return false;
     if (
       !shouldTranslateElement(element, {
@@ -85,7 +220,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     }
     const text = extractBlockText(element);
     if (!text) return false;
-    return batchQueue.enqueueElement(element, text);
+    return batchQueue.enqueueElement(element, text, { priority });
   }
 
   function scanDocument() {
@@ -107,11 +242,17 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
             intersectionObserver.observe?.(element);
           } catch {
             // Fall back to immediate enqueue if observing fails.
-            batchQueue.enqueueElement(element, extractBlockText(element));
+            const priority = isElementInViewport(element, doc) ? "high" : "normal";
+            batchQueue.enqueueElement(element, extractBlockText(element), {
+              priority,
+            });
           }
         }
       } else {
-        batchQueue.enqueueElement(element, extractBlockText(element));
+        const priority = isElementInViewport(element, doc) ? "high" : "normal";
+        batchQueue.enqueueElement(element, extractBlockText(element), {
+          priority,
+        });
       }
     }
   }
@@ -134,10 +275,23 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       try {
         intersectionObserver = new IntersectionObserverCtor(
           (entries) => {
+            const viewHeight =
+              doc?.defaultView?.innerHeight ??
+              doc?.documentElement?.clientHeight ??
+              0;
             for (const entry of entries || []) {
               if (entry && entry.isIntersecting === false) continue;
               const target = entry?.target ?? entry;
-              enqueueIfEligible(target);
+              let priority = "normal";
+              const rect = entry?.boundingClientRect;
+              if (rect && viewHeight > 0) {
+                if (rect.bottom >= 0 && rect.top <= viewHeight) {
+                  priority = "high";
+                }
+              } else if (isElementInViewport(target, doc)) {
+                priority = "high";
+              }
+              enqueueIfEligible(target, priority);
             }
           },
           { rootMargin: INTERSECTION_ROOT_MARGIN },
@@ -171,11 +325,20 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   }
 
   const batchQueue = createBatchQueue({
+    lookupCache: (texts) =>
+      adapter.messaging.sendToBackground({
+        type: MESSAGE_TYPES.CACHE_LOOKUP,
+        texts,
+      }),
     translateBatch: (texts) =>
       adapter.messaging.sendToBackground({
         type: MESSAGE_TYPES.TRANSLATE_BATCH,
         texts,
       }),
+    translateBatchStream:
+      typeof adapter.messaging.openPort === "function"
+        ? translateBatchStream
+        : null,
     onRender: (element, originalText, translatedText) =>
       renderTranslation(element, originalText, translatedText),
     onError: ({ code, error, fatal }) => {
@@ -197,6 +360,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     },
     onCircuitBreak: () => {
       disconnectObservers();
+      closeStreamPort();
       enabled = false;
     },
   });
@@ -222,6 +386,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   function hideTranslation() {
     batchQueue.disable();
     disconnectObservers();
+    closeStreamPort();
     enabled = false;
     addHiddenClass();
     return false;
@@ -318,6 +483,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   function destroy() {
     batchQueue.disable();
     disconnectObservers();
+    closeStreamPort();
     enabled = false;
     try {
       offStorage?.();

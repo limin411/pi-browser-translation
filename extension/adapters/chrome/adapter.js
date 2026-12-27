@@ -131,6 +131,60 @@ function addListenerSafe(event, listener) {
   };
 }
 
+function wrapChromePort(rawPort) {
+  let disconnected = false;
+  const offDisconnectTrack = addListenerSafe(rawPort?.onDisconnect, () => {
+    disconnected = true;
+  });
+
+  return {
+    name: String(rawPort?.name ?? ""),
+    postMessage(message) {
+      if (disconnected || typeof rawPort?.postMessage !== "function") return;
+      try {
+        rawPort.postMessage(message);
+      } catch {
+        disconnected = true;
+      }
+    },
+    onMessage(handler) {
+      if (typeof handler !== "function") return () => {};
+      return addListenerSafe(rawPort?.onMessage, (message) => {
+        try {
+          handler(message);
+        } catch {
+          // Ignore port message handler errors.
+        }
+      });
+    },
+    onDisconnect(handler) {
+      if (typeof handler !== "function") return () => {};
+      return addListenerSafe(rawPort?.onDisconnect, () => {
+        disconnected = true;
+        try {
+          handler();
+        } catch {
+          // Ignore port disconnect handler errors.
+        }
+      });
+    },
+    disconnect() {
+      if (disconnected) return;
+      disconnected = true;
+      try {
+        offDisconnectTrack();
+      } catch {
+        // Ignore teardown errors.
+      }
+      try {
+        rawPort?.disconnect?.();
+      } catch {
+        // Ignore disconnect errors.
+      }
+    },
+  };
+}
+
 export function createChromeAdapter() {
   const chromeApi = getChromeApi();
 
@@ -238,6 +292,30 @@ export function createChromeAdapter() {
             respond(result);
           }
           return false;
+        });
+      },
+      openPort(name) {
+        const runtime = chromeApi?.runtime;
+        if (!runtime || typeof runtime.connect !== "function") {
+          return null;
+        }
+        try {
+          const rawPort = runtime.connect({ name: String(name ?? "") });
+          return rawPort ? wrapChromePort(rawPort) : null;
+        } catch {
+          return null;
+        }
+      },
+      onConnect(handler) {
+        const event = chromeApi?.runtime?.onConnect;
+        if (typeof handler !== "function") return () => {};
+        return addListenerSafe(event, (rawPort) => {
+          if (!rawPort) return;
+          try {
+            handler(wrapChromePort(rawPort));
+          } catch {
+            // Ignore port connect handler errors.
+          }
         });
       },
     },

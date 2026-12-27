@@ -1299,6 +1299,76 @@ describe.skipIf(skipBrowserTest)(
         expect(bgEnErr.ok).toBe(false);
         expect(bgEnErr.error).toContain("Please enter an API Key for provider deepseek");
 
+        // Verify real IndexedDB persistent cache survives full page/SW reload inside Chrome V8.
+        await evaluate(
+          client,
+          `window.__triggerMessage({
+            type: "CLEAR_CACHE"
+          })`,
+        );
+        const persistConfig = {
+          provider: "custom-openai",
+          model: "cdp-persist-model",
+          apiKey: "sk-cdp-secret",
+          baseUrl: `${baseUrl}/mock-openai/v1`,
+          customThinkingMode: "auto",
+          targetLang: "Simplified Chinese",
+        };
+        const persistedStore = JSON.stringify(persistConfig);
+        await evaluate(
+          client,
+          `chrome.storage.local.set(${persistedStore})`,
+        );
+        const firstTranslate = await evaluate(
+          client,
+          `window.__triggerMessage({
+            type: "TRANSLATE_BATCH",
+            texts: ["Hello persistent cache"]
+          })`,
+        );
+        expect(firstTranslate.ok).toBe(true);
+        await Bun.sleep(100);
+        const stats1 = await evaluate(
+          client,
+          `window.__triggerMessage({ type: "GET_CACHE_STATS" })`,
+        );
+        expect(stats1.persistentAvailable).toBe(true);
+        expect(stats1.persistentCount).toBeGreaterThanOrEqual(1);
+
+        // Reload /bg.html to simulate Chrome MV3 Service Worker eviction (fresh L1 memory cache).
+        await client.navigate(`${baseUrl}/bg.html`);
+        await waitForValue(
+          client,
+          `typeof window.__hasMessageListeners === "function" && window.__hasMessageListeners()`,
+          5000,
+          "reloaded background bundle ready",
+        );
+        await evaluate(
+          client,
+          `chrome.storage.local.set(${persistedStore})`,
+        );
+        const lookupAfterReload = await evaluate(
+          client,
+          `window.__triggerMessage({
+            type: "CACHE_LOOKUP",
+            texts: ["Hello persistent cache", "Uncached line"]
+          })`,
+        );
+        expect(lookupAfterReload.ok).toBe(true);
+        expect(lookupAfterReload.hits).toEqual(["你好，世界！", null]);
+        expect(lookupAfterReload.cacheHits).toBe(1);
+
+        const cleared = await evaluate(
+          client,
+          `window.__triggerMessage({ type: "CLEAR_CACHE" })`,
+        );
+        expect(cleared.ok).toBe(true);
+        const statsAfterClear = await evaluate(
+          client,
+          `window.__triggerMessage({ type: "GET_CACHE_STATS" })`,
+        );
+        expect(statsAfterClear.persistentCount).toBe(0);
+
         expect(exceptions).toEqual([]);
       } finally {
         if (client) {
