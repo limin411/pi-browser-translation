@@ -140,11 +140,14 @@ function wrapChromePort(rawPort) {
   return {
     name: String(rawPort?.name ?? ""),
     postMessage(message) {
-      if (disconnected || typeof rawPort?.postMessage !== "function") return;
+      if (disconnected || typeof rawPort?.postMessage !== "function") {
+        throw new Error("Chrome message port is disconnected");
+      }
       try {
         rawPort.postMessage(message);
-      } catch {
+      } catch (err) {
         disconnected = true;
+        throw err;
       }
     },
     onMessage(handler) {

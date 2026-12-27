@@ -360,9 +360,21 @@ export function createBatchQueue(options = {}) {
     }
   }
 
-  function dispatchAvailable() {
+  function meetsDispatchThreshold(limits) {
+    return (
+      queuedCount() >= limits.maxItems ||
+      totalQueuedChars >= limits.maxChars ||
+      limits.delayMs === 0
+    );
+  }
+
+  function dispatchAvailable(dispatchOptions = {}) {
+    const fullOnly = dispatchOptions.fullOnly === true;
     while (enabled && activeWorkers.size < concurrency && queuedCount() > 0) {
       const limits = currentLimits();
+      if (fullOnly && !meetsDispatchThreshold(limits)) {
+        break;
+      }
       const batch = takeBatch(limits.maxItems, limits.maxChars);
       if (batch.length === 0) break;
 
@@ -371,7 +383,11 @@ export function createBatchQueue(options = {}) {
       const worker = processBatch(batch, reqGeneration).finally(() => {
         activeWorkers.delete(worker);
         if (enabled && queuedCount() > 0) {
-          dispatchAvailable();
+          if (flushWaiters.size > 0) {
+            dispatchAvailable({ fullOnly: false });
+          } else {
+            scheduleFlush();
+          }
         }
         resolveFlushWaitersIfIdle();
       });
@@ -385,20 +401,28 @@ export function createBatchQueue(options = {}) {
     if (activeWorkers.size >= concurrency) return;
 
     const limits = currentLimits();
-    if (
-      queuedCount() >= limits.maxItems ||
-      totalQueuedChars >= limits.maxChars ||
-      limits.delayMs === 0
-    ) {
+    if (meetsDispatchThreshold(limits)) {
       clearTimer();
-      dispatchAvailable();
+      dispatchAvailable({ fullOnly: limits.delayMs > 0 });
+      if (
+        enabled &&
+        queuedCount() > 0 &&
+        activeWorkers.size < concurrency &&
+        timer === null
+      ) {
+        const nextLimits = currentLimits();
+        timer = setTimeout(() => {
+          timer = null;
+          dispatchAvailable({ fullOnly: false });
+        }, nextLimits.delayMs);
+      }
       return;
     }
 
     if (timer === null) {
       timer = setTimeout(() => {
         timer = null;
-        dispatchAvailable();
+        dispatchAvailable({ fullOnly: false });
       }, limits.delayMs);
     }
   }
@@ -406,7 +430,7 @@ export function createBatchQueue(options = {}) {
   function flush() {
     clearTimer();
     if (!enabled) return Promise.resolve();
-    dispatchAvailable();
+    dispatchAvailable({ fullOnly: false });
     if (activeWorkers.size === 0 && queuedCount() === 0) {
       return Promise.resolve();
     }

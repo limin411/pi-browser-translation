@@ -52,6 +52,7 @@ const ERROR_TEMPLATES = Object.freeze({
     apiKeyRequired: ({ provider }) => `请为服务商 ${provider} 填写 API Key`,
     invalidTargetLang: () => "目标语言格式无效",
     timeout: () => "翻译请求超时，请稍后重试或切换更快的模型",
+    aborted: () => "翻译请求已取消",
     authError: ({ label, detail }) =>
       `模型 ${label} 鉴权失败，请检查配置中的 API Key${detail ? `: ${detail}` : ""}`,
     modelUnavailable: ({ label, detail }) =>
@@ -87,6 +88,7 @@ const ERROR_TEMPLATES = Object.freeze({
     invalidTargetLang: () => "Invalid target language format.",
     timeout: () =>
       "Translation request timed out. Please try again or switch to a faster model.",
+    aborted: () => "Translation request was cancelled.",
     authError: ({ label, detail }) =>
       detail
         ? `Authentication failed for model ${label}. Please check your API Key: ${detail}`
@@ -192,7 +194,7 @@ export const OPTIONS_MESSAGES = Object.freeze({
       }),
       "disabled-zai": Object.freeze({
         label: "Z.AI / GLM (thinking: disabled)",
-        sublabel: "发送 thinking: { type: \"disabled\", clear_thinking: false }",
+        sublabel: "发送 thinking: { type: \"disabled\" }（Z.AI / GLM 协议）",
       }),
       "disabled-qwen": Object.freeze({
         label: "Qwen (enable_thinking: false)",
@@ -429,7 +431,7 @@ export const OPTIONS_MESSAGES = Object.freeze({
       }),
       "disabled-zai": Object.freeze({
         label: "Z.AI / GLM (thinking: disabled)",
-        sublabel: "Sends thinking: { type: \"disabled\", clear_thinking: false }",
+        sublabel: "Sends thinking: { type: \"disabled\" } (Z.AI / GLM format)",
       }),
       "disabled-qwen": Object.freeze({
         label: "Qwen (enable_thinking: false)",

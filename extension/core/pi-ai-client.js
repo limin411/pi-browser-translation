@@ -365,6 +365,14 @@ export function createPiAiTranslator(options = {}) {
     };
 
     const { signal, timeoutSignal } = combineAbortSignals(timeoutMs, externalSignal);
+    if (externalSignal?.aborted && !timeoutSignal.aborted) {
+      return {
+        ok: false,
+        code: "ABORTED",
+        error: formatErrorMessage(locale, "aborted"),
+      };
+    }
+
     const requestOptions = {
       apiKey: aiConfig.apiKey || "not-needed",
       signal,
@@ -409,6 +417,13 @@ export function createPiAiTranslator(options = {}) {
         response = await models.completeSimple(model, context, requestOptions);
       }
     } catch (err) {
+      if (externalSignal?.aborted && !timeoutSignal.aborted) {
+        return {
+          ok: false,
+          code: "ABORTED",
+          error: formatErrorMessage(locale, "aborted"),
+        };
+      }
       return classifyUpstreamError(
         err instanceof Error ? err.message : String(err),
         aiConfig,
@@ -428,6 +443,14 @@ export function createPiAiTranslator(options = {}) {
       );
     }
 
+    if (externalSignal?.aborted) {
+      return {
+        ok: false,
+        code: "ABORTED",
+        error: formatErrorMessage(locale, "aborted"),
+      };
+    }
+
     if (!response) {
       return {
         ok: false,
@@ -437,6 +460,17 @@ export function createPiAiTranslator(options = {}) {
     }
 
     if (response.stopReason === "error" || response.stopReason === "aborted") {
+      if (
+        response.stopReason === "aborted" &&
+        externalSignal?.aborted &&
+        !timeoutSignal.aborted
+      ) {
+        return {
+          ok: false,
+          code: "ABORTED",
+          error: formatErrorMessage(locale, "aborted"),
+        };
+      }
       return classifyUpstreamError(
         response.errorMessage || `stopReason=${response.stopReason}`,
         aiConfig,

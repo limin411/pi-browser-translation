@@ -43,9 +43,16 @@ export function createPersistentCache(options = {}) {
   const available = Boolean(idbFactory && typeof idbFactory.open === "function");
 
   let openPromise = null;
+  let cacheGeneration = 0;
   let writesSincePrune = 0;
   let touchQueue = new Map();
   let touchTimer = null;
+
+  function handleDbError(err) {
+    if (err && err.name === "InvalidStateError") {
+      openPromise = null;
+    }
+  }
 
   function openDb() {
     if (!available) return Promise.resolve(null);
@@ -89,6 +96,9 @@ export function createPersistentCache(options = {}) {
               }
               openPromise = null;
             };
+            db.onclose = () => {
+              openPromise = null;
+            };
           } catch {
             // Ignore read-only handler assignment.
           }
@@ -113,20 +123,23 @@ export function createPersistentCache(options = {}) {
     if (touchTimer !== null || touchQueue.size === 0 || !available) return;
     touchTimer = setTimeout(() => {
       touchTimer = null;
+      const gen = cacheGeneration;
       const pending = Array.from(touchQueue.entries());
       touchQueue.clear();
       if (pending.length === 0) return;
       void (async () => {
         const db = await openDb();
-        if (!db) return;
+        if (!db || gen !== cacheGeneration) return;
         try {
           const tx = db.transaction(storeName, "readwrite");
+          const done = transactionDone(tx);
           const store = tx.objectStore(storeName);
           for (const [k, record] of pending) {
             store.put({ k, v: record.v, ts: record.ts });
           }
-          await transactionDone(tx);
-        } catch {
+          await done;
+        } catch (err) {
+          handleDbError(err);
           // Best-effort LRU timestamp refresh; ignore transient errors.
         }
       })();
@@ -137,11 +150,12 @@ export function createPersistentCache(options = {}) {
     if (!db) return;
     try {
       const tx = db.transaction(storeName, "readwrite");
+      const done = transactionDone(tx);
       const store = tx.objectStore(storeName);
       const total = await requestToPromise(store.count());
       let overflow = total - capacity;
       if (overflow <= 0) {
-        await transactionDone(tx);
+        await done;
         return;
       }
 
@@ -160,8 +174,9 @@ export function createPersistentCache(options = {}) {
         };
         cursorReq.onerror = () => resolve();
       });
-      await transactionDone(tx);
-    } catch {
+      await done;
+    } catch (err) {
+      handleDbError(err);
       // Ignore pruning failures; cache remains functional.
     }
   }
@@ -169,6 +184,7 @@ export function createPersistentCache(options = {}) {
   async function getMany(keys) {
     const result = new Map();
     if (!available || !Array.isArray(keys) || keys.length === 0) return result;
+    const gen = cacheGeneration;
     const db = await openDb();
     if (!db) return result;
 
@@ -177,6 +193,7 @@ export function createPersistentCache(options = {}) {
       if (uniqueKeys.length === 0) return result;
 
       const tx = db.transaction(storeName, "readonly");
+      const done = transactionDone(tx);
       const store = tx.objectStore(storeName);
       const rows = await Promise.all(
         uniqueKeys.map(async (key) => {
@@ -188,18 +205,21 @@ export function createPersistentCache(options = {}) {
           }
         }),
       );
-      await transactionDone(tx);
+      await done;
 
       for (const [key, record] of rows) {
         if (record && typeof record.v === "string" && record.v.length > 0) {
           result.set(key, record.v);
-          touchQueue.set(key, { v: record.v, ts: nextAccessStamp() });
+          if (gen === cacheGeneration) {
+            touchQueue.set(key, { v: record.v, ts: nextAccessStamp() });
+          }
         }
       }
-      if (touchQueue.size > 0) {
+      if (gen === cacheGeneration && touchQueue.size > 0) {
         scheduleTouchFlush();
       }
-    } catch {
+    } catch (err) {
+      handleDbError(err);
       // Degrade silently to L1 cache miss.
     }
     return result;
@@ -222,19 +242,21 @@ export function createPersistentCache(options = {}) {
 
     try {
       const tx = db.transaction(storeName, "readwrite");
+      const done = transactionDone(tx);
       const store = tx.objectStore(storeName);
       for (const { key, value } of valid) {
         touchQueue.delete(key);
         store.put({ k: key, v: value, ts: nextAccessStamp() });
       }
-      await transactionDone(tx);
+      await done;
 
       writesSincePrune += valid.length;
       if (writesSincePrune >= PRUNE_WRITE_INTERVAL) {
         writesSincePrune = 0;
         await pruneIfNeeded(db);
       }
-    } catch {
+    } catch (err) {
+      handleDbError(err);
       // Degrade silently if storage quota is exceeded or closed.
     }
   }
@@ -245,15 +267,18 @@ export function createPersistentCache(options = {}) {
     if (!db) return 0;
     try {
       const tx = db.transaction(storeName, "readonly");
+      const done = transactionDone(tx);
       const total = await requestToPromise(tx.objectStore(storeName).count());
-      await transactionDone(tx);
+      await done;
       return Number.isFinite(total) ? total : 0;
-    } catch {
+    } catch (err) {
+      handleDbError(err);
       return 0;
     }
   }
 
   async function clear() {
+    cacheGeneration += 1;
     if (touchTimer !== null) {
       clearTimeout(touchTimer);
       touchTimer = null;
@@ -265,9 +290,11 @@ export function createPersistentCache(options = {}) {
     if (!db) return;
     try {
       const tx = db.transaction(storeName, "readwrite");
+      const done = transactionDone(tx);
       tx.objectStore(storeName).clear();
-      await transactionDone(tx);
-    } catch {
+      await done;
+    } catch (err) {
+      handleDbError(err);
       // Ignore clear failures.
     }
   }

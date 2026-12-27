@@ -203,7 +203,10 @@ export function createTranslatorService(options) {
     return {
       ok: true,
       memoryCount: 0,
+      memoryCapacity: cache.capacity,
       persistentCount: 0,
+      persistentCapacity: persistentCache?.capacity ?? 0,
+      persistentAvailable: Boolean(persistentCache?.available),
     };
   }
 
@@ -247,6 +250,14 @@ export function createTranslatorService(options) {
       }
     }
 
+    if (signal?.aborted) {
+      return {
+        ok: false,
+        code: "ABORTED",
+        error: formatErrorMessage(locale, "aborted"),
+      };
+    }
+
     const translations = new Array(normalizedTexts.length).fill("");
     const emittedIndices = new Set();
     const emitItem = (index, text, cacheHit) => {
@@ -265,6 +276,14 @@ export function createTranslatorService(options) {
       validatedLang,
       normalizedTexts,
     );
+
+    if (signal?.aborted) {
+      return {
+        ok: false,
+        code: "ABORTED",
+        error: formatErrorMessage(locale, "aborted"),
+      };
+    }
 
     let cacheHits = 0;
     let translated = 0;
@@ -294,10 +313,10 @@ export function createTranslatorService(options) {
         continue;
       }
 
-      const existingFlight = inFlight.get(key);
-      if (existingFlight) {
+      const existingGroup = inFlight.get(key);
+      if (existingGroup) {
         dedupedInFlight += 1;
-        awaitingInFlight.push({ index: i, key, promise: existingFlight.promise });
+        awaitingInFlight.push({ index: i, key, group: existingGroup });
         continue;
       }
 
@@ -307,6 +326,8 @@ export function createTranslatorService(options) {
         indices: [i],
         deferred: createDeferred(),
         settled: false,
+        activeWaiters: 0,
+        onWaiterReleased: null,
       };
       missesByKey.set(key, group);
       uniqueMisses.push(group);
@@ -322,21 +343,25 @@ export function createTranslatorService(options) {
       };
     }
 
-    // Register owned in-flight entries only after batch validation succeeds.
-    for (const group of uniqueMisses) {
-      inFlight.set(group.key, group.deferred);
-    }
+    const upstreamController = new AbortController();
+    let ownerAborted = Boolean(signal?.aborted);
+    const maybeAbortUpstream = () => {
+      if (!ownerAborted || upstreamController.signal.aborted) return;
+      const hasActiveWaiters = uniqueMisses.some(
+        (group) => !group.settled && group.activeWaiters > 0,
+      );
+      if (!hasActiveWaiters) {
+        upstreamController.abort();
+      }
+    };
 
-    const inFlightWaitersPromise = Promise.all(
-      awaitingInFlight.map(async (entry) => {
-        const res = await entry.promise;
-        if (res && typeof res.value === "string" && res.value.trim().length > 0) {
-          emitItem(entry.index, res.value, true);
-          return { ok: true };
-        }
-        return res?.error ? { ok: false, ...res.error } : { ok: true };
-      }),
-    );
+    const onOwnerAbort = () => {
+      ownerAborted = true;
+      maybeAbortUpstream();
+    };
+    if (signal && !signal.aborted) {
+      signal.addEventListener("abort", onOwnerAbort, { once: true });
+    }
 
     const settleGroup = (group, value, errorPayload = null) => {
       if (group.settled) return;
@@ -345,81 +370,187 @@ export function createTranslatorService(options) {
       group.deferred.resolve({ value, error: errorPayload });
     };
 
+    // Register owned in-flight entries only after batch validation succeeds.
+    for (const group of uniqueMisses) {
+      group.onWaiterReleased = maybeAbortUpstream;
+      inFlight.set(group.key, group);
+    }
+
+    const inFlightWaitersPromise = Promise.all(
+      awaitingInFlight.map(async (entry) => {
+        const targetGroup = entry.group;
+        targetGroup.activeWaiters += 1;
+        let released = false;
+        const release = () => {
+          if (released) return;
+          released = true;
+          targetGroup.activeWaiters = Math.max(0, targetGroup.activeWaiters - 1);
+          targetGroup.onWaiterReleased?.();
+        };
+
+        let onWaiterAbort = null;
+        try {
+          if (signal?.aborted) {
+            release();
+            return {
+              ok: false,
+              code: "ABORTED",
+              error: formatErrorMessage(locale, "aborted"),
+            };
+          }
+          const res = await new Promise((resolve) => {
+            let done = false;
+            onWaiterAbort = () => {
+              if (done) return;
+              done = true;
+              release();
+              resolve({
+                value: "",
+                error: {
+                  code: "ABORTED",
+                  error: formatErrorMessage(locale, "aborted"),
+                },
+              });
+            };
+            signal?.addEventListener?.("abort", onWaiterAbort, { once: true });
+            targetGroup.deferred.promise.then((settled) => {
+              if (done) return;
+              done = true;
+              resolve(settled);
+            });
+          });
+          if (
+            res &&
+            typeof res.value === "string" &&
+            res.value.trim().length > 0
+          ) {
+            if (!signal?.aborted) {
+              emitItem(entry.index, res.value, true);
+            }
+            return { ok: true };
+          }
+          return res?.error ? { ok: false, ...res.error } : { ok: true };
+        } finally {
+          if (onWaiterAbort) {
+            signal?.removeEventListener?.("abort", onWaiterAbort);
+          }
+          release();
+        }
+      }),
+    );
+
     let thinkingLevel = "off";
     let upstreamError = null;
     const toPersist = [];
 
-    if (uniqueMisses.length > 0) {
-      const groupByBatchId = new Map();
-      const batchItems = uniqueMisses.map((group) => {
-        const batchId = group.indices[0];
-        groupByBatchId.set(batchId, group);
-        return { id: batchId, t: group.text };
-      });
-
-      const handleStreamItem = (row) => {
-        if (!row || typeof row.t !== "string") return;
-        const trimmed = row.t.trim();
-        if (!trimmed) return;
-        const group = groupByBatchId.get(row.id);
-        if (!group || group.settled) return;
-        cache.set(group.key, trimmed);
-        toPersist.push({ key: group.key, value: trimmed });
-        settleGroup(group, trimmed);
-        for (const index of group.indices) {
-          emitItem(index, trimmed, false);
-        }
-      };
-
-      await semaphore.acquire();
-      let result;
-      try {
-        result = await translator.translateItems({
-          aiConfig: validatedAiConfig,
-          targetLang: validatedLang,
-          items: batchItems,
-          timeoutMs,
-          locale,
-          signal,
-          onItem: handleStreamItem,
+    try {
+      if (uniqueMisses.length > 0) {
+        const groupByBatchId = new Map();
+        const batchItems = uniqueMisses.map((group) => {
+          const batchId = group.indices[0];
+          groupByBatchId.set(batchId, group);
+          return { id: batchId, t: group.text };
         });
-      } catch (err) {
-        result = {
-          ok: false,
-          code: "UPSTREAM_ERROR",
-          error:
-            err instanceof Error
-              ? err.message
-              : formatErrorMessage(locale, "translateFailed"),
-        };
-      } finally {
-        semaphore.release();
-      }
 
-      if (!result || !result.ok) {
-        upstreamError = {
-          code: result?.code || "UPSTREAM_ERROR",
-          error: result?.error || formatErrorMessage(locale, "translateFailed"),
+        const handleStreamItem = (row) => {
+          if (!row || typeof row.t !== "string") return;
+          const trimmed = row.t.trim();
+          if (!trimmed) return;
+          const group = groupByBatchId.get(row.id);
+          if (!group || group.settled) return;
+          cache.set(group.key, trimmed);
+          toPersist.push({ key: group.key, value: trimmed });
+          settleGroup(group, trimmed);
+          if (!ownerAborted) {
+            for (const index of group.indices) {
+              emitItem(index, trimmed, false);
+            }
+          }
         };
-        for (const group of uniqueMisses) {
-          settleGroup(group, "", upstreamError);
+
+        maybeAbortUpstream();
+        let result;
+        if (upstreamController.signal.aborted) {
+          result = {
+            ok: false,
+            code: "ABORTED",
+            error: formatErrorMessage(locale, "aborted"),
+          };
+        } else {
+          await semaphore.acquire();
+          try {
+            maybeAbortUpstream();
+            if (upstreamController.signal.aborted) {
+              result = {
+                ok: false,
+                code: "ABORTED",
+                error: formatErrorMessage(locale, "aborted"),
+              };
+            } else {
+              result = await translator.translateItems({
+                aiConfig: validatedAiConfig,
+                targetLang: validatedLang,
+                items: batchItems,
+                timeoutMs,
+                locale,
+                signal: upstreamController.signal,
+                onItem: handleStreamItem,
+              });
+            }
+          } catch (err) {
+            result = {
+              ok: false,
+              code: "UPSTREAM_ERROR",
+              error:
+                err instanceof Error
+                  ? err.message
+                  : formatErrorMessage(locale, "translateFailed"),
+            };
+          } finally {
+            semaphore.release();
+          }
         }
-      } else {
-        thinkingLevel = result.thinkingLevel || "off";
-        for (const row of result.items || []) {
-          handleStreamItem(row);
+
+        if (!result || !result.ok) {
+          upstreamError = {
+            code: result?.code || "UPSTREAM_ERROR",
+            error: result?.error || formatErrorMessage(locale, "translateFailed"),
+          };
+          for (const group of uniqueMisses) {
+            settleGroup(group, "", upstreamError);
+          }
+        } else {
+          thinkingLevel = result.thinkingLevel || "off";
+          for (const row of result.items || []) {
+            handleStreamItem(row);
+          }
+          for (const group of uniqueMisses) {
+            settleGroup(group, "");
+          }
         }
-        for (const group of uniqueMisses) {
-          settleGroup(group, "");
+
+        if (persistentCache && toPersist.length > 0) {
+          void persistentCache.setMany(toPersist);
         }
       }
-
-      if (persistentCache && toPersist.length > 0) {
-        void persistentCache.setMany(toPersist);
+    } finally {
+      if (signal) {
+        signal.removeEventListener?.("abort", onOwnerAbort);
+      }
+      for (const group of uniqueMisses) {
+        settleGroup(group, "");
       }
     }
 
     const waiterResults = await inFlightWaitersPromise;
+    if (ownerAborted || signal?.aborted) {
+      return {
+        ok: false,
+        code: "ABORTED",
+        error: formatErrorMessage(locale, "aborted"),
+      };
+    }
+
     if (upstreamError) {
       return {
         ok: false,
@@ -428,15 +559,13 @@ export function createTranslatorService(options) {
       };
     }
 
-    if (uniqueMisses.length === 0) {
-      const waiterErr = waiterResults.find((res) => res && !res.ok);
-      if (waiterErr && emittedIndices.size === 0) {
-        return {
-          ok: false,
-          code: waiterErr.code,
-          error: waiterErr.error,
-        };
-      }
+    const waiterErr = waiterResults.find((res) => res && !res.ok);
+    if (waiterErr) {
+      return {
+        ok: false,
+        code: waiterErr.code,
+        error: waiterErr.error,
+      };
     }
 
     return {

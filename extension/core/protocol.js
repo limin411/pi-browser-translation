@@ -455,33 +455,46 @@ export function parseTranslationArray(rawOutput) {
     }
   }
 
-  // First try incremental JSON object extraction when text starts with `{`
-  // or looks like JSONL/NDJSON; also try array parsing when `[...]` wraps items.
   const firstObj = text.indexOf("{");
   const start = text.indexOf("[");
   const end = text.lastIndexOf("]");
-  if (start !== -1 && end !== -1 && end > start && (firstObj === -1 || start < firstObj)) {
+
+  const parseBracketArray = () => {
+    if (start === -1 || end === -1 || end <= start) return null;
     let parsed;
     try {
       parsed = JSON.parse(text.slice(start, end + 1));
     } catch {
-      parsed = null;
+      return null;
     }
-    if (Array.isArray(parsed)) {
-      const items = [];
-      for (const row of parsed) {
-        const item = normalizeParsedItem(row);
-        if (item) items.push(item);
-      }
-      return items;
+    if (!Array.isArray(parsed)) return null;
+    const items = [];
+    for (const row of parsed) {
+      const item = normalizeParsedItem(row);
+      if (item) items.push(item);
     }
+    return items;
+  };
+
+  // If text begins with `[` before any `{`, parse directly as a JSON array.
+  if (firstObj === -1 || (start !== -1 && start < firstObj)) {
+    const arrItems = parseBracketArray();
+    if (arrItems !== null) return arrItems;
   }
 
+  // Otherwise try incremental NDJSON/JSONL object extraction first so JSONL lines
+  // whose "t" values contain `[...]` are not mistaken for an outer JSON array.
   const parser = createIncrementalTranslationParser();
   parser.push(text);
   const extracted = parser.getItems();
   if (extracted.length > 0) {
     return extracted;
+  }
+
+  // Fallback for wrapper objects like {"translations":[{"id":0,"t":"..."}]}.
+  const fallbackArr = parseBracketArray();
+  if (fallbackArr !== null && fallbackArr.length > 0) {
+    return fallbackArr;
   }
 
   if (start === -1 || end === -1 || end < start) {

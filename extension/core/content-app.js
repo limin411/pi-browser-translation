@@ -65,6 +65,19 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   injectStyles(doc);
   applyDisplayMode(doc, currentConfig.displayMode);
 
+  function rejectPendingStreams(predicate, errorMessage) {
+    for (const [requestId, entry] of Array.from(pendingStreams.entries())) {
+      if (predicate(entry)) {
+        pendingStreams.delete(requestId);
+        entry.resolve({
+          ok: false,
+          code: "UPSTREAM_ERROR",
+          error: errorMessage,
+        });
+      }
+    }
+  }
+
   function closeStreamPort() {
     const port = streamPort;
     streamPort = null;
@@ -75,14 +88,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
         // Ignore disconnect failures.
       }
     }
-    for (const entry of pendingStreams.values()) {
-      entry.resolve({
-        ok: false,
-        code: "UPSTREAM_ERROR",
-        error: "翻译连接已中断",
-      });
-    }
-    pendingStreams.clear();
+    rejectPendingStreams(() => true, "翻译连接已中断");
   }
 
   function ensureStreamPort() {
@@ -94,7 +100,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     port.onMessage?.((message) => {
       if (!message) return;
       const entry = pendingStreams.get(message.requestId);
-      if (!entry) return;
+      if (!entry || entry.port !== port) return;
 
       if (message.type === STREAM_EVENT_TYPES.ITEM) {
         if (
@@ -135,45 +141,53 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
 
     port.onDisconnect?.(() => {
       if (streamPort === port) streamPort = null;
-      for (const entry of pendingStreams.values()) {
-        entry.resolve({
-          ok: false,
-          code: "UPSTREAM_ERROR",
-          error: "翻译连接已中断，请重试",
-        });
-      }
-      pendingStreams.clear();
+      rejectPendingStreams(
+        (entry) => entry.port === port,
+        "翻译连接已中断，请重试",
+      );
     });
 
     streamPort = port;
     return port;
   }
 
-  function translateBatchStream(texts, { onItem } = {}) {
-    const port = ensureStreamPort();
-    if (!port) {
-      return adapter.messaging.sendToBackground({
-        type: MESSAGE_TYPES.TRANSLATE_BATCH,
-        texts,
-      });
-    }
+  function tryPostOnPort(port, texts, onItem) {
     const requestId = `req-${++streamSeq}`;
-    return new Promise((resolve) => {
-      pendingStreams.set(requestId, {
-        translations: new Array(texts.length).fill(""),
-        onItem,
-        resolve,
-      });
+    let resolvePromise;
+    const promise = new Promise((resolve) => {
+      resolvePromise = resolve;
+    });
+    pendingStreams.set(requestId, {
+      port,
+      translations: new Array(texts.length).fill(""),
+      onItem,
+      resolve: resolvePromise,
+    });
+    try {
+      port.postMessage({ requestId, texts });
+      return promise;
+    } catch {
+      pendingStreams.delete(requestId);
+      if (streamPort === port) streamPort = null;
       try {
-        port.postMessage({ requestId, texts });
-      } catch (err) {
-        pendingStreams.delete(requestId);
-        resolve({
-          ok: false,
-          code: "UPSTREAM_ERROR",
-          error: err instanceof Error ? err.message : "翻译连接发送失败",
-        });
+        port.disconnect?.();
+      } catch {
+        // Ignore disconnect failures on broken port.
       }
+      return null;
+    }
+  }
+
+  function translateBatchStream(texts, { onItem } = {}) {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const port = ensureStreamPort();
+      if (!port) break;
+      const promise = tryPostOnPort(port, texts, onItem);
+      if (promise) return promise;
+    }
+    return adapter.messaging.sendToBackground({
+      type: MESSAGE_TYPES.TRANSLATE_BATCH,
+      texts,
     });
   }
 
@@ -226,6 +240,8 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   function scanDocument() {
     if (!enabled || !doc || typeof doc.querySelectorAll !== "function") return;
     const elements = doc.querySelectorAll(TRANSLATE_SELECTOR);
+    const highFallback = [];
+    const normalFallback = [];
     for (const element of elements) {
       if (!element) continue;
       if (
@@ -242,18 +258,24 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
             intersectionObserver.observe?.(element);
           } catch {
             // Fall back to immediate enqueue if observing fails.
-            const priority = isElementInViewport(element, doc) ? "high" : "normal";
-            batchQueue.enqueueElement(element, extractBlockText(element), {
-              priority,
-            });
+            if (isElementInViewport(element, doc)) highFallback.push(element);
+            else normalFallback.push(element);
           }
         }
       } else {
-        const priority = isElementInViewport(element, doc) ? "high" : "normal";
-        batchQueue.enqueueElement(element, extractBlockText(element), {
-          priority,
-        });
+        if (isElementInViewport(element, doc)) highFallback.push(element);
+        else normalFallback.push(element);
       }
+    }
+    for (const element of highFallback) {
+      batchQueue.enqueueElement(element, extractBlockText(element), {
+        priority: "high",
+      });
+    }
+    for (const element of normalFallback) {
+      batchQueue.enqueueElement(element, extractBlockText(element), {
+        priority: "normal",
+      });
     }
   }
 
@@ -279,19 +301,24 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
               doc?.defaultView?.innerHeight ??
               doc?.documentElement?.clientHeight ??
               0;
+            const highTargets = [];
+            const normalTargets = [];
             for (const entry of entries || []) {
               if (entry && entry.isIntersecting === false) continue;
               const target = entry?.target ?? entry;
-              let priority = "normal";
               const rect = entry?.boundingClientRect;
-              if (rect && viewHeight > 0) {
-                if (rect.bottom >= 0 && rect.top <= viewHeight) {
-                  priority = "high";
-                }
-              } else if (isElementInViewport(target, doc)) {
-                priority = "high";
-              }
-              enqueueIfEligible(target, priority);
+              const inViewport =
+                rect && viewHeight > 0
+                  ? rect.bottom >= 0 && rect.top <= viewHeight
+                  : isElementInViewport(target, doc);
+              if (inViewport) highTargets.push(target);
+              else normalTargets.push(target);
+            }
+            for (const target of highTargets) {
+              enqueueIfEligible(target, "high");
+            }
+            for (const target of normalTargets) {
+              enqueueIfEligible(target, "normal");
             }
           },
           { rootMargin: INTERSECTION_ROOT_MARGIN },

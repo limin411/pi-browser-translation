@@ -178,6 +178,11 @@ function buildCustomThinkingOptions(providerId, locale) {
       CUSTOM_THINKING_MODES.AUTO,
       CUSTOM_THINKING_MODES.DISABLED_GOOGLE,
     ];
+  } else if (api === "openai-responses") {
+    modeKeys = [
+      CUSTOM_THINKING_MODES.AUTO,
+      CUSTOM_THINKING_MODES.DISABLED_OPENAI,
+    ];
   } else {
     modeKeys = [
       CUSTOM_THINKING_MODES.AUTO,
@@ -515,6 +520,7 @@ export function initOptionsApp(adapter, rootDocument) {
     mono: true,
     onChange() {
       customModelMode = false;
+      selectedCustomThinkingMode = CUSTOM_THINKING_MODES.AUTO;
       setHidden(customModelInput, true);
       updateModelFooterAction();
       lastConfigError = null;
@@ -643,8 +649,17 @@ export function initOptionsApp(adapter, rootDocument) {
       if (res && res.ok) {
         lastCacheStats = {
           ...(lastCacheStats || {}),
-          memoryCount: 0,
-          persistentCount: 0,
+          memoryCount: res.memoryCount ?? 0,
+          persistentCount: res.persistentCount ?? 0,
+          ...(typeof res.memoryCapacity === "number"
+            ? { memoryCapacity: res.memoryCapacity }
+            : {}),
+          ...(typeof res.persistentCapacity === "number"
+            ? { persistentCapacity: res.persistentCapacity }
+            : {}),
+          ...(typeof res.persistentAvailable === "boolean"
+            ? { persistentAvailable: res.persistentAvailable }
+            : {}),
         };
         renderCacheStats();
         lastCacheStatus = { kind: "cleared" };
@@ -815,13 +830,23 @@ export function initOptionsApp(adapter, rootDocument) {
     return String(modelPicker.getValue() || "").trim();
   }
 
+  function isCurrentModelUnlisted() {
+    const modelId = resolveFormModelValue();
+    return (
+      isCustomProvider(selectedProviderId) ||
+      (modelId.length > 0 && !getCatalogModel(selectedProviderId, modelId))
+    );
+  }
+
   function readAiDraft() {
     return normalizeAiConfig({
       provider: selectedProviderId,
       model: resolveFormModelValue(),
       apiKey: apiKeyInput.value,
       baseUrl: baseUrlInput.value,
-      customThinkingMode: selectedCustomThinkingMode,
+      customThinkingMode: isCurrentModelUnlisted()
+        ? selectedCustomThinkingMode
+        : CUSTOM_THINKING_MODES.AUTO,
     });
   }
 
@@ -841,10 +866,7 @@ export function initOptionsApp(adapter, rootDocument) {
 
   function updateCustomThinkingUi() {
     if (!customThinkingField && !customThinkingPicker) return;
-    const modelId = resolveFormModelValue();
-    const isUnlisted =
-      isCustomProvider(selectedProviderId) ||
-      (modelId.length > 0 && !getCatalogModel(selectedProviderId, modelId));
+    const isUnlisted = isCurrentModelUnlisted();
     setHidden(customThinkingField, !isUnlisted);
     if (!customThinkingPicker) return;
     const options = buildCustomThinkingOptions(selectedProviderId, currentLocale);
@@ -1049,12 +1071,14 @@ export function initOptionsApp(adapter, rootDocument) {
       setHidden(customModelInput, false);
     } else if (!trimmed) {
       customModelMode = false;
+      selectedCustomThinkingMode = CUSTOM_THINKING_MODES.AUTO;
       modelPicker.setValue("", { silent: true });
       customModelInput.value = "";
       setHidden(customModelInput, true);
       updateModelFooterAction();
     } else if (getCatalogModel(selectedProviderId, trimmed)) {
       customModelMode = false;
+      selectedCustomThinkingMode = CUSTOM_THINKING_MODES.AUTO;
       modelPicker.setValue(trimmed, { silent: true });
       customModelInput.value = "";
       setHidden(customModelInput, true);

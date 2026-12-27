@@ -182,7 +182,10 @@ export function initBackgroundApp(adapter, deps = {}) {
             }
           };
 
-          const offPortDisconnect = port.onDisconnect?.(() => {
+          let offPortMessage = null;
+          let offPortDisconnect = null;
+
+          offPortDisconnect = port.onDisconnect?.(() => {
             disconnected = true;
             for (const controller of activeControllers.values()) {
               try {
@@ -192,9 +195,19 @@ export function initBackgroundApp(adapter, deps = {}) {
               }
             }
             activeControllers.clear();
+            try {
+              offPortMessage?.();
+            } catch {
+              // Ignore cleanup failures.
+            }
+            try {
+              offPortDisconnect?.();
+            } catch {
+              // Ignore cleanup failures.
+            }
           });
 
-          port.onMessage?.(async (message) => {
+          offPortMessage = port.onMessage?.(async (message) => {
             if (disconnected || !message) return;
             const requestId = message.requestId;
             if (requestId === undefined || requestId === null) return;
@@ -262,13 +275,6 @@ export function initBackgroundApp(adapter, deps = {}) {
               });
             } finally {
               activeControllers.delete(requestId);
-              if (disconnected) {
-                try {
-                  offPortDisconnect?.();
-                } catch {
-                  // Ignore cleanup failures.
-                }
-              }
             }
           });
         })

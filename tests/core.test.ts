@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { createChromeAdapter } from "../extension/adapters/chrome/adapter.js";
 import {
   BATCH_DELAY_MS,
   BATCH_MAX_CHARS,
@@ -478,7 +479,7 @@ describe("batch queue, renderer, single-config background & options offline test
     ).toMatchObject({ ok: false, code: "INVALID_CONFIG" });
   });
 
-  test("batch queue aggregates 20 items / 3000 chars / 180ms, reassembles >3000-char chunks, and guards stale responses", async () => {
+  test("batch queue aggregates 10 items / 3000 chars / 180ms, reassembles >3000-char chunks, and guards stale responses", async () => {
     expect(BATCH_MAX_ITEMS).toBe(10);
     expect(BATCH_MAX_CHARS).toBe(3000);
     expect(BATCH_DELAY_MS).toBe(180);
@@ -1343,5 +1344,311 @@ describe("batch queue, renderer, single-config background & options offline test
 
     content.destroy();
     background.destroy();
+  });
+
+  test("regressions: char-limit spillover avoids 1-item batches, viewport wins after scroll, port recovers without hanging, and options UI handles openai-responses / dirty / clearCache", async () => {
+    const doc = createDomStub();
+
+    // 1. Char-limit overflow must NOT immediately dispatch the 1 overflowing item alone.
+    const spilloverSizes: number[] = [];
+    const spilloverQueue = createBatchQueue({
+      concurrency: 3,
+      firstBatchMaxItems: 5,
+      firstBatchMaxChars: 800,
+      firstBatchDelayMs: 60,
+      batchMaxItems: 10,
+      batchMaxChars: 3000,
+      batchDelayMs: 180,
+      translateBatch: async (texts: string[]) => {
+        spilloverSizes.push(texts.length);
+        await Bun.sleep(20);
+        return { ok: true, translations: texts.map((_, i) => `T${i}`) };
+      },
+    });
+    spilloverQueue.enable();
+    for (let i = 0; i < 4; i += 1) {
+      const text = `${`Paragraph ${i} content `.repeat(15)}end.`; // ~300 chars each
+      const el = makeTextElement(doc, text);
+      spilloverQueue.enqueueElement(el, text);
+    }
+    await spilloverQueue.flush();
+    expect(spilloverSizes).toEqual([2, 2]);
+
+    // 2. Scrolled page: IntersectionObserver entries above viewport must NOT steal first batch from visible viewport entries.
+    const scrollDoc = createDomStub();
+    scrollDoc.defaultView.innerHeight = 800;
+    const aboveEls = Array.from({ length: 5 }, (_, i) =>
+      makeTextElement(scrollDoc, `Above viewport offscreen paragraph number ${i}.`),
+    );
+    const visibleEls = Array.from({ length: 5 }, (_, i) =>
+      makeTextElement(scrollDoc, `Visible viewport paragraph right in view ${i}.`),
+    );
+
+    let ioCallback: ((entries: any[]) => void) | null = null;
+    class MockScrolledIO {
+      constructor(cb: (entries: any[]) => void) {
+        ioCallback = cb;
+      }
+      observe() {}
+      disconnect() {}
+    }
+
+    const receivedBatches: string[][] = [];
+    const scrollMock = createMockAdapter(
+      {},
+      {
+        sendToBackground: async (msg: any) => {
+          if (msg.type === MESSAGE_TYPES.CACHE_LOOKUP) {
+            return { ok: true, hits: msg.texts.map(() => null), cacheHits: 0 };
+          }
+          if (msg.type === MESSAGE_TYPES.TRANSLATE_BATCH) {
+            receivedBatches.push([...msg.texts]);
+            return {
+              ok: true,
+              translations: msg.texts.map((t: string) => `ZH:${t}`),
+            };
+          }
+          return { ok: true };
+        },
+      },
+    );
+    const scrollCtrl = initContentApp(scrollMock.adapter, scrollDoc, {
+      IntersectionObserver: MockScrolledIO,
+    });
+    await scrollCtrl.ready;
+    scrollCtrl.toggle();
+    expect(ioCallback).not.toBeNull();
+    ioCallback!([
+      ...aboveEls.map((target) => ({
+        target,
+        isIntersecting: true,
+        boundingClientRect: { top: -300, bottom: -120 },
+      })),
+      ...visibleEls.map((target) => ({
+        target,
+        isIntersecting: true,
+        boundingClientRect: { top: 60, bottom: 140 },
+      })),
+    ]);
+    await waitFor(() => receivedBatches.length >= 2, 1500, "scrolled viewport batches");
+    expect(receivedBatches[0].every((t) => t.startsWith("Visible viewport"))).toBe(true);
+    scrollCtrl.destroy();
+
+    // 3. Chrome adapter wrapChromePort throws on postMessage after disconnect or underlying throw.
+    const prevChrome = (globalThis as any).chrome;
+    try {
+      const disconnectListeners: Array<() => void> = [];
+      let shouldThrow = true;
+      (globalThis as any).chrome = {
+        runtime: {
+          getManifest: () => ({ version: "0.1.0" }),
+          connect: ({ name }: { name: string }) => ({
+            name,
+            postMessage: () => {
+              if (shouldThrow) throw new Error("Attempting to use a disconnected port object");
+            },
+            onMessage: { addListener: () => {}, removeListener: () => {} },
+            onDisconnect: {
+              addListener: (fn: () => void) => disconnectListeners.push(fn),
+              removeListener: () => {},
+            },
+            disconnect: () => {},
+          }),
+        },
+      };
+      const chromeAdapter = createChromeAdapter();
+      const port = chromeAdapter.messaging.openPort("pi-trans-stream")!;
+      expect(() => port.postMessage({ requestId: "1", texts: ["hi"] })).toThrow(
+        "disconnected port",
+      );
+      // Subsequent send on marked-disconnected port also throws instead of hanging silently.
+      shouldThrow = false;
+      expect(() => port.postMessage({ requestId: "2", texts: ["hi"] })).toThrow(
+        "disconnected",
+      );
+    } finally {
+      (globalThis as any).chrome = prevChrome;
+    }
+
+    // 4. content-app recovers when first port's postMessage throws AND ignores stale old-port onDisconnect.
+    const recoverDoc = createDomStub();
+    const rp = makeTextElement(recoverDoc, "Port recovery paragraph content.");
+    let openedPorts = 0;
+    const staleDisconnectFns: Array<() => void> = [];
+    const activeClientHandlers: Array<(m: any) => void> = [];
+    const recoverMock = createMockAdapter({});
+    (recoverMock.adapter.messaging as any).openPort = (name: string) => {
+      openedPorts += 1;
+      const portIndex = openedPorts;
+      if (portIndex === 1) {
+        return {
+          name,
+          postMessage: () => {
+            throw new Error("stale port");
+          },
+          onMessage: () => () => {},
+          onDisconnect: (fn: () => void) => {
+            staleDisconnectFns.push(fn);
+            return () => {};
+          },
+          disconnect: () => {},
+        };
+      }
+      return {
+        name,
+        postMessage: (msg: any) => {
+          // Fire stale port #1's delayed onDisconnect while port #2 has an in-flight request.
+          staleDisconnectFns.forEach((fn) => fn());
+          setTimeout(() => {
+            activeClientHandlers.forEach((h) => {
+              h({ requestId: msg.requestId, type: "ITEM", index: 0, text: "重连成功" });
+              h({ requestId: msg.requestId, type: "DONE", meta: {} });
+            });
+          }, 15);
+        },
+        onMessage: (h: any) => {
+          activeClientHandlers.push(h);
+          return () => {};
+        },
+        onDisconnect: () => () => {},
+        disconnect: () => {},
+      };
+    };
+    const recoverCtrl = initContentApp(recoverMock.adapter, recoverDoc);
+    await recoverCtrl.ready;
+    recoverCtrl.toggle();
+    await waitFor(
+      () => rp.querySelector(`.${TRANS_NODE_CLASS}`)?.textContent === "重连成功",
+      1500,
+      "recovered port translation",
+    );
+    expect(openedPorts).toBe(2);
+    recoverCtrl.destroy();
+
+    // 5. background-app cleans up port message & disconnect listeners on idle disconnect.
+    let unsubMsgCount = 0;
+    let unsubDiscCount = 0;
+    let triggerIdleDisconnect: (() => void) | null = null;
+    const bgMock = createMockAdapter({});
+    let connectCb: ((port: any) => void) | null = null;
+    (bgMock.adapter.messaging as any).onConnect = (cb: any) => {
+      connectCb = cb;
+      return () => {};
+    };
+    const bg = initBackgroundApp(bgMock.adapter, {
+      translator: { async translateItems() { return { ok: true, items: [] }; } },
+      persistentCache: null,
+    });
+    connectCb!({
+      name: "pi-trans-stream",
+      postMessage: () => {},
+      onMessage: () => () => {
+        unsubMsgCount += 1;
+      },
+      onDisconnect: (fn: () => void) => {
+        triggerIdleDisconnect = fn;
+        return () => {
+          unsubDiscCount += 1;
+        };
+      },
+    });
+    triggerIdleDisconnect!();
+    expect(unsubMsgCount).toBe(1);
+    expect(unsubDiscCount).toBe(1);
+    bg.destroy();
+
+    // 6. options-app: openai (openai-responses) only shows auto + disabled-openai; returning to catalog model clears phantom dirty; early clearCache keeps persistent capacity.
+    let resolveStats: ((v: any) => void) | null = null;
+    const optMock = createMockAdapter(
+      {
+        provider: "deepseek",
+        model: "deepseek-flash",
+        apiKey: "sk-key",
+        baseUrl: "",
+        customThinkingMode: "auto",
+        targetLang: "Simplified Chinese",
+        displayMode: "bilingual",
+      },
+      {
+        sendToBackground: async (msg: any) => {
+          if (msg.type === MESSAGE_TYPES.GET_CACHE_STATS) {
+            return await new Promise((resolve) => {
+              resolveStats = resolve;
+            });
+          }
+          if (msg.type === MESSAGE_TYPES.CLEAR_CACHE) {
+            return {
+              ok: true,
+              memoryCount: 0,
+              memoryCapacity: 2000,
+              persistentCount: 0,
+              persistentCapacity: 5000,
+              persistentAvailable: true,
+            };
+          }
+          return { ok: true };
+        },
+      },
+    );
+    const optDoc = createDomStub();
+    const dirtyBadge = optDoc.createElement("span");
+    dirtyBadge.id = "config-dirty-badge";
+    dirtyBadge.hidden = true;
+    const customThinkingField = optDoc.createElement("div");
+    customThinkingField.id = "custom-thinking-field";
+    customThinkingField.hidden = true;
+    const customThinkingPicker = optDoc.createElement("div");
+    customThinkingPicker.id = "custom-thinking-picker";
+    customThinkingField.appendChild(customThinkingPicker);
+    const cacheStatsMeta = optDoc.createElement("span");
+    cacheStatsMeta.id = "cache-stats-meta";
+    const clearCacheBtn = optDoc.createElement("button");
+    clearCacheBtn.id = "clear-cache-btn";
+    const cacheStatus = optDoc.createElement("div");
+    cacheStatus.id = "cache-status";
+    optDoc.body.appendChild(dirtyBadge);
+    optDoc.body.appendChild(customThinkingField);
+    optDoc.body.appendChild(cacheStatsMeta);
+    optDoc.body.appendChild(clearCacheBtn);
+    optDoc.body.appendChild(cacheStatus);
+
+    const optCtrl = initOptionsApp(optMock.adapter, optDoc);
+    await optCtrl.ready;
+
+    // Early clearCache before GET_CACHE_STATS resolves must still display persisted capacity.
+    const earlyClear = await optCtrl.clearCache();
+    expect(earlyClear.ok).toBe(true);
+    expect(cacheStatsMeta.textContent).toContain("0 / 5000");
+    resolveStats?.({
+      ok: true,
+      memoryCount: 0,
+      memoryCapacity: 2000,
+      persistentCount: 0,
+      persistentCapacity: 5000,
+      persistentAvailable: true,
+    });
+
+    // Built-in openai + unlisted model must only offer auto and disabled-openai.
+    optCtrl.setProvider("openai");
+    optCtrl.setModel("gpt-unlisted-next");
+    expect(customThinkingField.hidden).toBe(false);
+    optDoc.getElementById("custom-thinking-picker-trigger")!.click();
+    const openaiThinkingValues = Array.from(
+      optDoc.querySelectorAll('#custom-thinking-picker [role="option"]'),
+    ).map((el: any) => el.getAttribute("data-option-value"));
+    expect(openaiThinkingValues).toEqual(["auto", "disabled-openai"]);
+    optDoc.getElementById("custom-thinking-picker-trigger")!.click();
+
+    // Switching from custom model (with non-auto thinking mode) back to saved catalog model must clear dirty state.
+    optCtrl.setProvider("deepseek");
+    optCtrl.setModel("my-custom-deepseek");
+    optDoc.getElementById("custom-thinking-picker-trigger")!.click();
+    optDoc.querySelector('#custom-thinking-picker [data-option-value="disabled-deepseek"]')!.click();
+    expect(dirtyBadge.hidden).toBe(false);
+    optCtrl.setModel("deepseek-flash");
+    expect(customThinkingField.hidden).toBe(true);
+    expect(dirtyBadge.hidden).toBe(true);
+
+    optCtrl.destroy();
   });
 });

@@ -6,6 +6,7 @@ import {
   createPiAiTranslator,
   resolveModelForConfig,
 } from "../extension/core/pi-ai-client.js";
+import { createPersistentCache } from "../extension/core/persistent-cache.js";
 import {
   buildSystemPrompt,
   createIncrementalTranslationParser,
@@ -633,5 +634,243 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
     const statsAfter = await serviceB.getCacheStats();
     expect(statsAfter.persistentCount).toBe(0);
     expect(statsAfter.memoryCount).toBe(0);
+  });
+
+  test("regressions: parseTranslationArray wrapper fallback, ABORTED vs TIMEOUT, shared inFlight cancellation, waiterErr surfacing, and persistent-cache clear/onclose safety", async () => {
+    // 1. Wrapper object fallback & JSONL with brackets inside strings.
+    expect(
+      parseTranslationArray('{"translations":[{"id":0,"t":"你好"},{"id":1,"t":"世界"}]}'),
+    ).toEqual([
+      { id: 0, t: "你好" },
+      { id: 1, t: "世界" },
+    ]);
+    expect(
+      parseTranslationArray('{"id":0,"t":"[方括号]"}\n{"id":1,"t":"[结尾]"}'),
+    ).toEqual([
+      { id: 0, t: "[方括号]" },
+      { id: 1, t: "[结尾]" },
+    ]);
+    expect(() => parseTranslationArray('{"bad":"[1,2,3]"}')).toThrow();
+
+    // 2. External AbortController returns ABORTED (not TIMEOUT).
+    const aiConfig = {
+      provider: "deepseek",
+      model: "deepseek-flash",
+      apiKey: "sk-key",
+      baseUrl: "",
+      customThinkingMode: "auto",
+    };
+    const abortController = new AbortController();
+    abortController.abort();
+    const piTranslator = createPiAiTranslator();
+    const abortedDirect = await piTranslator.translateItems({
+      aiConfig,
+      targetLang: "Simplified Chinese",
+      items: [{ id: 0, t: "Hello" }],
+      signal: abortController.signal,
+    });
+    expect(abortedDirect.ok).toBe(false);
+    expect(abortedDirect.code).toBe("ABORTED");
+
+    // 3. Shared inFlight cancellation: Tab A aborts while Tab B awaits -> upstream continues for Tab B.
+    let upstreamSignalAborted = false;
+    let releaseUpstream: (() => void) | null = null;
+    const sharedService = createTranslatorService({
+      translator: {
+        async translateItems({ items, signal }: any) {
+          signal?.addEventListener("abort", () => {
+            upstreamSignalAborted = true;
+          });
+          await new Promise<void>((resolve) => {
+            releaseUpstream = resolve;
+          });
+          if (signal?.aborted) {
+            return { ok: false, code: "ABORTED", error: "cancelled" };
+          }
+          return {
+            ok: true,
+            thinkingLevel: "off",
+            api: "openai-completions",
+            items: items.map((item: any) => ({ id: item.id, t: `ZH:${item.t}` })),
+          };
+        },
+      },
+    });
+    const ctrlA = new AbortController();
+    const ctrlB = new AbortController();
+    const pA = sharedService.translateBatch({
+      aiConfig,
+      targetLang: "Simplified Chinese",
+      texts: ["Shared across tabs"],
+      signal: ctrlA.signal,
+    });
+    const pB = sharedService.translateBatch({
+      aiConfig,
+      targetLang: "Simplified Chinese",
+      texts: ["Shared across tabs"],
+      signal: ctrlB.signal,
+    });
+    await Bun.sleep(10);
+    ctrlA.abort();
+    await Bun.sleep(10);
+    expect(upstreamSignalAborted).toBe(false);
+    releaseUpstream!();
+    const [resA, resB] = await Promise.all([pA, pB]);
+    expect(resA.ok).toBe(false);
+    expect(resA.code).toBe("ABORTED");
+    expect(resB.ok).toBe(true);
+    expect(resB.translations).toEqual(["ZH:Shared across tabs"]);
+
+    // 4. Sole caller abort DOES abort upstream immediately.
+    let soloAborted = false;
+    const soloService = createTranslatorService({
+      translator: {
+        async translateItems({ signal }: any) {
+          await new Promise<void>((resolve) => {
+            signal?.addEventListener("abort", () => {
+              soloAborted = true;
+              resolve();
+            });
+          });
+          return { ok: false, code: "ABORTED", error: "cancelled" };
+        },
+      },
+    });
+    const soloCtrl = new AbortController();
+    const soloPromise = soloService.translateBatch({
+      aiConfig,
+      targetLang: "Simplified Chinese",
+      texts: ["Solo text"],
+      signal: soloCtrl.signal,
+    });
+    await Bun.sleep(10);
+    soloCtrl.abort();
+    const soloRes = await soloPromise;
+    expect(soloAborted).toBe(true);
+    expect(soloRes.ok).toBe(false);
+    expect(soloRes.code).toBe("ABORTED");
+
+    // 5. waiterErr surfaces even when Batch B also has a cache hit.
+    const errService = createTranslatorService({
+      translator: {
+        async translateItems() {
+          await Bun.sleep(30);
+          return { ok: false, code: "AUTH_ERROR", error: "bad key" };
+        },
+      },
+    });
+    errService.cache.set(
+      buildCacheKey(aiConfig, "Simplified Chinese", "Cached line"),
+      "已缓存",
+    );
+    const [failOwner, failWaiter] = await Promise.all([
+      errService.translateBatch({
+        aiConfig,
+        targetLang: "Simplified Chinese",
+        texts: ["Failing in-flight line"],
+      }),
+      errService.translateBatch({
+        aiConfig,
+        targetLang: "Simplified Chinese",
+        texts: ["Cached line", "Failing in-flight line"],
+      }),
+    ]);
+    expect(failOwner.ok).toBe(false);
+    expect(failOwner.code).toBe("AUTH_ERROR");
+    expect(failWaiter.ok).toBe(false);
+    expect(failWaiter.code).toBe("AUTH_ERROR");
+
+    // clearCache returns full capacity metadata.
+    const clearedMeta = await errService.clearCache();
+    expect(clearedMeta).toMatchObject({
+      ok: true,
+      memoryCount: 0,
+      memoryCapacity: 2000,
+      persistentCount: 0,
+      persistentCapacity: 0,
+      persistentAvailable: false,
+    });
+
+    // 6. persistent-cache: clear() prevents touchFlush resurrection & db.onclose triggers clean reopen.
+    const rows = new Map<string, { k: string; v: string; ts: number }>();
+    let openCalls = 0;
+    let lastDb: any = null;
+    const mockIndexedDB = {
+      open() {
+        openCalls += 1;
+        const req: any = {};
+        let closed = false;
+        const db: any = {
+          objectStoreNames: { contains: () => true },
+          onversionchange: null,
+          onclose: null,
+          close() {
+            closed = true;
+          },
+          transaction() {
+            if (closed) {
+              const err = new Error("Database connection is closing");
+              err.name = "InvalidStateError";
+              throw err;
+            }
+            const tx: any = {
+              oncomplete: null,
+              onerror: null,
+              onabort: null,
+              objectStore() {
+                return {
+                  get(key: string) {
+                    const r: any = {};
+                    queueMicrotask(() => {
+                      r.result = rows.get(key);
+                      r.onsuccess?.();
+                    });
+                    return r;
+                  },
+                  put(val: { k: string; v: string; ts: number }) {
+                    rows.set(val.k, val);
+                  },
+                  count() {
+                    const r: any = {};
+                    queueMicrotask(() => {
+                      r.result = rows.size;
+                      r.onsuccess?.();
+                    });
+                    return r;
+                  },
+                  clear() {
+                    rows.clear();
+                  },
+                };
+              },
+            };
+            queueMicrotask(() => tx.oncomplete?.());
+            return tx;
+          },
+        };
+        lastDb = db;
+        queueMicrotask(() => {
+          req.result = db;
+          req.onsuccess?.();
+        });
+        return req;
+      },
+    };
+
+    const pCache = createPersistentCache({ indexedDB: mockIndexedDB });
+    await pCache.setMany([{ key: "k1", value: "v1" }]);
+    const hit = await pCache.getMany(["k1"]);
+    expect(hit.get("k1")).toBe("v1");
+    // Immediately clear while touchQueue/timer was just armed; wait past 150ms touch flush.
+    await pCache.clear();
+    await Bun.sleep(200);
+    expect(rows.size).toBe(0);
+
+    // Simulate unexpected browser-side DB close -> next operation reopens cleanly.
+    lastDb.close();
+    lastDb.onclose?.();
+    await pCache.setMany([{ key: "k2", value: "v2" }]);
+    expect(openCalls).toBe(2);
+    expect(await pCache.count()).toBe(1);
   });
 });
