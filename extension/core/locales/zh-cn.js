@@ -245,7 +245,8 @@ export const ZH_CN_OPTIONS_MESSAGES = Object.freeze({
   cacheClearFailed: (err) => `清空失败：${err}`,
 
   guideCardTitle: "右键菜单操作",
-  guideCardDesc: "零全局快捷键占用，右键菜单仅保留「翻译/原文」一键切换",
+  guideCardDesc:
+    "零全局快捷键占用：空白处显示「翻译/原文」，划词后仅显示「翻译选中文本」",
   guideStep1Prefix: "在任意网页点击右键，选择 ",
   guideMenuItem: "翻译/原文",
   guideStep1Suffix: "。",

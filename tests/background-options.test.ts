@@ -52,7 +52,12 @@ describe("background-app & options-app offline tests", () => {
       {
         id: CONTEXT_MENU_IDS.TOGGLE,
         title: "翻译/原文",
-        contexts: ["page", "selection", "link"],
+        contexts: ["page", "link"],
+      },
+      {
+        id: CONTEXT_MENU_IDS.TRANSLATE_SELECTION,
+        title: "翻译选中文本",
+        contexts: ["selection"],
       },
     ]);
 
@@ -60,8 +65,20 @@ describe("background-app & options-app offline tests", () => {
       { menuItemId: CONTEXT_MENU_IDS.TOGGLE },
       { id: 42 },
     );
+    await mock.listeners.menuClicked[0](
+      {
+        menuItemId: CONTEXT_MENU_IDS.TRANSLATE_SELECTION,
+        selectionText: "Selected word",
+      },
+      { id: 42 },
+    );
     expect(mock.calls.tabMessages).toEqual([
       { tabId: 42, type: MESSAGE_TYPES.TOGGLE_TRANSLATE },
+      {
+        tabId: 42,
+        type: MESSAGE_TYPES.TRANSLATE_SELECTION,
+        selectionText: "Selected word",
+      },
     ]);
 
     const msgHandler = mock.listeners.message[0];

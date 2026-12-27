@@ -13,7 +13,7 @@ export const DEFAULT_BATCH_CONCURRENCY = 3;
 export const INTERSECTION_ROOT_MARGIN = "450px 0px";
 export const MUTATION_DEBOUNCE_MS = 450;
 
-function combineChunkResults(results) {
+export function combineChunkResults(results) {
   if (!Array.isArray(results) || results.length === 0) return "";
   let combined = results[0] ?? "";
   const cjkPattern = /[\u3000-\u9fff\uf900-\ufaff\uff00-\uffef]/;

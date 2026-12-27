@@ -262,7 +262,7 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
 
   guideCardTitle: "우클릭 메뉴 사용법",
   guideCardDesc:
-    "전역 단축키 점유 없음 · 우클릭 메뉴에 ‘번역 / 원문’ 토글 하나만 유지",
+    "전역 단축키 점유 없음: 빈 공간에서는 ‘번역 / 원문’, 텍스트 선택 시 ‘선택한 텍스트 번역’만 표시됩니다.",
   guideStep1Prefix: "아무 웹페이지에서 마우스 오른쪽 버튼을 클릭하고 ",
   guideMenuItem: "번역 / 원문",
   guideStep1Suffix: "을 선택하세요.",

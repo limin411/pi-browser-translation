@@ -249,7 +249,8 @@ export const ZH_TW_OPTIONS_MESSAGES = Object.freeze({
   cacheClearFailed: (err) => `清空失敗：${err}`,
 
   guideCardTitle: "右鍵選單操作",
-  guideCardDesc: "零全域快捷鍵佔用，右鍵選單僅保留「翻譯/原文」一鍵切換",
+  guideCardDesc:
+    "零全域快捷鍵佔用：空白處顯示「翻譯/原文」，選取文字後僅顯示「翻譯選取文字」",
   guideStep1Prefix: "在任意網頁點擊右鍵，選擇 ",
   guideMenuItem: "翻譯/原文",
   guideStep1Suffix: "。",

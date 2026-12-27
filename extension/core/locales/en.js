@@ -265,7 +265,7 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
 
   guideCardTitle: "Context Menu Usage",
   guideCardDesc:
-    "No global shortcuts; the context menu keeps a single “Translate / Original” toggle.",
+    "No global shortcuts: blank/link right-click shows “Translate / Original”; selecting text shows “Translate Selection”.",
   guideStep1Prefix: "Right-click any webpage and select ",
   guideMenuItem: "Translate / Original",
   guideStep1Suffix: ".",

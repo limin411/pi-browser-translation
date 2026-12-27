@@ -101,6 +101,11 @@ export const CONTENT_MESSAGES = Object.freeze({
     errorDefaultMessage: "翻译请求失败",
     streamDisconnected: "翻译连接已中断",
     streamDisconnectedRetry: "翻译连接已中断，请重试",
+    selTitle: "划词翻译",
+    selLoading: "正在翻译…",
+    selCopy: "复制",
+    selCopied: "已复制",
+    selEmpty: "未检测到可翻译的选中文本",
   }),
   [UI_LOCALES.ZH_TW]: Object.freeze({
     errorBannerTitleFatal: "Pi 網頁翻譯已暫停",
@@ -110,6 +115,11 @@ export const CONTENT_MESSAGES = Object.freeze({
     errorDefaultMessage: "翻譯請求失敗",
     streamDisconnected: "翻譯連線已中斷",
     streamDisconnectedRetry: "翻譯連線已中斷，請重試",
+    selTitle: "劃詞翻譯",
+    selLoading: "正在翻譯…",
+    selCopy: "複製",
+    selCopied: "已複製",
+    selEmpty: "未偵測到可翻譯的選取文字",
   }),
   [UI_LOCALES.EN]: Object.freeze({
     errorBannerTitleFatal: "Pi Web Translation Paused",
@@ -120,6 +130,11 @@ export const CONTENT_MESSAGES = Object.freeze({
     streamDisconnected: "Translation connection interrupted.",
     streamDisconnectedRetry:
       "Translation connection interrupted. Please try again.",
+    selTitle: "Selection Translation",
+    selLoading: "Translating…",
+    selCopy: "Copy",
+    selCopied: "Copied",
+    selEmpty: "No selected text to translate.",
   }),
   [UI_LOCALES.JA]: Object.freeze({
     errorBannerTitleFatal: "Pi ウェブ翻訳を一時停止しました",
@@ -129,6 +144,11 @@ export const CONTENT_MESSAGES = Object.freeze({
     errorDefaultMessage: "翻訳リクエストに失敗しました",
     streamDisconnected: "翻訳接続が中断されました",
     streamDisconnectedRetry: "翻訳接続が中断されました。もう一度お試しください",
+    selTitle: "選択翻訳",
+    selLoading: "翻訳中…",
+    selCopy: "コピー",
+    selCopied: "コピー済み",
+    selEmpty: "翻訳できる選択テキストがありません",
   }),
   [UI_LOCALES.KO]: Object.freeze({
     errorBannerTitleFatal: "Pi 웹 번역 일시 중지됨",
@@ -138,6 +158,11 @@ export const CONTENT_MESSAGES = Object.freeze({
     errorDefaultMessage: "번역 요청에 실패했습니다.",
     streamDisconnected: "번역 연결이 중단되었습니다.",
     streamDisconnectedRetry: "번역 연결이 중단되었습니다. 다시 시도해 주세요.",
+    selTitle: "선택 번역",
+    selLoading: "번역 중…",
+    selCopy: "복사",
+    selCopied: "복사됨",
+    selEmpty: "번역할 선택 텍스트가 없습니다.",
   }),
   [UI_LOCALES.FR]: Object.freeze({
     errorBannerTitleFatal: "Traduction Web Pi en pause",
@@ -148,6 +173,11 @@ export const CONTENT_MESSAGES = Object.freeze({
     streamDisconnected: "Connexion de traduction interrompue.",
     streamDisconnectedRetry:
       "Connexion de traduction interrompue. Veuillez réessayer.",
+    selTitle: "Traduction de la sélection",
+    selLoading: "Traduction…",
+    selCopy: "Copier",
+    selCopied: "Copié",
+    selEmpty: "Aucun texte sélectionné à traduire.",
   }),
   [UI_LOCALES.RU]: Object.freeze({
     errorBannerTitleFatal: "Веб-перевод Pi приостановлен",
@@ -157,6 +187,11 @@ export const CONTENT_MESSAGES = Object.freeze({
     errorDefaultMessage: "Ошибка запроса перевода.",
     streamDisconnected: "Соединение перевода прервано.",
     streamDisconnectedRetry: "Соединение перевода прервано. Повторите попытку.",
+    selTitle: "Перевод выделения",
+    selLoading: "Перевод…",
+    selCopy: "Копировать",
+    selCopied: "Скопировано",
+    selEmpty: "Нет выделенного текста для перевода.",
   }),
   [UI_LOCALES.HI]: Object.freeze({
     errorBannerTitleFatal: "Pi वेब अनुवाद रोक दिया गया",
@@ -166,6 +201,11 @@ export const CONTENT_MESSAGES = Object.freeze({
     errorDefaultMessage: "अनुवाद अनुरोध विफल रहा।",
     streamDisconnected: "अनुवाद कनेक्शन बाधित हो गया।",
     streamDisconnectedRetry: "अनुवाद कनेक्शन बाधित हो गया। कृपया पुनः प्रयास करें।",
+    selTitle: "चयन अनुवाद",
+    selLoading: "अनुवाद हो रहा है…",
+    selCopy: "कॉपी करें",
+    selCopied: "कॉपी हो गया",
+    selEmpty: "अनुवाद के लिए कोई चयनित पाठ नहीं है।",
   }),
 });
 

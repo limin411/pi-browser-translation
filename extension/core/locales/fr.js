@@ -271,7 +271,7 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
 
   guideCardTitle: "Menu contextuel",
   guideCardDesc:
-    "Aucun raccourci global ; le menu contextuel ne garde qu’un seul bouton « Traduire / Original ».",
+    "Aucun raccourci global : clic droit sur la page « Traduire / Original », sur une sélection « Traduire la sélection ».",
   guideStep1Prefix:
     "Faites un clic droit sur n’importe quelle page et sélectionnez ",
   guideMenuItem: "Traduire / Original",

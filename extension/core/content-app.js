@@ -1,5 +1,6 @@
 import { assertContentAdapter } from "./adapter.js";
 import {
+  combineChunkResults,
   createBatchQueue,
   INTERSECTION_ROOT_MARGIN,
   MUTATION_DEBOUNCE_MS,
@@ -8,7 +9,9 @@ import {
   collectTranslatableElements,
   computeTextSignature,
   extractBlockText,
+  MAX_SEGMENT_CHARS,
   shouldTranslateElement,
+  splitLongSegment,
 } from "./dom-extractor.js";
 import { getContentMessages, resolveUiLocale } from "./i18n-runtime.js";
 import {
@@ -29,6 +32,11 @@ import {
   showErrorBanner,
   syncShadowStyles,
 } from "./renderer.js";
+import {
+  captureSelectionRect,
+  clearSelectionPopover,
+  showSelectionPopover,
+} from "./selection-popover.js";
 
 const EXTENSION_OWNED_SELECTOR =
   ".pi-trans-node, .pi-trans-error-banner, .pi-trans-selection-popover, #pi-pure-trans-style";
@@ -91,6 +99,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
 
   let streamPort = null;
   let streamSeq = 0;
+  let selectionReqSeq = 0;
   const pendingStreams = new Map();
 
   injectStyles(doc);
@@ -568,6 +577,81 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     }
   }
 
+  function openOptions() {
+    const result = adapter.messaging.sendToBackground({
+      type: MESSAGE_TYPES.OPEN_OPTIONS,
+    });
+    if (result && typeof result.catch === "function") {
+      result.catch(() => {});
+    }
+    return result;
+  }
+
+  async function translateSelection(rawText) {
+    const reqId = ++selectionReqSeq;
+    const anchorRect = captureSelectionRect(doc);
+    let text = typeof rawText === "string" ? rawText.trim() : "";
+    if (!text) {
+      try {
+        text = String(
+          doc?.defaultView?.getSelection?.()?.toString?.() ?? "",
+        ).trim();
+      } catch {
+        text = "";
+      }
+    }
+    const locale = getCurrentLocale();
+    if (!text) {
+      showSelectionPopover(
+        doc,
+        { status: "error", text: getCopy().selEmpty },
+        { locale, anchorRect, onOpenOptions: openOptions },
+      );
+      return { ok: false, code: "EMPTY_SELECTION" };
+    }
+
+    showSelectionPopover(doc, { status: "loading" }, { locale, anchorRect });
+    const chunks = splitLongSegment(text, MAX_SEGMENT_CHARS);
+    let res;
+    try {
+      res = await adapter.messaging.sendToBackground({
+        type: MESSAGE_TYPES.TRANSLATE_BATCH,
+        texts: chunks,
+      });
+    } catch (err) {
+      res = {
+        ok: false,
+        code: "UPSTREAM_ERROR",
+        error:
+          err instanceof Error ? err.message : getCopy().errorDefaultMessage,
+      };
+    }
+    if (reqId !== selectionReqSeq) return { ok: false, code: "STALE" };
+
+    if (!res?.ok) {
+      showSelectionPopover(
+        doc,
+        {
+          status: "error",
+          code: res?.code || "UPSTREAM_ERROR",
+          text: res?.error || getCopy().errorDefaultMessage,
+        },
+        { locale: getCurrentLocale(), anchorRect, onOpenOptions: openOptions },
+      );
+      return res || { ok: false, code: "UPSTREAM_ERROR" };
+    }
+
+    const translated = combineChunkResults(
+      Array.isArray(res.translations) ? res.translations : [],
+    ).trim();
+    showSelectionPopover(
+      doc,
+      { status: "ready", text: translated || text },
+      { locale: getCurrentLocale(), anchorRect },
+    );
+    return { ok: true, translation: translated || text };
+  }
+
   const batchQueue = createBatchQueue({
     lookupCache: (texts) =>
       adapter.messaging.sendToBackground({
@@ -592,15 +676,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
         { code, error, fatal },
         {
           locale: getCurrentLocale(),
-          onOpenOptions: () => {
-            const result = adapter.messaging.sendToBackground({
-              type: MESSAGE_TYPES.OPEN_OPTIONS,
-            });
-            if (result && typeof result.catch === "function") {
-              result.catch(() => {});
-            }
-            return result;
-          },
+          onOpenOptions: openOptions,
         },
       );
     },
@@ -712,6 +788,10 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
             const nowEnabled = toggle();
             return { ok: true, enabled: nowEnabled };
           }
+          if (type === MESSAGE_TYPES.TRANSLATE_SELECTION) {
+            void translateSelection(message?.selectionText);
+            return { ok: true };
+          }
           if (type === MESSAGE_TYPES.SET_DISPLAY_MODE) {
             setDisplayMode(message?.displayMode, {
               ensureEnabled: Boolean(message?.ensureEnabled),
@@ -723,6 +803,8 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       : null;
 
   function destroy() {
+    selectionReqSeq += 1;
+    clearSelectionPopover(doc);
     batchQueue.disable();
     disconnectObservers();
     closeStreamPort();

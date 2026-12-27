@@ -1119,6 +1119,54 @@ describe.skipIf(skipBrowserTest)(
         expect(xssState.imgCount).toBe(0);
         expect(xssState.xssUndefined).toBe(true);
 
+        // Verify selection context-menu translation popover renders while page is hidden, stays XSS-safe, and closes on Escape.
+        await evaluate(
+          client,
+          `window.__failTranslations = false; window.__triggerMessage({ type: "TOGGLE_TRANSLATE" });`,
+        );
+        await evaluate(
+          client,
+          `window.__triggerMessage({ type: "TOGGLE_TRANSLATE" });`,
+        );
+        await waitForValue(
+          client,
+          `Boolean(document.querySelector(".pi-trans-selection-popover") === null && document.documentElement.classList.contains("pi-trans-hidden"))`,
+          3000,
+          "page hidden before selection test",
+        );
+        await evaluate(
+          client,
+          `window.__triggerMessage({ type: "TRANSLATE_SELECTION", selectionText: "official guide" })`,
+        );
+        await waitForValue(
+          client,
+          `Boolean(document.querySelector(".pi-trans-selection-popover .pi-sel-body")?.textContent.includes("译文内容"))`,
+          5000,
+          "selection translation popover ready",
+        );
+        const selState = JSON.parse(
+          await evaluate(
+            client,
+            `JSON.stringify((() => {
+              const pop = document.querySelector(".pi-trans-selection-popover");
+              const res = {
+                display: pop ? getComputedStyle(pop).display : "",
+                text: pop ? pop.textContent : "",
+                imgCount: pop ? pop.querySelectorAll("img").length : -1,
+                xssUndefined: typeof window.__xss === "undefined",
+              };
+              document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+              res.closedAfterEsc = document.querySelector(".pi-trans-selection-popover") === null;
+              return res;
+            })())`,
+          ),
+        );
+        expect(selState.display).not.toBe("none");
+        expect(selState.text).toContain("译文内容");
+        expect(selState.imgCount).toBe(0);
+        expect(selState.xssUndefined).toBe(true);
+        expect(selState.closedAfterEsc).toBe(true);
+
         // ===== Test 2: options.html with real built options.js (Centered Single-Column + Custom Searchable Pickers) =====
         await client.navigate(`${baseUrl}/options.html`);
         await waitForValue(

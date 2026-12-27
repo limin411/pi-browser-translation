@@ -262,7 +262,7 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
 
   guideCardTitle: "संदर्भ मेनू उपयोग",
   guideCardDesc:
-    "कोई वैश्विक शॉर्टकट नहीं; संदर्भ मेनू में केवल एक “अनुवाद / मूल” टॉगल रहता है।",
+    "कोई वैश्विक शॉर्टकट नहीं: पृष्ठ पर “अनुवाद / मूल”, चयन पर केवल “चयनित पाठ का अनुवाद करें” दिखता है।",
   guideStep1Prefix: "किसी भी वेबपेज पर राइट-क्लिक करें और चुनें ",
   guideMenuItem: "अनुवाद / मूल",
   guideStep1Suffix: "।",

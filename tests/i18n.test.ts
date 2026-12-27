@@ -240,11 +240,17 @@ describe("8-language full-stack i18n offline tests", () => {
     expect(jaErr.error).toContain("プロバイダーとモデル");
 
     await bgMock.adapter.storage.set({ targetLang: "French" });
-    await waitFor(() => bgMock.calls.menuUpdates.length >= 1);
-    expect(bgMock.calls.menuUpdates.at(-1)).toEqual({
-      id: CONTEXT_MENU_IDS.TOGGLE,
-      title: "Traduire / Original",
-    });
+    await waitFor(() => bgMock.calls.menuUpdates.length >= 2);
+    expect(bgMock.calls.menuUpdates.slice(-2)).toEqual([
+      {
+        id: CONTEXT_MENU_IDS.TOGGLE,
+        title: "Traduire / Original",
+      },
+      {
+        id: CONTEXT_MENU_IDS.TRANSLATE_SELECTION,
+        title: "Traduire la sélection",
+      },
+    ]);
     expect(bgMock.calls.actionTitles.at(-1)).toBe(
       "Pi Browser Translation — Ouvrir les paramètres",
     );

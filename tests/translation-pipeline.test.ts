@@ -897,12 +897,12 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     ctrl.setDisplayMode("replace");
     const stateStyle = shadowRoot.querySelector("#pi-pure-trans-shadow-state");
     expect(stateStyle).not.toBeNull();
-    expect(stateStyle!.textContent).toContain("font-size: 0 !important");
+    expect(stateStyle!.textContent).toContain("font-size:0!important");
 
     ctrl.toggle();
-    expect(stateStyle!.textContent).toContain("display: none !important");
+    expect(stateStyle!.textContent).toContain("display:none!important");
     ctrl.toggle();
-    expect(stateStyle!.textContent).toContain("font-size: 0 !important");
+    expect(stateStyle!.textContent).toContain("font-size:0!important");
 
     // In-place text change inside a done element triggers clear + re-translation.
     para.textContent = "Updated dynamic paragraph text.";
@@ -922,6 +922,107 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       2000,
       "in-place re-translation",
     );
+    ctrl.destroy();
+  });
+
+  test("selection context-menu translation works independently of page toggle, chunks long text, guards stale responses, and escapes HTML", async () => {
+    const doc = createDomStub();
+    const sentBatches: string[][] = [];
+    const resolvers: Array<(value: any) => void> = [];
+    let failNext = false;
+    let openedOptions = false;
+    const mock = createMockAdapter(
+      { targetLang: "Simplified Chinese" },
+      {
+        sendToBackground: async (msg: any) => {
+          if (msg.type === MESSAGE_TYPES.OPEN_OPTIONS) {
+            openedOptions = true;
+            return { ok: true };
+          }
+          if (msg.type === MESSAGE_TYPES.TRANSLATE_BATCH) {
+            sentBatches.push([...msg.texts]);
+            if (failNext) {
+              return {
+                ok: false,
+                code: "AUTH_ERROR",
+                error: "Bad key <img src=x onerror=alert(1)>",
+              };
+            }
+            if (sentBatches.length === 1) {
+              return await new Promise((resolve) => resolvers.push(resolve));
+            }
+            return {
+              ok: true,
+              translations: msg.texts.map((t: string) => `ZH:${t} <img src=x>`),
+            };
+          }
+          return { ok: true };
+        },
+      },
+    );
+
+    const ctrl = initContentApp(mock.adapter, doc);
+    await ctrl.ready;
+    expect(ctrl.isEnabled()).toBe(false);
+
+    // Trigger first slow request (single short word) while whole-page translation is OFF.
+    await mock.listeners.message[0]({
+      type: MESSAGE_TYPES.TRANSLATE_SELECTION,
+      selectionText: "OK",
+    });
+    expect(doc.querySelector(".pi-trans-selection-popover")).not.toBeNull();
+    expect(
+      doc.querySelector(".pi-trans-selection-popover")!.textContent,
+    ).toContain("正在翻译");
+
+    // Trigger second long request (>3000 chars) superseding the first.
+    const longSel = "Long sentence for selection chunking. ".repeat(95);
+    await mock.listeners.message[0]({
+      type: MESSAGE_TYPES.TRANSLATE_SELECTION,
+      selectionText: longSel,
+    });
+    expect(sentBatches[1].length).toBeGreaterThan(1);
+
+    await waitFor(
+      () =>
+        doc
+          .querySelector(".pi-trans-selection-popover")
+          ?.textContent.includes("ZH:Long sentence") ?? false,
+      1500,
+      "selection popover ready",
+    );
+    const readyPop = doc.querySelector(".pi-trans-selection-popover")!;
+    expect(readyPop.querySelectorAll("img").length).toBe(0);
+    expect(readyPop.textContent).toContain("<img src=x>");
+    expect(ctrl.isEnabled()).toBe(false);
+
+    // Resolve stale first request -> must NOT overwrite the newer result.
+    resolvers[0]({ ok: true, translations: ["STALE_RESULT"] });
+    await Bun.sleep(20);
+    expect(readyPop.textContent).not.toContain("STALE_RESULT");
+
+    // Error state shows Open Settings button & code pill.
+    failNext = true;
+    await mock.listeners.message[0]({
+      type: MESSAGE_TYPES.TRANSLATE_SELECTION,
+      selectionText: "Fail me",
+    });
+    await waitFor(
+      () =>
+        doc
+          .querySelector(".pi-trans-selection-popover")
+          ?.textContent.includes("AUTH_ERROR") ?? false,
+      1500,
+      "selection popover error",
+    );
+    const errPop = doc.querySelector(".pi-trans-selection-popover")!;
+    const buttons = errPop.querySelectorAll("button");
+    buttons[0].click();
+    expect(openedOptions).toBe(true);
+
+    // Clicking Close removes popover cleanly.
+    buttons[1].click();
+    expect(doc.querySelector(".pi-trans-selection-popover")).toBeNull();
     ctrl.destroy();
   });
 });

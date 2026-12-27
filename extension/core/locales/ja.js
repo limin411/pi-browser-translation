@@ -266,7 +266,7 @@ export const JA_OPTIONS_MESSAGES = Object.freeze({
 
   guideCardTitle: "右クリックメニューの使い方",
   guideCardDesc:
-    "グローバルショートカット不使用。右クリックメニューに「翻訳 / 原文」のみを配置",
+    "グローバルショートカット不使用。空白時は「翻訳 / 原文」、テキスト選択時は「選択テキストを翻訳」のみ表示",
   guideStep1Prefix: "任意のウェブページで右クリックし、",
   guideMenuItem: "翻訳 / 原文",
   guideStep1Suffix: " を選択します。",

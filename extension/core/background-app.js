@@ -17,9 +17,8 @@ import { createTranslatorService } from "./translator-service.js";
 
 export const CONTEXT_MENU_IDS = Object.freeze({
   TOGGLE: "pi-trans-toggle",
+  TRANSLATE_SELECTION: "pi-trans-selection",
 });
-
-const MENU_CONTEXTS = ["page", "selection", "link"];
 
 export function buildMenuItems(locale = DEFAULT_UI_LOCALE) {
   const uiCopy = getChromeUiMessages(locale);
@@ -27,7 +26,12 @@ export function buildMenuItems(locale = DEFAULT_UI_LOCALE) {
     {
       id: CONTEXT_MENU_IDS.TOGGLE,
       title: uiCopy.contextMenuToggle,
-      contexts: [...MENU_CONTEXTS],
+      contexts: ["page", "link"],
+    },
+    {
+      id: CONTEXT_MENU_IDS.TRANSLATE_SELECTION,
+      title: uiCopy.contextMenuTranslateSelection,
+      contexts: ["selection"],
     },
   ];
 }
@@ -93,6 +97,16 @@ export function initBackgroundApp(adapter, deps = {}) {
       } catch {
         // Ignore context menu update failures before initial setup.
       }
+      try {
+        await adapter.contextMenus.update(
+          CONTEXT_MENU_IDS.TRANSLATE_SELECTION,
+          {
+            title: uiCopy.contextMenuTranslateSelection,
+          },
+        );
+      } catch {
+        // Ignore context menu update failures before initial setup.
+      }
     }
     if (typeof adapter.ui.setActionTitle === "function") {
       try {
@@ -150,6 +164,15 @@ export function initBackgroundApp(adapter, deps = {}) {
     if (menuId === CONTEXT_MENU_IDS.TOGGLE && tabId !== null) {
       await adapter.tabs.sendToTab(tabId, {
         type: MESSAGE_TYPES.TOGGLE_TRANSLATE,
+      });
+    } else if (
+      menuId === CONTEXT_MENU_IDS.TRANSLATE_SELECTION &&
+      tabId !== null
+    ) {
+      await adapter.tabs.sendToTab(tabId, {
+        type: MESSAGE_TYPES.TRANSLATE_SELECTION,
+        selectionText:
+          typeof info?.selectionText === "string" ? info.selectionText : "",
       });
     }
   });
