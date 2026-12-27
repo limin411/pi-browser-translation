@@ -1,16 +1,23 @@
-# Roadmap / Backlog
+# Roadmap & Backlog
 
 > [!NOTE]
-> This document tracks unscheduled feature ideas and evolution plans (backlog), focusing on **lightweight, high-value, simple-to-build** enhancements that fit the current pure browser extension architecture (direct `@earendil-works/pi-ai` · zero local daemon). When an item is ready for design or implementation, create a dedicated task directory under [`docs/tasks/activate/`](tasks/README.md) with `SPEC.md` / `PLAN.md`.
+> This document tracks unscheduled feature ideas and evolution plans focused on **lightweight, high-value, simple-to-maintain** enhancements that fit the pure browser extension architecture (direct `@earendil-works/pi-ai` · zero local daemon). See [ARCHITECTURE.md](ARCHITECTURE.md) for current design boundaries and [CONTRIBUTING.md](../CONTRIBUTING.md) before proposing major changes.
+
+---
+
+## Recently Shipped (`v0.2.0`)
+
+- [x] **Direct `@earendil-works/pi-ai` Pure Extension Architecture** — Zero local daemon, dynamically syncing all 39 browser-compatible official providers (1,400+ models) plus 3 custom endpoints.
+- [x] **Local Persistent Cache (IndexedDB LRU)** — 5,000-entry persistent L2 cache layered behind the 2,000-entry L1 memory cache, strictly isolated by `(provider, model, baseUrl, targetLang, text)` with one-click clearing in settings.
+- [x] **Concurrent Streaming & Custom Thinking Disable Modes** — Viewport-prioritized batching with `runtime.connect` JSONL progressive rendering, in-flight deduplication, `Semaphore(4)`, and protocol-aware thinking disable modes for custom/unlisted models.
+- [x] **On-Demand Live Model Discovery & 8-Language Full-Stack i18n** — Multi-protocol `/models` fetching with local caching and full localization across `zh-CN`, `zh-TW`, `en`, `ja`, `ko`, `fr`, `ru`, and `hi`.
 
 ---
 
 ## Near-Term Priorities (High Value · Low Complexity)
 
-- [ ] **Local Persistent Cache (IndexedDB LRU)**
-  - Addresses Chrome MV3 Service Worker eviction after ~30 seconds of idle time wiping the in-memory `LRUCache(2000)`. Implement a provider- and model-isolated persistent LRU cache using browser-native IndexedDB (with capacity limit / TTL and a one-click clear button in settings), superseding the earlier local-bridge `bun:sqlite` idea.
 - [ ] **Retranslate Current Page (Close the Config-Change Loop)**
-  - Add a "Retranslate current page" item to the context menu that clears injected translation nodes on the active page, resets `data-pi-trans-state`, and rescans/retranslates—eliminating the need to manually reload tabs after switching models or target languages.
+  - Add a "Retranslate current page" action that clears injected translation nodes on the active page, resets translation state, and rescans/retranslates—eliminating the need to manually reload tabs after switching models or target languages.
 - [ ] **Selection Context-Menu Translation**
   - Trigger partial translation for selected text via the context menu (`contexts: ["selection"]`), reusing the existing `TRANSLATE_BATCH` pipeline and displaying a lightweight plain-text (`textContent`) popover near the selection for quick sentence/word lookups.
 - [ ] **Lightweight Status Indicator (Extension Icon Badge)**
@@ -34,12 +41,5 @@
 - [ ] **Multi-Browser Support: Firefox**
   - Leverage the zero-platform-coupling `extension/core/**` architecture by adding `extension/adapters/firefox/` (`browser.*` Promise adapter + `browser_specific_settings.gecko`) and a `--target firefox` build target. Chromium-based browsers such as Edge, Brave, and Arc reuse the Chrome artifact with zero changes.
   - _Note: Safari Web Extension is deferred for now because maintaining an Xcode native host app and Apple signing adds disproportionate complexity._
-- [ ] **Developer-Side Browser Compatibility Smoke Check**
-  - Reuse the existing Headless Chrome CDP test suite ([`tests/browser-dom.test.ts`](../tests/browser-dom.test.ts)) to verify packaged artifact loading, DOM rendering, settings UI, and Service Worker behavior when upgrading local browser versions (without adding heavy runtime self-checks inside the extension).
-
----
-
-## Evolution Sources & Archived References
-
-- Current architecture contract (archived): [`docs/tasks/archive/2026-12-27-direct-pi-ai/SPEC.md`](tasks/archive/2026-12-27-direct-pi-ai/SPEC.md)
-- Archived historical design (original local bridge architecture): [`docs/tasks/archive/2026-12-26-init/SPEC.md`](tasks/archive/2026-12-26-init/SPEC.md)
+- [ ] **Chrome Web Store Publication**
+  - Publish signed releases alongside GitHub Releases using [PRIVACY.md](../PRIVACY.md) and automated release packaging.

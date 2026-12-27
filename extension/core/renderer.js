@@ -121,7 +121,7 @@ export function injectStyles(doc) {
 }
 
 export function applyDisplayMode(doc, displayMode) {
-  if (!doc || !doc.documentElement) return "bilingual";
+  if (!doc?.documentElement) return "bilingual";
   const mode = displayMode === "replace" ? "replace" : "bilingual";
   const root = doc.documentElement;
   if (root.dataset) root.dataset.piDisplayMode = mode;
@@ -132,7 +132,10 @@ export function applyDisplayMode(doc, displayMode) {
 function removeNode(node) {
   if (typeof node.remove === "function") {
     node.remove();
-  } else if (node.parentNode && typeof node.parentNode.removeChild === "function") {
+  } else if (
+    node.parentNode &&
+    typeof node.parentNode.removeChild === "function"
+  ) {
     node.parentNode.removeChild(node);
   }
 }
@@ -293,9 +296,8 @@ export function showErrorBanner(doc, payload, actions = {}) {
     (!isStringPayload ? payload?.locale : undefined) ??
     DEFAULT_UI_LOCALE;
   const copy = getContentMessages(locale);
-  const code = !isStringPayload && typeof payload?.code === "string"
-    ? payload.code
-    : "";
+  const code =
+    !isStringPayload && typeof payload?.code === "string" ? payload.code : "";
   const message = isStringPayload
     ? payload
     : String(payload?.error ?? payload?.message ?? copy.errorDefaultMessage);

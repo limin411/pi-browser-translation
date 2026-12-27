@@ -1,17 +1,21 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { fauxAssistantMessage, fauxProvider, fauxText } from "@earendil-works/pi-ai/providers/faux";
+import {
+  fauxAssistantMessage,
+  fauxProvider,
+  fauxText,
+} from "@earendil-works/pi-ai/providers/faux";
+import { createPersistentCache } from "../extension/core/persistent-cache.js";
 import {
   classifyUpstreamError,
   createBrowserModels,
   createPiAiTranslator,
   resolveModelForConfig,
 } from "../extension/core/pi-ai-client.js";
-import { createPersistentCache } from "../extension/core/persistent-cache.js";
 import {
   buildSystemPrompt,
-  createIncrementalTranslationParser,
   CUSTOM_PROVIDERS,
   CUSTOM_THINKING_MODES,
+  createIncrementalTranslationParser,
   formatSegmentsUserMessage,
   parseTranslationArray,
   redactErrorText,
@@ -51,8 +55,12 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
     expect(getProviderCatalogEntry("openai")).not.toBeNull();
     expect(getProviderCatalogEntry("anthropic")).not.toBeNull();
     expect(getProviderCatalogEntry("google")).not.toBeNull();
-    expect(getProviderCatalogEntry(CUSTOM_PROVIDERS.OPENAI)?.requiresBaseUrl).toBe(true);
-    expect(getProviderCatalogEntry(CUSTOM_PROVIDERS.OPENAI)?.allowsEmptyApiKey).toBe(true);
+    expect(
+      getProviderCatalogEntry(CUSTOM_PROVIDERS.OPENAI)?.requiresBaseUrl,
+    ).toBe(true);
+    expect(
+      getProviderCatalogEntry(CUSTOM_PROVIDERS.OPENAI)?.allowsEmptyApiKey,
+    ).toBe(true);
 
     const minimaxFlash = getCatalogModel("minimax-cn", "MiniMax-M3.1-Flash");
     expect(minimaxFlash).not.toBeNull();
@@ -72,7 +80,12 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
 
   test("AI config validation enforces explicit model, API key for built-in providers, and baseUrl for custom endpoints", () => {
     expect(
-      validateTranslateConfig({ provider: "", model: "", apiKey: "", baseUrl: "" }),
+      validateTranslateConfig({
+        provider: "",
+        model: "",
+        apiKey: "",
+        baseUrl: "",
+      }),
     ).toMatchObject({ ok: false, code: "MODEL_NOT_CONFIGURED" });
 
     expect(
@@ -148,7 +161,13 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
             object: "chat.completion.chunk",
             created: 1,
             model: body.model,
-            choices: [{ index: 0, delta: { role: "assistant", content }, finish_reason: null }],
+            choices: [
+              {
+                index: 0,
+                delta: { role: "assistant", content },
+                finish_reason: null,
+              },
+            ],
           })}\n\n`,
           `data: ${JSON.stringify({
             id: "chatcmpl-test",
@@ -156,7 +175,11 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
             created: 1,
             model: body.model,
             choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
-            usage: { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 },
+            usage: {
+              prompt_tokens: 10,
+              completion_tokens: 10,
+              total_tokens: 20,
+            },
           })}\n\n`,
           "data: [DONE]\n\n",
         ].join("");
@@ -246,9 +269,7 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
       fauxAssistantMessage([
         fauxText('```json\n[{"id":0,"t":"第一段"},{"id":2,"t":"第三段"}]\n```'),
       ]),
-      fauxAssistantMessage([
-        fauxText('[{"id":1,"t":"补齐第二段"}]'),
-      ]),
+      fauxAssistantMessage([fauxText('[{"id":1,"t":"补齐第二段"}]')]),
     ]);
 
     const models = createBrowserModels([faux.provider]);
@@ -293,7 +314,11 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
     // Verify error classification and secret redaction.
     const authErr = classifyUpstreamError(
       "401 Unauthorized: invalid api key sk-super-secret-xyz123",
-      { provider: "deepseek", model: "deepseek-flash", apiKey: "sk-super-secret-xyz123" },
+      {
+        provider: "deepseek",
+        model: "deepseek-flash",
+        apiKey: "sk-super-secret-xyz123",
+      },
     );
     expect(authErr.code).toBe("AUTH_ERROR");
     expect(authErr.error).not.toContain("sk-super-secret-xyz123");
@@ -316,25 +341,42 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
     expect(
       classifyUpstreamError(
         "401 Unauthorized: invalid api key sk-super-secret-xyz123",
-        { provider: "deepseek", model: "deepseek-flash", apiKey: "sk-super-secret-xyz123" },
+        {
+          provider: "deepseek",
+          model: "deepseek-flash",
+          apiKey: "sk-super-secret-xyz123",
+        },
         [],
         false,
         "en",
       ).error,
     ).toContain("Authentication failed for model deepseek/deepseek-flash");
     expect(
-      classifyUpstreamError("aborted", { provider: "openai", model: "gpt-4o-mini", apiKey: "k" }, [], true, "en")
-        .error,
+      classifyUpstreamError(
+        "aborted",
+        { provider: "openai", model: "gpt-4o-mini", apiKey: "k" },
+        [],
+        true,
+        "en",
+      ).error,
     ).toContain("timed out");
     expect(
-      classifyUpstreamError("aborted", { provider: "openai", model: "gpt-4o-mini", apiKey: "k" }, [], true)
-        .code,
+      classifyUpstreamError(
+        "aborted",
+        { provider: "openai", model: "gpt-4o-mini", apiKey: "k" },
+        [],
+        true,
+      ).code,
     ).toBe("TIMEOUT");
-    expect(redactErrorText("Bearer tok_abc123456789")).not.toContain("tok_abc123456789");
-    expect(parseTranslationArray('[{"id":0,"t":"ok"}]')).toEqual([{ id: 0, t: "ok" }]);
-    expect(formatSegmentsUserMessage([{ id: 0, t: "</segments_json>" }])).toContain(
-      "\\u003c/segments_json",
+    expect(redactErrorText("Bearer tok_abc123456789")).not.toContain(
+      "tok_abc123456789",
     );
+    expect(parseTranslationArray('[{"id":0,"t":"ok"}]')).toEqual([
+      { id: 0, t: "ok" },
+    ]);
+    expect(
+      formatSegmentsUserMessage([{ id: 0, t: "</segments_json>" }]),
+    ).toContain("\\u003c/segments_json");
   });
 
   test("LRUCache eviction and Semaphore(2) cap concurrent upstream calls", async () => {
@@ -398,7 +440,9 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
 
   test("incremental parser handles chunked JSONL, JSON arrays, escaped braces/quotes, and code fences", () => {
     const streamedJsonl: Array<{ id: number; t: string }> = [];
-    const p1 = createIncrementalTranslationParser((item) => streamedJsonl.push(item));
+    const p1 = createIncrementalTranslationParser((item) =>
+      streamedJsonl.push(item),
+    );
     p1.push('{"id":0,"t":"你好 {世界} ');
     expect(streamedJsonl).toEqual([]);
     p1.push('\\"引用\\" \\\\ 路径"}\n{"id":1,');
@@ -410,7 +454,9 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
     ]);
 
     const streamedArr: Array<{ id: number; t: string }> = [];
-    const p2 = createIncrementalTranslationParser((item) => streamedArr.push(item));
+    const p2 = createIncrementalTranslationParser((item) =>
+      streamedArr.push(item),
+    );
     p2.push('```json\n[{"id":0,"t":"甲"}');
     expect(streamedArr).toEqual([{ id: 0, t: "甲" }]);
     p2.push(',{"id":1,"t":"乙"}]\n```');
@@ -419,15 +465,17 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
       { id: 1, t: "乙" },
     ]);
 
-    expect(parseTranslationArray('{"id":0,"t":"A"}\n{"id":1,"t":"B"}')).toEqual([
-      { id: 0, t: "A" },
-      { id: 1, t: "B" },
-    ]);
+    expect(parseTranslationArray('{"id":0,"t":"A"}\n{"id":1,"t":"B"}')).toEqual(
+      [
+        { id: 0, t: "A" },
+        { id: 1, t: "B" },
+      ],
+    );
   });
 
   test("pi-ai client streams items before SSE completion and sends explicit disable-thinking payload for custom endpoints", async () => {
     const seenBodies: any[] = [];
-    let streamEventsAtEmit: number[] = [];
+    const streamEventsAtEmit: number[] = [];
 
     const server = Bun.serve({
       hostname: "127.0.0.1",
@@ -446,7 +494,9 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
                     object: "chat.completion.chunk",
                     created: 1,
                     model: body.model,
-                    choices: [{ index: 0, delta: { content }, finish_reason: null }],
+                    choices: [
+                      { index: 0, delta: { content }, finish_reason: null },
+                    ],
                   })}\n\n`,
                 ),
               );
@@ -502,19 +552,30 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
       { id: 1, t: "流式第二条" },
     ]);
     expect(streamEventsAtEmit.length).toBe(2);
-    expect(streamEventsAtEmit[1] - streamEventsAtEmit[0]).toBeGreaterThanOrEqual(40);
+    expect(
+      streamEventsAtEmit[1] - streamEventsAtEmit[0],
+    ).toBeGreaterThanOrEqual(40);
     expect(seenBodies[0].thinking).toEqual({ type: "disabled" });
 
     // Verify Qwen, ZAI, OpenAI, OpenRouter disable-thinking wire payloads.
     const modeChecks: Array<[string, (b: any) => boolean]> = [
-      [CUSTOM_THINKING_MODES.DISABLED_ZAI, (b) => b.thinking?.type === "disabled"],
+      [
+        CUSTOM_THINKING_MODES.DISABLED_ZAI,
+        (b) => b.thinking?.type === "disabled",
+      ],
       [CUSTOM_THINKING_MODES.DISABLED_QWEN, (b) => b.enable_thinking === false],
       [
         CUSTOM_THINKING_MODES.DISABLED_QWEN_CHAT_TEMPLATE,
         (b) => b.chat_template_kwargs?.enable_thinking === false,
       ],
-      [CUSTOM_THINKING_MODES.DISABLED_OPENAI, (b) => b.reasoning_effort === "none"],
-      [CUSTOM_THINKING_MODES.DISABLED_OPENROUTER, (b) => b.reasoning?.effort === "none"],
+      [
+        CUSTOM_THINKING_MODES.DISABLED_OPENAI,
+        (b) => b.reasoning_effort === "none",
+      ],
+      [
+        CUSTOM_THINKING_MODES.DISABLED_OPENROUTER,
+        (b) => b.reasoning?.effort === "none",
+      ],
     ];
     for (const [mode, assertFn] of modeChecks) {
       seenBodies.length = 0;
@@ -639,7 +700,9 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
   test("regressions: parseTranslationArray wrapper fallback, ABORTED vs TIMEOUT, shared inFlight cancellation, waiterErr surfacing, and persistent-cache clear/onclose safety", async () => {
     // 1. Wrapper object fallback & JSONL with brackets inside strings.
     expect(
-      parseTranslationArray('{"translations":[{"id":0,"t":"你好"},{"id":1,"t":"世界"}]}'),
+      parseTranslationArray(
+        '{"translations":[{"id":0,"t":"你好"},{"id":1,"t":"世界"}]}',
+      ),
     ).toEqual([
       { id: 0, t: "你好" },
       { id: 1, t: "世界" },
@@ -691,7 +754,10 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
             ok: true,
             thinkingLevel: "off",
             api: "openai-completions",
-            items: items.map((item: any) => ({ id: item.id, t: `ZH:${item.t}` })),
+            items: items.map((item: any) => ({
+              id: item.id,
+              t: `ZH:${item.t}`,
+            })),
           };
         },
       },

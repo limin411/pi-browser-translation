@@ -1,5 +1,5 @@
 export const KO_OPTIONS_MESSAGES = Object.freeze({
-  pageTitle: "Pi Pure Translator — 설정",
+  pageTitle: "Pi Browser Translation — 설정",
   statusLoading: "불러오는 중…",
   statusReady: (provider, model) => `준비됨 · ${provider}/${model}`,
   statusReadyTitle: (provider, model) => `현재 활성 모델: ${provider}/${model}`,
@@ -12,13 +12,15 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
   navGuide: "사용 및 개인정보",
 
   aiCardTitle: "AI 모델 연결",
-  aiCardDesc: "공급자와 모델을 선택하세요. API 키는 로컬 브라우저에만 저장됩니다",
+  aiCardDesc:
+    "공급자와 모델을 선택하세요. API 키는 로컬 브라우저에만 저장됩니다",
   dirtyBadge: "저장되지 않은 변경사항",
   providerLabel: "공급자",
   modelLabel: "모델",
   refreshModelsBtn: "최신 모델 불러오기",
   refreshModelsLoading: "불러오는 중…",
-  refreshModelsAriaLabel: "선택한 공급자 엔드포인트에서 최신 사용 가능 모델 목록 가져오기",
+  refreshModelsAriaLabel:
+    "선택한 공급자 엔드포인트에서 최신 사용 가능 모델 목록 가져오기",
   modelFetchBusyError: "모델 목록을 불러오는 중입니다",
   modelFetchBlocked: (err) => `불러올 수 없음: ${err}`,
   modelFetchLoading: "공급자에서 최신 모델 목록을 불러오는 중…",
@@ -44,14 +46,17 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
   timeMinutesAgo: (mins) => `${mins}분 전`,
   timeHoursAgo: (hours) => `${hours}시간 전`,
   timeDaysAgo: (days) => `${days}일 전`,
-  customModelPlaceholder: "모델 ID 입력 (예: qwen2.5:14b 또는 claude-sonnet-4-5)",
+  customModelPlaceholder:
+    "모델 ID 입력 (예: qwen2.5:14b 또는 claude-sonnet-4-5)",
   apiKeyOptionalTag: "선택",
   apiKeyShowLabel: "API Key 표시",
   apiKeyHideLabel: "API Key 숨기기",
   apiKeyPlaceholderBuiltin: "sk-...",
   apiKeyPlaceholderCustom: "선택 사항(서버 인증이 필요한 경우에만 입력)",
-  apiKeyHintBuiltin: "로컬 브라우저 저장소에만 보관되며 선택한 공급자 엔드포인트에 직접 연결합니다.",
-  apiKeyHintCustom: "로컬 Ollama / LM Studio는 비워 둘 수 있습니다. 인증이 필요한 게이트웨이라면 입력하세요.",
+  apiKeyHintBuiltin:
+    "로컬 브라우저 저장소에만 보관되며 선택한 공급자 엔드포인트에 직접 연결합니다.",
+  apiKeyHintCustom:
+    "로컬 Ollama / LM Studio는 비워 둘 수 있습니다. 인증이 필요한 게이트웨이라면 입력하세요.",
 
   baseUrlToggleLabel: "사용자 지정 프록시 / Base URL",
   baseUrlRequiredText: "Base URL",
@@ -61,7 +66,8 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
     "예: http://127.0.0.1:11434/v1 또는 https://api.example.com/v1",
   baseUrlMetaCustom: "사용자 지정",
   baseUrlMetaDefault: (host) => `기본 ${host}`,
-  baseUrlHintCustom: "필수 항목입니다. 로컬 Ollama / LM Studio 또는 자체 호환 게이트웨이를 지원합니다.",
+  baseUrlHintCustom:
+    "필수 항목입니다. 로컬 Ollama / LM Studio 또는 자체 호환 게이트웨이를 지원합니다.",
   baseUrlHintRequiredBuiltin:
     "필수 항목입니다. 이 공급자에서 할당된 전용 엔드포인트 Base URL을 입력하세요.",
   providerBaseUrlOverrides: Object.freeze({
@@ -80,7 +86,8 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
       hint: "Vertex AI Express API 키 사용 시 비워 둘 수 있으며, 프록시나 리전 엔드포인트가 필요하면 입력하세요.",
     }),
   }),
-  baseUrlHintWithDefault: (url) => `비워 두면 공식 기본 URL로 직접 연결합니다: ${url}`,
+  baseUrlHintWithDefault: (url) =>
+    `비워 두면 공식 기본 URL로 직접 연결합니다: ${url}`,
   baseUrlHintFallback: "비워 두면 공급자의 기본 엔드포인트 URL을 사용합니다.",
 
   testConnectionBtn: "연결 테스트",
@@ -102,7 +109,8 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
     "사용자 지정 엔드포인트가 기본적으로 사고를 켜는 추론 모델이라면 비활성화 프로토콜을 지정해 첫 응답 지연을 크게 줄일 수 있습니다.",
   customThinkingPickerAriaLabel: "사고 매개변수 호환 모드 선택",
   customThinkingPickerPlaceholder: "자동 (추가 필드 미전송)",
-  customThinkingPickerSearchPlaceholder: "프로토콜 검색 (DeepSeek, Qwen, OpenAI 등)…",
+  customThinkingPickerSearchPlaceholder:
+    "프로토콜 검색 (DeepSeek, Qwen, OpenAI 등)…",
   customThinkingModes: Object.freeze({
     auto: Object.freeze({
       label: "자동 (기본값 · 미전송)",
@@ -110,11 +118,11 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
     }),
     "disabled-deepseek": Object.freeze({
       label: "DeepSeek / 범용 thinking: disabled",
-      sublabel: "thinking: { type: \"disabled\" } 전송",
+      sublabel: 'thinking: { type: "disabled" } 전송',
     }),
     "disabled-zai": Object.freeze({
       label: "Z.AI / GLM (thinking: disabled)",
-      sublabel: "thinking: { type: \"disabled\" } 전송 (Z.AI / GLM 형식)",
+      sublabel: 'thinking: { type: "disabled" } 전송 (Z.AI / GLM 형식)',
     }),
     "disabled-qwen": Object.freeze({
       label: "Qwen (enable_thinking: false)",
@@ -126,11 +134,11 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
     }),
     "disabled-openai": Object.freeze({
       label: "OpenAI (reasoning_effort: none)",
-      sublabel: "reasoning_effort: \"none\" 전송",
+      sublabel: 'reasoning_effort: "none" 전송',
     }),
     "disabled-openrouter": Object.freeze({
       label: "OpenRouter (reasoning.effort: none)",
-      sublabel: "reasoning: { effort: \"none\" } 전송",
+      sublabel: 'reasoning: { effort: "none" } 전송',
     }),
     "disabled-anthropic": Object.freeze({
       label: "Anthropic (thinking: disabled)",
@@ -175,7 +183,8 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
       label: "Anthropic Messages 호환",
       sublabel: "Anthropic Messages 호환 서드파티 또는 프록시 엔드포인트",
       protocolTag: "Anthropic",
-      searchExtra: "claude anthropic messages compatible proxy custom 사용자 지정 프록시",
+      searchExtra:
+        "claude anthropic messages compatible proxy custom 사용자 지정 프록시",
     }),
     "custom-google": Object.freeze({
       label: "Google Gemini 호환",
@@ -190,7 +199,8 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
 
   providerPickerAriaLabel: "공급자 선택",
   providerPickerPlaceholder: "공급자 선택…",
-  providerPickerSearchPlaceholder: "공급자 검색 (예: DeepSeek, OpenAI, Ollama)…",
+  providerPickerSearchPlaceholder:
+    "공급자 검색 (예: DeepSeek, OpenAI, Ollama)…",
   providerPickerEmptyText: "일치하는 공급자가 없습니다",
 
   modelPickerAriaLabel: "모델 선택",
@@ -214,18 +224,22 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
     `연결 성공 · ${latencyMs}ms · 사고 단계 ${thinkingLevel} · 샘플 번역: “${sample}”`,
 
   prefsCardTitle: "번역 환경설정",
-  prefsCardDesc: "전역 기본 표시 스타일 및 대상 언어. 저장하면 열려 있는 페이지에도 자동 동기화됩니다",
+  prefsCardDesc:
+    "전역 기본 표시 스타일 및 대상 언어. 저장하면 열려 있는 페이지에도 자동 동기화됩니다",
   displayModeLabel: "표시 모드",
   displayModeAside: "순수 CSS · 0ms 무손실 전환",
   displayModeAriaLabel: "표시 모드",
   modeBilingualDemoOrig: "Good design is as little design as possible.",
   modeBilingualDemoTrans: "좋은 디자인은 가능한 한 최소한의 디자인이다.",
   modeBilingualTitle: "이중 언어 비교 (기본값)",
-  modeBilingualDesc: "원문 아래에 번역을 표시해 대조 확인 및 원본 링크 클릭을 유지합니다.",
+  modeBilingualDesc:
+    "원문 아래에 번역을 표시해 대조 확인 및 원본 링크 클릭을 유지합니다.",
   modeReplaceDemoMain: "좋은 디자인은 가능한 한 최소한의 디자인이다.",
-  modeReplaceDemoSub: "순수 CSS 무손실 교체로 언제든 원문을 즉시 복원할 수 있습니다.",
+  modeReplaceDemoSub:
+    "순수 CSS 무손실 교체로 언제든 원문을 즉시 복원할 수 있습니다.",
   modeReplaceTitle: "번역만 표시 (원문 대체)",
-  modeReplaceDesc: "원문을 삭제하지 않고 숨기며 원래 타이포그래피를 복원합니다. 활성 중에는 문단 내 링크도 함께 숨겨집니다.",
+  modeReplaceDesc:
+    "원문을 삭제하지 않고 숨기며 원래 타이포그래피를 복원합니다. 활성 중에는 문단 내 링크도 함께 숨겨집니다.",
   targetLangLabel: "대상 언어",
   targetLangAside: "동일 언어 문단 자동 건너뛰기",
   targetLangHelp:
@@ -247,11 +261,13 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
   cacheClearFailed: (err) => `비우기 실패: ${err}`,
 
   guideCardTitle: "우클릭 메뉴 사용법",
-  guideCardDesc: "전역 단축키 점유 없음 · 우클릭 메뉴에 ‘번역 / 원문’ 토글 하나만 유지",
+  guideCardDesc:
+    "전역 단축키 점유 없음 · 우클릭 메뉴에 ‘번역 / 원문’ 토글 하나만 유지",
   guideStep1Prefix: "아무 웹페이지에서 마우스 오른쪽 버튼을 클릭하고 ",
   guideMenuItem: "번역 / 원문",
   guideStep1Suffix: "을 선택하세요.",
-  guideStep2: "다시 클릭하면 번역 캐시를 유지한 채 0ms 만에 원문으로 복원됩니다.",
+  guideStep2:
+    "다시 클릭하면 번역 캐시를 유지한 채 0ms 만에 원문으로 복원됩니다.",
   guideStep3:
     "표시 모드, 대상 언어, 모델 설정은 모두 이 설정 페이지에서 관리합니다(툴바 아이콘 클릭).",
   guideMockItem: "번역 / 원문",

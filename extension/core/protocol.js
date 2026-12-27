@@ -13,8 +13,8 @@ import {
   FETCHED_MODELS_STORAGE_KEY,
   isCustomProvider,
   MAX_BATCH_CHARS,
-  MAX_FETCHED_MODELS_PER_SCOPE,
   MAX_FETCHED_MODEL_SCOPES,
+  MAX_FETCHED_MODELS_PER_SCOPE,
   MAX_SEGMENT_CHARS,
   MAX_TEXTS_PER_BATCH,
   MESSAGE_TYPES,
@@ -22,8 +22,8 @@ import {
   normalizeConfig,
   normalizeCustomThinkingMode,
   PORT_NAMES,
-  providerRequiresBaseUrl,
   PROVIDERS_REQUIRING_BASE_URL,
+  providerRequiresBaseUrl,
   STREAM_EVENT_TYPES,
 } from "./protocol-constants.js";
 
@@ -41,8 +41,8 @@ export {
   FETCHED_MODELS_STORAGE_KEY,
   isCustomProvider,
   MAX_BATCH_CHARS,
-  MAX_FETCHED_MODELS_PER_SCOPE,
   MAX_FETCHED_MODEL_SCOPES,
+  MAX_FETCHED_MODELS_PER_SCOPE,
   MAX_SEGMENT_CHARS,
   MAX_TEXTS_PER_BATCH,
   MESSAGE_TYPES,
@@ -50,13 +50,14 @@ export {
   normalizeConfig,
   normalizeCustomThinkingMode,
   PORT_NAMES,
-  providerRequiresBaseUrl,
   PROVIDERS_REQUIRING_BASE_URL,
+  providerRequiresBaseUrl,
   STREAM_EVENT_TYPES,
 };
 
 const PROVIDER_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 const TARGET_LANG_PATTERN = /^[\p{L}\p{N} ()/_-]{1,64}$/u;
+// biome-ignore lint/suspicious/noControlCharactersInRegex: intentionally rejects control characters in user config inputs
 const CONTROL_OR_NEWLINE_PATTERN = /[\r\n\x00-\x1F\x7F]/;
 
 export function isValidHttpUrl(rawUrl) {
@@ -78,6 +79,7 @@ export function buildFetchedModelsScopeKey(provider, baseUrl = "") {
 export function normalizeFetchedModelEntry(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const id = typeof raw.id === "string" ? raw.id.trim() : "";
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: intentionally rejects whitespace and control characters in model IDs
   if (!id || /[\s\x00-\x1F\x7F]/.test(id) || id.length > 160) return null;
   const name =
     typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : id;
@@ -262,6 +264,7 @@ export function validateAiConfig(rawAiConfig, options = {}) {
       error: formatErrorMessage(locale, "modelNotSelected"),
     };
   }
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: intentionally rejects whitespace and control characters in model IDs
   if (/[\s\x00-\x1F\x7F]/.test(model) || model.length > 160) {
     return {
       ok: false,
@@ -405,7 +408,8 @@ export function formatSegmentsUserMessage(items) {
 }
 
 function normalizeParsedItem(row) {
-  if (typeof row !== "object" || row === null || Array.isArray(row)) return null;
+  if (typeof row !== "object" || row === null || Array.isArray(row))
+    return null;
   if (
     typeof row.id === "number" &&
     Number.isInteger(row.id) &&
@@ -576,13 +580,16 @@ export function parseTranslationArray(rawOutput) {
   }
 
   if (start === -1 || end === -1 || end < start) {
-    throw new Error("Model output does not contain a JSON array or JSONL objects");
+    throw new Error(
+      "Model output does not contain a JSON array or JSONL objects",
+    );
   }
   throw new Error("Model output is not valid JSON");
 }
 
 export function redactErrorText(raw, secrets = [], sourceTexts = []) {
   let text = String(raw ?? "")
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: strips ANSI escape sequences from upstream error output
     .replace(/\u001b\[[0-9;]*m/g, "")
     .replace(/\r/g, "");
 

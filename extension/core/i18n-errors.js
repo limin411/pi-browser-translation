@@ -28,8 +28,7 @@ export const ERROR_TEMPLATES = Object.freeze({
     rateLimited: ({ label, detail }) =>
       `模型 ${label} 触发限流或额度不足${detail ? `: ${detail}` : ""}`,
     upstreamCallFailed: ({ label }) => `模型 ${label} 调用失败`,
-    modelUnresolved: ({ label }) =>
-      `无法解析服务商或模型 ${label}，请检查配置`,
+    modelUnresolved: ({ label }) => `无法解析服务商或模型 ${label}，请检查配置`,
     emptyResponse: () => "上游模型返回空响应",
     invalidJsonOutput: () => "模型输出格式异常，无法解析为 JSON 数组",
     translateFailed: () => "翻译请求失败",
@@ -73,8 +72,7 @@ export const ERROR_TEMPLATES = Object.freeze({
     rateLimited: ({ label, detail }) =>
       `模型 ${label} 觸發限流或額度不足${detail ? `: ${detail}` : ""}`,
     upstreamCallFailed: ({ label }) => `模型 ${label} 呼叫失敗`,
-    modelUnresolved: ({ label }) =>
-      `無法解析服務商或模型 ${label}，請檢查設定`,
+    modelUnresolved: ({ label }) => `無法解析服務商或模型 ${label}，請檢查設定`,
     emptyResponse: () => "上游模型回傳空回應",
     invalidJsonOutput: () => "模型輸出格式異常，無法解析為 JSON 陣列",
     translateFailed: () => "翻譯請求失敗",
@@ -186,7 +184,8 @@ export const ERROR_TEMPLATES = Object.freeze({
       `モデル ${label} は利用できないか存在しません。設定ページでモデルを切り替えてください${detail ? `: ${detail}` : ""}`,
     rateLimited: ({ label, detail }) =>
       `モデル ${label} がレート制限またはクォータ上限に達しました${detail ? `: ${detail}` : ""}`,
-    upstreamCallFailed: ({ label }) => `モデル ${label} の呼び出しに失敗しました`,
+    upstreamCallFailed: ({ label }) =>
+      `モデル ${label} の呼び出しに失敗しました`,
     modelUnresolved: ({ label }) =>
       `プロバイダーまたはモデル ${label} を解決できません。設定を確認してください`,
     emptyResponse: () => "モデルから空の応答が返されました",
@@ -194,7 +193,8 @@ export const ERROR_TEMPLATES = Object.freeze({
       "モデルの出力形式が無効で、JSON 配列として解析できませんでした",
     translateFailed: () => "翻訳リクエストに失敗しました",
     testFailed: () => "接続テストに失敗しました",
-    testEmptySample: () => "接続には成功しましたが、モデルが空の訳文を返しました",
+    testEmptySample: () =>
+      "接続には成功しましたが、モデルが空の訳文を返しました",
     modelListTimeout: () =>
       "モデル一覧の取得がタイムアウトしました。ネットワークまたは Base URL を確認して再試行してください",
     modelListAuthError: ({ provider, detail }) =>
@@ -311,8 +311,7 @@ export const ERROR_TEMPLATES = Object.freeze({
       detail
         ? `Le modèle ${label} a atteint une limite de débit ou de quota : ${detail}`
         : `Le modèle ${label} a atteint une limite de débit ou de quota.`,
-    upstreamCallFailed: ({ label }) =>
-      `L’appel au modèle ${label} a échoué.`,
+    upstreamCallFailed: ({ label }) => `L’appel au modèle ${label} a échoué.`,
     modelUnresolved: ({ label }) =>
       `Impossible de résoudre le fournisseur ou le modèle ${label}. Vérifiez votre configuration.`,
     emptyResponse: () => "Le modèle distant a renvoyé une réponse vide.",
@@ -378,7 +377,8 @@ export const ERROR_TEMPLATES = Object.freeze({
       detail
         ? `Модель ${label} достигла лимита запросов или квоты: ${detail}`
         : `Модель ${label} достигла лимита запросов или квоты.`,
-    upstreamCallFailed: ({ label }) => `Запрос к модели ${label} завершился ошибкой.`,
+    upstreamCallFailed: ({ label }) =>
+      `Запрос к модели ${label} завершился ошибкой.`,
     modelUnresolved: ({ label }) =>
       `Не удалось определить провайдера или модель ${label}. Проверьте настройки.`,
     emptyResponse: () => "Модель вернула пустой ответ.",
@@ -416,16 +416,14 @@ export const ERROR_TEMPLATES = Object.freeze({
       "कृपया पहले एक्सटेंशन सेटिंग्स में एक AI प्रदाता और मॉडल कॉन्फ़िगर करें।",
     invalidProvider: () => "कृपया एक मान्य प्रदाता चुनें।",
     modelNotSelected: () => "कृपया एक विशिष्ट मॉडल ID चुनें या दर्ज करें।",
-    invalidModel: () =>
-      "मॉडल ID में रिक्त स्थान या नियंत्रण वर्ण नहीं हो सकते।",
+    invalidModel: () => "मॉडल ID में रिक्त स्थान या नियंत्रण वर्ण नहीं हो सकते।",
     customBaseUrlRequired: () =>
       "कस्टम प्रदाताओं के लिए मान्य http:// या https:// Base URL आवश्यक है।",
     providerBaseUrlRequired: ({ provider }) =>
       `प्रदाता ${provider} के लिए मान्य http:// या https:// Base URL आवश्यक है।`,
     invalidBaseUrl: () =>
       "Base URL एक मान्य http:// या https:// पता होना चाहिए।",
-    invalidApiKeyChars: () =>
-      "API Key में नई पंक्ति या नियंत्रण वर्ण नहीं हो सकते।",
+    invalidApiKeyChars: () => "API Key में नई पंक्ति या नियंत्रण वर्ण नहीं हो सकते।",
     apiKeyRequired: ({ provider }) =>
       `कृपया प्रदाता ${provider} के लिए API Key दर्ज करें।`,
     invalidTargetLang: () => "लक्ष्य भाषा का प्रारूप अमान्य है।",
@@ -452,8 +450,7 @@ export const ERROR_TEMPLATES = Object.freeze({
       "मॉडल आउटपुट प्रारूप अमान्य है और इसे JSON सरणी के रूप में पार्स नहीं किया जा सका।",
     translateFailed: () => "अनुवाद अनुरोध विफल रहा।",
     testFailed: () => "कनेक्शन परीक्षण विफल रहा।",
-    testEmptySample: () =>
-      "कनेक्शन सफल रहा, लेकिन मॉडल ने खाली अनुवाद लौटाया।",
+    testEmptySample: () => "कनेक्शन सफल रहा, लेकिन मॉडल ने खाली अनुवाद लौटाया।",
     modelListTimeout: () =>
       "मॉडल सूची प्राप्त करने का समय समाप्त हो गया। अपना नेटवर्क या Base URL जाँचकर पुनः प्रयास करें।",
     modelListAuthError: ({ provider, detail }) =>
@@ -484,4 +481,9 @@ export function formatErrorMessage(locale, key, params = {}) {
   return typeof fn === "function" ? fn(params) : String(key ?? "");
 }
 
-export { DEFAULT_UI_LOCALE, normalizeUiLocale, resolveUiLocale, UI_LOCALES } from "./i18n-runtime.js";
+export {
+  DEFAULT_UI_LOCALE,
+  normalizeUiLocale,
+  resolveUiLocale,
+  UI_LOCALES,
+} from "./i18n-runtime.js";

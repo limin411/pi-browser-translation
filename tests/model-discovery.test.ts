@@ -77,10 +77,12 @@ describe("catalog sync guard & check-models CLI (offline)", () => {
       expect(runtimeModels.getProvider(id)).toBeDefined();
     }
     expect(getProviderCatalogEntry("azure")?.requiresBaseUrl).toBe(true);
-    expect(getProviderCatalogEntry("cloudflare-workers-ai")?.requiresBaseUrl).toBe(
-      true,
+    expect(
+      getProviderCatalogEntry("cloudflare-workers-ai")?.requiresBaseUrl,
+    ).toBe(true);
+    expect(getProviderCatalogEntry("google-vertex")?.requiresBaseUrl).toBe(
+      false,
     );
-    expect(getProviderCatalogEntry("google-vertex")?.requiresBaseUrl).toBe(false);
 
     // Non-browser / OAuth-only / classifier-only providers stay excluded.
     for (const excluded of Object.keys(UNSUPPORTED_BROWSER_PROVIDERS)) {
@@ -303,7 +305,11 @@ describe("multi-protocol live model discovery & cache bounds (offline)", () => {
       ).ok,
     ).toBe(true);
     expect(
-      validateModelListRequest({ provider: "deepseek", apiKey: "", baseUrl: "" }),
+      validateModelListRequest({
+        provider: "deepseek",
+        apiKey: "",
+        baseUrl: "",
+      }),
     ).toMatchObject({ ok: false, code: "AUTH_ERROR" });
   });
 
@@ -350,7 +356,12 @@ describe("multi-protocol live model discovery & cache bounds (offline)", () => {
 
         if (url.pathname === "/together/v1/models") {
           return Response.json([
-            { id: "meta-llama/Llama-4-Scout", display_name: "Llama 4 Scout", context_length: 131072, type: "chat" },
+            {
+              id: "meta-llama/Llama-4-Scout",
+              display_name: "Llama 4 Scout",
+              context_length: 131072,
+              type: "chat",
+            },
             { id: "BAAI/bge-large", type: "embedding" },
           ]);
         }
@@ -554,7 +565,11 @@ describe("multi-protocol live model discovery & cache bounds (offline)", () => {
     expect(empty).toMatchObject({ ok: false, code: "MODEL_LIST_EMPTY" });
 
     // 8. Pure parser sanity
-    expect(parseModelsPayload("openai", { data: [{ id: "bad id" }, { id: "good-id" }] })).toEqual([
+    expect(
+      parseModelsPayload("openai", {
+        data: [{ id: "bad id" }, { id: "good-id" }],
+      }),
+    ).toEqual([
       { id: "good-id", name: "good-id", contextWindow: 0, maxTokens: 0 },
     ]);
   });
@@ -579,6 +594,8 @@ describe("multi-protocol live model discovery & cache bounds (offline)", () => {
     const capped = normalizeFetchedModelsCache({
       "deepseek::": { fetchedAt: 2000, models: manyModels },
     });
-    expect(capped["deepseek::"].models.length).toBe(MAX_FETCHED_MODELS_PER_SCOPE);
+    expect(capped["deepseek::"].models.length).toBe(
+      MAX_FETCHED_MODELS_PER_SCOPE,
+    );
   });
 });

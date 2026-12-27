@@ -247,9 +247,7 @@ export function createChromeAdapter() {
         if (!runtime || typeof runtime.sendMessage !== "function") {
           throw new Error("chrome.runtime.sendMessage is unavailable");
         }
-        return invokeAsync(chromeApi, (cb) =>
-          runtime.sendMessage(message, cb),
-        );
+        return invokeAsync(chromeApi, (cb) => runtime.sendMessage(message, cb));
       },
       onMessage(handler) {
         const event = chromeApi?.runtime?.onMessage;

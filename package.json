@@ -1,18 +1,48 @@
 {
   "name": "pi-browser-translation",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Lightweight plain-text bilingual web translation browser extension powered directly by @earendil-works/pi-ai (Chrome MV3 initial target, zero local daemon).",
+  "description": "Lightweight plain-text bilingual web translation browser extension powered directly by @earendil-works/pi-ai (Chrome MV3, zero local daemon).",
+  "license": "MIT",
+  "author": "jiaminli (https://github.com/limin411)",
+  "homepage": "https://github.com/limin411/pi-browser-translation#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/limin411/pi-browser-translation.git"
+  },
+  "bugs": {
+    "url": "https://github.com/limin411/pi-browser-translation/issues"
+  },
+  "keywords": [
+    "chrome-extension",
+    "browser-extension",
+    "mv3",
+    "translation",
+    "bilingual",
+    "ai-translator",
+    "llm",
+    "pi-ai",
+    "i18n"
+  ],
+  "engines": {
+    "bun": ">=1.2.0"
+  },
   "scripts": {
     "build:chrome": "bun run scripts/build-extension.ts --target chrome",
     "release:chrome": "bun run scripts/build-extension.ts --target chrome --zip",
     "check:models": "bun run scripts/check-models.ts",
+    "lint": "biome lint .",
+    "format": "biome format --write .",
+    "check": "biome check .",
+    "check:fix": "biome check --write .",
     "test": "bun test",
     "test:live": "PI_LIVE_TEST=1 bun test tests/live-pi-ai.test.ts"
   },
   "dependencies": {
     "@earendil-works/pi-ai": "^1.12.0"
   },
-  "devDependencies": {}
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12"
+  }
 }

@@ -16,7 +16,9 @@ export function buildCacheKey(aiConfig, targetLang, text) {
 export class LRUCache {
   constructor(capacity = DEFAULT_CACHE_CAPACITY) {
     if (!Number.isInteger(capacity) || capacity < 1) {
-      throw new RangeError(`LRUCache capacity must be a positive integer, got ${String(capacity)}`);
+      throw new RangeError(
+        `LRUCache capacity must be a positive integer, got ${String(capacity)}`,
+      );
     }
     this.capacity = capacity;
     this.entries = new Map();
@@ -54,7 +56,9 @@ export class LRUCache {
 export class Semaphore {
   constructor(limit = DEFAULT_MAX_CONCURRENCY) {
     if (!Number.isInteger(limit) || limit < 1) {
-      throw new RangeError(`Semaphore limit must be a positive integer, got ${String(limit)}`);
+      throw new RangeError(
+        `Semaphore limit must be a positive integer, got ${String(limit)}`,
+      );
     }
     this.limit = limit;
     this.active = 0;
@@ -93,14 +97,20 @@ function createDeferred() {
 export function createTranslatorService(options) {
   const translator = options?.translator;
   if (!translator || typeof translator.translateItems !== "function") {
-    throw new TypeError("createTranslatorService requires a translator with translateItems()");
+    throw new TypeError(
+      "createTranslatorService requires a translator with translateItems()",
+    );
   }
   const cache = options.cache ?? new LRUCache(DEFAULT_CACHE_CAPACITY);
   const persistentCache = options.persistentCache ?? null;
   const semaphore = options.semaphore ?? new Semaphore(DEFAULT_MAX_CONCURRENCY);
   const inFlight = new Map();
 
-  async function resolveCachedValues(validatedAiConfig, validatedLang, normalizedTexts) {
+  async function resolveCachedValues(
+    validatedAiConfig,
+    validatedLang,
+    normalizedTexts,
+  ) {
     const hits = new Array(normalizedTexts.length).fill(null);
     const missingKeys = [];
     const missingPositions = [];
@@ -384,7 +394,10 @@ export function createTranslatorService(options) {
         const release = () => {
           if (released) return;
           released = true;
-          targetGroup.activeWaiters = Math.max(0, targetGroup.activeWaiters - 1);
+          targetGroup.activeWaiters = Math.max(
+            0,
+            targetGroup.activeWaiters - 1,
+          );
           targetGroup.onWaiterReleased?.();
         };
 
@@ -511,10 +524,11 @@ export function createTranslatorService(options) {
           }
         }
 
-        if (!result || !result.ok) {
+        if (!result?.ok) {
           upstreamError = {
             code: result?.code || "UPSTREAM_ERROR",
-            error: result?.error || formatErrorMessage(locale, "translateFailed"),
+            error:
+              result?.error || formatErrorMessage(locale, "translateFailed"),
           };
           for (const group of uniqueMisses) {
             settleGroup(group, "", upstreamError);
@@ -613,7 +627,7 @@ export function createTranslatorService(options) {
       semaphore.release();
     }
 
-    if (!result || !result.ok) {
+    if (!result?.ok) {
       return {
         ok: false,
         code: result?.code || "UPSTREAM_ERROR",

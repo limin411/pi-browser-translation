@@ -135,9 +135,7 @@ class CdpClient {
       });
       timer = setTimeout(() => {
         off();
-        reject(
-          new Error(`Timed out waiting for event ${label ?? method}`),
-        );
+        reject(new Error(`Timed out waiting for event ${label ?? method}`));
       }, timeoutMs);
     });
   }
@@ -302,10 +300,7 @@ async function resolvePageWebSocketUrl(debugPort: number): Promise<string> {
     );
   }
   const created = await createResponse.json();
-  if (
-    !created ||
-    typeof (created as any).webSocketDebuggerUrl !== "string"
-  ) {
+  if (!created || typeof (created as any).webSocketDebuggerUrl !== "string") {
     throw new Error("Chrome page target did not expose webSocketDebuggerUrl");
   }
   return (created as any).webSocketDebuggerUrl;
@@ -317,7 +312,7 @@ async function evaluate(client: CdpClient, expression: string): Promise<any> {
     awaitPromise: true,
     returnByValue: true,
   });
-  if (response && response.exceptionDetails) {
+  if (response?.exceptionDetails) {
     const details = response.exceptionDetails;
     const text =
       details.exception?.description ||
@@ -377,11 +372,9 @@ function chromeMockBootstrap() {
 
   function noopEvent() {
     return {
-      addListener: function () {},
-      removeListener: function () {},
-      hasListener: function () {
-        return false;
-      },
+      addListener: () => {},
+      removeListener: () => {},
+      hasListener: () => false,
     };
   }
 
@@ -398,7 +391,7 @@ function chromeMockBootstrap() {
     for (let i = 0; i < list.length; i += 1) {
       window.__sentTexts.push(list[i]);
     }
-    const translations = list.map(function (text) {
+    const translations = list.map((text) => {
       if (typeof text !== "string") return "";
       if (text.indexOf("Heading About Local Translation") !== -1) {
         return "关于本地翻译的标题";
@@ -446,7 +439,7 @@ function chromeMockBootstrap() {
   }
 
   function handleRuntimeMessage(message) {
-    const type = message && message.type;
+    const type = message?.type;
     if (isOptions) {
       if (type === "TEST_CONNECTION") {
         return Promise.resolve({
@@ -458,8 +451,8 @@ function chromeMockBootstrap() {
       if (type === "LIST_MODELS") {
         return Promise.resolve({
           ok: true,
-          provider: message.aiConfig && message.aiConfig.provider,
-          baseUrl: (message.aiConfig && message.aiConfig.baseUrl) || "",
+          provider: message.aiConfig?.provider,
+          baseUrl: message.aiConfig?.baseUrl || "",
           fetchedAt: Date.now(),
           models: [
             {
@@ -486,17 +479,17 @@ function chromeMockBootstrap() {
   }
 
   const storageArea = {
-    get: function (defaults) {
+    get: (defaults) => {
       const result = Object.assign({}, defaults || {}, store);
       return Promise.resolve(result);
     },
-    set: function (partial) {
+    set: (partial) => {
       const changes = {};
-      Object.keys(partial || {}).forEach(function (key) {
+      Object.keys(partial || {}).forEach((key) => {
         changes[key] = { oldValue: store[key], newValue: partial[key] };
         store[key] = partial[key];
       });
-      storageChangeListeners.forEach(function (listener) {
+      storageChangeListeners.forEach((listener) => {
         try {
           listener(changes, "local");
         } catch (_) {
@@ -511,10 +504,10 @@ function chromeMockBootstrap() {
     storage: {
       local: storageArea,
       onChanged: {
-        addListener: function (listener) {
+        addListener: (listener) => {
           storageChangeListeners.push(listener);
         },
-        removeListener: function (listener) {
+        removeListener: (listener) => {
           const index = storageChangeListeners.indexOf(listener);
           if (index !== -1) storageChangeListeners.splice(index, 1);
         },
@@ -522,43 +515,31 @@ function chromeMockBootstrap() {
     },
     runtime: {
       lastError: undefined,
-      getManifest: function () {
-        return { version: "0.1.0", version_name: "0.1.0" };
-      },
+      getManifest: () => ({ version: "0.1.0", version_name: "0.1.0" }),
       onMessage: {
-        addListener: function (listener) {
+        addListener: (listener) => {
           runtimeMessageListeners.push(listener);
         },
-        removeListener: function (listener) {
+        removeListener: (listener) => {
           const index = runtimeMessageListeners.indexOf(listener);
           if (index !== -1) runtimeMessageListeners.splice(index, 1);
         },
       },
-      sendMessage: function (message) {
-        return handleRuntimeMessage(message);
-      },
-      openOptionsPage: function () {
-        return Promise.resolve();
-      },
+      sendMessage: (message) => handleRuntimeMessage(message),
+      openOptionsPage: () => Promise.resolve(),
       onInstalled: noopEvent(),
       onStartup: noopEvent(),
     },
     tabs: {
-      sendMessage: function () {
-        return Promise.resolve();
-      },
+      sendMessage: () => Promise.resolve(),
     },
     contextMenus: {
-      removeAll: function () {
-        return Promise.resolve();
-      },
-      create: function (_props, callback) {
+      removeAll: () => Promise.resolve(),
+      create: (_props, callback) => {
         if (typeof callback === "function") callback();
         return "menu";
       },
-      update: function () {
-        return Promise.resolve();
-      },
+      update: () => Promise.resolve(),
       onClicked: noopEvent(),
     },
     action: {
@@ -580,18 +561,16 @@ function chromeMockBootstrap() {
     }
   }
 
-  window.__hasMessageListeners = function () {
-    return runtimeMessageListeners.length > 0;
-  };
-  window.__triggerMessage = function (message) {
-    return new Promise(function (resolve) {
+  window.__hasMessageListeners = () => runtimeMessageListeners.length > 0;
+  window.__triggerMessage = (message) =>
+    new Promise((resolve) => {
       if (runtimeMessageListeners.length === 0) {
         resolve(undefined);
         return;
       }
       let responded = false;
       let asyncKeepAlive = false;
-      const sendResponse = function (value) {
+      const sendResponse = (value) => {
         if (responded) return;
         responded = true;
         resolve(value);
@@ -610,7 +589,7 @@ function chromeMockBootstrap() {
         }
       }
       if (!responded && !asyncKeepAlive) {
-        setTimeout(function () {
+        setTimeout(() => {
           if (!responded) {
             responded = true;
             resolve(undefined);
@@ -618,7 +597,6 @@ function chromeMockBootstrap() {
         }, 0);
       }
     });
-  };
 }
 
 const ARTICLE_HTML = `<!doctype html>
@@ -708,6 +686,14 @@ describe.skipIf(skipBrowserTest)(
                 },
               );
             }
+            if (pathname === "/options.css") {
+              return new Response(
+                readFileSync(path.join(buildDir, "options.css")),
+                {
+                  headers: { "Content-Type": "text/css; charset=utf-8" },
+                },
+              );
+            }
             if (
               pathname === "/content.js" ||
               pathname === "/options.js" ||
@@ -773,7 +759,9 @@ describe.skipIf(skipBrowserTest)(
                 ].join("");
                 return new Response(sse, {
                   status: 200,
-                  headers: { "Content-Type": "text/event-stream; charset=utf-8" },
+                  headers: {
+                    "Content-Type": "text/event-stream; charset=utf-8",
+                  },
                 });
               })();
             }
@@ -912,7 +900,9 @@ describe.skipIf(skipBrowserTest)(
         expect(bilingualState.itemDisplay).toBe("block");
         expect(bilingualState.flexRowAttr).toBe("1");
         expect(bilingualState.flexWrap).toBe("wrap");
-        expect(bilingualState.flexTransTop).toBeGreaterThanOrEqual(bilingualState.flexOrigBottom - 1);
+        expect(bilingualState.flexTransTop).toBeGreaterThanOrEqual(
+          bilingualState.flexOrigBottom - 1,
+        );
         expect(bilingualState.tightOrigLh).toBe("45.5px");
         expect(bilingualState.srHasNode).toBe(false);
         expect(bilingualState.clipHasNode).toBe(false);
@@ -1224,7 +1214,9 @@ describe.skipIf(skipBrowserTest)(
           ),
         );
         expect(optionsState.badge).toBe("v0.1.0");
-        expect(optionsState.pillText).toContain("minimax-cn/MiniMax-M3.1-Flash");
+        expect(optionsState.pillText).toContain(
+          "minimax-cn/MiniMax-M3.1-Flash",
+        );
         expect(optionsState.thinkingText).toContain("low");
         expect(optionsState.testResultText).toContain("AUTH_ERROR");
         expect(optionsState.nativeSelectCount).toBe(0);
@@ -1234,7 +1226,9 @@ describe.skipIf(skipBrowserTest)(
         expect(optionsState.filteredProviderCount).toBe(1);
         expect(optionsState.openRouterModelCount).toBeGreaterThan(100);
         expect(optionsState.filteredModelCount).toBeGreaterThan(0);
-        expect(optionsState.filteredModelCount).toBeLessThan(optionsState.openRouterModelCount);
+        expect(optionsState.filteredModelCount).toBeLessThan(
+          optionsState.openRouterModelCount,
+        );
         expect(optionsState.injectedImgCount).toBe(0);
         expect(optionsState.xssUndefined).toBe(true);
 
@@ -1258,7 +1252,7 @@ describe.skipIf(skipBrowserTest)(
           ),
         );
         expect(i18nState.initialLang).toBe("zh-CN");
-        expect(i18nState.initialTitle).toBe("Pi Pure Translator — 设置");
+        expect(i18nState.initialTitle).toBe("Pi Browser Translation — 设置");
         expect(i18nState.hasTargetLangInput).toBe(false);
         expect(i18nState.targetLangValues).toEqual([
           "Simplified Chinese",
@@ -1321,13 +1315,21 @@ describe.skipIf(skipBrowserTest)(
             })())`,
           ),
         );
-        expect(englishState.title).toBe("Pi Pure Translator — Settings");
-        expect(englishState.navLabels).toEqual(["Model", "Preferences", "Guide & Privacy"]);
+        expect(englishState.title).toBe("Pi Browser Translation — Settings");
+        expect(englishState.navLabels).toEqual([
+          "Model",
+          "Preferences",
+          "Guide & Privacy",
+        ]);
         expect(englishState.savePrefsBtn).toBe("Save Preferences");
-        expect(englishState.pillText).toBe("Ready · minimax-cn/MiniMax-M3.1-Flash");
+        expect(englishState.pillText).toBe(
+          "Ready · minimax-cn/MiniMax-M3.1-Flash",
+        );
         expect(englishState.saveConfigBtn).toBe("Save Settings");
         expect(englishState.testBtn).toBe("Test Connection");
-        expect(englishState.thinkingText).toContain("Lowest thinking level: low");
+        expect(englishState.thinkingText).toContain(
+          "Lowest thinking level: low",
+        );
         expect(englishState.baseUrlMeta).toBe("Default api.minimaxi.com");
         expect(englishState.zaiLabel).toContain("Z.AI Coding CN (Zhipu)");
         expect(englishState.searchPlaceholder).toContain("Search providers");
@@ -1455,7 +1457,9 @@ describe.skipIf(skipBrowserTest)(
           })`,
         );
         expect(bgEnErr.ok).toBe(false);
-        expect(bgEnErr.error).toContain("Please enter an API Key for provider deepseek");
+        expect(bgEnErr.error).toContain(
+          "Please enter an API Key for provider deepseek",
+        );
 
         // Verify real built background.js executes LIST_MODELS against local mock OpenAI endpoint inside Chrome V8.
         const bgListModels = await evaluate(
@@ -1491,10 +1495,7 @@ describe.skipIf(skipBrowserTest)(
           targetLang: "Simplified Chinese",
         };
         const persistedStore = JSON.stringify(persistConfig);
-        await evaluate(
-          client,
-          `chrome.storage.local.set(${persistedStore})`,
-        );
+        await evaluate(client, `chrome.storage.local.set(${persistedStore})`);
         const firstTranslate = await evaluate(
           client,
           `window.__triggerMessage({
@@ -1519,10 +1520,7 @@ describe.skipIf(skipBrowserTest)(
           5000,
           "reloaded background bundle ready",
         );
-        await evaluate(
-          client,
-          `chrome.storage.local.set(${persistedStore})`,
-        );
+        await evaluate(client, `chrome.storage.local.set(${persistedStore})`);
         const lookupAfterReload = await evaluate(
           client,
           `window.__triggerMessage({

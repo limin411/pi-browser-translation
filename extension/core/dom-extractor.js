@@ -98,7 +98,7 @@ const CONTROL_ITEM_SELECTOR =
   "button, [role='button'], a[role='button'], a[type='button'], a[data-component='Button'], summary";
 
 function isControlOnlyListItem(element) {
-  if (!element || element.tagName !== "LI") return false;
+  if (element?.tagName !== "LI") return false;
   if (element.querySelector?.("a[rel='prev'], a[rel='next']")) {
     return true;
   }
@@ -150,7 +150,10 @@ export function extractCleanText(element) {
     for (const node of nodes) {
       if (typeof node.remove === "function") {
         node.remove();
-      } else if (node.parentNode && typeof node.parentNode.removeChild === "function") {
+      } else if (
+        node.parentNode &&
+        typeof node.parentNode.removeChild === "function"
+      ) {
         node.parentNode.removeChild(node);
       }
     }
@@ -162,7 +165,7 @@ export function extractCleanText(element) {
 }
 
 export function findLeadingBlockBoundary(element) {
-  if (!element || !element.childNodes || element.childNodes.length === 0) {
+  if (!element?.childNodes || element.childNodes.length === 0) {
     return null;
   }
   for (const child of element.childNodes) {
@@ -179,7 +182,7 @@ export function findLeadingBlockBoundary(element) {
 }
 
 export function extractLeadingText(element) {
-  if (!element || !element.childNodes || element.childNodes.length === 0) {
+  if (!element?.childNodes || element.childNodes.length === 0) {
     return "";
   }
   let buf = "";
@@ -244,20 +247,26 @@ function isAlreadyInTargetLanguage(text, targetLang) {
   const nonWs = text.replace(/\s+/g, "");
   if (nonWs.length === 0) return false;
 
-  const latinRatio =
-    (nonWs.match(/[A-Za-z]/g) || []).length / nonWs.length;
+  const latinRatio = (nonWs.match(/[A-Za-z]/g) || []).length / nonWs.length;
 
   if (targetLocale === UI_LOCALES.ZH_CN || targetLocale === UI_LOCALES.ZH_TW) {
     const kanaCount = (
       nonWs.match(/[\p{Script=Hiragana}\p{Script=Katakana}]/gu) || []
     ).length;
     if (kanaCount > 0) return false;
-    const hanRatio = (nonWs.match(/\p{Script=Han}/gu) || []).length / nonWs.length;
+    const hanRatio =
+      (nonWs.match(/\p{Script=Han}/gu) || []).length / nonWs.length;
     if (hanRatio < 0.6 || latinRatio >= 0.2) return false;
-    if (targetLocale === UI_LOCALES.ZH_CN && TRADITIONAL_ONLY_HAN_RE.test(nonWs)) {
+    if (
+      targetLocale === UI_LOCALES.ZH_CN &&
+      TRADITIONAL_ONLY_HAN_RE.test(nonWs)
+    ) {
       return false;
     }
-    if (targetLocale === UI_LOCALES.ZH_TW && SIMPLIFIED_ONLY_HAN_RE.test(nonWs)) {
+    if (
+      targetLocale === UI_LOCALES.ZH_TW &&
+      SIMPLIFIED_ONLY_HAN_RE.test(nonWs)
+    ) {
       return false;
     }
     return true;
@@ -327,7 +336,10 @@ export function shouldTranslateElement(element, options = {}) {
 
   if (typeof getComputedStyleFn === "function") {
     try {
-      const computed = getComputedStyleFn.call(defaultView ?? globalThis, element);
+      const computed = getComputedStyleFn.call(
+        defaultView ?? globalThis,
+        element,
+      );
       if (isVisuallyHiddenStyle(computed)) {
         return false;
       }

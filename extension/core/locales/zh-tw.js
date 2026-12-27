@@ -1,5 +1,5 @@
 export const ZH_TW_OPTIONS_MESSAGES = Object.freeze({
-  pageTitle: "Pi Pure Translator — 設定",
+  pageTitle: "Pi Browser Translation — 設定",
   statusLoading: "載入中…",
   statusReady: (provider, model) => `已就緒 · ${provider}/${model}`,
   statusReadyTitle: (provider, model) => `目前生效模型：${provider}/${model}`,
@@ -26,8 +26,7 @@ export const ZH_TW_OPTIONS_MESSAGES = Object.freeze({
     newCount > 0
       ? `已取得 ${total} 個線上模型（發現 ${newCount} 個未收錄新模型，已置頂顯示）`
       : `已取得 ${total} 個線上模型，與內建目錄同步完成`,
-  modelFetchSuccessCustom: (total) =>
-    `已從自訂端點取得 ${total} 個可用模型`,
+  modelFetchSuccessCustom: (total) => `已從自訂端點取得 ${total} 個可用模型`,
   modelFetchCachedHint: (total, newCount, timeLabel) =>
     newCount > 0
       ? `已合併本機快取的 ${total} 個線上模型（含 ${newCount} 個新模型 · ${timeLabel}）`
@@ -50,8 +49,10 @@ export const ZH_TW_OPTIONS_MESSAGES = Object.freeze({
   apiKeyHideLabel: "隱藏 API Key",
   apiKeyPlaceholderBuiltin: "sk-...",
   apiKeyPlaceholderCustom: "選填，若伺服器需要驗證再填寫",
-  apiKeyHintBuiltin: "僅儲存在本機瀏覽器儲存空間中，由擴充功能直連所選服務商介面。",
-  apiKeyHintCustom: "本機 Ollama / LM Studio 可留空；若自建閘道需要驗證請填寫。",
+  apiKeyHintBuiltin:
+    "僅儲存在本機瀏覽器儲存空間中，由擴充功能直連所選服務商介面。",
+  apiKeyHintCustom:
+    "本機 Ollama / LM Studio 可留空；若自建閘道需要驗證請填寫。",
 
   baseUrlToggleLabel: "自訂代理 / Base URL",
   baseUrlRequiredText: "Base URL",
@@ -87,8 +88,7 @@ export const ZH_TW_OPTIONS_MESSAGES = Object.freeze({
   resetConfigBtn: "放棄變更",
   saveConfigBtn: "儲存設定",
 
-  thinkingEmpty:
-    "選定模型後自動鎖定最低思考檔位（off 或 low），以確保低延遲。",
+  thinkingEmpty: "選定模型後自動鎖定最低思考檔位（off 或 low），以確保低延遲。",
   thinkingCustom: (modelId) =>
     `自訂模型 ${modelId}：預設關閉額外思考強度，不啟用重型推理。`,
   thinkingCustomDisabled: (modelId, label) =>
@@ -102,7 +102,8 @@ export const ZH_TW_OPTIONS_MESSAGES = Object.freeze({
     "若自訂端點指向預設開啟思考的推理模型，可明確選擇停用協議以大幅降低首字延遲。",
   customThinkingPickerAriaLabel: "選擇思考參數相容模式",
   customThinkingPickerPlaceholder: "自動（不傳送額外參數）",
-  customThinkingPickerSearchPlaceholder: "搜尋相容協議（如 DeepSeek、Qwen、OpenAI）…",
+  customThinkingPickerSearchPlaceholder:
+    "搜尋相容協議（如 DeepSeek、Qwen、OpenAI）…",
   customThinkingModes: Object.freeze({
     auto: Object.freeze({
       label: "自動（預設不傳送）",
@@ -110,11 +111,11 @@ export const ZH_TW_OPTIONS_MESSAGES = Object.freeze({
     }),
     "disabled-deepseek": Object.freeze({
       label: "DeepSeek / 通用 thinking: disabled",
-      sublabel: "傳送 thinking: { type: \"disabled\" }",
+      sublabel: '傳送 thinking: { type: "disabled" }',
     }),
     "disabled-zai": Object.freeze({
       label: "Z.AI / GLM (thinking: disabled)",
-      sublabel: "傳送 thinking: { type: \"disabled\" }（Z.AI / GLM 協議）",
+      sublabel: '傳送 thinking: { type: "disabled" }（Z.AI / GLM 協議）',
     }),
     "disabled-qwen": Object.freeze({
       label: "Qwen (enable_thinking: false)",
@@ -126,11 +127,11 @@ export const ZH_TW_OPTIONS_MESSAGES = Object.freeze({
     }),
     "disabled-openai": Object.freeze({
       label: "OpenAI (reasoning_effort: none)",
-      sublabel: "傳送 reasoning_effort: \"none\"",
+      sublabel: '傳送 reasoning_effort: "none"',
     }),
     "disabled-openrouter": Object.freeze({
       label: "OpenRouter (reasoning.effort: none)",
-      sublabel: "傳送 reasoning: { effort: \"none\" }",
+      sublabel: '傳送 reasoning: { effort: "none" }',
     }),
     "disabled-anthropic": Object.freeze({
       label: "Anthropic (thinking: disabled)",

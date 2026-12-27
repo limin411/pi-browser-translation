@@ -4,23 +4,19 @@ dist/
 *.pem
 *.xpi
 *.zip
+*.sha256
 
-# Local secrets, environment & generated launchd configs
+# Local secrets & environment files
 .env
 .env.*
 !.env.example
-*.plist
-!*.plist.example
 
 # Runtime caches, databases & logs
 .cache/
 *.log
-*.sqlite
-*.sqlite-shm
-*.sqlite-wal
 *.db
 
-# Dependencies & test artifacts (defensive)
+# Dependencies & test artifacts
 node_modules/
 coverage/
 *.tsbuildinfo

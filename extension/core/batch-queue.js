@@ -1,9 +1,6 @@
-import { FATAL_ERROR_CODES } from "./protocol-constants.js";
-import {
-  MAX_SEGMENT_CHARS,
-  splitLongSegment,
-} from "./dom-extractor.js";
+import { MAX_SEGMENT_CHARS, splitLongSegment } from "./dom-extractor.js";
 import { DEFAULT_UI_LOCALE, getContentMessages } from "./i18n-runtime.js";
+import { FATAL_ERROR_CODES } from "./protocol-constants.js";
 import { renderTranslation } from "./renderer.js";
 
 export const FIRST_BATCH_MAX_ITEMS = 5;
@@ -68,15 +65,18 @@ export function createBatchQueue(options = {}) {
   const batchDelayMs = hasExplicitDelay ? options.batchDelayMs : BATCH_DELAY_MS;
 
   const firstBatchMaxItems =
-    Number.isInteger(options.firstBatchMaxItems) && options.firstBatchMaxItems > 0
+    Number.isInteger(options.firstBatchMaxItems) &&
+    options.firstBatchMaxItems > 0
       ? options.firstBatchMaxItems
       : Math.min(FIRST_BATCH_MAX_ITEMS, batchMaxItems);
   const firstBatchMaxChars =
-    Number.isInteger(options.firstBatchMaxChars) && options.firstBatchMaxChars > 0
+    Number.isInteger(options.firstBatchMaxChars) &&
+    options.firstBatchMaxChars > 0
       ? options.firstBatchMaxChars
       : Math.min(FIRST_BATCH_MAX_CHARS, batchMaxChars);
   const firstBatchDelayMs =
-    typeof options.firstBatchDelayMs === "number" && options.firstBatchDelayMs >= 0
+    typeof options.firstBatchDelayMs === "number" &&
+    options.firstBatchDelayMs >= 0
       ? options.firstBatchDelayMs
       : hasExplicitDelay
         ? Math.min(FIRST_BATCH_DELAY_MS, batchDelayMs)
@@ -302,7 +302,7 @@ export function createBatchQueue(options = {}) {
       }
       if (!enabled || reqGeneration !== generation) return;
 
-      if (lookupRes && lookupRes.ok && Array.isArray(lookupRes.hits)) {
+      if (lookupRes?.ok && Array.isArray(lookupRes.hits)) {
         const misses = [];
         for (let i = 0; i < remaining.length; i += 1) {
           const hit = lookupRes.hits[i];
@@ -346,7 +346,7 @@ export function createBatchQueue(options = {}) {
 
     if (!enabled || reqGeneration !== generation) return;
 
-    if (!response || !response.ok) {
+    if (!response?.ok) {
       const unrendered = remaining.filter((_, i) => !renderedFlags[i]);
       handleBatchError(unrendered, response);
       return;

@@ -1,0 +1,32 @@
+name: Provider / Model Compatibility
+description: Request a provider catalog update, `/models` discovery fix, or custom thinking-disable protocol support.
+labels: ["provider"]
+body:
+  - type: input
+    id: provider
+    attributes:
+      label: Provider name & docs URL
+      placeholder: e.g. DeepSeek / OpenRouter / Ollama — https://...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: protocol
+    attributes:
+      label: API protocol
+      options:
+        - OpenAI-compatible (Chat Completions)
+        - OpenAI Responses
+        - Anthropic Messages
+        - Google Gemini / Vertex
+        - Other / Unsure
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Include model IDs, `/models` response shape (if live discovery fails), or reasoning/thinking parameter requirements.
+    validations:
+      required: true

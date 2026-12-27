@@ -14,15 +14,18 @@ function nextAccessStamp() {
 function requestToPromise(request) {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error("IndexedDB request failed"));
+    request.onerror = () =>
+      reject(request.error ?? new Error("IndexedDB request failed"));
   });
 }
 
 function transactionDone(tx) {
   return new Promise((resolve, reject) => {
     tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error ?? new Error("IndexedDB transaction failed"));
-    tx.onabort = () => reject(tx.error ?? new Error("IndexedDB transaction aborted"));
+    tx.onerror = () =>
+      reject(tx.error ?? new Error("IndexedDB transaction failed"));
+    tx.onabort = () =>
+      reject(tx.error ?? new Error("IndexedDB transaction aborted"));
   });
 }
 
@@ -40,12 +43,14 @@ export function createPersistentCache(options = {}) {
   const idbFactory =
     "indexedDB" in options ? options.indexedDB : globalThis.indexedDB;
 
-  const available = Boolean(idbFactory && typeof idbFactory.open === "function");
+  const available = Boolean(
+    idbFactory && typeof idbFactory.open === "function",
+  );
 
   let openPromise = null;
   let cacheGeneration = 0;
   let writesSincePrune = 0;
-  let touchQueue = new Map();
+  const touchQueue = new Map();
   let touchTimer = null;
 
   function handleDbError(err) {
@@ -189,7 +194,9 @@ export function createPersistentCache(options = {}) {
     if (!db) return result;
 
     try {
-      const uniqueKeys = Array.from(new Set(keys.filter((k) => typeof k === "string" && k.length > 0)));
+      const uniqueKeys = Array.from(
+        new Set(keys.filter((k) => typeof k === "string" && k.length > 0)),
+      );
       if (uniqueKeys.length === 0) return result;
 
       const tx = db.transaction(storeName, "readonly");

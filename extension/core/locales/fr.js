@@ -1,5 +1,5 @@
 export const FR_OPTIONS_MESSAGES = Object.freeze({
-  pageTitle: "Pi Pure Translator — Paramètres",
+  pageTitle: "Pi Browser Translation — Paramètres",
   statusLoading: "Chargement…",
   statusReady: (provider, model) => `Prêt · ${provider}/${model}`,
   statusReadyTitle: (provider, model) => `Modèle actif : ${provider}/${model}`,
@@ -83,7 +83,8 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
       hint: "Requis. Remplacez <ACCOUNT_ID> par votre identifiant de compte Cloudflare.",
     }),
     "google-vertex": Object.freeze({
-      placeholder: "Laisser vide pour le point de terminaison Vertex AI Express par défaut",
+      placeholder:
+        "Laisser vide pour le point de terminaison Vertex AI Express par défaut",
       hint: "Laissez vide avec une clé API Vertex AI Express, ou indiquez un proxy / point de terminaison régional.",
     }),
   }),
@@ -110,9 +111,11 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
   customThinkingLabel: "Mode de désactivation de réflexion",
   customThinkingHelp:
     "Si un point de terminaison personnalisé sert un modèle hybride qui raisonne par défaut, sélectionnez son protocole de désactivation pour réduire la latence.",
-  customThinkingPickerAriaLabel: "Sélectionner le mode de compatibilité de réflexion",
+  customThinkingPickerAriaLabel:
+    "Sélectionner le mode de compatibilité de réflexion",
   customThinkingPickerPlaceholder: "Auto (aucun champ supplémentaire)",
-  customThinkingPickerSearchPlaceholder: "Rechercher un protocole (DeepSeek, Qwen, OpenAI)…",
+  customThinkingPickerSearchPlaceholder:
+    "Rechercher un protocole (DeepSeek, Qwen, OpenAI)…",
   customThinkingModes: Object.freeze({
     auto: Object.freeze({
       label: "Auto (par défaut, omis)",
@@ -120,11 +123,11 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
     }),
     "disabled-deepseek": Object.freeze({
       label: "DeepSeek / Générique thinking: disabled",
-      sublabel: "Envoie thinking: { type: \"disabled\" }",
+      sublabel: 'Envoie thinking: { type: "disabled" }',
     }),
     "disabled-zai": Object.freeze({
       label: "Z.AI / GLM (thinking: disabled)",
-      sublabel: "Envoie thinking: { type: \"disabled\" } (format Z.AI / GLM)",
+      sublabel: 'Envoie thinking: { type: "disabled" } (format Z.AI / GLM)',
     }),
     "disabled-qwen": Object.freeze({
       label: "Qwen (enable_thinking: false)",
@@ -136,11 +139,11 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
     }),
     "disabled-openai": Object.freeze({
       label: "OpenAI (reasoning_effort: none)",
-      sublabel: "Envoie reasoning_effort: \"none\"",
+      sublabel: 'Envoie reasoning_effort: "none"',
     }),
     "disabled-openrouter": Object.freeze({
       label: "OpenRouter (reasoning.effort: none)",
-      sublabel: "Envoie reasoning: { effort: \"none\" }",
+      sublabel: 'Envoie reasoning: { effort: "none" }',
     }),
     "disabled-anthropic": Object.freeze({
       label: "Anthropic (thinking: disabled)",
@@ -186,7 +189,8 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
       sublabel:
         "Point de terminaison tiers ou proxy compatible Anthropic Messages",
       protocolTag: "Anthropic",
-      searchExtra: "claude anthropic messages compatible proxy custom personnalisé",
+      searchExtra:
+        "claude anthropic messages compatible proxy custom personnalisé",
     }),
     "custom-google": Object.freeze({
       label: "Compatible Google Gemini",
@@ -196,7 +200,8 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
       searchExtra: "google gemini compatible proxy custom personnalisé",
     }),
   }),
-  providerModelCount: (count) => `${count} ${count === 1 ? "modèle" : "modèles"}`,
+  providerModelCount: (count) =>
+    `${count} ${count === 1 ? "modèle" : "modèles"}`,
   modelTagNoThinking: "Sans réflexion",
   modelTagMinThinking: (level) => `Min ${level}`,
 
@@ -267,7 +272,8 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
   guideCardTitle: "Menu contextuel",
   guideCardDesc:
     "Aucun raccourci global ; le menu contextuel ne garde qu’un seul bouton « Traduire / Original ».",
-  guideStep1Prefix: "Faites un clic droit sur n’importe quelle page et sélectionnez ",
+  guideStep1Prefix:
+    "Faites un clic droit sur n’importe quelle page et sélectionnez ",
   guideMenuItem: "Traduire / Original",
   guideStep1Suffix: ".",
   guideStep2:

@@ -34,7 +34,9 @@ const VERSIONED_PATH_SUFFIX = /\/v\d+(?:[a-z0-9-]*)?$/i;
 const TEMPLATE_URL_PATTERN = /\{[^}]+\}/;
 
 function stripTrailingSlashes(url) {
-  return String(url ?? "").trim().replace(/\/+$/, "");
+  return String(url ?? "")
+    .trim()
+    .replace(/\/+$/, "");
 }
 
 function normalizeAzureModelsBaseUrl(rawUrl) {
@@ -61,10 +63,11 @@ function normalizeAzureModelsBaseUrl(rawUrl) {
   }
 }
 
-function resolveProtocol(providerId, catalogEntry) {
+function resolveProtocol(_providerId, catalogEntry) {
   const api = catalogEntry?.defaultApi || "openai-completions";
   if (api === "anthropic-messages") return "anthropic";
-  if (api === "google-generative-ai" || api === "google-vertex") return "google";
+  if (api === "google-generative-ai" || api === "google-vertex")
+    return "google";
   return "openai";
 }
 
@@ -209,9 +212,7 @@ export function parseModelsPayload(protocol, payload) {
         contextWindow: toPositiveInt(
           item.context_window ?? item.context_length ?? item.max_input_tokens,
         ),
-        maxTokens: toPositiveInt(
-          item.max_tokens ?? item.max_output_tokens,
-        ),
+        maxTokens: toPositiveInt(item.max_tokens ?? item.max_output_tokens),
       });
     }
   } else {
@@ -333,7 +334,9 @@ export async function fetchProviderModels({
   const validation = validateModelListRequest(aiConfig, {
     locale,
     allowsPublicModelList: Boolean(catalogEntry?.allowsPublicModelList),
-    requiresBaseUrl: catalogEntry ? Boolean(catalogEntry.requiresBaseUrl) : undefined,
+    requiresBaseUrl: catalogEntry
+      ? Boolean(catalogEntry.requiresBaseUrl)
+      : undefined,
   });
   if (!validation.ok) {
     return validation;
@@ -366,7 +369,10 @@ export async function fetchProviderModels({
   }
 
   const secrets = apiKey ? [apiKey] : [];
-  const { signal, timeoutSignal } = combineAbortSignals(timeoutMs, externalSignal);
+  const { signal, timeoutSignal } = combineAbortSignals(
+    timeoutMs,
+    externalSignal,
+  );
 
   const attemptFetch = async (url) => {
     const response = await fetchImpl(url, {

@@ -12,6 +12,7 @@ import { RU_OPTIONS_MESSAGES } from "./locales/ru.js";
 import { ZH_CN_OPTIONS_MESSAGES } from "./locales/zh-cn.js";
 import { ZH_TW_OPTIONS_MESSAGES } from "./locales/zh-tw.js";
 
+export { ERROR_TEMPLATES, formatErrorMessage } from "./i18n-errors.js";
 export {
   CHROME_UI_MESSAGES,
   CONTENT_MESSAGES,
@@ -26,8 +27,6 @@ export {
   TARGET_LANGUAGE_ENTRIES,
   UI_LOCALES,
 } from "./i18n-runtime.js";
-
-export { ERROR_TEMPLATES, formatErrorMessage } from "./i18n-errors.js";
 
 export const OPTIONS_MESSAGES = Object.freeze({
   [UI_LOCALES.ZH_CN]: ZH_CN_OPTIONS_MESSAGES,

@@ -1,5 +1,5 @@
 export const ZH_CN_OPTIONS_MESSAGES = Object.freeze({
-  pageTitle: "Pi Pure Translator — 设置",
+  pageTitle: "Pi Browser Translation — 设置",
   statusLoading: "加载中…",
   statusReady: (provider, model) => `已就绪 · ${provider}/${model}`,
   statusReadyTitle: (provider, model) => `当前生效模型：${provider}/${model}`,
@@ -26,8 +26,7 @@ export const ZH_CN_OPTIONS_MESSAGES = Object.freeze({
     newCount > 0
       ? `已拉取 ${total} 个在线模型（发现 ${newCount} 个未收录新模型，已置顶展示）`
       : `已拉取 ${total} 个在线模型，与内置目录同步完成`,
-  modelFetchSuccessCustom: (total) =>
-    `已从自定义端点拉取 ${total} 个可用模型`,
+  modelFetchSuccessCustom: (total) => `已从自定义端点拉取 ${total} 个可用模型`,
   modelFetchCachedHint: (total, newCount, timeLabel) =>
     newCount > 0
       ? `已合并本地缓存的 ${total} 个在线模型（含 ${newCount} 个新模型 · ${timeLabel}）`
@@ -51,7 +50,8 @@ export const ZH_CN_OPTIONS_MESSAGES = Object.freeze({
   apiKeyPlaceholderBuiltin: "sk-...",
   apiKeyPlaceholderCustom: "可选，如服务端需要鉴权再填写",
   apiKeyHintBuiltin: "仅保存在本机浏览器存储中，由扩展直连所选服务商接口。",
-  apiKeyHintCustom: "本机 Ollama / LM Studio 可留空；若自建网关需要鉴权请填写。",
+  apiKeyHintCustom:
+    "本机 Ollama / LM Studio 可留空；若自建网关需要鉴权请填写。",
 
   baseUrlToggleLabel: "自定义代理 / Base URL",
   baseUrlRequiredText: "Base URL",
@@ -87,8 +87,7 @@ export const ZH_CN_OPTIONS_MESSAGES = Object.freeze({
   resetConfigBtn: "放弃修改",
   saveConfigBtn: "保存设置",
 
-  thinkingEmpty:
-    "选定模型后自动锁定最低思考档位（off 或 low），以保证低延迟。",
+  thinkingEmpty: "选定模型后自动锁定最低思考档位（off 或 low），以保证低延迟。",
   thinkingCustom: (modelId) =>
     `自定义模型 ${modelId}：默认关闭额外思考强度，不启用重型推理。`,
   thinkingCustomDisabled: (modelId, label) =>
@@ -102,7 +101,8 @@ export const ZH_CN_OPTIONS_MESSAGES = Object.freeze({
     "若自定义端点指向默认开启思考的推理模型，可显式选择禁用协议以大幅降低首字延迟。",
   customThinkingPickerAriaLabel: "选择思考参数兼容模式",
   customThinkingPickerPlaceholder: "自动（不发送额外参数）",
-  customThinkingPickerSearchPlaceholder: "搜索兼容协议（如 DeepSeek、Qwen、OpenAI）…",
+  customThinkingPickerSearchPlaceholder:
+    "搜索兼容协议（如 DeepSeek、Qwen、OpenAI）…",
   customThinkingModes: Object.freeze({
     auto: Object.freeze({
       label: "自动（默认不发送）",
@@ -110,11 +110,11 @@ export const ZH_CN_OPTIONS_MESSAGES = Object.freeze({
     }),
     "disabled-deepseek": Object.freeze({
       label: "DeepSeek / 通用 thinking: disabled",
-      sublabel: "发送 thinking: { type: \"disabled\" }",
+      sublabel: '发送 thinking: { type: "disabled" }',
     }),
     "disabled-zai": Object.freeze({
       label: "Z.AI / GLM (thinking: disabled)",
-      sublabel: "发送 thinking: { type: \"disabled\" }（Z.AI / GLM 协议）",
+      sublabel: '发送 thinking: { type: "disabled" }（Z.AI / GLM 协议）',
     }),
     "disabled-qwen": Object.freeze({
       label: "Qwen (enable_thinking: false)",
@@ -126,11 +126,11 @@ export const ZH_CN_OPTIONS_MESSAGES = Object.freeze({
     }),
     "disabled-openai": Object.freeze({
       label: "OpenAI (reasoning_effort: none)",
-      sublabel: "发送 reasoning_effort: \"none\"",
+      sublabel: '发送 reasoning_effort: "none"',
     }),
     "disabled-openrouter": Object.freeze({
       label: "OpenRouter (reasoning.effort: none)",
-      sublabel: "发送 reasoning: { effort: \"none\" }",
+      sublabel: '发送 reasoning: { effort: "none" }',
     }),
     "disabled-anthropic": Object.freeze({
       label: "Anthropic (thinking: disabled)",

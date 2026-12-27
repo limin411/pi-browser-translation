@@ -96,13 +96,15 @@ export function initBackgroundApp(adapter, deps = {}) {
     }
   }
 
-  const offInstalled = adapter.triggers.onInstalledOrStartup(() => setupMenus());
+  const offInstalled = adapter.triggers.onInstalledOrStartup(() =>
+    setupMenus(),
+  );
 
   const offStorage =
     typeof adapter.storage.onChanged === "function"
       ? adapter.storage.onChanged((changes) => {
           if (!changes || typeof changes !== "object") return;
-          if (Object.prototype.hasOwnProperty.call(changes, "targetLang")) {
+          if (Object.hasOwn(changes, "targetLang")) {
             const nextLocale = resolveUiLocale(changes.targetLang?.newValue);
             void syncChromeUiLocale(nextLocale);
           }
@@ -117,8 +119,9 @@ export function initBackgroundApp(adapter, deps = {}) {
     const menuId =
       typeof info === "string"
         ? info
-        : info?.menuItemId ?? info?.id ?? info?.menuId;
-    const tabId = tab && tab.id !== undefined && tab.id !== null ? tab.id : null;
+        : (info?.menuItemId ?? info?.id ?? info?.menuId);
+    const tabId =
+      tab && tab.id !== undefined && tab.id !== null ? tab.id : null;
 
     if (menuId === CONTEXT_MENU_IDS.TOGGLE && tabId !== null) {
       await adapter.tabs.sendToTab(tabId, {
@@ -333,7 +336,7 @@ export function initBackgroundApp(adapter, deps = {}) {
               });
 
               if (disconnected) return;
-              if (!result || !result.ok) {
+              if (!result?.ok) {
                 safePost({
                   requestId,
                   type: STREAM_EVENT_TYPES.ERROR,

@@ -1,5 +1,5 @@
 export const EN_OPTIONS_MESSAGES = Object.freeze({
-  pageTitle: "Pi Pure Translator — Settings",
+  pageTitle: "Pi Browser Translation — Settings",
   statusLoading: "Loading…",
   statusReady: (provider, model) => `Ready · ${provider}/${model}`,
   statusReadyTitle: (provider, model) => `Active model: ${provider}/${model}`,
@@ -112,7 +112,8 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
     "If a custom endpoint serves a hybrid reasoning model that thinks by default, explicitly select its disable protocol to reduce latency.",
   customThinkingPickerAriaLabel: "Select thinking compatibility mode",
   customThinkingPickerPlaceholder: "Auto (send no extra field)",
-  customThinkingPickerSearchPlaceholder: "Search protocol (e.g. DeepSeek, Qwen, OpenAI)…",
+  customThinkingPickerSearchPlaceholder:
+    "Search protocol (e.g. DeepSeek, Qwen, OpenAI)…",
   customThinkingModes: Object.freeze({
     auto: Object.freeze({
       label: "Auto (default, omitted)",
@@ -120,11 +121,11 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
     }),
     "disabled-deepseek": Object.freeze({
       label: "DeepSeek / Generic thinking: disabled",
-      sublabel: "Sends thinking: { type: \"disabled\" }",
+      sublabel: 'Sends thinking: { type: "disabled" }',
     }),
     "disabled-zai": Object.freeze({
       label: "Z.AI / GLM (thinking: disabled)",
-      sublabel: "Sends thinking: { type: \"disabled\" } (Z.AI / GLM format)",
+      sublabel: 'Sends thinking: { type: "disabled" } (Z.AI / GLM format)',
     }),
     "disabled-qwen": Object.freeze({
       label: "Qwen (enable_thinking: false)",
@@ -136,11 +137,11 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
     }),
     "disabled-openai": Object.freeze({
       label: "OpenAI (reasoning_effort: none)",
-      sublabel: "Sends reasoning_effort: \"none\"",
+      sublabel: 'Sends reasoning_effort: "none"',
     }),
     "disabled-openrouter": Object.freeze({
       label: "OpenRouter (reasoning.effort: none)",
-      sublabel: "Sends reasoning: { effort: \"none\" }",
+      sublabel: 'Sends reasoning: { effort: "none" }',
     }),
     "disabled-anthropic": Object.freeze({
       label: "Anthropic (thinking: disabled)",
@@ -207,8 +208,7 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
 
   modelPickerAriaLabel: "Select model",
   modelPickerPlaceholder: "Select a model…",
-  modelPickerSearchPlaceholder:
-    "Search model ID or name, or type a custom ID…",
+  modelPickerSearchPlaceholder: "Search model ID or name, or type a custom ID…",
   modelPickerEmptyText: "No matching models",
   modelPickerClearLabel: "Clear search",
   modelPickerCustomCreate: (id) => `Use custom model “${id}”`,

@@ -160,7 +160,9 @@ export function normalizeUiLocale(rawLocale) {
  */
 export function resolveSelectableTargetLang(rawTargetLang) {
   const locale = resolveUiLocale(rawTargetLang);
-  return TARGET_LANG_BY_LOCALE[locale] ?? TARGET_LANG_BY_LOCALE[DEFAULT_UI_LOCALE];
+  return (
+    TARGET_LANG_BY_LOCALE[locale] ?? TARGET_LANG_BY_LOCALE[DEFAULT_UI_LOCALE]
+  );
 }
 
 export const CONTENT_MESSAGES = Object.freeze({
@@ -189,7 +191,8 @@ export const CONTENT_MESSAGES = Object.freeze({
     errorBannerClose: "Close",
     errorDefaultMessage: "Translation request failed.",
     streamDisconnected: "Translation connection interrupted.",
-    streamDisconnectedRetry: "Translation connection interrupted. Please try again.",
+    streamDisconnectedRetry:
+      "Translation connection interrupted. Please try again.",
   }),
   [UI_LOCALES.JA]: Object.freeze({
     errorBannerTitleFatal: "Pi ウェブ翻訳を一時停止しました",
@@ -216,7 +219,8 @@ export const CONTENT_MESSAGES = Object.freeze({
     errorBannerClose: "Fermer",
     errorDefaultMessage: "Échec de la requête de traduction.",
     streamDisconnected: "Connexion de traduction interrompue.",
-    streamDisconnectedRetry: "Connexion de traduction interrompue. Veuillez réessayer.",
+    streamDisconnectedRetry:
+      "Connexion de traduction interrompue. Veuillez réessayer.",
   }),
   [UI_LOCALES.RU]: Object.freeze({
     errorBannerTitleFatal: "Веб-перевод Pi приостановлен",
@@ -246,35 +250,35 @@ export function getContentMessages(locale) {
 export const CHROME_UI_MESSAGES = Object.freeze({
   [UI_LOCALES.ZH_CN]: Object.freeze({
     contextMenuToggle: "翻译/原文",
-    actionTitle: "Pi Pure Translator — 打开设置",
+    actionTitle: "Pi Browser Translation — 打开设置",
   }),
   [UI_LOCALES.ZH_TW]: Object.freeze({
     contextMenuToggle: "翻譯/原文",
-    actionTitle: "Pi Pure Translator — 開啟設定",
+    actionTitle: "Pi Browser Translation — 開啟設定",
   }),
   [UI_LOCALES.EN]: Object.freeze({
     contextMenuToggle: "Translate / Original",
-    actionTitle: "Pi Pure Translator — Open Settings",
+    actionTitle: "Pi Browser Translation — Open Settings",
   }),
   [UI_LOCALES.JA]: Object.freeze({
     contextMenuToggle: "翻訳 / 原文",
-    actionTitle: "Pi Pure Translator — 設定を開く",
+    actionTitle: "Pi Browser Translation — 設定を開く",
   }),
   [UI_LOCALES.KO]: Object.freeze({
     contextMenuToggle: "번역 / 원문",
-    actionTitle: "Pi Pure Translator — 설정 열기",
+    actionTitle: "Pi Browser Translation — 설정 열기",
   }),
   [UI_LOCALES.FR]: Object.freeze({
     contextMenuToggle: "Traduire / Original",
-    actionTitle: "Pi Pure Translator — Ouvrir les paramètres",
+    actionTitle: "Pi Browser Translation — Ouvrir les paramètres",
   }),
   [UI_LOCALES.RU]: Object.freeze({
     contextMenuToggle: "Перевести / Оригинал",
-    actionTitle: "Pi Pure Translator — Открыть настройки",
+    actionTitle: "Pi Browser Translation — Открыть настройки",
   }),
   [UI_LOCALES.HI]: Object.freeze({
     contextMenuToggle: "अनुवाद / मूल",
-    actionTitle: "Pi Pure Translator — सेटिंग्स खोलें",
+    actionTitle: "Pi Browser Translation — सेटिंग्स खोलें",
   }),
 });
 

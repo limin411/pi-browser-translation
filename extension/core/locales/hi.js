@@ -1,5 +1,5 @@
 export const HI_OPTIONS_MESSAGES = Object.freeze({
-  pageTitle: "Pi Pure Translator — सेटिंग्स",
+  pageTitle: "Pi Browser Translation — सेटिंग्स",
   statusLoading: "लोड हो रहा है…",
   statusReady: (provider, model) => `तैयार · ${provider}/${model}`,
   statusReadyTitle: (provider, model) => `सक्रिय मॉडल: ${provider}/${model}`,
@@ -46,14 +46,12 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
   timeMinutesAgo: (mins) => `${mins} मिनट पहले`,
   timeHoursAgo: (hours) => `${hours} घंटे पहले`,
   timeDaysAgo: (days) => `${days} दिन पहले`,
-  customModelPlaceholder:
-    "मॉडल ID दर्ज करें, जैसे qwen2.5:14b या claude-sonnet-4-5",
+  customModelPlaceholder: "मॉडल ID दर्ज करें, जैसे qwen2.5:14b या claude-sonnet-4-5",
   apiKeyOptionalTag: "वैकल्पिक",
   apiKeyShowLabel: "API Key दिखाएँ",
   apiKeyHideLabel: "API Key छिपाएँ",
   apiKeyPlaceholderBuiltin: "sk-...",
-  apiKeyPlaceholderCustom:
-    "वैकल्पिक; केवल तभी भरें जब सर्वर प्रमाणीकरण मांगे",
+  apiKeyPlaceholderCustom: "वैकल्पिक; केवल तभी भरें जब सर्वर प्रमाणीकरण मांगे",
   apiKeyHintBuiltin:
     "केवल आपके ब्राउज़र में स्थानीय रूप से संग्रहीत; एक्सटेंशन सीधे चयनित प्रदाता से जुड़ता है।",
   apiKeyHintCustom:
@@ -112,7 +110,8 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
     "यदि कस्टम एंडपॉइंट ऐसे हाइब्रिड रीज़निंग मॉडल का उपयोग करता है जो डिफ़ॉल्ट रूप से थिंकिंग चालू रखता है, तो विलंबता घटाने के लिए इसका अक्षम प्रोटोकॉल चुनें।",
   customThinkingPickerAriaLabel: "थिंकिंग संगतता मोड चुनें",
   customThinkingPickerPlaceholder: "ऑटो (कोई अतिरिक्त फ़ील्ड नहीं)",
-  customThinkingPickerSearchPlaceholder: "प्रोटोकॉल खोजें (DeepSeek, Qwen, OpenAI)…",
+  customThinkingPickerSearchPlaceholder:
+    "प्रोटोकॉल खोजें (DeepSeek, Qwen, OpenAI)…",
   customThinkingModes: Object.freeze({
     auto: Object.freeze({
       label: "ऑटो (डिफ़ॉल्ट, नहीं भेजा जाएगा)",
@@ -120,11 +119,11 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
     }),
     "disabled-deepseek": Object.freeze({
       label: "DeepSeek / सामान्य thinking: disabled",
-      sublabel: "thinking: { type: \"disabled\" } भेजता है",
+      sublabel: 'thinking: { type: "disabled" } भेजता है',
     }),
     "disabled-zai": Object.freeze({
       label: "Z.AI / GLM (thinking: disabled)",
-      sublabel: "thinking: { type: \"disabled\" } भेजता है (Z.AI / GLM प्रारूप)",
+      sublabel: 'thinking: { type: "disabled" } भेजता है (Z.AI / GLM प्रारूप)',
     }),
     "disabled-qwen": Object.freeze({
       label: "Qwen (enable_thinking: false)",
@@ -136,11 +135,11 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
     }),
     "disabled-openai": Object.freeze({
       label: "OpenAI (reasoning_effort: none)",
-      sublabel: "reasoning_effort: \"none\" भेजता है",
+      sublabel: 'reasoning_effort: "none" भेजता है',
     }),
     "disabled-openrouter": Object.freeze({
       label: "OpenRouter (reasoning.effort: none)",
-      sublabel: "reasoning: { effort: \"none\" } भेजता है",
+      sublabel: 'reasoning: { effort: "none" } भेजता है',
     }),
     "disabled-anthropic": Object.freeze({
       label: "Anthropic (thinking: disabled)",
@@ -185,7 +184,8 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
       label: "Anthropic Messages-संगत",
       sublabel: "Anthropic Messages संगत तृतीय-पक्ष या प्रॉक्सी एंडपॉइंट",
       protocolTag: "Anthropic",
-      searchExtra: "claude anthropic messages compatible proxy custom कस्टम प्रॉक्सी",
+      searchExtra:
+        "claude anthropic messages compatible proxy custom कस्टम प्रॉक्सी",
     }),
     "custom-google": Object.freeze({
       label: "Google Gemini-संगत",
@@ -200,14 +200,12 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
 
   providerPickerAriaLabel: "प्रदाता चुनें",
   providerPickerPlaceholder: "प्रदाता चुनें…",
-  providerPickerSearchPlaceholder:
-    "प्रदाता खोजें (जैसे DeepSeek, OpenAI, Ollama)…",
+  providerPickerSearchPlaceholder: "प्रदाता खोजें (जैसे DeepSeek, OpenAI, Ollama)…",
   providerPickerEmptyText: "कोई मेल खाने वाला प्रदाता नहीं मिला",
 
   modelPickerAriaLabel: "मॉडल चुनें",
   modelPickerPlaceholder: "मॉडल चुनें…",
-  modelPickerSearchPlaceholder:
-    "मॉडल ID या नाम खोजें, या कस्टम ID टाइप करें…",
+  modelPickerSearchPlaceholder: "मॉडल ID या नाम खोजें, या कस्टम ID टाइप करें…",
   modelPickerEmptyText: "कोई मेल खाने वाला मॉडल नहीं मिला",
   modelPickerClearLabel: "खोज साफ़ करें",
   modelPickerCustomCreate: (id) => `कस्टम मॉडल “${id}” का उपयोग करें`,

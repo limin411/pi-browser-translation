@@ -142,6 +142,10 @@ export async function buildExtension(
     path.join(adapterDir, "options.html"),
     path.join(outDir, "options.html"),
   );
+  copyFileSync(
+    path.join(adapterDir, "options.css"),
+    path.join(outDir, "options.css"),
+  );
 
   const localesSourceDir = path.join(adapterDir, "_locales");
   if (existsSync(localesSourceDir)) {

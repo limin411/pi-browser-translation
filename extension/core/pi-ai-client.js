@@ -10,9 +10,9 @@ import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
 import { DEFAULT_UI_LOCALE, formatErrorMessage } from "./i18n-errors.js";
 import {
   buildSystemPrompt,
-  createIncrementalTranslationParser,
   CUSTOM_PROVIDERS,
   CUSTOM_THINKING_MODES,
+  createIncrementalTranslationParser,
   DEFAULT_TIMEOUT_MS,
   formatSegmentsUserMessage,
   normalizeCustomThinkingMode,
@@ -182,10 +182,7 @@ export function resolveModelForConfig(models, aiConfig) {
     provider.getModels?.()?.[0]?.api ||
     "openai-completions";
   const fallbackBaseUrl =
-    aiConfig.baseUrl ||
-    catalogEntry?.defaultBaseUrl ||
-    provider.baseUrl ||
-    "";
+    aiConfig.baseUrl || catalogEntry?.defaultBaseUrl || provider.baseUrl || "";
 
   if (!fallbackBaseUrl && !providerId.startsWith("faux")) {
     return null;
@@ -250,14 +247,18 @@ export function classifyUpstreamError(
   return {
     ok: false,
     code: "UPSTREAM_ERROR",
-    error: detail || formatErrorMessage(locale, "upstreamCallFailed", { label }),
+    error:
+      detail || formatErrorMessage(locale, "upstreamCallFailed", { label }),
   };
 }
 
 function extractTextFromAssistantMessage(message) {
   if (!message || !Array.isArray(message.content)) return "";
   return message.content
-    .filter((block) => block && block.type === "text" && typeof block.text === "string")
+    .filter(
+      (block) =>
+        block && block.type === "text" && typeof block.text === "string",
+    )
     .map((block) => block.text)
     .join("\n");
 }
@@ -313,7 +314,8 @@ export function createPiAiTranslator(options = {}) {
 
     const customMode = normalizeCustomThinkingMode(aiConfig.customThinkingMode);
     const isCustomDisabled =
-      customMode !== CUSTOM_THINKING_MODES.AUTO && !models.getModel(aiConfig.provider, aiConfig.model);
+      customMode !== CUSTOM_THINKING_MODES.AUTO &&
+      !models.getModel(aiConfig.provider, aiConfig.model);
 
     let lowestThinking = "off";
     if (model.reasoning && !isCustomDisabled) {
@@ -335,7 +337,10 @@ export function createPiAiTranslator(options = {}) {
       ],
     };
 
-    const { signal, timeoutSignal } = combineAbortSignals(timeoutMs, externalSignal);
+    const { signal, timeoutSignal } = combineAbortSignals(
+      timeoutMs,
+      externalSignal,
+    );
     if (externalSignal?.aborted && !timeoutSignal.aborted) {
       return {
         ok: false,
@@ -453,7 +458,8 @@ export function createPiAiTranslator(options = {}) {
 
     let parsed = emittedItems;
     if (parsed.length === 0) {
-      const rawText = rawStreamText || extractTextFromAssistantMessage(response);
+      const rawText =
+        rawStreamText || extractTextFromAssistantMessage(response);
       try {
         parsed = parseTranslationArray(rawText);
       } catch {

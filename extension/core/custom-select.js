@@ -13,7 +13,7 @@ function getRegistry(doc) {
 }
 
 function clearChildren(node) {
-  while (node && node.children && node.children.length > 0) {
+  while (node?.children && node.children.length > 0) {
     node.removeChild(node.children[node.children.length - 1]);
   }
 }
@@ -126,10 +126,13 @@ function buildTagPill(doc, tag) {
 }
 
 export function createCustomSelect(doc, rootEl, config = {}) {
-  const idPrefix = String(config.idPrefix || rootEl.getAttribute?.("id") || "cselect");
+  const idPrefix = String(
+    config.idPrefix || rootEl.getAttribute?.("id") || "cselect",
+  );
   const searchable = config.searchable !== false;
   const mono = Boolean(config.mono);
-  const onChange = typeof config.onChange === "function" ? config.onChange : null;
+  const onChange =
+    typeof config.onChange === "function" ? config.onChange : null;
   const resolveCustomCreate =
     typeof config.resolveCustomCreate === "function"
       ? config.resolveCustomCreate
@@ -382,7 +385,11 @@ export function createCustomSelect(doc, rootEl, config = {}) {
     }
   }
 
-  function applyHighlight(nextIndex, shouldScroll = true, centerScroll = false) {
+  function applyHighlight(
+    nextIndex,
+    shouldScroll = true,
+    centerScroll = false,
+  ) {
     if (visibleEntries.length === 0) {
       highlightedIndex = -1;
       trigger.removeAttribute?.("aria-activedescendant");
@@ -485,7 +492,9 @@ export function createCustomSelect(doc, rootEl, config = {}) {
       btn.setAttribute("tabindex", "-1");
       btn.setAttribute("data-option-value", opt.value);
       btn.setAttribute("aria-selected", isSelected ? "true" : "false");
-      btn.className = isSelected ? "cselect-option is-selected" : "cselect-option";
+      btn.className = isSelected
+        ? "cselect-option is-selected"
+        : "cselect-option";
 
       const main = doc.createElement("span");
       main.className = "cselect-option-main";
@@ -536,7 +545,7 @@ export function createCustomSelect(doc, rootEl, config = {}) {
       );
       if (!exactExists) {
         const customSpec = resolveCustomCreate(trimmedQuery);
-        if (customSpec && customSpec.createValue) {
+        if (customSpec?.createValue) {
           const itemIndex = optionCounter;
           optionCounter += 1;
           const optId = `${idPrefix}-opt-custom`;
@@ -697,7 +706,12 @@ export function createCustomSelect(doc, rootEl, config = {}) {
     if (!key) return;
 
     if (!isOpen) {
-      if (key === "ArrowDown" || key === "ArrowUp" || key === "Enter" || key === " ") {
+      if (
+        key === "ArrowDown" ||
+        key === "ArrowUp" ||
+        key === "Enter" ||
+        key === " "
+      ) {
         event.preventDefault?.();
         open();
       }
@@ -794,7 +808,9 @@ export function createCustomSelect(doc, rootEl, config = {}) {
       }
     },
     setCustomDisplay(spec) {
-      customDisplay = spec ? { label: String(spec.label ?? ""), tags: spec.tags ?? [] } : null;
+      customDisplay = spec
+        ? { label: String(spec.label ?? ""), tags: spec.tags ?? [] }
+        : null;
       if (customDisplay) {
         selectedValue = String(spec.value ?? "");
         rootEl.setAttribute("data-value", selectedValue);

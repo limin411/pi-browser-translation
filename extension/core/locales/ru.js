@@ -1,8 +1,9 @@
 export const RU_OPTIONS_MESSAGES = Object.freeze({
-  pageTitle: "Pi Pure Translator — Настройки",
+  pageTitle: "Pi Browser Translation — Настройки",
   statusLoading: "Загрузка…",
   statusReady: (provider, model) => `Готово · ${provider}/${model}`,
-  statusReadyTitle: (provider, model) => `Активная модель: ${provider}/${model}`,
+  statusReadyTitle: (provider, model) =>
+    `Активная модель: ${provider}/${model}`,
   statusUnconfigured: "Модель не настроена",
   statusUnconfiguredTitle: "Нажмите, чтобы настроить модель ИИ",
 
@@ -61,8 +62,10 @@ export const RU_OPTIONS_MESSAGES = Object.freeze({
 
   baseUrlToggleLabel: "Свой прокси / Base URL",
   baseUrlRequiredText: "Base URL",
-  baseUrlPlaceholderDefault: "Оставьте пустым для официального URL по умолчанию",
-  baseUrlPlaceholderWithDefault: (url) => `Пусто для адреса по умолчанию: ${url}`,
+  baseUrlPlaceholderDefault:
+    "Оставьте пустым для официального URL по умолчанию",
+  baseUrlPlaceholderWithDefault: (url) =>
+    `Пусто для адреса по умолчанию: ${url}`,
   baseUrlPlaceholderCustom:
     "напр. http://127.0.0.1:11434/v1 или https://api.example.com/v1",
   baseUrlMetaCustom: "Свой адрес",
@@ -112,7 +115,8 @@ export const RU_OPTIONS_MESSAGES = Object.freeze({
     "Если пользовательская точка обслуживает гибридную модель с включённым по умолчанию рассуждением, выберите протокол отключения для снижения задержки.",
   customThinkingPickerAriaLabel: "Выбрать режим совместимости рассуждения",
   customThinkingPickerPlaceholder: "Авто (без дополнительных полей)",
-  customThinkingPickerSearchPlaceholder: "Поиск протокола (DeepSeek, Qwen, OpenAI)…",
+  customThinkingPickerSearchPlaceholder:
+    "Поиск протокола (DeepSeek, Qwen, OpenAI)…",
   customThinkingModes: Object.freeze({
     auto: Object.freeze({
       label: "Авто (по умолчанию, не отправлять)",
@@ -120,11 +124,11 @@ export const RU_OPTIONS_MESSAGES = Object.freeze({
     }),
     "disabled-deepseek": Object.freeze({
       label: "DeepSeek / Общий thinking: disabled",
-      sublabel: "Отправляет thinking: { type: \"disabled\" }",
+      sublabel: 'Отправляет thinking: { type: "disabled" }',
     }),
     "disabled-zai": Object.freeze({
       label: "Z.AI / GLM (thinking: disabled)",
-      sublabel: "Отправляет thinking: { type: \"disabled\" } (формат Z.AI / GLM)",
+      sublabel: 'Отправляет thinking: { type: "disabled" } (формат Z.AI / GLM)',
     }),
     "disabled-qwen": Object.freeze({
       label: "Qwen (enable_thinking: false)",
@@ -136,11 +140,11 @@ export const RU_OPTIONS_MESSAGES = Object.freeze({
     }),
     "disabled-openai": Object.freeze({
       label: "OpenAI (reasoning_effort: none)",
-      sublabel: "Отправляет reasoning_effort: \"none\"",
+      sublabel: 'Отправляет reasoning_effort: "none"',
     }),
     "disabled-openrouter": Object.freeze({
       label: "OpenRouter (reasoning.effort: none)",
-      sublabel: "Отправляет reasoning: { effort: \"none\" }",
+      sublabel: 'Отправляет reasoning: { effort: "none" }',
     }),
     "disabled-anthropic": Object.freeze({
       label: "Anthropic (thinking: disabled)",
@@ -185,11 +189,13 @@ export const RU_OPTIONS_MESSAGES = Object.freeze({
       label: "Anthropic Messages-совместимый",
       sublabel: "Сторонний или прокси-адрес, совместимый с Anthropic Messages",
       protocolTag: "Anthropic",
-      searchExtra: "claude anthropic messages compatible proxy custom свой прокси",
+      searchExtra:
+        "claude anthropic messages compatible proxy custom свой прокси",
     }),
     "custom-google": Object.freeze({
       label: "Google Gemini-совместимый",
-      sublabel: "Пользовательский адрес, совместимый с Gemini Generative Language",
+      sublabel:
+        "Пользовательский адрес, совместимый с Gemini Generative Language",
       protocolTag: "Gemini",
       searchExtra: "google gemini compatible proxy custom свой прокси",
     }),

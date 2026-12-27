@@ -1,0 +1,726 @@
+import { describe, expect, test } from "bun:test";
+import { createChromeAdapter } from "../extension/adapters/chrome/adapter.js";
+import { initBackgroundApp } from "../extension/core/background-app.js";
+import {
+  BATCH_DELAY_MS,
+  BATCH_MAX_CHARS,
+  BATCH_MAX_ITEMS,
+  createBatchQueue,
+  INTERSECTION_ROOT_MARGIN,
+  MUTATION_DEBOUNCE_MS,
+} from "../extension/core/batch-queue.js";
+import { initContentApp } from "../extension/core/content-app.js";
+import { extractCleanText } from "../extension/core/dom-extractor.js";
+import {
+  CUSTOM_PROVIDERS,
+  FATAL_ERROR_CODES,
+  MESSAGE_TYPES,
+  normalizeConfig,
+  validateAiConfig,
+  validateTranslateConfig,
+} from "../extension/core/protocol.js";
+import {
+  applyDisplayMode,
+  clearErrorBanner,
+  ERROR_BANNER_CLASS,
+  HIDDEN_CLASS,
+  injectStyles,
+  renderTranslation,
+  STYLE_ELEMENT_ID,
+  showErrorBanner,
+  TRANS_NODE_CLASS,
+} from "../extension/core/renderer.js";
+import { createDomStub } from "./fixtures/dom-stub.ts";
+import {
+  createMockAdapter,
+  makeTextElement,
+  waitFor,
+} from "./fixtures/mock-adapter.ts";
+
+describe("protocol, batch queue, renderer & content pipeline offline tests", () => {
+  test("protocol normalizes single AI config and rejects invalid values", () => {
+    expect(normalizeConfig({})).toEqual({
+      provider: "",
+      model: "",
+      apiKey: "",
+      baseUrl: "",
+      customThinkingMode: "auto",
+      targetLang: "Simplified Chinese",
+      displayMode: "bilingual",
+    });
+
+    const normalized = normalizeConfig({
+      provider: " deepseek ",
+      model: " deepseek-flash ",
+      apiKey: " sk-1 ",
+      baseUrl: "",
+      displayMode: "replace",
+    });
+    expect(normalized).toEqual({
+      provider: "deepseek",
+      model: "deepseek-flash",
+      apiKey: "sk-1",
+      baseUrl: "",
+      customThinkingMode: "auto",
+      targetLang: "Simplified Chinese",
+      displayMode: "replace",
+    });
+
+    expect(validateTranslateConfig({})).toMatchObject({
+      ok: false,
+      code: "MODEL_NOT_CONFIGURED",
+    });
+    expect(validateTranslateConfig(normalized).ok).toBe(true);
+    expect(
+      validateAiConfig({
+        provider: CUSTOM_PROVIDERS.OPENAI,
+        model: "m1",
+        apiKey: "",
+        baseUrl: "ftp://invalid",
+      }),
+    ).toMatchObject({ ok: false, code: "INVALID_CONFIG" });
+  });
+
+  test("batch queue aggregates 10 items / 3000 chars / 180ms, reassembles >3000-char chunks, and guards stale responses", async () => {
+    expect(BATCH_MAX_ITEMS).toBe(10);
+    expect(BATCH_MAX_CHARS).toBe(3000);
+    expect(BATCH_DELAY_MS).toBe(180);
+    expect(INTERSECTION_ROOT_MARGIN).toBe("450px 0px");
+    expect(MUTATION_DEBOUNCE_MS).toBe(450);
+    expect(FATAL_ERROR_CODES.has("MODEL_NOT_CONFIGURED")).toBe(true);
+    expect(FATAL_ERROR_CODES.has("AUTH_ERROR")).toBe(true);
+    expect(FATAL_ERROR_CODES.has("TIMEOUT")).toBe(false);
+
+    const doc = createDomStub();
+    const longText = Array.from(
+      { length: 100 },
+      (_, index) =>
+        `Long paragraph sentence ${index + 1} has enough words for splitting. `,
+    ).join("");
+    const p = makeTextElement(doc, longText);
+    const batches: string[][] = [];
+    const queue = createBatchQueue({
+      translateBatch: async (texts: string[]) => {
+        batches.push(texts);
+        return {
+          ok: true,
+          translations: texts.map((_, i) => `块${batches.length}-${i}`),
+        };
+      },
+      batchDelayMs: 0,
+    });
+    queue.enable();
+    queue.enqueueElement(p, extractCleanText(p));
+    await queue.flush();
+    expect(batches.length).toBeGreaterThanOrEqual(2);
+    expect(p.querySelectorAll(`.${TRANS_NODE_CLASS}`).length).toBe(1);
+    expect(p.getAttribute("data-pi-trans-has-node")).toBe("1");
+    expect(p.getAttribute("data-pi-trans-flex-row")).toBeNull();
+
+    const flexLi = doc.createElement("li");
+    flexLi.textContent = "Sponsor entry with flexible layout text.";
+    doc.body.appendChild(flexLi);
+    renderTranslation(flexLi, flexLi.textContent, "赞助商条目", {
+      getComputedStyle: () => ({
+        display: "flex",
+        flexDirection: "row",
+        fontSize: "35.2px",
+        lineHeight: "28.8px",
+      }),
+    });
+    expect(flexLi.getAttribute("data-pi-trans-flex-row")).toBe("1");
+    expect(flexLi.style.getPropertyValue("--pi-orig-lh")).toBe("45.76px");
+
+    // Stale response dropped on disable.
+    let resolvePending: ((v: any) => void) | null = null;
+    const staleEl = makeTextElement(doc, "Stale paragraph should be dropped");
+    const staleQueue = createBatchQueue({
+      translateBatch: () =>
+        new Promise((r) => {
+          resolvePending = r;
+        }),
+      batchDelayMs: 1000,
+    });
+    staleQueue.enable();
+    staleQueue.enqueueElement(staleEl, extractCleanText(staleEl));
+    const flushPromise = staleQueue.flush();
+    staleQueue.disable();
+    resolvePending?.({ ok: true, translations: ["Dropped"] });
+    await flushPromise;
+    expect(staleEl.querySelector(`.${TRANS_NODE_CLASS}`)).toBeNull();
+  });
+
+  test("batch queue runs concurrent batches, prioritizes viewport items, separates cache fast-path, and renders streamed items progressively", async () => {
+    const doc = createDomStub();
+
+    // 1. Concurrent batches + adaptive first batch (5 items first)
+    let active = 0;
+    let peak = 0;
+    const batchSizes: number[] = [];
+    const concurrentQueue = createBatchQueue({
+      concurrency: 3,
+      firstBatchMaxItems: 5,
+      firstBatchMaxChars: 800,
+      batchMaxItems: 6,
+      batchMaxChars: 3000,
+      batchDelayMs: 20,
+      firstBatchDelayMs: 20,
+      translateBatch: async (texts: string[]) => {
+        batchSizes.push(texts.length);
+        active += 1;
+        peak = Math.max(peak, active);
+        await Bun.sleep(40);
+        active -= 1;
+        return { ok: true, translations: texts.map((t) => `ZH:${t}`) };
+      },
+    });
+    concurrentQueue.enable();
+    for (let i = 0; i < 12; i += 1) {
+      const el = makeTextElement(doc, `Concurrent item ${i} text content`);
+      concurrentQueue.enqueueElement(el, el.textContent, {
+        priority: "normal",
+      });
+    }
+    await concurrentQueue.flush();
+    expect(peak).toBeGreaterThanOrEqual(2);
+    expect(batchSizes[0]).toBe(5);
+
+    // 1b. High-priority viewport items jump ahead of already-queued normal items.
+    const seenOrder: string[] = [];
+    const priorityQueue = createBatchQueue({
+      concurrency: 1,
+      firstBatchMaxItems: 10,
+      firstBatchMaxChars: 3000,
+      firstBatchDelayMs: 200,
+      batchMaxItems: 10,
+      batchMaxChars: 3000,
+      batchDelayMs: 200,
+      translateBatch: async (texts: string[]) => {
+        seenOrder.push(...texts);
+        return { ok: true, translations: texts.map((t) => `ZH:${t}`) };
+      },
+    });
+    priorityQueue.enable();
+    for (let i = 0; i < 4; i += 1) {
+      const el = makeTextElement(doc, `Normal item ${i} text content`);
+      priorityQueue.enqueueElement(el, el.textContent, { priority: "normal" });
+    }
+    for (let i = 0; i < 4; i += 1) {
+      const el = makeTextElement(doc, `Viewport item ${i} text content`);
+      priorityQueue.enqueueElement(el, el.textContent, { priority: "high" });
+    }
+    await priorityQueue.flush();
+    expect(seenOrder.slice(0, 4).every((t) => t.startsWith("Viewport"))).toBe(
+      true,
+    );
+
+    // 2. Cache fast-path renders hits BEFORE slow uncached LLM call resolves
+    const cachedEl = makeTextElement(doc, "Already cached paragraph");
+    const missEl = makeTextElement(doc, "Needs upstream LLM paragraph");
+    const timeline: string[] = [];
+    let releaseMiss: ((v: any) => void) | null = null;
+    const fastPathQueue = createBatchQueue({
+      batchDelayMs: 0,
+      lookupCache: async (texts: string[]) => ({
+        ok: true,
+        hits: texts.map((t) => (t.includes("cached") ? "缓存命中" : null)),
+      }),
+      translateBatch: () =>
+        new Promise((resolve) => {
+          releaseMiss = resolve;
+        }),
+      onRender: (el: any, _orig: string, trans: string) => {
+        timeline.push(`${el === cachedEl ? "cached" : "miss"}:${trans}`);
+      },
+    });
+    fastPathQueue.enable();
+    fastPathQueue.enqueueElement(cachedEl, cachedEl.textContent);
+    fastPathQueue.enqueueElement(missEl, missEl.textContent);
+    const fastFlush = fastPathQueue.flush();
+    await waitFor(
+      () => timeline.includes("cached:缓存命中"),
+      1000,
+      "cached fast-path render",
+    );
+    expect(timeline).toEqual(["cached:缓存命中"]);
+    releaseMiss?.({ ok: true, translations: ["上游译文"] });
+    await fastFlush;
+    expect(timeline).toEqual(["cached:缓存命中", "miss:上游译文"]);
+
+    // 3. Streaming renders item 0 BEFORE stream completes for item 1
+    const s1 = makeTextElement(doc, "Stream paragraph one content");
+    const s2 = makeTextElement(doc, "Stream paragraph two content");
+    const streamed: string[] = [];
+    let finishStream: ((v: any) => void) | null = null;
+    const streamQueue = createBatchQueue({
+      batchDelayMs: 200,
+      firstBatchDelayMs: 200,
+      translateBatchStream: async (_texts: string[], { onItem }: any) => {
+        onItem({ index: 0, text: "流式首段" });
+        await new Promise((resolve) => {
+          finishStream = resolve;
+        });
+        onItem({ index: 1, text: "流式二段" });
+        return { ok: true, translations: ["流式首段", "流式二段"] };
+      },
+      onRender: (_el: any, _orig: string, trans: string) => {
+        streamed.push(trans);
+      },
+    });
+    streamQueue.enable();
+    streamQueue.enqueueElement(s1, s1.textContent);
+    streamQueue.enqueueElement(s2, s2.textContent);
+    const streamFlush = streamQueue.flush();
+    await waitFor(
+      () => streamed.includes("流式首段"),
+      1000,
+      "streamed first item",
+    );
+    expect(streamed).toEqual(["流式首段"]);
+    finishStream?.(undefined);
+    await streamFlush;
+    expect(streamed).toEqual(["流式首段", "流式二段"]);
+  });
+
+  test("renderer measures computed typography before has-node, preserves original nodes, and prevents XSS", () => {
+    const doc = createDomStub();
+    const style = injectStyles(doc);
+    expect(style).toBe(doc.getElementById(STYLE_ELEMENT_ID));
+    expect(applyDisplayMode(doc, "replace")).toBe("replace");
+    expect(doc.documentElement.getAttribute("data-pi-display-mode")).toBe(
+      "replace",
+    );
+
+    const p = doc.createElement("p");
+    p.textContent = "Original paragraph with ";
+    doc.body.appendChild(p);
+    const link = doc.createElement("a");
+    link.textContent = "link";
+    p.appendChild(link);
+
+    doc.defaultView.getComputedStyle = () => ({
+      fontSize: "20px",
+      lineHeight: "30px",
+      display: "block",
+      visibility: "visible",
+    });
+
+    const span = renderTranslation(
+      p,
+      extractCleanText(p),
+      "译文 <img onerror=alert(1)>",
+    );
+    expect(span?.children.length).toBe(0);
+    expect(p.children[0]).toBe(link);
+    expect(p.style.getPropertyValue("--pi-orig-fs")).toBe("20px");
+    expect(
+      doc.styleCalls
+        .filter((c) => c.element === p)
+        .every((c) => c.hasNodeAtCall === null),
+    ).toBe(true);
+    expect(p.getAttribute("data-pi-trans-has-node")).toBe("1");
+    expect(p.getAttribute("data-pi-trans-flex-row")).toBeNull();
+
+    const flexLi = doc.createElement("li");
+    flexLi.textContent = "Sponsor entry with flexible layout text.";
+    doc.body.appendChild(flexLi);
+    renderTranslation(flexLi, flexLi.textContent, "赞助商条目", {
+      getComputedStyle: () => ({
+        display: "flex",
+        flexDirection: "row",
+        fontSize: "35.2px",
+        lineHeight: "28.8px",
+      }),
+    });
+    expect(flexLi.getAttribute("data-pi-trans-flex-row")).toBe("1");
+    expect(flexLi.style.getPropertyValue("--pi-orig-lh")).toBe("45.76px");
+
+    const banner = showErrorBanner(doc, {
+      code: "MODEL_NOT_CONFIGURED",
+      error: "<img src=x onerror=alert(1)>",
+      fatal: true,
+    });
+    expect(banner?.textContent).toContain("MODEL_NOT_CONFIGURED");
+    expect(doc.querySelectorAll("img").length).toBe(0);
+    clearErrorBanner(doc);
+    expect(doc.querySelector(`.${ERROR_BANNER_CLASS}`)).toBeNull();
+  });
+
+  test("content-app circuit-breaks on fatal MODEL_NOT_CONFIGURED and preserves translated text", async () => {
+    const doc = createDomStub();
+    for (let i = 0; i < 20; i += 1) {
+      makeTextElement(
+        doc,
+        `Paragraph number ${i} long enough to trigger batch.`,
+      );
+    }
+    const mock = createMockAdapter(
+      {},
+      {
+        sendToBackground: async (msg: any) => {
+          if (msg.type === MESSAGE_TYPES.TRANSLATE_BATCH) {
+            return {
+              ok: false,
+              code: "MODEL_NOT_CONFIGURED",
+              error: "请先在扩展设置页配置 AI 服务商与模型",
+            };
+          }
+          return { ok: true };
+        },
+      },
+    );
+    const ctrl = initContentApp(mock.adapter, doc);
+    await ctrl.ready;
+    ctrl.toggle();
+    await waitFor(
+      () =>
+        doc.querySelector(`.${ERROR_BANNER_CLASS}`) !== null &&
+        !ctrl.isEnabled(),
+    );
+    expect(doc.documentElement.classList.contains(HIDDEN_CLASS)).toBe(false);
+    ctrl.destroy();
+  });
+
+  test("content-app and background-app stream translations over port end-to-end", async () => {
+    const doc = createDomStub();
+    const p1 = makeTextElement(doc, "First streamed sentence over port.");
+    const p2 = makeTextElement(doc, "Second streamed sentence over port.");
+
+    const mock = createMockAdapter({
+      provider: "deepseek",
+      model: "deepseek-flash",
+      apiKey: "sk-stream",
+      baseUrl: "",
+      targetLang: "Simplified Chinese",
+      displayMode: "bilingual",
+    });
+
+    // Wire virtual in-memory port pair between adapter.messaging.openPort and onConnect.
+    const connectListeners: Array<(port: any) => void> = [];
+    (mock.adapter.messaging as any).onConnect = (handler: any) => {
+      connectListeners.push(handler);
+      return () => {
+        const idx = connectListeners.indexOf(handler);
+        if (idx !== -1) connectListeners.splice(idx, 1);
+      };
+    };
+    (mock.adapter.messaging as any).openPort = (name: string) => {
+      const clientHandlers: Array<(m: any) => void> = [];
+      const serverHandlers: Array<(m: any) => void> = [];
+      const clientDisc: Array<() => void> = [];
+      const serverDisc: Array<() => void> = [];
+      const serverPort = {
+        name,
+        postMessage: (m: any) => {
+          for (const h of clientHandlers) h(m);
+        },
+        onMessage: (h: any) => {
+          serverHandlers.push(h);
+          return () => {};
+        },
+        onDisconnect: (h: any) => {
+          serverDisc.push(h);
+          return () => {};
+        },
+        disconnect: () => {
+          for (const h of clientDisc) h();
+        },
+      };
+      const clientPort = {
+        name,
+        postMessage: (m: any) => {
+          for (const h of serverHandlers) h(m);
+        },
+        onMessage: (h: any) => {
+          clientHandlers.push(h);
+          return () => {};
+        },
+        onDisconnect: (h: any) => {
+          clientDisc.push(h);
+          return () => {};
+        },
+        disconnect: () => {
+          for (const h of serverDisc) h();
+        },
+      };
+      for (const h of connectListeners) h(serverPort);
+      return clientPort;
+    };
+
+    const background = initBackgroundApp(mock.adapter, {
+      translator: {
+        async translateItems({ items, onItem }: any) {
+          for (const item of items) {
+            onItem?.({ id: item.id, t: `流译:${item.t}` });
+            await Bun.sleep(10);
+          }
+          return {
+            ok: true,
+            thinkingLevel: "off",
+            api: "openai-completions",
+            items: items.map((item: any) => ({
+              id: item.id,
+              t: `流译:${item.t}`,
+            })),
+          };
+        },
+      },
+      persistentCache: null,
+    });
+
+    const content = initContentApp(mock.adapter, doc);
+    await content.ready;
+    content.toggle();
+    await waitFor(
+      () =>
+        p1.querySelector(`.${TRANS_NODE_CLASS}`) !== null &&
+        p2.querySelector(`.${TRANS_NODE_CLASS}`) !== null,
+      2000,
+      "streamed translations over port",
+    );
+    expect(p1.querySelector(`.${TRANS_NODE_CLASS}`)!.textContent).toBe(
+      "流译:First streamed sentence over port.",
+    );
+    expect(p2.querySelector(`.${TRANS_NODE_CLASS}`)!.textContent).toBe(
+      "流译:Second streamed sentence over port.",
+    );
+
+    content.destroy();
+    background.destroy();
+  });
+
+  test("regressions: char-limit spillover avoids 1-item batches, viewport wins after scroll, and port recovers without hanging", async () => {
+    const doc = createDomStub();
+
+    // 1. Char-limit overflow must NOT immediately dispatch the 1 overflowing item alone.
+    const spilloverSizes: number[] = [];
+    const spilloverQueue = createBatchQueue({
+      concurrency: 3,
+      firstBatchMaxItems: 5,
+      firstBatchMaxChars: 800,
+      firstBatchDelayMs: 60,
+      batchMaxItems: 10,
+      batchMaxChars: 3000,
+      batchDelayMs: 180,
+      translateBatch: async (texts: string[]) => {
+        spilloverSizes.push(texts.length);
+        await Bun.sleep(20);
+        return { ok: true, translations: texts.map((_, i) => `T${i}`) };
+      },
+    });
+    spilloverQueue.enable();
+    for (let i = 0; i < 4; i += 1) {
+      const text = `${`Paragraph ${i} content `.repeat(15)}end.`; // ~300 chars each
+      const el = makeTextElement(doc, text);
+      spilloverQueue.enqueueElement(el, text);
+    }
+    await spilloverQueue.flush();
+    expect(spilloverSizes).toEqual([2, 2]);
+
+    // 2. Scrolled page: IntersectionObserver entries above viewport must NOT steal first batch from visible viewport entries.
+    const scrollDoc = createDomStub();
+    scrollDoc.defaultView.innerHeight = 800;
+    const aboveEls = Array.from({ length: 5 }, (_, i) =>
+      makeTextElement(
+        scrollDoc,
+        `Above viewport offscreen paragraph number ${i}.`,
+      ),
+    );
+    const visibleEls = Array.from({ length: 5 }, (_, i) =>
+      makeTextElement(
+        scrollDoc,
+        `Visible viewport paragraph right in view ${i}.`,
+      ),
+    );
+
+    let ioCallback: ((entries: any[]) => void) | null = null;
+    class MockScrolledIO {
+      constructor(cb: (entries: any[]) => void) {
+        ioCallback = cb;
+      }
+      observe() {}
+      disconnect() {}
+    }
+
+    const receivedBatches: string[][] = [];
+    const scrollMock = createMockAdapter(
+      {},
+      {
+        sendToBackground: async (msg: any) => {
+          if (msg.type === MESSAGE_TYPES.CACHE_LOOKUP) {
+            return { ok: true, hits: msg.texts.map(() => null), cacheHits: 0 };
+          }
+          if (msg.type === MESSAGE_TYPES.TRANSLATE_BATCH) {
+            receivedBatches.push([...msg.texts]);
+            return {
+              ok: true,
+              translations: msg.texts.map((t: string) => `ZH:${t}`),
+            };
+          }
+          return { ok: true };
+        },
+      },
+    );
+    const scrollCtrl = initContentApp(scrollMock.adapter, scrollDoc, {
+      IntersectionObserver: MockScrolledIO,
+    });
+    await scrollCtrl.ready;
+    scrollCtrl.toggle();
+    expect(ioCallback).not.toBeNull();
+    ioCallback!([
+      ...aboveEls.map((target) => ({
+        target,
+        isIntersecting: true,
+        boundingClientRect: { top: -300, bottom: -120 },
+      })),
+      ...visibleEls.map((target) => ({
+        target,
+        isIntersecting: true,
+        boundingClientRect: { top: 60, bottom: 140 },
+      })),
+    ]);
+    await waitFor(
+      () => receivedBatches.length >= 2,
+      1500,
+      "scrolled viewport batches",
+    );
+    expect(
+      receivedBatches[0].every((t) => t.startsWith("Visible viewport")),
+    ).toBe(true);
+    scrollCtrl.destroy();
+
+    // 3. Chrome adapter wrapChromePort throws on postMessage after disconnect or underlying throw.
+    const prevChrome = (globalThis as any).chrome;
+    try {
+      const disconnectListeners: Array<() => void> = [];
+      let shouldThrow = true;
+      (globalThis as any).chrome = {
+        runtime: {
+          getManifest: () => ({ version: "0.1.0" }),
+          connect: ({ name }: { name: string }) => ({
+            name,
+            postMessage: () => {
+              if (shouldThrow)
+                throw new Error("Attempting to use a disconnected port object");
+            },
+            onMessage: { addListener: () => {}, removeListener: () => {} },
+            onDisconnect: {
+              addListener: (fn: () => void) => disconnectListeners.push(fn),
+              removeListener: () => {},
+            },
+            disconnect: () => {},
+          }),
+        },
+      };
+      const chromeAdapter = createChromeAdapter();
+      const port = chromeAdapter.messaging.openPort("pi-trans-stream")!;
+      expect(() => port.postMessage({ requestId: "1", texts: ["hi"] })).toThrow(
+        "disconnected port",
+      );
+      // Subsequent send on marked-disconnected port also throws instead of hanging silently.
+      shouldThrow = false;
+      expect(() => port.postMessage({ requestId: "2", texts: ["hi"] })).toThrow(
+        "disconnected",
+      );
+    } finally {
+      (globalThis as any).chrome = prevChrome;
+    }
+
+    // 4. content-app recovers when first port's postMessage throws AND ignores stale old-port onDisconnect.
+    const recoverDoc = createDomStub();
+    const rp = makeTextElement(recoverDoc, "Port recovery paragraph content.");
+    let openedPorts = 0;
+    const staleDisconnectFns: Array<() => void> = [];
+    const activeClientHandlers: Array<(m: any) => void> = [];
+    const recoverMock = createMockAdapter({});
+    (recoverMock.adapter.messaging as any).openPort = (name: string) => {
+      openedPorts += 1;
+      const portIndex = openedPorts;
+      if (portIndex === 1) {
+        return {
+          name,
+          postMessage: () => {
+            throw new Error("stale port");
+          },
+          onMessage: () => () => {},
+          onDisconnect: (fn: () => void) => {
+            staleDisconnectFns.push(fn);
+            return () => {};
+          },
+          disconnect: () => {},
+        };
+      }
+      return {
+        name,
+        postMessage: (msg: any) => {
+          // Fire stale port #1's delayed onDisconnect while port #2 has an in-flight request.
+          for (const fn of staleDisconnectFns) fn();
+          setTimeout(() => {
+            activeClientHandlers.forEach((h) => {
+              h({
+                requestId: msg.requestId,
+                type: "ITEM",
+                index: 0,
+                text: "重连成功",
+              });
+              h({ requestId: msg.requestId, type: "DONE", meta: {} });
+            });
+          }, 15);
+        },
+        onMessage: (h: any) => {
+          activeClientHandlers.push(h);
+          return () => {};
+        },
+        onDisconnect: () => () => {},
+        disconnect: () => {},
+      };
+    };
+    const recoverCtrl = initContentApp(recoverMock.adapter, recoverDoc);
+    await recoverCtrl.ready;
+    recoverCtrl.toggle();
+    await waitFor(
+      () =>
+        rp.querySelector(`.${TRANS_NODE_CLASS}`)?.textContent === "重连成功",
+      1500,
+      "recovered port translation",
+    );
+    expect(openedPorts).toBe(2);
+    recoverCtrl.destroy();
+
+    // 5. background-app cleans up port message & disconnect listeners on idle disconnect.
+    let unsubMsgCount = 0;
+    let unsubDiscCount = 0;
+    let triggerIdleDisconnect: (() => void) | null = null;
+    const bgMock = createMockAdapter({});
+    let connectCb: ((port: any) => void) | null = null;
+    (bgMock.adapter.messaging as any).onConnect = (cb: any) => {
+      connectCb = cb;
+      return () => {};
+    };
+    const bg = initBackgroundApp(bgMock.adapter, {
+      translator: {
+        async translateItems() {
+          return { ok: true, items: [] };
+        },
+      },
+      persistentCache: null,
+    });
+    connectCb!({
+      name: "pi-trans-stream",
+      postMessage: () => {},
+      onMessage: () => () => {
+        unsubMsgCount += 1;
+      },
+      onDisconnect: (fn: () => void) => {
+        triggerIdleDisconnect = fn;
+        return () => {
+          unsubDiscCount += 1;
+        };
+      },
+    });
+    triggerIdleDisconnect!();
+    expect(unsubMsgCount).toBe(1);
+    expect(unsubDiscCount).toBe(1);
+    bg.destroy();
+  });
+});

@@ -88,11 +88,30 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
     expect(
       existsSync(path.join(repoRoot, "scripts", "install-launchd.ts")),
     ).toBe(false);
+    expect(existsSync(path.join(repoRoot, "docs", "tasks"))).toBe(false);
 
     const forbiddenHomePattern = new RegExp("/" + "Users/");
-    const homeOffenders = ["extension", "scripts", "tests"]
+    const homeOffenders = ["extension", "scripts", "tests", "docs"]
       .map((dir) => path.join(repoRoot, dir))
       .flatMap((root) => scanFiles(root, forbiddenHomePattern));
+    for (const rootDoc of [
+      "README.md",
+      "README.zh-CN.md",
+      "CHANGELOG.md",
+      "CONTRIBUTING.md",
+      "SECURITY.md",
+      "PRIVACY.md",
+      "LICENSE",
+    ]) {
+      const fullPath = path.join(repoRoot, rootDoc);
+      if (existsSync(fullPath)) {
+        const content = readFileSync(fullPath, "utf8");
+        const matches = content.match(forbiddenHomePattern);
+        if (matches && matches.length > 0) {
+          homeOffenders.push({ file: rootDoc, matches });
+        }
+      }
+    }
     expect(homeOffenders).toEqual([]);
 
     const productionRoots = ["extension", "scripts"].map((dir) =>
@@ -120,12 +139,7 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
 
     try {
       const outDir = path.join(tempRoot, "chrome-default");
-      const defaultBuild = runBuildCli([
-        "--target",
-        "chrome",
-        "--out",
-        outDir,
-      ]);
+      const defaultBuild = runBuildCli(["--target", "chrome", "--out", outDir]);
       expect(defaultBuild.exitCode).toBe(0);
 
       const chromeLocales = [
@@ -143,6 +157,7 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
         "background.js",
         "content.js",
         "options.html",
+        "options.css",
         "options.js",
         "icons/icon-16.png",
         "icons/icon-32.png",
@@ -180,6 +195,7 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
         readFileSync(path.join(outDir, "manifest.json"), "utf8"),
       );
       expect(manifest.manifest_version).toBe(3);
+      expect(manifest.name).toBe("Pi Browser Translation");
       expect(manifest.default_locale).toBe("en");
       expect(manifest.description).toBe("__MSG_extDescription__");
       expect(manifest.action?.default_title).toBe("__MSG_actionTitle__");
@@ -242,6 +258,7 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
       const listing = dataToText(unzipResult.stdout);
       expect(listing).toContain("manifest.json");
       expect(listing).toContain("background.js");
+      expect(listing).toContain("options.css");
       expect(listing).toContain("icons/icon-128.png");
       expect(listing).toContain("_locales/en/messages.json");
       expect(listing).toContain("_locales/hi/messages.json");
@@ -266,12 +283,25 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
       });
       expect(checkDryRun.success).toBe(true);
 
-      for (const ghFile of [
+      for (const repoFile of [
+        "LICENSE",
+        "PRIVACY.md",
+        "CONTRIBUTING.md",
+        "SECURITY.md",
+        "biome.json",
+        ".editorconfig",
+        "docs/ARCHITECTURE.md",
         ".github/dependabot.yml",
         ".github/workflows/ci.yml",
         ".github/workflows/check-pi-ai-updates.yml",
+        ".github/workflows/release.yml",
+        ".github/PULL_REQUEST_TEMPLATE.md",
+        ".github/ISSUE_TEMPLATE/config.yml",
+        ".github/ISSUE_TEMPLATE/bug_report.yml",
+        ".github/ISSUE_TEMPLATE/feature_request.yml",
+        ".github/ISSUE_TEMPLATE/provider_request.yml",
       ]) {
-        expect(existsSync(path.join(repoRoot, ghFile))).toBe(true);
+        expect(existsSync(path.join(repoRoot, repoFile))).toBe(true);
       }
     } finally {
       rmSync(tempRoot, { recursive: true, force: true });
@@ -286,13 +316,14 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
     };
 
     addMarkdownFile("README.md");
+    addMarkdownFile("README.zh-CN.md");
     addMarkdownFile("CHANGELOG.md");
+    addMarkdownFile("CONTRIBUTING.md");
+    addMarkdownFile("SECURITY.md");
+    addMarkdownFile("PRIVACY.md");
     addMarkdownFile(path.join("assets", "logo", "README.md"));
-    addMarkdownFile(path.join("docs", "tasks", "README.md"));
+    addMarkdownFile(path.join("docs", "ARCHITECTURE.md"));
     addMarkdownFile(path.join("docs", "ROADMAP.md"));
-    for (const file of walkFiles(path.join(repoRoot, "docs", "tasks", "activate"))) {
-      if (file.endsWith(".md")) markdownFiles.add(file);
-    }
 
     const brokenLinks: string[] = [];
     let checkedLinkCount = 0;
@@ -358,9 +389,7 @@ function stripFencedCodeBlocks(markdown: string): string {
       }
       kept.push(line);
     } else {
-      if (
-        new RegExp(`^\\s*${fenceChar}{${fenceLength},}\\s*$`).test(line)
-      ) {
+      if (new RegExp(`^\\s*${fenceChar}{${fenceLength},}\\s*$`).test(line)) {
         fenceChar = null;
         fenceLength = 0;
       }
@@ -378,8 +407,7 @@ function extractMarkdownLinkTargets(markdown: string): string[] {
   const cleaned = stripInlineCodeSpans(stripFencedCodeBlocks(markdown));
   const targets: string[] = [];
   const regex = /!?\[[^\]]*\]\(([^)]+)\)/g;
-  let match: RegExpExecArray | null;
-  while ((match = regex.exec(cleaned)) !== null) {
+  for (const match of cleaned.matchAll(regex)) {
     let raw = match[1].trim();
     if (raw.startsWith("<") && raw.includes(">")) {
       raw = raw.slice(1, raw.indexOf(">")).trim();

@@ -29,10 +29,10 @@ function resolveTestApiKey(provider: string): string {
   return "";
 }
 
-describe.skipIf(!runLiveTest)("live direct @earendil-works/pi-ai integration", () => {
-  test(
-    "calls real provider directly via @earendil-works/pi-ai with lowest thinking, prompt-injection resilience, cache hits, and zero-fallback errors",
-    async () => {
+describe.skipIf(!runLiveTest)(
+  "live direct @earendil-works/pi-ai integration",
+  () => {
+    test("calls real provider directly via @earendil-works/pi-ai with lowest thinking, prompt-injection resilience, cache hits, and zero-fallback errors", async () => {
       const apiKey = resolveTestApiKey(LIVE_PROVIDER);
       expect(apiKey.length).toBeGreaterThan(0);
 
@@ -136,7 +136,6 @@ describe.skipIf(!runLiveTest)("live direct @earendil-works/pi-ai integration", (
           authFailureCode: authFailure.code,
         }),
       );
-    },
-    120_000,
-  );
-});
+    }, 120_000);
+  },
+);

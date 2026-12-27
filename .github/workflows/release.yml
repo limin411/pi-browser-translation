@@ -1,0 +1,123 @@
+name: Release Extension
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Verify, Package & Publish Chrome MV3 Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Verify version metadata
+        id: meta
+        run: |
+          PKG_VERSION=$(bun -e 'import pkg from "./package.json"; console.log(pkg.version);')
+          echo "version=${PKG_VERSION}" >> "$GITHUB_OUTPUT"
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            TAG_NAME="${GITHUB_REF_NAME}"
+            EXPECTED_TAG="v${PKG_VERSION}"
+            if [[ "${TAG_NAME}" != "${EXPECTED_TAG}" ]]; then
+              echo "::error::Tag ${TAG_NAME} does not match package.json version (${EXPECTED_TAG})."
+              exit 1
+            fi
+            echo "tag=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+            if [[ "${PKG_VERSION}" == *-* ]]; then
+              echo "prerelease=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "prerelease=false" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+      - name: Run Biome check
+        run: bun run check
+
+      - name: Run offline test suite
+        env:
+          PI_SKIP_BROWSER_TEST: "1"
+        run: bun test
+
+      - name: Audit model catalog sync
+        run: bun run check:models -- --offline
+
+      - name: Build Chrome MV3 release zip
+        run: bun run release:chrome
+
+      - name: Generate SHA-256 checksum
+        run: |
+          ZIP_NAME="pi-browser-translation-chrome-v${{ steps.meta.outputs.version }}.zip"
+          cd dist
+          sha256sum "${ZIP_NAME}" > "${ZIP_NAME}.sha256"
+          cat "${ZIP_NAME}.sha256"
+
+      - name: Upload workflow build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: pi-browser-translation-chrome-v${{ steps.meta.outputs.version }}
+          path: |
+            dist/pi-browser-translation-chrome-v${{ steps.meta.outputs.version }}.zip
+            dist/pi-browser-translation-chrome-v${{ steps.meta.outputs.version }}.zip.sha256
+          retention-days: 14
+
+      - name: Extract release notes from CHANGELOG.md
+        if: github.ref_type == 'tag'
+        run: |
+          bun -e '
+            import { readFileSync, writeFileSync } from "node:fs";
+            const version = process.env.RELEASE_VERSION;
+            const lines = readFileSync("CHANGELOG.md", "utf8").split(/\r?\n/);
+            const headerPrefix = `## [${version}]`;
+            const start = lines.findIndex((line) => line.startsWith(headerPrefix));
+            let notes = "";
+            if (start !== -1) {
+              const body = [];
+              for (let i = start + 1; i < lines.length; i += 1) {
+                if (lines[i].startsWith("## [")) break;
+                body.push(lines[i]);
+              }
+              notes = body.join("\n").trim();
+            }
+            writeFileSync("dist/RELEASE_NOTES.md", notes ? `${notes}\n` : "", "utf8");
+          '
+        env:
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          VERSION="${{ steps.meta.outputs.version }}"
+          ZIP_PATH="dist/pi-browser-translation-chrome-v${VERSION}.zip"
+          SUM_PATH="${ZIP_PATH}.sha256"
+          FLAGS=()
+          if [[ "${{ steps.meta.outputs.prerelease }}" == "true" ]]; then
+            FLAGS+=(--prerelease)
+          fi
+          if [[ -s dist/RELEASE_NOTES.md ]]; then
+            FLAGS+=(--notes-file dist/RELEASE_NOTES.md)
+          else
+            FLAGS+=(--generate-notes)
+          fi
+          gh release create "${TAG}" "${ZIP_PATH}" "${SUM_PATH}" \
+            --title "Pi Browser Translation ${TAG}" \
+            "${FLAGS[@]}"

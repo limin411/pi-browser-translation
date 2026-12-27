@@ -25,10 +25,7 @@ export const UNSUPPORTED_BROWSER_PROVIDERS = Object.freeze({
 });
 
 export function isUnsupportedBrowserProvider(providerId) {
-  return Object.prototype.hasOwnProperty.call(
-    UNSUPPORTED_BROWSER_PROVIDERS,
-    String(providerId ?? ""),
-  );
+  return Object.hasOwn(UNSUPPORTED_BROWSER_PROVIDERS, String(providerId ?? ""));
 }
 
 /**
@@ -79,14 +76,16 @@ const PROVIDER_DISPLAY_META = Object.freeze({
     name: "Qwen Token Plan CN",
     group: "builtin-cn",
     rank: 50,
-    defaultBaseUrl: "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1",
+    defaultBaseUrl:
+      "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1",
     defaultApi: "openai-completions",
   },
   "qwen-token-plan-individual-cn": {
     name: "Qwen Token Plan Individual CN",
     group: "builtin-cn",
     rank: 55,
-    defaultBaseUrl: "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1",
+    defaultBaseUrl:
+      "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1",
     defaultApi: "openai-completions",
   },
   "ant-ling": {
@@ -231,14 +230,16 @@ const PROVIDER_DISPLAY_META = Object.freeze({
     name: "Qwen Token Plan Global",
     group: "builtin-global",
     rank: 125,
-    defaultBaseUrl: "https://token-plan.maas.qwencloudapi.com/compatible-mode/v1",
+    defaultBaseUrl:
+      "https://token-plan.maas.qwencloudapi.com/compatible-mode/v1",
     defaultApi: "openai-completions",
   },
   "qwen-token-plan-individual": {
     name: "Qwen Token Plan Individual Global",
     group: "builtin-global",
     rank: 128,
-    defaultBaseUrl: "https://token-plan.maas.qwencloudapi.com/compatible-mode/v1",
+    defaultBaseUrl:
+      "https://token-plan.maas.qwencloudapi.com/compatible-mode/v1",
     defaultApi: "openai-completions",
   },
   "xiaomi-token-plan-ams": {
@@ -335,7 +336,12 @@ function formatProviderTitle(providerId) {
     .filter(Boolean)
     .map((part) => {
       const lower = part.toLowerCase();
-      if (lower === "ai" || lower === "cn" || lower === "ams" || lower === "sgp") {
+      if (
+        lower === "ai" ||
+        lower === "cn" ||
+        lower === "ams" ||
+        lower === "sgp"
+      ) {
         return lower.toUpperCase();
       }
       return `${part[0].toUpperCase()}${part.slice(1)}`;
@@ -344,7 +350,7 @@ function formatProviderTitle(providerId) {
 }
 
 export function resolveLowestThinkingLevel(model) {
-  if (!model || !model.reasoning) return "off";
+  if (!model?.reasoning) return "off";
   try {
     return clampThinkingLevel(model, "off");
   } catch {
@@ -357,7 +363,9 @@ function summarizeModels(modelList) {
     ? modelList
     : Object.values(modelList ?? {});
   return list
-    .filter((entry) => entry && typeof entry.id === "string" && entry.id.length > 0)
+    .filter(
+      (entry) => entry && typeof entry.id === "string" && entry.id.length > 0,
+    )
     .map((entry) =>
       Object.freeze({
         id: entry.id,
@@ -414,7 +422,7 @@ function buildOfficialBuiltinEntries() {
     const resolvedApi = meta?.defaultApi || pickDefaultApi(models);
     const inferredBaseUrl = pickConcreteBaseUrl(models, resolvedApi);
     const resolvedBaseUrl =
-      meta && Object.prototype.hasOwnProperty.call(meta, "defaultBaseUrl")
+      meta && Object.hasOwn(meta, "defaultBaseUrl")
         ? meta.defaultBaseUrl
         : inferredBaseUrl;
     const requiresBaseUrl =
@@ -422,9 +430,11 @@ function buildOfficialBuiltinEntries() {
         ? meta.requiresBaseUrl
         : !resolvedBaseUrl;
     const group =
-      meta?.group || (providerId.endsWith("-cn") ? "builtin-cn" : "builtin-global");
+      meta?.group ||
+      (providerId.endsWith("-cn") ? "builtin-cn" : "builtin-global");
     const name = meta?.name || formatProviderTitle(providerId);
-    const rank = typeof meta?.rank === "number" ? meta.rank : Number.MAX_SAFE_INTEGER;
+    const rank =
+      typeof meta?.rank === "number" ? meta.rank : Number.MAX_SAFE_INTEGER;
 
     entries.push({
       rank,

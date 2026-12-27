@@ -1,0 +1,61 @@
+name: Bug Report
+description: Report a defect in page translation, settings UI, caching, or model execution.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug! Please **never paste your real API key** in screenshots or logs.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the issue clearly and what you expected to happen instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open <URL or site type>
+        2. Configure provider/model
+        3. Right-click -> Translate / Original
+        4. Observe error or broken layout
+    validations:
+      required: true
+
+  - type: input
+    id: extension_version
+    attributes:
+      label: Extension version
+      placeholder: e.g. 0.2.0
+    validations:
+      required: true
+
+  - type: input
+    id: browser
+    attributes:
+      label: Browser & OS
+      placeholder: e.g. Chrome 134 on macOS 15
+    validations:
+      required: true
+
+  - type: input
+    id: provider_model
+    attributes:
+      label: Provider & Model (optional)
+      placeholder: e.g. deepseek / deepseek-chat, or custom-openai (Ollama)
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error banner text / Service Worker logs (optional)
+      description: Redact any secrets or private URLs before posting.
+      render: text
+    validations:
+      required: false

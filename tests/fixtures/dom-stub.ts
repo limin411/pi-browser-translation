@@ -26,8 +26,7 @@ export interface StubEvent {
 }
 
 export type StubListener =
-  | ((event: StubEvent) => void)
-  | { handleEvent(event: StubEvent): void };
+  ((event: StubEvent) => void) | { handleEvent(event: StubEvent): void };
 
 export interface StubElement {
   readonly tagName: string;
@@ -151,10 +150,7 @@ function parseComplexSelector(selector: string): ComplexSegment[] {
         if (selector[i] === ">") sawGt = true;
         i += 1;
       }
-      if (
-        tokens.length > 0 &&
-        tokens[tokens.length - 1].type === "compound"
-      ) {
+      if (tokens.length > 0 && tokens[tokens.length - 1].type === "compound") {
         tokens.push({ type: "combinator", value: sawGt ? ">" : " " });
       }
       continue;
@@ -201,8 +197,7 @@ function parseComplexSelector(selector: string): ComplexSegment[] {
     }
     segments.push({
       compound: token.value,
-      combinator:
-        segments.length === 0 ? null : (pendingCombinator ?? " "),
+      combinator: segments.length === 0 ? null : (pendingCombinator ?? " "),
     });
     pendingCombinator = null;
   }
@@ -222,9 +217,7 @@ function getComplexSelectors(selector: string): ComplexSegment[][] {
 function matchesAttribute(element: any, content: string): boolean {
   const trimmed = content.trim();
   const match =
-    /^([^\s=\]]+)\s*(?:=\s*(?:"([^"]*)"|'([^']*)'|([^\]]*)))?$/.exec(
-      trimmed,
-    );
+    /^([^\s=\]]+)\s*(?:=\s*(?:"([^"]*)"|'([^']*)'|([^\]]*)))?$/.exec(trimmed);
   if (!match) return false;
   const name = match[1].trim();
   const hasValue =
@@ -374,14 +367,13 @@ class StubElementImpl implements StubElement {
       {
         get: (_target, property) => {
           if (typeof property !== "string") return undefined;
-          return this.getAttribute(`data-${toKebabCase(property)}`) ?? undefined;
+          return (
+            this.getAttribute(`data-${toKebabCase(property)}`) ?? undefined
+          );
         },
         set: (_target, property, value) => {
           if (typeof property === "string") {
-            this.setAttribute(
-              `data-${toKebabCase(property)}`,
-              String(value),
-            );
+            this.setAttribute(`data-${toKebabCase(property)}`, String(value));
           }
           return true;
         },
@@ -480,8 +472,7 @@ class StubElementImpl implements StubElement {
       (child as any).parentElement = null;
     }
     this.children.length = 0;
-    this._text =
-      value === undefined || value === null ? "" : String(value);
+    this._text = value === undefined || value === null ? "" : String(value);
   }
 
   get firstChild(): StubElement | null {
@@ -725,8 +716,7 @@ class StubElementImpl implements StubElement {
         (ev as any).__stopped = true;
       };
     }
-    const target = this;
-    if (ev.target === undefined) ev.target = target;
+    if (ev.target === undefined) ev.target = this;
 
     let current: StubElementImpl | null = this;
     while (current) {
@@ -765,9 +755,7 @@ class StubElementImpl implements StubElement {
 }
 
 function getClassTokens(element: StubElement): string[] {
-  return (element.getAttribute("class") ?? "")
-    .split(/\s+/)
-    .filter(Boolean);
+  return (element.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
 }
 
 function setClassTokens(element: StubElement, tokens: string[]): void {

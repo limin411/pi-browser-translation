@@ -33,9 +33,7 @@ function isElementInViewport(element, doc) {
   try {
     const rect = element.getBoundingClientRect();
     const viewHeight =
-      doc?.defaultView?.innerHeight ??
-      doc?.documentElement?.clientHeight ??
-      0;
+      doc?.defaultView?.innerHeight ?? doc?.documentElement?.clientHeight ?? 0;
     if (!rect || viewHeight <= 0) return false;
     return rect.bottom >= 0 && rect.top <= viewHeight;
   } catch {
@@ -474,9 +472,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     typeof adapter.storage.onChanged === "function"
       ? adapter.storage.onChanged((changes) => {
           if (!changes || typeof changes !== "object") return;
-          if (
-            Object.prototype.hasOwnProperty.call(changes, "displayMode")
-          ) {
+          if (Object.hasOwn(changes, "displayMode")) {
             displayModeTouched = true;
             const applied = applyDisplayMode(
               doc,
@@ -484,9 +480,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
             );
             currentConfig = { ...currentConfig, displayMode: applied };
           }
-          if (
-            Object.prototype.hasOwnProperty.call(changes, "targetLang")
-          ) {
+          if (Object.hasOwn(changes, "targetLang")) {
             currentTargetLang = normalizeConfig({
               targetLang: changes.targetLang?.newValue,
             }).targetLang;

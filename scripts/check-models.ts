@@ -97,12 +97,20 @@ export function auditLocalCatalog(): LocalCatalogAudit {
   );
   const piAiPkg = JSON.parse(
     readFileSync(
-      path.join(REPO_ROOT, "node_modules", "@earendil-works", "pi-ai", "package.json"),
+      path.join(
+        REPO_ROOT,
+        "node_modules",
+        "@earendil-works",
+        "pi-ai",
+        "package.json",
+      ),
       "utf8",
     ),
   );
 
-  const declaredRange = String(rootPkg?.dependencies?.[PI_AI_PACKAGE_NAME] ?? "");
+  const declaredRange = String(
+    rootPkg?.dependencies?.[PI_AI_PACKAGE_NAME] ?? "",
+  );
   const installedVersion = String(piAiPkg?.version ?? "");
 
   const generatedAtMs = getBuiltinModelDataGeneratedAt();
@@ -151,7 +159,7 @@ export function auditLocalCatalog(): LocalCatalogAudit {
   const unclassifiedUpstreamProviders = upstreamProviders.filter(
     (id) =>
       !catalogBuiltinSet.has(id) &&
-      !Object.prototype.hasOwnProperty.call(KNOWN_UNINTEGRATED_PROVIDERS, id),
+      !Object.hasOwn(KNOWN_UNINTEGRATED_PROVIDERS, id),
   );
 
   const staleIgnoredProviders = Object.keys(KNOWN_UNINTEGRATED_PROVIDERS)
@@ -377,7 +385,9 @@ function formatTextReport(report: CheckModelsReport): string {
   }
 
   if (local.localHealthy) {
-    lines.push("[OK] Local provider catalog & runtime registration are in sync.");
+    lines.push(
+      "[OK] Local provider catalog & runtime registration are in sync.",
+    );
   }
   if (remote.hasNewerPiAi) {
     lines.push(
