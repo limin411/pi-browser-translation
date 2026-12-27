@@ -57,9 +57,22 @@ bun run build:chrome
 
 If upstream adds a non-browser, OAuth-only, or non-chat provider, classify it explicitly in `UNSUPPORTED_BROWSER_PROVIDERS` inside [`extension/core/provider-catalog.js`](extension/core/provider-catalog.js) and explain why.
 
+## Branching & Release Workflow
+
+This repository uses **GitHub Flow (trunk-based development)** with tag-driven releases:
+
+- **`main` is the sole long-lived branch** and must stay green and releasable at all times.
+- **Short-lived topic branches**: Create a focused branch from `main` for every feature, fix, refactor, or maintenance task using Conventional prefixes:
+  - `feat/<topic>` (e.g. `feat/retranslate-page`, `feat/firefox-adapter`)
+  - `fix/<topic>` (e.g. `fix/hn-table-filter`)
+  - `refactor/<topic>`, `docs/<topic>`, `chore/<topic>`
+- **Squash and merge**: Pull requests are squash-merged into `main` once CI (`Lint, Test, Catalog Audit & Build`) passes, and source branches are deleted automatically.
+- **Tag-driven releases**: Releases are cut from `main` via annotated SemVer tags (`vX.Y.Z` or prereleases like `vX.Y.Z-rc.1`), which trigger [`.github/workflows/release.yml`](.github/workflows/release.yml) to verify, package, checksum, and publish the GitHub Release.
+- **On-demand hotfix branches**: Only if a shipped version needs a patch while `main` has moved on to unreleased features, branch temporarily from the release tag (`release/vX.Y`), cherry-pick the fix, and tag `vX.Y.(Z+1)`.
+
 ## Submitting a Pull Request
 
-1. Fork the repository and create a focused branch from `main`.
+1. Fork the repository and create a focused branch from `main` (e.g. `feat/...` or `fix/...`).
 2. Keep changes scoped and add or update unit/CDP tests for new behavior or bug fixes.
 3. Run the verification suite locally before opening your PR:
    ```bash
