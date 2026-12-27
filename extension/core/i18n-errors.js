@@ -59,6 +59,8 @@ export const ERROR_TEMPLATES = Object.freeze({
       `语音接口触发限流或额度不足${detail ? `: ${detail}` : ""}`,
     ttsFailed: ({ detail }) => `语音合成失败${detail ? `: ${detail}` : ""}`,
     ttsInvalidAudio: () => "语音接口未返回有效的音频数据",
+    ttsEmptyText: () => "未检测到可朗读的选中文本",
+    ttsTextTooLong: ({ max }) => `选中文本超过朗读上限（最多 ${max} 字符）`,
   }),
 
   [UI_LOCALES.ZH_TW]: Object.freeze({
@@ -115,6 +117,8 @@ export const ERROR_TEMPLATES = Object.freeze({
       `語音介面觸發限流或額度不足${detail ? `: ${detail}` : ""}`,
     ttsFailed: ({ detail }) => `語音合成失敗${detail ? `: ${detail}` : ""}`,
     ttsInvalidAudio: () => "語音介面未回傳有效的音訊資料",
+    ttsEmptyText: () => "未偵測到可朗讀的選取文字",
+    ttsTextTooLong: ({ max }) => `選取文字超過朗讀上限（最多 ${max} 字元）`,
   }),
 
   [UI_LOCALES.EN]: Object.freeze({
@@ -203,6 +207,9 @@ export const ERROR_TEMPLATES = Object.freeze({
         ? `Speech synthesis failed: ${detail}`
         : "Speech synthesis failed.",
     ttsInvalidAudio: () => "TTS endpoint did not return valid audio data.",
+    ttsEmptyText: () => "No selected text to read aloud.",
+    ttsTextTooLong: ({ max }) =>
+      `Selected text exceeds the read-aloud limit (max ${max} characters).`,
   }),
 
   [UI_LOCALES.JA]: Object.freeze({
@@ -273,6 +280,9 @@ export const ERROR_TEMPLATES = Object.freeze({
       `音声合成に失敗しました${detail ? `: ${detail}` : ""}`,
     ttsInvalidAudio: () =>
       "TTS エンドポイントから有効な音声データが返されませんでした",
+    ttsEmptyText: () => "読み上げる選択テキストがありません",
+    ttsTextTooLong: ({ max }) =>
+      `選択テキストが読み上げ上限（最大 ${max} 文字）を超えています`,
   }),
 
   [UI_LOCALES.KO]: Object.freeze({
@@ -361,6 +371,9 @@ export const ERROR_TEMPLATES = Object.freeze({
         : "음성 합성에 실패했습니다.",
     ttsInvalidAudio: () =>
       "TTS 엔드포인트가 유효한 오디오 데이터를 반환하지 않았습니다.",
+    ttsEmptyText: () => "읽을 선택 텍스트가 없습니다.",
+    ttsTextTooLong: ({ max }) =>
+      `선택한 텍스트가 읽기 제한(최대 ${max}자)을 초과했습니다.`,
   }),
 
   [UI_LOCALES.FR]: Object.freeze({
@@ -452,6 +465,9 @@ export const ERROR_TEMPLATES = Object.freeze({
         : "Échec de la synthèse vocale.",
     ttsInvalidAudio: () =>
       "Le point de terminaison TTS n’a pas renvoyé de données audio valides.",
+    ttsEmptyText: () => "Aucun texte sélectionné à lire.",
+    ttsTextTooLong: ({ max }) =>
+      `Le texte sélectionné dépasse la limite de lecture (${max} caractères max.).`,
   }),
 
   [UI_LOCALES.RU]: Object.freeze({
@@ -540,6 +556,9 @@ export const ERROR_TEMPLATES = Object.freeze({
     ttsFailed: ({ detail }) =>
       detail ? `Ошибка синтеза речи: ${detail}` : "Ошибка синтеза речи.",
     ttsInvalidAudio: () => "Эндпоинт TTS не вернул корректные аудиоданные.",
+    ttsEmptyText: () => "Нет выделенного текста для озвучивания.",
+    ttsTextTooLong: ({ max }) =>
+      `Выделенный текст превышает лимит озвучивания (макс. ${max} символов).`,
   }),
 
   [UI_LOCALES.HI]: Object.freeze({
@@ -622,6 +641,9 @@ export const ERROR_TEMPLATES = Object.freeze({
     ttsFailed: ({ detail }) =>
       detail ? `स्पीच सिंथेसिस विफल रहा: ${detail}` : "स्पीच सिंथेसिस विफल रहा।",
     ttsInvalidAudio: () => "TTS एंडपॉइंट ने मान्य ऑडियो डेटा नहीं लौटाया।",
+    ttsEmptyText: () => "सुनने के लिए कोई चयनित पाठ नहीं है।",
+    ttsTextTooLong: ({ max }) =>
+      `चयनित पाठ वाचन सीमा (अधिकतम ${max} वर्ण) से अधिक है।`,
   }),
 });
 

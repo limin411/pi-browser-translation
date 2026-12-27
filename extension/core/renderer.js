@@ -9,7 +9,12 @@ import {
   getContentMessages,
   matchTargetLangLocale,
 } from "./i18n-runtime.js";
-import { SELECTION_POPOVER_STYLES } from "./selection-popover.js";
+import {
+  appendErrActs,
+  makeEl,
+  removeByClass,
+  SELECTION_POPOVER_STYLES,
+} from "./selection-popover.js";
 
 export const STYLE_ELEMENT_ID = "pi-pure-trans-style";
 const SHADOW_STATE_STYLE_ID = "pi-pure-trans-shadow-state";
@@ -41,50 +46,50 @@ export function injectStyles(doc) {
   return style;
 }
 
-const shadowRootsByDoc = new WeakMap();
-const replaceHostsByDoc = new WeakMap();
-const renderHostByElement = new WeakMap();
-const stashedEntriesByHost = new WeakMap();
-const stashedTextNodeSet = new WeakSet();
-const boundaryByHost = new WeakMap();
+const shadowDocs = new WeakMap();
+const replaceDocs = new WeakMap();
+const hostByEl = new WeakMap();
+const stashByHost = new WeakMap();
+const stashedSet = new WeakSet();
+const boundByHost = new WeakMap();
 
-export function isCjkTargetLang(targetLang) {
-  return /^(?:zh-|ja|ko)/.test(matchTargetLangLocale(targetLang) || "");
-}
+export const isCjkTargetLang = (targetLang) =>
+  /^(?:zh-|ja|ko)/.test(matchTargetLangLocale(targetLang) || "");
 
-function isTranslationActive(doc) {
-  const root = doc?.documentElement;
-  return Boolean(root && !root.classList?.contains?.(HIDDEN_CLASS));
-}
+const isTranslationActive = (doc) =>
+  Boolean(
+    doc?.documentElement &&
+      !doc.documentElement.classList?.contains?.(HIDDEN_CLASS),
+  );
 
 function stashHostDirectText(host) {
   if (!host?.childNodes || typeof host.childNodes.length !== "number") return;
-  const boundary = boundaryByHost.get(host);
-  let entries = stashedEntriesByHost.get(host);
+  const boundary = boundByHost.get(host);
+  let entries = stashByHost.get(host);
   for (const node of Array.from(host.childNodes)) {
     if (boundary && node === boundary) break;
     const val = node?.nodeType === 3 ? node.nodeValue : "";
     if (typeof val !== "string" || !val) continue;
     if (!entries) {
       entries = [];
-      stashedEntriesByHost.set(host, entries);
+      stashByHost.set(host, entries);
     }
     const existing = entries.find((item) => item.node === node);
     if (existing) existing.text = val;
     else entries.push({ node, text: val });
-    stashedTextNodeSet.add(node);
+    stashedSet.add(node);
     node.nodeValue = "";
   }
 }
 
 export function restoreHostDirectText(element) {
   if (!element) return false;
-  const host = renderHostByElement.get(element) ?? element;
-  const entries = stashedEntriesByHost.get(host);
+  const host = hostByEl.get(element) ?? element;
+  const entries = stashByHost.get(host);
   if (!entries?.length) return false;
-  stashedEntriesByHost.delete(host);
+  stashByHost.delete(host);
   for (const { node, text } of entries) {
-    stashedTextNodeSet.delete(node);
+    stashedSet.delete(node);
     if (node.parentNode === host && node.nodeValue === "") {
       node.nodeValue = text;
     }
@@ -92,29 +97,20 @@ export function restoreHostDirectText(element) {
   return true;
 }
 
-function applyHostStash(host, active) {
-  if (active) stashHostDirectText(host);
-  else restoreHostDirectText(host);
-}
+const applyHostStash = (host, active) =>
+  active ? stashHostDirectText(host) : restoreHostDirectText(host);
 
-export function syncHostReplaceText(doc, element) {
-  if (element) {
-    applyHostStash(
-      renderHostByElement.get(element) ?? element,
-      isTranslationActive(doc),
-    );
-  }
-}
+export const syncHostReplaceText = (doc, el) =>
+  el && applyHostStash(hostByEl.get(el) ?? el, isTranslationActive(doc));
 
-export function isStashedTextMutation(node) {
-  return Boolean(node && stashedTextNodeSet.has(node) && node.nodeValue === "");
-}
+export const isStashedTextMutation = (n) =>
+  Boolean(n && stashedSet.has(n) && n.nodeValue === "");
 
 const addReplaceHost = (doc, host) => {
-  let hosts = replaceHostsByDoc.get(doc);
+  let hosts = replaceDocs.get(doc);
   if (!hosts) {
     hosts = new Set();
-    replaceHostsByDoc.set(doc, hosts);
+    replaceDocs.set(doc, hosts);
   }
   hosts.add(host);
   if (isTranslationActive(doc)) stashHostDirectText(host);
@@ -133,7 +129,7 @@ function getShadowStateCss(doc) {
 
 export function syncShadowStyles(doc) {
   if (!doc) return;
-  const set = shadowRootsByDoc.get(doc);
+  const set = shadowDocs.get(doc);
   if (!set || set.size === 0) return;
   const css = getShadowStateCss(doc);
   for (const sr of Array.from(set)) {
@@ -154,7 +150,7 @@ export function syncShadowStyles(doc) {
 export function syncDisplayState(doc) {
   if (!doc) return;
   syncShadowStyles(doc);
-  const hosts = replaceHostsByDoc.get(doc);
+  const hosts = replaceDocs.get(doc);
   if (!hosts?.size) return;
   const active = isTranslationActive(doc);
   for (const host of Array.from(hosts)) {
@@ -180,10 +176,10 @@ export function applyTargetScript(doc, targetLang) {
 
 export function registerShadowRoot(doc, shadowRoot) {
   if (!doc || !shadowRoot) return;
-  let set = shadowRootsByDoc.get(doc);
+  let set = shadowDocs.get(doc);
   if (!set) {
     set = new Set();
-    shadowRootsByDoc.set(doc, set);
+    shadowDocs.set(doc, set);
   }
   set.add(shadowRoot);
   if (
@@ -198,31 +194,27 @@ export function registerShadowRoot(doc, shadowRoot) {
   syncShadowStyles(doc);
 }
 
-function stripTransNodes(el) {
-  for (const child of Array.from(el?.children ?? [])) {
-    if (isTransNode(child)) removeNode(child);
-  }
-}
-
-function clearHostAttrs(el) {
+const stripTransNodes = (el) => {
+  for (const c of Array.from(el?.children ?? []))
+    if (isTransNode(c)) removeNode(c);
+};
+const clearHostAttrs = (el) => {
   stripTransNodes(el);
   el.removeAttribute?.("data-pi-trans-has-node");
   el.style?.removeProperty?.("--pi-orig-lh");
-}
-
-function clearOrigMarks(el) {
-  for (const child of Array.from(el?.children ?? [])) {
-    child?.removeAttribute?.("data-pi-trans-orig");
-  }
-}
+};
+const clearOrigMarks = (el) => {
+  for (const c of Array.from(el?.children ?? []))
+    c?.removeAttribute?.("data-pi-trans-orig");
+};
 
 export function clearElementTranslation(element) {
   if (!element) return;
   restoreHostDirectText(element);
-  const host = renderHostByElement.get(element) ?? element;
-  replaceHostsByDoc.get(element.ownerDocument)?.delete(host);
-  renderHostByElement.delete(element);
-  boundaryByHost.delete(element);
+  const host = hostByEl.get(element) ?? element;
+  replaceDocs.get(element.ownerDocument)?.delete(host);
+  hostByEl.delete(element);
+  boundByHost.delete(element);
   clearOrigMarks(element);
   clearHostAttrs(host);
   if (host !== element) clearHostAttrs(element);
@@ -289,9 +281,7 @@ function findSingleInlineWrapper(el, getCS, view) {
 const INLINE_TAG_RE = /<\/?[icv]\d+\s*\/?>/g;
 const INLINE_TOKEN_RE = /<(i|c)(\d+)>|<\/(i|c)(\d+)>|<v(\d+)\s*\/?>/g;
 
-function stripInlineTags(text) {
-  return String(text).replace(INLINE_TAG_RE, "");
-}
+const stripInlineTags = (text) => String(text).replace(INLINE_TAG_RE, "");
 
 function cloneInlineNode(node, deep) {
   const clone = node.cloneNode(deep);
@@ -388,7 +378,7 @@ export function renderTranslation(
     options.getComputedStyle ??
     defaultView?.getComputedStyle ??
     globalThis.getComputedStyle;
-  const prevHost = renderHostByElement.get(element);
+  const prevHost = hostByEl.get(element);
   restoreHostDirectText(element);
   if (prevHost && prevHost !== element) stripTransNodes(prevHost);
   stripTransNodes(element);
@@ -402,7 +392,7 @@ export function renderTranslation(
 
   if (prevHost && prevHost !== renderHost) {
     clearHostAttrs(prevHost);
-    replaceHostsByDoc.get(doc)?.delete(prevHost);
+    replaceDocs.get(doc)?.delete(prevHost);
   }
   const hs =
     renderHost !== element
@@ -436,7 +426,7 @@ export function renderTranslation(
   populateTransSpan(doc, span, translated, slots);
 
   if (boundary && typeof element.insertBefore === "function") {
-    renderHostByElement.delete(element);
+    hostByEl.delete(element);
     clearOrigMarks(element);
     for (const child of Array.from(element.childNodes ?? [])) {
       if (child === boundary) break;
@@ -447,31 +437,26 @@ export function renderTranslation(
     element.insertBefore(span, boundary);
     markDone();
     element.removeAttribute?.("data-pi-trans-has-node");
-    boundaryByHost.set(element, boundary);
+    boundByHost.set(element, boundary);
     addReplaceHost(doc, element);
     return span;
   }
-  boundaryByHost.delete(element);
+  boundByHost.delete(element);
   clearOrigMarks(element);
   renderHost.appendChild(span);
   markDone();
   renderHost.setAttribute("data-pi-trans-has-node", "1");
-  renderHostByElement.set(element, renderHost);
+  hostByEl.set(element, renderHost);
   addReplaceHost(doc, renderHost);
   return span;
 }
 
-export function clearErrorBanner(doc) {
-  if (!doc) return;
-  const list = doc.querySelectorAll?.(`.${ERROR_BANNER_CLASS}`);
-  if (list) for (const b of Array.from(list)) removeNode(b);
-  else removeNode(doc.querySelector?.(`.${ERROR_BANNER_CLASS}`));
-}
+export const clearErrorBanner = (doc) =>
+  doc && removeByClass(doc, ERROR_BANNER_CLASS);
 
 export function showErrorBanner(doc, payload, actions = {}) {
   if (!doc) return null;
   clearErrorBanner(doc);
-
   const isStr = typeof payload === "string";
   const copy = getContentMessages(
     actions?.locale ??
@@ -479,46 +464,39 @@ export function showErrorBanner(doc, payload, actions = {}) {
       DEFAULT_UI_LOCALE,
   );
   const code = !isStr && typeof payload?.code === "string" ? payload.code : "";
-  const message = isStr
+  const msg = isStr
     ? payload
     : String(payload?.error ?? payload?.message ?? copy.errorDefaultMessage);
-  const mk = (tag, cls, text) => {
-    const n = doc.createElement(tag);
-    if (cls) n.className = cls;
-    if (text !== undefined) n.textContent = text;
-    return n;
-  };
-
-  const st =
-    !isStr && payload?.fatal === true
-      ? copy.errorBannerTitleFatal
-      : copy.errorBannerTitleTransient;
-  const banner = mk("div", ERROR_BANNER_CLASS);
+  const banner = makeEl(doc, "div", ERROR_BANNER_CLASS);
   banner.setAttribute("translate", "no");
   banner.setAttribute("role", "alert");
-  banner.appendChild(mk("p", "pi-trans-error-title", st));
-  banner.appendChild(mk("p", "pi-trans-error-message", message));
-  if (code) banner.appendChild(mk("span", "pi-trans-error-code", code));
-
-  const actionsEl = mk("div", "pi-trans-error-actions");
-  const addBtn = (lbl, fn) => {
-    const b = mk("button", "", lbl);
-    b.setAttribute("type", "button");
-    b.addEventListener("click", fn);
-    actionsEl.appendChild(b);
-  };
-  addBtn(copy.errorBannerOpenSettings, () => {
-    try {
-      actions.onOpenOptions?.()?.catch?.(() => {});
-    } catch {}
-  });
-  addBtn(copy.errorBannerClose, () => {
-    clearErrorBanner(doc);
-    try {
-      actions.onDismiss?.();
-    } catch {}
-  });
-  banner.appendChild(actionsEl);
+  banner.appendChild(
+    makeEl(
+      doc,
+      "p",
+      "pi-trans-error-title",
+      !isStr && payload?.fatal === true
+        ? copy.errorBannerTitleFatal
+        : copy.errorBannerTitleTransient,
+    ),
+  );
+  banner.appendChild(makeEl(doc, "p", "pi-trans-error-message", msg));
+  if (code)
+    banner.appendChild(makeEl(doc, "span", "pi-trans-error-code", code));
+  appendErrActs(
+    doc,
+    banner,
+    copy,
+    actions,
+    () => {
+      clearErrorBanner(doc);
+      try {
+        actions.onDismiss?.();
+      } catch {}
+    },
+    "pi-trans-error-actions",
+    true,
+  );
   (doc.body || doc.documentElement)?.appendChild(banner);
   return banner;
 }

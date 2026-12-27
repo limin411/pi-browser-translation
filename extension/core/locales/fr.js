@@ -9,6 +9,7 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
   navAriaLabel: "Sections des paramètres",
   navAi: "Modèle",
   navPreferences: "Préférences",
+  navTts: "Lecture audio",
   navUsage: "Utilisation",
   navGuide: "Guide & vie privée",
 
@@ -251,11 +252,12 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
   selectionModeStudyTitle: "Mode étude",
   selectionModeStudyDesc:
     "Ajoute phonétique, formation, usage, exemple ou structure et expressions clés si utile ; les mots et phrases simples restent épurés.",
-  ttsSectionLabel: "Lecture audio (TTS)",
-  ttsSectionAside: "Compatible /v1/audio/speech",
-  ttsEnableLabel: "Activer la voix multiplateforme",
+  ttsCardTitle: "Lecture audio (TTS)",
+  ttsCardDesc:
+    "Action indépendante « Lire la sélection » dans le menu contextuel, compatible avec tout service OpenAI /v1/audio/speech.",
+  ttsEnableLabel: "Activer la lecture au clic droit",
   ttsEnableDesc:
-    "Utilise tout serveur cloud ou local compatible OpenAI /v1/audio/speech (aucune voix système).",
+    "Ajoute « Lire la sélection » au menu contextuel de sélection via un serveur cloud ou local compatible OpenAI /v1/audio/speech (aucune voix système).",
   ttsFillFromAiBtn: "Copier l’URL et la clé actuelles",
   ttsBaseUrlLabel: "Base URL TTS",
   ttsBaseUrlPlaceholder:
@@ -276,6 +278,9 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
   ttsPlaybackFailed: (err) => `Échec de lecture : ${err}`,
   ttsApiKeyShowLabel: "Afficher la clé API TTS",
   ttsApiKeyHideLabel: "Masquer la clé API TTS",
+  saveTtsBtn: "Enregistrer la lecture",
+  ttsSaveFailed: (err) => `Échec de l’enregistrement : ${err}`,
+  ttsSaved: "Paramètres de lecture enregistrés",
   savePrefsBtn: "Enregistrer les préférences",
   prefsSaveFailed: (err) => `Échec de l’enregistrement : ${err}`,
   prefsSaved: "Préférences enregistrées",
@@ -314,7 +319,7 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
 
   guideCardTitle: "Menu contextuel",
   guideCardDesc:
-    "Aucun raccourci global : clic droit sur la page « Traduire / Original », sur une sélection « Traduire la sélection ».",
+    "Aucun raccourci global : clic droit sur la page « Traduire / Original », sur une sélection « Traduire la sélection », et « Lire la sélection » si activé.",
   guideStep1Prefix:
     "Faites un clic droit sur n’importe quelle page et sélectionnez ",
   guideMenuItem: "Traduire / Original",

@@ -9,6 +9,7 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
   navAriaLabel: "Settings sections",
   navAi: "Model",
   navPreferences: "Preferences",
+  navTts: "Read Aloud",
   navUsage: "Usage",
   navGuide: "Guide & Privacy",
 
@@ -245,11 +246,12 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
   selectionModeStudyTitle: "Study Mode",
   selectionModeStudyDesc:
     "Adds phonetic, word-part, usage, example, or sentence structure and key-term notes only when helpful; simple words and sentences stay minimal.",
-  ttsSectionLabel: "Read Aloud (TTS)",
-  ttsSectionAside: "/v1/audio/speech compatible",
-  ttsEnableLabel: "Enable cross-platform voice",
+  ttsCardTitle: "Read Aloud (TTS)",
+  ttsCardDesc:
+    "Standalone “Read Aloud Selection” context menu action compatible with any OpenAI /v1/audio/speech endpoint.",
+  ttsEnableLabel: "Enable right-click Read Aloud",
   ttsEnableDesc:
-    "Uses any OpenAI /v1/audio/speech cloud or localhost server (never OS or browser voices).",
+    "Adds “Read Aloud Selection” to the text-selection context menu using any OpenAI /v1/audio/speech cloud or local server (never OS or browser voices).",
   ttsFillFromAiBtn: "Fill from current model",
   ttsBaseUrlLabel: "TTS Base URL",
   ttsBaseUrlPlaceholder:
@@ -270,6 +272,9 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
   ttsPlaybackFailed: (err) => `Playback failed: ${err}`,
   ttsApiKeyShowLabel: "Show TTS API Key",
   ttsApiKeyHideLabel: "Hide TTS API Key",
+  saveTtsBtn: "Save Read Aloud Settings",
+  ttsSaveFailed: (err) => `Save failed: ${err}`,
+  ttsSaved: "Read Aloud settings saved",
   savePrefsBtn: "Save Preferences",
   prefsSaveFailed: (err) => `Save failed: ${err}`,
   prefsSaved: "Preferences saved",
@@ -307,7 +312,7 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
 
   guideCardTitle: "Context Menu Usage",
   guideCardDesc:
-    "No global shortcuts: blank/link right-click shows “Translate / Original”; selecting text shows “Translate Selection”.",
+    "No global shortcuts: blank/link right-click shows “Translate / Original”; selecting text shows “Translate Selection”, plus “Read Aloud Selection” when enabled.",
   guideStep1Prefix: "Right-click any webpage and select ",
   guideMenuItem: "Translate / Original",
   guideStep1Suffix: ".",

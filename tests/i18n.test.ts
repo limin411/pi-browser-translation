@@ -89,9 +89,11 @@ describe("8-language full-stack i18n offline tests", () => {
           provider: "deepseek",
           label: "deepseek/deepseek-chat",
           detail: "401",
+          max: 2000,
         });
         expect(typeof rendered).toBe("string");
         expect(rendered.trim().length).toBeGreaterThan(0);
+        expect(rendered).not.toContain("undefined");
       }
 
       expect(Object.keys(content).sort()).toEqual(baseContentKeys);
@@ -111,6 +113,15 @@ describe("8-language full-stack i18n offline tests", () => {
       }
 
       expect(Object.keys(chromeUi).sort()).toEqual(baseChromeUiKeys);
+      expect(typeof chromeUi.contextMenuSpeakSelection).toBe("string");
+      expect(chromeUi.contextMenuSpeakSelection.trim().length).toBeGreaterThan(
+        0,
+      );
+      if (["en", "ko", "fr", "ru", "hi"].includes(locale)) {
+        expect(/[\u4e00-\u9fff]/.test(chromeUi.contextMenuSpeakSelection)).toBe(
+          false,
+        );
+      }
       expect(opts.guideMenuItem).toBe(chromeUi.contextMenuToggle);
       expect(opts.guideMockItem).toBe(chromeUi.contextMenuToggle);
 
@@ -267,6 +278,38 @@ describe("8-language full-stack i18n offline tests", () => {
     expect(bgMock.calls.actionTitles.at(-1)).toBe(
       "Pi Browser Translation — Ouvrir les paramètres",
     );
+
+    // Enabling TTS includes SPEAK_SELECTION and updates its title on locale switch.
+    await bgMock.adapter.storage.set({ ttsEnabled: true });
+    await waitFor(
+      () =>
+        bgMock.calls.menuSetups.length >= 2 &&
+        bgMock.calls.menuSetups.at(-1).length === 3,
+    );
+    expect(bgMock.calls.menuSetups.at(-1)[2]).toEqual({
+      id: CONTEXT_MENU_IDS.SPEAK_SELECTION,
+      title: "Lire la sélection",
+      contexts: ["selection"],
+    });
+    const updatesBeforeRu = bgMock.calls.menuUpdates.length;
+    await bgMock.adapter.storage.set({ targetLang: "Russian" });
+    await waitFor(() => bgMock.calls.menuUpdates.length >= updatesBeforeRu + 3);
+    expect(bgMock.calls.menuUpdates.slice(-3)).toEqual([
+      {
+        id: CONTEXT_MENU_IDS.TOGGLE,
+        title: "Перевести / Оригинал",
+      },
+      {
+        id: CONTEXT_MENU_IDS.TRANSLATE_SELECTION,
+        title: "Перевести выделенный текст",
+      },
+      {
+        id: CONTEXT_MENU_IDS.SPEAK_SELECTION,
+        title: "Озвучить выделенный текст",
+      },
+    ]);
+    await bgMock.adapter.storage.set({ targetLang: "French" });
+    await waitFor(() => bgMock.calls.menuUpdates.length >= updatesBeforeRu + 6);
 
     const frErr = await bgMock.listeners.message[0]({
       type: MESSAGE_TYPES.TRANSLATE_BATCH,

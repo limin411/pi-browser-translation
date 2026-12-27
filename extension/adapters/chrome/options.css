@@ -103,7 +103,7 @@ input {
 
 /* ===== Centered Single-Column Shell ===== */
 .page-shell {
-  max-width: 680px;
+  max-width: 720px;
   margin: 0 auto;
   padding: 36px 20px 72px;
   display: flex;
@@ -224,7 +224,7 @@ input {
 /* ===== Segmented Pill Navigation ===== */
 .segmented-nav {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
   border-radius: var(--radius-lg);
@@ -236,15 +236,15 @@ input {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 6px;
   min-width: 0;
   height: 34px;
-  padding: 0 12px;
+  padding: 0 10px;
   border: none;
   border-radius: 8px;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 550;
   cursor: pointer;
   white-space: nowrap;
@@ -1727,6 +1727,10 @@ input {
   .segmented-nav,
   .usage-summary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .segmented-nav .seg-tab:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 
   .mode-grid,

@@ -3,6 +3,7 @@ import { normalizeCustomThinkingMode } from "../protocol.js";
 export const SECTION_KEYS = Object.freeze([
   "ai",
   "preferences",
+  "tts",
   "usage",
   "guide",
 ]);
@@ -159,11 +160,13 @@ export function collectOptionsDom(doc) {
     "section",
     shell,
   );
+  const ttsSection = ensureElement(doc, "tts-section", "section", shell);
   const usageSection = ensureElement(doc, "usage-section", "section", shell);
   const guideSection = ensureElement(doc, "guide-section", "section", shell);
   const sectionElements = {
     ai: aiSection,
     preferences: prefsSection,
+    tts: ttsSection,
     usage: usageSection,
     guide: guideSection,
   };
@@ -319,13 +322,13 @@ export function collectOptionsDom(doc) {
     doc,
     "tts-enabled-input",
     "input",
-    prefsSection,
+    ttsSection,
     (el) => {
       el.setAttribute("type", "checkbox");
       el.checked = false;
     },
   );
-  const ttsPanel = ensureElement(doc, "tts-panel", "div", prefsSection);
+  const ttsPanel = ensureElement(doc, "tts-panel", "div", ttsSection);
   const ttsFillFromAiBtn = findById(doc, "tts-fill-from-ai-btn");
   const ttsBaseUrlInput = ensureElement(
     doc,
@@ -367,6 +370,17 @@ export function collectOptionsDom(doc) {
   const ttsError = ensureElement(doc, "tts-error", "div", ttsPanel);
   const ttsTestBtn = findById(doc, "tts-test-btn");
   const ttsTestResult = findById(doc, "tts-test-result");
+  const ttsStatus = ensureElement(doc, "tts-status", "div", ttsSection);
+  const saveTtsBtn = ensureElement(
+    doc,
+    "save-tts-btn",
+    "button",
+    ttsSection,
+    (el) => {
+      el.setAttribute("type", "button");
+      el.textContent = "保存朗读设置";
+    },
+  );
   const savePrefsBtn = ensureElement(
     doc,
     "save-prefs-btn",
@@ -444,6 +458,8 @@ export function collectOptionsDom(doc) {
     ttsError,
     ttsTestBtn,
     ttsTestResult,
+    ttsStatus,
+    saveTtsBtn,
     savePrefsBtn,
     prefsStatus,
     cacheStatsMeta,

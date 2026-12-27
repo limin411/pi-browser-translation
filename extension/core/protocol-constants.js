@@ -16,7 +16,6 @@ export function normalizeSelectionMode(raw) {
 export const DEFAULT_CONTENT_PREFS = Object.freeze({
   targetLang: DEFAULT_TARGET_LANG,
   selectionMode: DEFAULT_SELECTION_MODE,
-  ttsEnabled: false,
 });
 
 export const CONTENT_MESSAGE_TYPES = Object.freeze({
@@ -24,6 +23,7 @@ export const CONTENT_MESSAGE_TYPES = Object.freeze({
   TRANSLATE_SELECTION: "TRANSLATE_SELECTION",
   TRANSLATE_SELECTION_STUDY: "TRANSLATE_SELECTION_STUDY",
   TRANSLATE_BATCH: "TRANSLATE_BATCH",
+  SPEAK_SELECTION: "SPEAK_SELECTION",
   SPEAK_TEXT: "SPEAK_TEXT",
   CACHE_LOOKUP: "CACHE_LOOKUP",
   OPEN_OPTIONS: "OPEN_OPTIONS",
@@ -54,7 +54,7 @@ export const FATAL_ERROR_CODES = Object.freeze(
 
 export const MAX_STUDY_SELECTION_CHARS = 280;
 export const MAX_STUDY_CONTEXT_CHARS = 320;
-export const MAX_TTS_TEXT_CHARS = 400;
+export const MAX_TTS_TEXT_CHARS = 2000;
 
 export function isStudySelectionCandidate(rawText) {
   const t = typeof rawText === "string" ? rawText.trim() : "";
@@ -88,6 +88,5 @@ export function normalizeContentPrefs(rawConfig) {
   return {
     targetLang,
     selectionMode: normalizeSelectionMode(raw.selectionMode),
-    ttsEnabled: Boolean(raw.ttsEnabled),
   };
 }

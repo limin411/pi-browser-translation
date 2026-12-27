@@ -9,6 +9,7 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
   navAriaLabel: "सेटिंग्स अनुभाग",
   navAi: "मॉडल",
   navPreferences: "प्राथमिकताएँ",
+  navTts: "पाठ वाचन",
   navUsage: "उपयोग",
   navGuide: "गाइड और गोपनीयता",
 
@@ -242,11 +243,12 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
   selectionModeStudyTitle: "अध्ययन मोड",
   selectionModeStudyDesc:
     "आवश्यक होने पर शब्दों, वाक्यांशों और एकल वाक्यों के लिए उच्चारण, संरचना, मुख्य पद या उदाहरण जोड़ता है; सरल शब्द व वाक्य संक्षिप्त रहते हैं।",
-  ttsSectionLabel: "पाठ वाचन (TTS)",
-  ttsSectionAside: "/v1/audio/speech संगत",
-  ttsEnableLabel: "क्रॉस-प्लेटफ़ॉर्म आवाज़ सक्षम करें",
+  ttsCardTitle: "पाठ वाचन (TTS)",
+  ttsCardDesc:
+    "संदर्भ मेनू में अलग “चयनित पाठ सुनें” विकल्प, जो किसी भी OpenAI /v1/audio/speech सेवा के संगत है।",
+  ttsEnableLabel: "राइट-क्लिक पाठ वाचन सक्षम करें",
   ttsEnableDesc:
-    "किसी भी OpenAI /v1/audio/speech क्लाउड या लोकल सर्वर का उपयोग करता है (OS या ब्राउज़र आवाज़ नहीं)।",
+    "सक्षम होने पर चयन मेनू में “चयनित पाठ सुनें” जुड़ता है और किसी भी OpenAI /v1/audio/speech क्लाउड या लोकल सर्वर का उपयोग करता है (OS या ब्राउज़र आवाज़ नहीं)।",
   ttsFillFromAiBtn: "वर्तमान मॉडल का पता व कुंजी भरें",
   ttsBaseUrlLabel: "TTS Base URL",
   ttsBaseUrlPlaceholder:
@@ -267,6 +269,9 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
   ttsPlaybackFailed: (err) => `प्लेबैक विफल: ${err}`,
   ttsApiKeyShowLabel: "TTS API Key दिखाएँ",
   ttsApiKeyHideLabel: "TTS API Key छिपाएँ",
+  saveTtsBtn: "पाठ वाचन सहेजें",
+  ttsSaveFailed: (err) => `सहेजने में विफल: ${err}`,
+  ttsSaved: "पाठ वाचन सेटिंग्स सहेजी गईं",
   savePrefsBtn: "प्राथमिकताएँ सहेजें",
   prefsSaveFailed: (err) => `सहेजने में विफल: ${err}`,
   prefsSaved: "प्राथमिकताएँ सहेजी गईं",
@@ -304,7 +309,7 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
 
   guideCardTitle: "संदर्भ मेनू उपयोग",
   guideCardDesc:
-    "कोई वैश्विक शॉर्टकट नहीं: पृष्ठ पर “अनुवाद / मूल”, चयन पर केवल “चयनित पाठ का अनुवाद करें” दिखता है।",
+    "कोई वैश्विक शॉर्टकट नहीं: पृष्ठ पर “अनुवाद / मूल”, चयन पर “चयनित पाठ का अनुवाद करें” और सक्षम होने पर “चयनित पाठ सुनें” दिखता है।",
   guideStep1Prefix: "किसी भी वेबपेज पर राइट-क्लिक करें और चुनें ",
   guideMenuItem: "अनुवाद / मूल",
   guideStep1Suffix: "।",

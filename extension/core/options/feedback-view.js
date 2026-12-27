@@ -225,6 +225,7 @@ export function renderFeedbackStatesView({
   lastTargetLangError,
   lastTtsError,
   lastTtsTestResult,
+  lastTtsStatus,
   lastPrefsStatus,
   lastCacheStatus,
   lastUsageStatus,
@@ -346,21 +347,31 @@ export function renderFeedbackStatesView({
     }
   }
 
+  if (dom.ttsStatus) {
+    if (!lastTtsStatus) {
+      dom.ttsStatus.textContent = "";
+      setTone(dom.ttsStatus, "");
+    } else if (lastTtsStatus.kind === "saved") {
+      setTone(dom.ttsStatus, "ok");
+      dom.ttsStatus.textContent = dict.ttsSaved;
+    } else if (lastTtsStatus.kind === "invalid") {
+      const check = validateTtsConfig(lastTtsStatus.draft, {
+        locale,
+        requireEnabled: true,
+      });
+      setTone(dom.ttsStatus, "error");
+      dom.ttsStatus.textContent = dict.ttsSaveFailed(
+        check.ok ? "" : check.error,
+      );
+    }
+  }
+
   if (!lastPrefsStatus) {
     dom.prefsStatus.textContent = "";
     setTone(dom.prefsStatus, "");
   } else if (lastPrefsStatus.kind === "saved") {
     setTone(dom.prefsStatus, "ok");
     dom.prefsStatus.textContent = dict.prefsSaved;
-  } else if (lastPrefsStatus.kind === "ttsInvalid") {
-    const check = validateTtsConfig(lastPrefsStatus.draft, {
-      locale,
-      requireEnabled: true,
-    });
-    setTone(dom.prefsStatus, "error");
-    dom.prefsStatus.textContent = dict.prefsSaveFailed(
-      check.ok ? "" : check.error,
-    );
   } else if (lastPrefsStatus.kind === "failed") {
     const check = validateTargetLang(lastPrefsStatus.rawValue, {
       locale,

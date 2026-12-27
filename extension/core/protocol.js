@@ -75,7 +75,7 @@ export const DEFAULT_CACHE_CAPACITY = 2000;
 export const DEFAULT_PERSISTENT_CACHE_CAPACITY = 5000;
 export const DEFAULT_TTS_CACHE_CAPACITY = 150;
 export const DEFAULT_TTS_MEMORY_CAPACITY = 50;
-export const DEFAULT_TTS_TIMEOUT_MS = 20_000;
+export const DEFAULT_TTS_TIMEOUT_MS = 30_000;
 export const MAX_TTS_AUDIO_BYTES = 5 * 1024 * 1024;
 
 export const DEFAULT_TTS_CONFIG = Object.freeze({

@@ -1,24 +1,80 @@
-import { playBase64Audio, unlockAudioContext } from "./audio-player.js";
 import { extractBlockText, extractCleanText } from "./dom-extractor.js";
 import { DEFAULT_UI_LOCALE, getContentMessages } from "./i18n-runtime.js";
-import {
-  MAX_STUDY_CONTEXT_CHARS,
-  MAX_TTS_TEXT_CHARS,
-} from "./protocol-constants.js";
+import { MAX_STUDY_CONTEXT_CHARS } from "./protocol-constants.js";
 
 export const SELECTION_POPOVER_CLASS = "pi-trans-selection-popover";
-export const SELECTION_POPOVER_STYLES = `.pi-trans-selection-popover{position:fixed;z-index:2147483647;width:min(380px,calc(100vw - 24px));padding:12px 14px;border-radius:10px;border:1px solid #0f172a24;background:#fff;color:#0f172a;box-shadow:0 12px 32px #0f172a2e;font:13px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-align:left;letter-spacing:normal;box-sizing:border-box;& .pi-sel-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font:700 12px/1.4 inherit;color:#334155}& .pi-sel-meta{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;margin:0 0 4px}& .pi-sel-term{font-size:13.5px;font-weight:700}& .pi-sel-phon{font-size:12px;color:#64748b}& .pi-sel-pos,.pi-sel-k{padding:0 6px;border-radius:4px;font-size:11px;font-weight:600}& .pi-sel-pos{background:#eff6ff;color:#1d4ed8}& .pi-sel-body{max-height:240px;overflow-y:auto;white-space:pre-wrap;word-break:break-word;margin:0 0 8px;&.is-muted{color:#64748b}&.is-error{color:#7f1d1d}}& .pi-sel-study{max-height:220px;overflow-y:auto;margin:0 0 8px;padding-top:8px;border-top:1px solid #0f172a14;display:flex;flex-direction:column;gap:6px}& .pi-sel-sec{display:flex;gap:8px;align-items:baseline;font-size:12.5px;line-height:1.5}& .pi-sel-k{flex-shrink:0;padding:1px 6px;background:#f1f5f9;color:#475569}& .pi-sel-v{flex:1;min-width:0;color:#334155;white-space:pre-wrap;word-break:break-word}& .pi-sel-code{display:inline-block;margin-bottom:8px;padding:1px 6px;border-radius:4px;background:#b91c1c1f;color:#7f1d1d;font:11px ui-monospace,SFMono-Regular,Menlo,monospace}& .pi-sel-tts-err{margin:0 0 8px;font-size:11.5px;line-height:1.45;color:#7f1d1d;word-break:break-word}& .pi-sel-actions{display:flex;gap:8px;justify-content:flex-end}& button{padding:4px 10px;border-radius:6px;border:1px solid #0f172a29;background:#f8fafc;color:#0f172a;font:12px inherit;cursor:pointer}& .pi-sel-speak[aria-pressed=true]{background:#eff6ff;border-color:#93c5fd;color:#1d4ed8}}`;
+export const SPEECH_BAR_CLASS = "pi-trans-speech-bar";
+export const SELECTION_POPOVER_STYLES = `.pi-trans-selection-popover,.pi-trans-speech-bar{position:fixed;z-index:2147483647;padding:12px 14px;border-radius:10px;border:1px solid #0f172a24;background:#fff;color:#0f172a;box-shadow:0 12px 32px #0f172a2e;font:13px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-align:left;letter-spacing:normal;box-sizing:border-box;& .pi-sel-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font:700 12px/1.4 inherit;color:#334155}& .pi-sel-body{max-height:240px;overflow-y:auto;white-space:pre-wrap;word-break:break-word;margin:0 0 8px;&.is-muted{color:#64748b}&.is-error{color:#7f1d1d}}& .pi-sel-code{display:inline-block;margin-bottom:8px;padding:1px 6px;border-radius:4px;background:#b91c1c1f;color:#7f1d1d;font:11px ui-monospace,SFMono-Regular,Menlo,monospace}& .pi-sel-actions{display:flex;gap:8px;justify-content:flex-end}& button{padding:4px 10px;border-radius:6px;border:1px solid #0f172a29;background:#f8fafc;color:#0f172a;font:12px inherit;cursor:pointer}}.pi-trans-selection-popover{width:min(380px,calc(100vw - 24px));& .pi-sel-meta{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;margin:0 0 4px}& .pi-sel-term{font-size:13.5px;font-weight:700}& .pi-sel-phon{font-size:12px;color:#64748b}& .pi-sel-pos,.pi-sel-k{padding:0 6px;border-radius:4px;font-size:11px;font-weight:600}& .pi-sel-pos{background:#eff6ff;color:#1d4ed8}& .pi-sel-study{max-height:220px;overflow-y:auto;margin:0 0 8px;padding-top:8px;border-top:1px solid #0f172a14;display:flex;flex-direction:column;gap:6px}& .pi-sel-sec{display:flex;gap:8px;align-items:baseline;font-size:12.5px;line-height:1.5}& .pi-sel-k{flex-shrink:0;padding:1px 6px;background:#f1f5f9;color:#475569}& .pi-sel-v{flex:1;min-width:0;color:#334155;white-space:pre-wrap;word-break:break-word}}.pi-trans-speech-bar{bottom:16px;right:16px;max-width:min(360px,calc(100vw - 24px));&.is-row{display:flex;align-items:center;gap:10px;padding:8px 12px}&.is-error{border-color:#b91c1c59;background:#fef2f2;color:#7f1d1d}& .pi-tts-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;background:#94a3b8;&.is-playing{background:#2563eb}}& .pi-tts-msg{font-weight:500;white-space:nowrap}}`;
 
 const OWN_SEL =
-  ".pi-trans-node,.pi-trans-error-banner,.pi-trans-selection-popover,#pi-pure-trans-style";
+  ".pi-trans-node,.pi-trans-error-banner,.pi-trans-selection-popover,.pi-trans-speech-bar,#pi-pure-trans-style";
 const CTX_TAG_RE =
   /^(?:P|LI|H[1-6]|BLOCKQUOTE|DD|DT|SUMMARY|FIGCAPTION|CAPTION|LEGEND|TD|TH|DIV|ARTICLE|SECTION|MAIN|ASIDE)$/;
 const ABBR_RE = /(?:^|[\s(])(?:e\.g|i\.e|mr|mrs|ms|dr|vs|etc)$/i;
 const CLOSE_Q_RE = /["'”’)\]]/;
 
 const cleanupByDoc = new WeakMap();
+const speechCleanupByDoc = new WeakMap();
 const removeEl = (n) =>
   n?.remove ? n.remove() : n?.parentNode?.removeChild?.(n);
+export const makeEl = (doc, tag, cls, txt) => {
+  const n = doc.createElement(tag);
+  if (cls) n.className = cls;
+  if (txt !== undefined) n.textContent = txt;
+  return n;
+};
+export const addBtn = (doc, p, lbl, fn, cls) => {
+  const b = makeEl(doc, "button", cls, lbl);
+  b.setAttribute("type", "button");
+  b.addEventListener("click", fn);
+  p.appendChild(b);
+  return b;
+};
+export const removeByClass = (doc, cls) => {
+  const q = `.${cls}`;
+  const list = doc.querySelectorAll?.(q);
+  if (list) for (const el of Array.from(list)) removeEl(el);
+  else removeEl(doc.querySelector?.(q));
+};
+const clearUi = (doc, map, cls) => {
+  if (!doc) return;
+  const fn = map.get(doc);
+  if (fn) {
+    map.delete(doc);
+    fn();
+  }
+  removeByClass(doc, cls);
+};
+const initCard = (doc, cls, role, label) => {
+  const el = makeEl(doc, "div", cls);
+  el.setAttribute("translate", "no");
+  el.setAttribute("role", role);
+  el.setAttribute("aria-label", label);
+  return el;
+};
+export const appendErrActs = (
+  doc,
+  box,
+  copy,
+  actions,
+  close,
+  cls = "pi-sel-actions",
+  alwaysOpen = false,
+) => {
+  const acts = makeEl(doc, "div", cls);
+  if (alwaysOpen || typeof actions.onOpenOptions === "function")
+    addBtn(doc, acts, copy.errorBannerOpenSettings, () =>
+      safeOpen(actions.onOpenOptions),
+    );
+  addBtn(doc, acts, copy.errorBannerClose, close);
+  box.appendChild(acts);
+  return acts;
+};
+const safeOpen = (fn) => {
+  try {
+    fn()?.catch?.(() => {});
+  } catch {}
+};
 
 const isSentEnd = (s, i) => {
   const ch = s[i];
@@ -138,17 +194,70 @@ function positionPopover(doc, el, rect) {
   st.setProperty("top", `${Math.round(top)}px`);
 }
 
-export function clearSelectionPopover(doc) {
-  if (!doc) return;
-  const fn = cleanupByDoc.get(doc);
-  if (fn) {
-    cleanupByDoc.delete(doc);
-    fn();
+export const clearSelectionPopover = (doc) =>
+  clearUi(doc, cleanupByDoc, SELECTION_POPOVER_CLASS);
+
+export const clearSpeechBar = (doc) =>
+  clearUi(doc, speechCleanupByDoc, SPEECH_BAR_CLASS);
+
+export function showSpeechBar(doc, payload, actions = {}) {
+  if (!doc?.createElement) return null;
+  clearSpeechBar(doc);
+  const copy = getContentMessages(actions.locale ?? DEFAULT_UI_LOCALE);
+  const st = payload?.status || "loading";
+  const isErr = st === "error";
+  const bar = initCard(
+    doc,
+    isErr ? `${SPEECH_BAR_CLASS} is-error` : `${SPEECH_BAR_CLASS} is-row`,
+    isErr ? "alert" : "status",
+    copy.selSpeakTitle,
+  );
+  const close = (stop) => {
+    clearSpeechBar(doc);
+    if (stop) actions.onStop?.();
+    actions.onDismiss?.();
+  };
+  if (isErr) {
+    bar.appendChild(makeEl(doc, "div", "pi-sel-head", copy.selSpeakTitle));
+    bar.appendChild(
+      makeEl(
+        doc,
+        "div",
+        "pi-sel-body is-error",
+        String(payload?.text ?? "") || copy.errorDefaultMessage,
+      ),
+    );
+    if (typeof payload?.code === "string" && payload.code)
+      bar.appendChild(makeEl(doc, "span", "pi-sel-code", payload.code));
+    appendErrActs(doc, bar, copy, actions, () => close(false));
+  } else {
+    const p = st === "playing";
+    bar.appendChild(
+      makeEl(doc, "span", p ? "pi-tts-dot is-playing" : "pi-tts-dot"),
+    );
+    bar.appendChild(
+      makeEl(
+        doc,
+        "span",
+        "pi-tts-msg",
+        p ? copy.selSpeakPlaying : copy.selSpeakLoading,
+      ),
+    );
+    addBtn(
+      doc,
+      bar,
+      copy.selStop,
+      () => close(true),
+      "pi-tts-stop",
+    ).setAttribute("aria-busy", p ? "false" : "true");
   }
-  const q = `.${SELECTION_POPOVER_CLASS}`;
-  const list = doc.querySelectorAll?.(q);
-  if (list) for (const el of Array.from(list)) removeEl(el);
-  else removeEl(doc.querySelector?.(q));
+  (doc.body || doc.documentElement)?.appendChild(bar);
+  const onKey = (e) => e?.key === "Escape" && close(!isErr);
+  doc.addEventListener?.("keydown", onKey);
+  speechCleanupByDoc.set(doc, () =>
+    doc.removeEventListener?.("keydown", onKey),
+  );
+  return bar;
 }
 
 export function captureSelectionRect(doc) {
@@ -185,16 +294,13 @@ export function showSelectionPopover(doc, payload, actions = {}) {
   const secs = Array.isArray(study?.sections)
     ? study.sections.filter((s) => s?.label && s?.text)
     : [];
-  const mk = (tag, cls, txt) => {
-    const n = doc.createElement(tag);
-    if (cls) n.className = cls;
-    if (txt !== undefined) n.textContent = txt;
-    return n;
-  };
-  const pop = mk("div", SELECTION_POPOVER_CLASS);
-  pop.setAttribute("translate", "no");
-  pop.setAttribute("role", status === "error" ? "alert" : "dialog");
-  pop.setAttribute("aria-label", copy.selTitle);
+  const mk = (tag, cls, txt) => makeEl(doc, tag, cls, txt);
+  const pop = initCard(
+    doc,
+    SELECTION_POPOVER_CLASS,
+    status === "error" ? "alert" : "dialog",
+    copy.selTitle,
+  );
   pop.appendChild(mk("div", "pi-sel-head", copy.selTitle));
   const showTerm = Boolean(payload.sourceText && !study?.hideTerm);
   if (study && (study.phonetic || study.pos || (secs.length && showTerm))) {
@@ -229,106 +335,14 @@ export function showSelectionPopover(doc, payload, actions = {}) {
   }
   if (status === "error" && code)
     pop.appendChild(mk("span", "pi-sel-code", code));
-
-  const acts = mk("div", "pi-sel-actions");
-  const addBtn = (lbl, fn, cls = "") => {
-    const b = mk("button", cls, lbl);
-    b.setAttribute("type", "button");
-    b.addEventListener("click", fn);
-    acts.appendChild(b);
-    return b;
-  };
   const dismiss = () => {
     clearSelectionPopover(doc);
     actions.onDismiss?.();
   };
   let timer = null;
-  let seq = 0;
-  let st = "idle";
-  let stopFn = null;
-  let sBtn = null;
-  let errEl = null;
-  const win = doc.defaultView ?? globalThis;
-  const src = String(payload?.sourceText ?? "").trim();
-  const setS = (next) => {
-    st = next;
-    if (!sBtn) return;
-    sBtn.textContent =
-      next === "loading"
-        ? copy.selSpeakLoading
-        : next === "playing"
-          ? copy.selStop
-          : copy.selSpeak;
-    sBtn.setAttribute("aria-pressed", next === "idle" ? "false" : "true");
-    sBtn.setAttribute("aria-busy", next === "loading" ? "true" : "false");
-  };
-  const setErr = (m) => {
-    if (!m) {
-      removeEl(errEl);
-      errEl = null;
-    } else if (errEl) errEl.textContent = m;
-    else {
-      errEl = mk("div", "pi-sel-tts-err", m);
-      errEl.setAttribute("role", "alert");
-      pop.insertBefore ? pop.insertBefore(errEl, acts) : pop.appendChild(errEl);
-    }
-  };
-  const stopSpeak = () => {
-    seq += 1;
-    const fn = stopFn;
-    stopFn = null;
-    fn?.();
-    setS("idle");
-  };
-  if (
-    status === "ready" &&
-    src &&
-    src.length <= MAX_TTS_TEXT_CHARS &&
-    actions.onSpeak
-  ) {
-    sBtn = addBtn(
-      copy.selSpeak,
-      () => {
-        if (st !== "idle") return stopSpeak();
-        const tok = ++seq;
-        const ctx = unlockAudioContext(win);
-        setErr("");
-        setS("loading");
-        Promise.resolve()
-          .then(() => actions.onSpeak(src))
-          .then((r) => {
-            if (tok !== seq) return null;
-            if (!r?.ok || !r.audioBase64) {
-              setS("idle");
-              return setErr(r?.error || copy.errorDefaultMessage);
-            }
-            return playBase64Audio(win, r.audioBase64, {
-              ctx,
-              onEnded: () => {
-                if (tok === seq) {
-                  stopFn = null;
-                  setS("idle");
-                }
-              },
-            }).then((stop) => {
-              if (tok !== seq) return stop();
-              stopFn = stop;
-              setS("playing");
-            });
-          })
-          .catch((e) => {
-            if (tok === seq) {
-              setS("idle");
-              setErr(e?.message || copy.errorDefaultMessage);
-            }
-          });
-      },
-      "pi-sel-speak",
-    );
-    setS("idle");
-  }
+  const acts = mk("div", "pi-sel-actions");
   if (status === "ready" && text) {
-    const cp = addBtn(copy.selCopy, () => {
+    const cp = addBtn(doc, acts, copy.selCopy, () => {
       const done = () => {
         cp.textContent = copy.selCopied;
         if (timer !== null) clearTimeout(timer);
@@ -338,20 +352,19 @@ export function showSelectionPopover(doc, payload, actions = {}) {
         }, 1200);
       };
       try {
-        const p = win?.navigator?.clipboard?.writeText?.(text);
+        const p = (
+          doc.defaultView ?? globalThis
+        )?.navigator?.clipboard?.writeText?.(text);
         if (p?.then) p.then(done, () => {});
         else done();
       } catch {}
     });
   }
-  if (status === "error" && typeof actions.onOpenOptions === "function") {
-    addBtn(copy.errorBannerOpenSettings, () => {
-      try {
-        actions.onOpenOptions()?.catch?.(() => {});
-      } catch {}
-    });
-  }
-  addBtn(copy.errorBannerClose, dismiss);
+  if (status === "error" && typeof actions.onOpenOptions === "function")
+    addBtn(doc, acts, copy.errorBannerOpenSettings, () =>
+      safeOpen(actions.onOpenOptions),
+    );
+  addBtn(doc, acts, copy.errorBannerClose, dismiss);
   pop.appendChild(acts);
   (doc.body || doc.documentElement)?.appendChild(pop);
   positionPopover(doc, pop, actions.anchorRect ?? null);
@@ -369,7 +382,6 @@ export function showSelectionPopover(doc, payload, actions = {}) {
   doc.addEventListener?.("keydown", onKey);
   doc.addEventListener?.("mousedown", onDown);
   cleanupByDoc.set(doc, () => {
-    stopSpeak();
     if (timer !== null) clearTimeout(timer);
     doc.removeEventListener?.("keydown", onKey);
     doc.removeEventListener?.("mousedown", onDown);

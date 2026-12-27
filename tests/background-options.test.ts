@@ -1389,7 +1389,65 @@ describe("background-app & options-app offline tests", () => {
     expect(ttsCleared).toBe(1);
     bg.destroy();
 
-    // options-app: toggle, validation blocking save, Fill from current AI model, Test Voice via AudioContext, persistence.
+    // background-app: hides SPEAK_SELECTION by default, adds dynamically when ttsEnabled=true, routes clicks, removes when false.
+    const menuMock = createMockAdapter({
+      provider: "deepseek",
+      model: "deepseek-flash",
+      apiKey: "sk-tts-menu",
+      baseUrl: "",
+      targetLang: "Simplified Chinese",
+      ttsEnabled: false,
+    });
+    const menuBg = initBackgroundApp(menuMock.adapter);
+    await menuMock.listeners.installed[0]();
+    expect(menuMock.calls.menuSetups.at(-1)).toEqual([
+      {
+        id: CONTEXT_MENU_IDS.TOGGLE,
+        title: "翻译/原文",
+        contexts: ["page", "link"],
+      },
+      {
+        id: CONTEXT_MENU_IDS.TRANSLATE_SELECTION,
+        title: "翻译选中文本",
+        contexts: ["selection"],
+      },
+    ]);
+    await menuMock.adapter.storage.set({ ttsEnabled: true });
+    await waitFor(
+      () =>
+        menuMock.calls.menuSetups.length >= 2 &&
+        menuMock.calls.menuSetups.at(-1).length === 3,
+      1000,
+      "SPEAK_SELECTION added",
+    );
+    expect(menuMock.calls.menuSetups.at(-1)[2]).toEqual({
+      id: CONTEXT_MENU_IDS.SPEAK_SELECTION,
+      title: "朗读选中文本",
+      contexts: ["selection"],
+    });
+    await menuMock.listeners.menuClicked[0](
+      {
+        menuItemId: CONTEXT_MENU_IDS.SPEAK_SELECTION,
+        selectionText: "Read this aloud",
+      },
+      { id: 77 },
+    );
+    expect(menuMock.calls.tabMessages.at(-1)).toEqual({
+      tabId: 77,
+      type: MESSAGE_TYPES.SPEAK_SELECTION,
+      selectionText: "Read this aloud",
+    });
+    await menuMock.adapter.storage.set({ ttsEnabled: false });
+    await waitFor(
+      () =>
+        menuMock.calls.menuSetups.length >= 3 &&
+        menuMock.calls.menuSetups.at(-1).length === 2,
+      1000,
+      "SPEAK_SELECTION removed",
+    );
+    menuBg.destroy();
+
+    // options-app: dedicated tts tab, independent from savePreferences, validation blocking saveTtsConfig, test voice, persistence.
     const optMock = createMockAdapter(
       {
         provider: "custom-openai",
@@ -1439,6 +1497,11 @@ describe("background-app & options-app offline tests", () => {
     const ctrl = initOptionsApp(optMock.adapter, doc);
     await ctrl.ready;
 
+    ctrl.switchSection("tts");
+    expect(ctrl.getActiveSection()).toBe("tts");
+    expect(doc.getElementById("tts-section")?.hidden).toBe(false);
+    expect(doc.getElementById("preferences-section")?.hidden).toBe(true);
+
     const toggle = doc.getElementById("tts-enabled-input") as any;
     const panel = doc.getElementById("tts-panel") as any;
     expect(toggle.checked).toBe(false);
@@ -1448,12 +1511,19 @@ describe("background-app & options-app offline tests", () => {
     toggle.dispatchEvent({ type: "change" });
     expect(panel.hidden).toBe(false);
 
-    // Invalid enabled TTS blocks savePreferences cleanly.
-    const badSave = await ctrl.savePreferences();
+    // Invalid enabled TTS must NOT block savePreferences cleanly.
+    const prefsOk = await ctrl.savePreferences();
+    expect(prefsOk.ok).toBe(true);
+
+    // Invalid enabled TTS blocks saveTtsConfig cleanly.
+    const badSave = await ctrl.saveTtsConfig();
     expect(badSave.ok).toBe(false);
     expect(doc.getElementById("tts-error")?.textContent.length).toBeGreaterThan(
       0,
     );
+    expect(
+      doc.getElementById("tts-status")?.textContent.length,
+    ).toBeGreaterThan(0);
 
     // Fill fields and test voice playback.
     (doc.getElementById("tts-baseurl-input") as any).value =
@@ -1466,12 +1536,15 @@ describe("background-app & options-app offline tests", () => {
     expect(testVoice.ok).toBe(true);
     expect(started).toBe(1);
 
-    const okSave = await ctrl.savePreferences();
+    const okSave = await ctrl.saveTtsConfig();
     expect(okSave.ok).toBe(true);
     expect(optMock.store.ttsEnabled).toBe(true);
     expect(optMock.store.ttsBaseUrl).toBe("https://gateway.example/v1");
     expect(optMock.store.ttsModel).toBe("tts-1");
     expect(optMock.store.ttsVoice).toBe("alloy");
+    expect(doc.getElementById("tts-status")?.textContent).toBe(
+      "朗读设置已保存",
+    );
     ctrl.destroy();
   });
 });

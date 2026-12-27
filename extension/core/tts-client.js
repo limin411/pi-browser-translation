@@ -258,11 +258,20 @@ export function createTtsService(options = {}) {
 
     const cleanText =
       typeof text === "string" ? text.trim() : DEFAULT_TEST_PHRASE;
-    if (!cleanText || cleanText.length > MAX_TTS_TEXT_CHARS) {
+    if (!cleanText) {
       return {
         ok: false,
         code: "BAD_REQUEST",
-        error: `TTS text must be between 1 and ${MAX_TTS_TEXT_CHARS} characters`,
+        error: formatErrorMessage(locale, "ttsEmptyText"),
+      };
+    }
+    if (cleanText.length > MAX_TTS_TEXT_CHARS) {
+      return {
+        ok: false,
+        code: "BAD_REQUEST",
+        error: formatErrorMessage(locale, "ttsTextTooLong", {
+          max: MAX_TTS_TEXT_CHARS,
+        }),
       };
     }
 

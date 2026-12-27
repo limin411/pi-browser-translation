@@ -441,7 +441,6 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
       };
     }
     state.lastTargetLangError = null;
-    state.lastTtsError = null;
     state.lastPrefsStatus = null;
     callbacks.renderFeedbackStates();
 
@@ -456,6 +455,34 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
       return langCheck;
     }
 
+    const selectionMode = callbacks.readSelectedSelectionMode();
+    state.config = normalizeConfig({
+      ...state.config,
+      targetLang: langCheck.targetLang,
+      selectionMode,
+    });
+    await adapter.storage.set({
+      targetLang: langCheck.targetLang,
+      selectionMode: state.config.selectionMode,
+    });
+    callbacks.applyLocale(state.config.targetLang);
+    state.lastPrefsStatus = { kind: "saved" };
+    callbacks.renderFeedbackStates();
+    return { ok: true, config: state.config };
+  }
+
+  async function saveTtsConfig() {
+    if (state.destroyed) {
+      return {
+        ok: false,
+        code: "BAD_REQUEST",
+        error: callbacks.t().destroyedError,
+      };
+    }
+    state.lastTtsError = null;
+    state.lastTtsStatus = null;
+    callbacks.renderFeedbackStates();
+
     const ttsDraft = callbacks.readTtsDraft();
     let savedTts = ttsDraft;
     if (ttsDraft.ttsEnabled) {
@@ -465,31 +492,25 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
       });
       if (!ttsCheck.ok) {
         state.lastTtsError = { draft: ttsDraft, requireEnabled: true };
-        state.lastPrefsStatus = { kind: "ttsInvalid", draft: ttsDraft };
+        state.lastTtsStatus = { kind: "invalid", draft: ttsDraft };
         callbacks.renderFeedbackStates();
         return ttsCheck;
       }
       savedTts = ttsCheck.ttsConfig;
     }
 
-    const selectionMode = callbacks.readSelectedSelectionMode();
     state.config = normalizeConfig({
       ...state.config,
-      targetLang: langCheck.targetLang,
-      selectionMode,
       ...savedTts,
     });
     await adapter.storage.set({
-      targetLang: langCheck.targetLang,
-      selectionMode: state.config.selectionMode,
       ttsEnabled: state.config.ttsEnabled,
       ttsBaseUrl: state.config.ttsBaseUrl,
       ttsApiKey: state.config.ttsApiKey,
       ttsModel: state.config.ttsModel,
       ttsVoice: state.config.ttsVoice,
     });
-    callbacks.applyLocale(state.config.targetLang);
-    state.lastPrefsStatus = { kind: "saved" };
+    state.lastTtsStatus = { kind: "saved" };
     callbacks.renderFeedbackStates();
     return { ok: true, config: state.config };
   }
@@ -624,6 +645,7 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
     saveConfig,
     testConnection,
     savePreferences,
+    saveTtsConfig,
     testTts,
   };
 }

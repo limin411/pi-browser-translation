@@ -9,6 +9,7 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
   navAriaLabel: "설정 분류",
   navAi: "모델 설정",
   navPreferences: "번역 환경",
+  navTts: "음성 읽기",
   navUsage: "사용량",
   navGuide: "사용 및 개인정보",
 
@@ -242,11 +243,12 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
   selectionModeStudyTitle: "학습 모드",
   selectionModeStudyDesc:
     "단어·구문·단문에 필요한 경우에만 발음, 구성, 문장 구조, 핵심 표현, 예문을 보여 주며 쉬운 표현은 간결하게 표시합니다.",
-  ttsSectionLabel: "선택 텍스트 읽기(TTS)",
-  ttsSectionAside: "/v1/audio/speech 호환",
-  ttsEnableLabel: "크로스 플랫폼 음성 활성화",
+  ttsCardTitle: "선택 읽기(TTS)",
+  ttsCardDesc:
+    "우클릭 메뉴에 독립 기능 ‘선택한 텍스트 읽기’를 추가합니다(OpenAI /v1/audio/speech 호환).",
+  ttsEnableLabel: "우클릭 읽기 활성화",
   ttsEnableDesc:
-    "OpenAI /v1/audio/speech 호환 클라우드 또는 로컬 서버를 사용합니다(OS·브라우저 음성 미사용).",
+    "활성화하면 텍스트 선택 우클릭 메뉴에 ‘선택한 텍스트 읽기’가 추가되며 OpenAI /v1/audio/speech 호환 서버를 사용합니다(OS·브라우저 음성 미사용).",
   ttsFillFromAiBtn: "현재 모델 설정 가져오기",
   ttsBaseUrlLabel: "TTS Base URL",
   ttsBaseUrlPlaceholder:
@@ -267,6 +269,9 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
   ttsPlaybackFailed: (err) => `재생 실패: ${err}`,
   ttsApiKeyShowLabel: "TTS API Key 표시",
   ttsApiKeyHideLabel: "TTS API Key 숨기기",
+  saveTtsBtn: "읽기 설정 저장",
+  ttsSaveFailed: (err) => `저장 실패: ${err}`,
+  ttsSaved: "읽기 설정이 저장되었습니다",
   savePrefsBtn: "환경설정 저장",
   prefsSaveFailed: (err) => `저장 실패: ${err}`,
   prefsSaved: "환경설정이 저장되었습니다",
@@ -304,7 +309,7 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
 
   guideCardTitle: "우클릭 메뉴 사용법",
   guideCardDesc:
-    "전역 단축키 점유 없음: 빈 공간에서는 ‘번역 / 원문’, 텍스트 선택 시 ‘선택한 텍스트 번역’만 표시됩니다.",
+    "전역 단축키 점유 없음: 빈 공간에서는 ‘번역 / 원문’, 텍스트 선택 시 ‘선택한 텍스트 번역’, 읽기 활성화 시 ‘선택한 텍스트 읽기’도 표시됩니다.",
   guideStep1Prefix: "아무 웹페이지에서 마우스 오른쪽 버튼을 클릭하고 ",
   guideMenuItem: "번역 / 원문",
   guideStep1Suffix: "을 선택하세요.",

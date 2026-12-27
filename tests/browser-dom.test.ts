@@ -1522,8 +1522,8 @@ describe.skipIf(skipBrowserTest)(
         expect(sentPopState.imgCount).toBe(0);
         expect(sentPopState.xssUndefined).toBe(true);
 
-        // Real DOM Range selection captures containing sentence context, hides Listen when ttsEnabled=false,
-        // and plays /v1/audio/speech via AudioContext when ttsEnabled=true.
+        // Real DOM Range selection captures containing sentence context, popover never shows Listen even when ttsEnabled=true,
+        // and standalone SPEAK_SELECTION plays /v1/audio/speech via AudioContext and renders .pi-trans-speech-bar.
         const ctxTtsState = await evaluate(
           client,
           `(async () => {
@@ -1540,38 +1540,46 @@ describe.skipIf(skipBrowserTest)(
             sel.removeAllRanges();
             sel.addRange(range);
             try {
+              await chrome.storage.local.set({ ttsEnabled: true });
               await window.__triggerMessage({ type: "TRANSLATE_SELECTION", selectionText: "forsook" });
               let deadline = Date.now() + 4000;
               while (Date.now() < deadline) {
                 if (document.querySelector(".pi-trans-selection-popover .pi-sel-pos")?.textContent === "v. → forsake") break;
                 await new Promise((r) => setTimeout(r, 25));
               }
-              const offPop = document.querySelector(".pi-trans-selection-popover");
-              const speakHiddenWhenOff = !offPop?.querySelector(".pi-sel-speak");
-
-              await chrome.storage.local.set({ ttsEnabled: true });
-              await window.__triggerMessage({ type: "TRANSLATE_SELECTION", selectionText: "forsook" });
-              deadline = Date.now() + 4000;
-              while (Date.now() < deadline) {
-                if (document.querySelector(".pi-trans-selection-popover .pi-sel-speak")) break;
-                await new Promise((r) => setTimeout(r, 25));
-              }
               const pop = document.querySelector(".pi-trans-selection-popover");
-              const speakBtn = pop?.querySelector(".pi-sel-speak");
-              speakBtn?.click();
+              const popoverHasSpeakBtn = Boolean(pop?.querySelector(".pi-sel-speak"));
+              const pos = pop?.querySelector(".pi-sel-pos")?.textContent || "";
+              document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+
+              // Trigger standalone right-click SPEAK_SELECTION
+              window.__lastSpeakRequest = null;
+              await window.__triggerMessage({ type: "SPEAK_SELECTION", selectionText: "forsook" });
               deadline = Date.now() + 4000;
               while (Date.now() < deadline) {
-                if (window.__lastSpeakRequest && speakBtn?.getAttribute("aria-busy") === "false") break;
+                if (window.__lastSpeakRequest && document.querySelector(".pi-trans-speech-bar")) break;
                 await new Promise((r) => setTimeout(r, 25));
               }
-              const ttsErr = pop?.querySelector(".pi-sel-tts-err")?.textContent || "";
+              const barRole = document.querySelector(".pi-trans-speech-bar")?.getAttribute("role") || "";
+              const speakRequestedText = window.__lastSpeakRequest?.text || "";
+              document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+              const barAfterEsc = Boolean(document.querySelector(".pi-trans-speech-bar"));
+
+              // Clear selection and verify empty SPEAK_SELECTION shows alert speech bar cleanly
+              sel.removeAllRanges();
+              await window.__triggerMessage({ type: "SPEAK_SELECTION", selectionText: "" });
+              await new Promise((r) => setTimeout(r, 30));
+              const emptyBarRole = document.querySelector(".pi-trans-speech-bar")?.getAttribute("role") || "";
               document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
               return {
                 capturedContext: window.__lastStudyRequest?.context || "",
-                pos: pop?.querySelector(".pi-sel-pos")?.textContent || "",
-                speakHiddenWhenOff,
-                speakRequestedText: window.__lastSpeakRequest?.text || "",
-                ttsErr,
+                pos,
+                popoverHasSpeakBtn,
+                barRole,
+                speakRequestedText,
+                barAfterEsc,
+                emptyBarRole,
+                xssUndefined: typeof window.__xss === "undefined",
               };
             } finally {
               sel.removeAllRanges();
@@ -1582,9 +1590,12 @@ describe.skipIf(skipBrowserTest)(
           "He forsook the old habit quietly.",
         );
         expect(ctxTtsState.pos).toBe("v. → forsake");
-        expect(ctxTtsState.speakHiddenWhenOff).toBe(true);
+        expect(ctxTtsState.popoverHasSpeakBtn).toBe(false);
+        expect(ctxTtsState.barRole).toBe("status");
         expect(ctxTtsState.speakRequestedText).toBe("forsook");
-        expect(ctxTtsState.ttsErr).toBe("");
+        expect(ctxTtsState.barAfterEsc).toBe(false);
+        expect(ctxTtsState.emptyBarRole).toBe("alert");
+        expect(ctxTtsState.xssUndefined).toBe(true);
 
         // ===== Test 2: options.html with real built options.js (Centered Single-Column + Custom Searchable Pickers) =====
         await client.send("Emulation.clearDeviceMetricsOverride");
@@ -1598,7 +1609,7 @@ describe.skipIf(skipBrowserTest)(
             return (
               badge &&
               badge.textContent.trim() === "v0.1.0" &&
-              navItems.length === 4 &&
+              navItems.length === 5 &&
               pill &&
               pill.textContent.includes("MiniMax-M3.1-Flash")
             );
@@ -1676,25 +1687,31 @@ describe.skipIf(skipBrowserTest)(
             client,
             `JSON.stringify((() => {
               const prefNav = document.querySelector('[data-nav-target="preferences"]');
+              const ttsNav = document.querySelector('[data-nav-target="tts"]');
               const usageNav = document.querySelector('[data-nav-target="usage"]');
               const guideNav = document.querySelector('[data-nav-target="guide"]');
               const aiNav = document.querySelector('[data-nav-target="ai"]');
               prefNav.click();
               const prefsVisible = !document.getElementById("preferences-section").hidden;
               const aiHiddenOnPrefs = document.getElementById("ai-section").hidden;
+              ttsNav.click();
+              const ttsVisible = !document.getElementById("tts-section").hidden;
+              const prefsHiddenOnTts = document.getElementById("preferences-section").hidden;
               usageNav.click();
               const usageVisible = !document.getElementById("usage-section").hidden;
               guideNav.click();
               const guideVisible = !document.getElementById("guide-section").hidden;
               aiNav.click();
               const aiVisibleBack = !document.getElementById("ai-section").hidden;
-              return { prefsVisible, aiHiddenOnPrefs, usageVisible, guideVisible, aiVisibleBack };
+              return { prefsVisible, aiHiddenOnPrefs, ttsVisible, prefsHiddenOnTts, usageVisible, guideVisible, aiVisibleBack };
             })())`,
           ),
         );
         expect(navState).toEqual({
           prefsVisible: true,
           aiHiddenOnPrefs: true,
+          ttsVisible: true,
+          prefsHiddenOnTts: true,
           usageVisible: true,
           guideVisible: true,
           aiVisibleBack: true,
@@ -1794,6 +1811,8 @@ describe.skipIf(skipBrowserTest)(
               );
               const selectionStudyRadio = document.getElementById("selection-mode-study");
               if (selectionStudyRadio) selectionStudyRadio.click();
+              const ttsInsidePrefs = Boolean(document.querySelector("#preferences-section #tts-enabled-input"));
+              document.querySelector('[data-nav-target="tts"]').click();
               const ttsToggle = document.getElementById("tts-enabled-input");
               const ttsPanel = document.getElementById("tts-panel");
               const ttsInitiallyHidden = Boolean(ttsPanel?.hidden);
@@ -1806,6 +1825,7 @@ describe.skipIf(skipBrowserTest)(
               ttsToggle.checked = false;
               ttsToggle.dispatchEvent(new Event("change", { bubbles: true }));
               const ttsHiddenAgain = Boolean(ttsPanel?.hidden);
+              document.querySelector('[data-nav-target="preferences"]').click();
               const hasTargetLangInput = Boolean(document.getElementById("target-lang-input"));
               const hasTargetLangSearch = Boolean(document.getElementById("target-lang-picker-search"));
               document.getElementById("target-lang-picker-trigger").click();
@@ -1815,7 +1835,7 @@ describe.skipIf(skipBrowserTest)(
               document.querySelector('#target-lang-picker [data-option-value="English"]').click();
               const langBeforeSave = document.documentElement.lang;
               document.getElementById("save-prefs-btn").click();
-              return { initialLang, initialTitle, hasDisplayModeRadios, selectionFastChecked, ttsInitiallyHidden, ttsVisibleWhenChecked, ttsFilledKey, ttsFilledUrl, ttsHiddenAgain, hasTargetLangInput, hasTargetLangSearch, targetLangValues, langBeforeSave };
+              return { initialLang, initialTitle, hasDisplayModeRadios, selectionFastChecked, ttsInsidePrefs, ttsInitiallyHidden, ttsVisibleWhenChecked, ttsFilledKey, ttsFilledUrl, ttsHiddenAgain, hasTargetLangInput, hasTargetLangSearch, targetLangValues, langBeforeSave };
             })())`,
           ),
         );
@@ -1823,6 +1843,7 @@ describe.skipIf(skipBrowserTest)(
         expect(i18nState.initialTitle).toBe("Pi Browser Translation — 设置");
         expect(i18nState.hasDisplayModeRadios).toBe(false);
         expect(i18nState.selectionFastChecked).toBe(true);
+        expect(i18nState.ttsInsidePrefs).toBe(false);
         expect(i18nState.ttsInitiallyHidden).toBe(true);
         expect(i18nState.ttsVisibleWhenChecked).toBe(true);
         expect(i18nState.ttsFilledKey).toBe("sk-test-minimax");
@@ -1900,6 +1921,7 @@ describe.skipIf(skipBrowserTest)(
         expect(englishState.navLabels).toEqual([
           "Model",
           "Preferences",
+          "Read Aloud",
           "Usage",
           "Guide & Privacy",
         ]);
@@ -1980,6 +2002,8 @@ describe.skipIf(skipBrowserTest)(
             await evaluate(
               client,
               `JSON.stringify((() => {
+                document.querySelector('[data-nav-target="tts"]').click();
+                const ttsOverflowX = document.documentElement.scrollWidth > window.innerWidth;
                 document.querySelector('[data-nav-target="usage"]').click();
                 const usageOverflowX = document.documentElement.scrollWidth > window.innerWidth;
                 document.querySelector('[data-nav-target="guide"]').click();
@@ -1989,7 +2013,7 @@ describe.skipIf(skipBrowserTest)(
                 aiClone.querySelector("#test-result")?.remove();
                 const aiText = aiClone.textContent;
                 const hanInAi = (aiText.match(/[\\u4e00-\\u9fff]+/g) || []).join(" | ");
-                const overflowX = usageOverflowX || document.documentElement.scrollWidth > window.innerWidth;
+                const overflowX = ttsOverflowX || usageOverflowX || document.documentElement.scrollWidth > window.innerWidth;
                 return { guideText, hanInAi, overflowX };
               })())`,
             ),

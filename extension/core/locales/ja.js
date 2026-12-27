@@ -10,6 +10,7 @@ export const JA_OPTIONS_MESSAGES = Object.freeze({
   navAriaLabel: "設定カテゴリ",
   navAi: "モデル設定",
   navPreferences: "翻訳設定",
+  navTts: "読み上げ",
   navUsage: "使用量",
   navGuide: "使い方とプライバシー",
 
@@ -246,11 +247,12 @@ export const JA_OPTIONS_MESSAGES = Object.freeze({
   selectionModeStudyTitle: "学習モード",
   selectionModeStudyDesc:
     "単語・語句・単文に必要な場合だけ発音・語構成・構文・重要表現・例文を補足します。簡単な語句や文には無理に表示しません。",
-  ttsSectionLabel: "選択テキスト読み上げ（TTS）",
-  ttsSectionAside: "/v1/audio/speech 互換",
-  ttsEnableLabel: "クロスプラットフォーム音声を有効化",
+  ttsCardTitle: "選択読み上げ（TTS）",
+  ttsCardDesc:
+    "右クリックメニューに独立した「選択テキストを読み上げ」を追加します（OpenAI /v1/audio/speech 互換）。",
+  ttsEnableLabel: "右クリック読み上げを有効化",
   ttsEnableDesc:
-    "OpenAI /v1/audio/speech 互換のクラウドまたはローカルサーバーを使用します（OS・ブラウザ音声は不使用）。",
+    "有効にすると、選択テキストの右クリックメニューに「選択テキストを読み上げ」が追加され、OpenAI /v1/audio/speech 互換サーバーで再生します（OS・ブラウザ音声は不使用）。",
   ttsFillFromAiBtn: "現在のモデル設定を反映",
   ttsBaseUrlLabel: "TTS Base URL",
   ttsBaseUrlPlaceholder:
@@ -271,6 +273,9 @@ export const JA_OPTIONS_MESSAGES = Object.freeze({
   ttsPlaybackFailed: (err) => `再生失敗: ${err}`,
   ttsApiKeyShowLabel: "TTS API Key を表示",
   ttsApiKeyHideLabel: "TTS API Key を非表示",
+  saveTtsBtn: "読み上げ設定を保存",
+  ttsSaveFailed: (err) => `保存失敗: ${err}`,
+  ttsSaved: "読み上げ設定を保存しました",
   savePrefsBtn: "設定を保存",
   prefsSaveFailed: (err) => `保存失敗: ${err}`,
   prefsSaved: "翻訳設定を保存しました",
@@ -309,7 +314,7 @@ export const JA_OPTIONS_MESSAGES = Object.freeze({
 
   guideCardTitle: "右クリックメニューの使い方",
   guideCardDesc:
-    "グローバルショートカット不使用。空白時は「翻訳 / 原文」、テキスト選択時は「選択テキストを翻訳」のみ表示",
+    "グローバルショートカット不使用。空白時は「翻訳 / 原文」、選択時は「選択テキストを翻訳」、読み上げ有効時は「選択テキストを読み上げ」も表示します。",
   guideStep1Prefix: "任意のウェブページで右クリックし、",
   guideMenuItem: "翻訳 / 原文",
   guideStep1Suffix: " を選択します。",

@@ -9,6 +9,7 @@ export const ZH_CN_OPTIONS_MESSAGES = Object.freeze({
   navAriaLabel: "设置分类",
   navAi: "模型配置",
   navPreferences: "翻译偏好",
+  navTts: "划词朗读",
   navUsage: "用量统计",
   navGuide: "使用与隐私",
 
@@ -229,11 +230,12 @@ export const ZH_CN_OPTIONS_MESSAGES = Object.freeze({
   selectionModeStudyTitle: "学习模式",
   selectionModeStudyDesc:
     "词汇、短语与单句按需补充音标、构词、句式结构、关键词或例句；简单词句不强行堆砌内容。",
-  ttsSectionLabel: "划词朗读（TTS）",
-  ttsSectionAside: "兼容 /v1/audio/speech",
-  ttsEnableLabel: "启用跨平台朗读",
+  ttsCardTitle: "划词朗读（TTS）",
+  ttsCardDesc:
+    "独立右键菜单「朗读选中文本」，兼容任意 OpenAI /v1/audio/speech 服务",
+  ttsEnableLabel: "启用右键划词朗读",
   ttsEnableDesc:
-    "调用任意兼容 OpenAI /v1/audio/speech 的云端或本地服务（不使用浏览器系统语音）。",
+    "开启后，选中文本右键菜单会新增「朗读选中文本」，调用任意兼容 OpenAI /v1/audio/speech 的云端或本地服务（不使用浏览器系统语音）。",
   ttsFillFromAiBtn: "填入当前模型地址与 Key",
   ttsBaseUrlLabel: "TTS Base URL",
   ttsBaseUrlPlaceholder:
@@ -254,6 +256,9 @@ export const ZH_CN_OPTIONS_MESSAGES = Object.freeze({
   ttsPlaybackFailed: (err) => `播放失败：${err}`,
   ttsApiKeyShowLabel: "显示 TTS API Key",
   ttsApiKeyHideLabel: "隐藏 TTS API Key",
+  saveTtsBtn: "保存朗读设置",
+  ttsSaveFailed: (err) => `保存失败：${err}`,
+  ttsSaved: "朗读设置已保存",
   savePrefsBtn: "保存偏好",
   prefsSaveFailed: (err) => `保存失败：${err}`,
   prefsSaved: "翻译偏好已保存",
@@ -290,7 +295,7 @@ export const ZH_CN_OPTIONS_MESSAGES = Object.freeze({
 
   guideCardTitle: "右键菜单操作",
   guideCardDesc:
-    "零全局快捷键占用：空白处显示「翻译/原文」，划词后仅显示「翻译选中文本」",
+    "零全局快捷键占用：空白处显示「翻译/原文」，划词后显示「翻译选中文本」；启用朗读后同时显示「朗读选中文本」",
   guideStep1Prefix: "在任意网页点击右键，选择 ",
   guideMenuItem: "翻译/原文",
   guideStep1Suffix: "。",

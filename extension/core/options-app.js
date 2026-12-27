@@ -92,6 +92,7 @@ export function initOptionsApp(adapter, rootDocument) {
     lastTargetLangError: null,
     lastTtsError: null,
     lastTtsTestResult: null,
+    lastTtsStatus: null,
     lastPrefsStatus: null,
     lastCacheStats: null,
     lastCacheStatus: null,
@@ -254,6 +255,7 @@ export function initOptionsApp(adapter, rootDocument) {
       lastTargetLangError: state.lastTargetLangError,
       lastTtsError: state.lastTtsError,
       lastTtsTestResult: state.lastTtsTestResult,
+      lastTtsStatus: state.lastTtsStatus,
       lastPrefsStatus: state.lastPrefsStatus,
       lastCacheStatus: state.lastCacheStatus,
       lastUsageStatus: state.lastUsageStatus,
@@ -617,6 +619,11 @@ export function initOptionsApp(adapter, rootDocument) {
     const isStudy = state.config.selectionMode === SELECTION_MODES.STUDY;
     if (dom.selectionModeFast) dom.selectionModeFast.checked = !isStudy;
     if (dom.selectionModeStudy) dom.selectionModeStudy.checked = isStudy;
+    state.lastTargetLangError = null;
+    dom.targetLangError.textContent = "";
+  }
+
+  function populateTts() {
     if (dom.ttsEnabledInput) {
       dom.ttsEnabledInput.checked = Boolean(state.config.ttsEnabled);
     }
@@ -633,9 +640,7 @@ export function initOptionsApp(adapter, rootDocument) {
       dom.ttsVoiceInput.value = state.config.ttsVoice || "";
     }
     syncTtsPanelVisibility();
-    state.lastTargetLangError = null;
     state.lastTtsError = null;
-    dom.targetLangError.textContent = "";
     if (dom.ttsError) dom.ttsError.textContent = "";
   }
 
@@ -647,6 +652,7 @@ export function initOptionsApp(adapter, rootDocument) {
     dom.resetConfigBtn.textContent = dict.resetConfigBtn;
     dom.saveConfigBtn.textContent = dict.saveConfigBtn;
     dom.savePrefsBtn.textContent = dict.savePrefsBtn;
+    if (dom.saveTtsBtn) dom.saveTtsBtn.textContent = dict.saveTtsBtn;
     if (dom.clearCacheBtn) dom.clearCacheBtn.textContent = dict.clearCacheBtn;
     if (dom.clearUsageBtn) dom.clearUsageBtn.textContent = dict.clearUsageBtn;
 
@@ -879,6 +885,9 @@ export function initOptionsApp(adapter, rootDocument) {
   dom.savePrefsBtn.addEventListener("click", () => {
     void actions.savePreferences();
   });
+  dom.saveTtsBtn?.addEventListener("click", () => {
+    void actions.saveTtsConfig();
+  });
   dom.clearCacheBtn?.addEventListener("click", () => {
     void actions.clearCache();
   });
@@ -889,6 +898,7 @@ export function initOptionsApp(adapter, rootDocument) {
     syncTtsPanelVisibility();
     state.lastTtsError = null;
     state.lastTtsTestResult = null;
+    state.lastTtsStatus = null;
     renderFeedbackStates();
   });
   dom.ttsFillFromAiBtn?.addEventListener("click", () => {
@@ -901,6 +911,7 @@ export function initOptionsApp(adapter, rootDocument) {
     if (dom.ttsApiKeyInput) dom.ttsApiKeyInput.value = dom.apiKeyInput.value;
     state.lastTtsError = null;
     state.lastTtsTestResult = null;
+    state.lastTtsStatus = null;
     renderFeedbackStates();
   });
   dom.toggleTtsApiKeyBtn?.addEventListener("click", () => {
@@ -931,6 +942,7 @@ export function initOptionsApp(adapter, rootDocument) {
     el?.addEventListener?.("input", () => {
       state.lastTtsError = null;
       state.lastTtsTestResult = null;
+      state.lastTtsStatus = null;
       renderFeedbackStates();
     });
   }
@@ -943,6 +955,7 @@ export function initOptionsApp(adapter, rootDocument) {
           const next = { ...state.config };
           let aiChanged = false;
           let prefsChanged = false;
+          let ttsChanged = false;
           let targetLangChanged = false;
           for (const key of [
             "provider",
@@ -974,7 +987,7 @@ export function initOptionsApp(adapter, rootDocument) {
           ]) {
             if (Object.hasOwn(changes, key)) {
               next[key] = changes[key]?.newValue;
-              prefsChanged = true;
+              ttsChanged = true;
             }
           }
           if (Object.hasOwn(changes, FETCHED_MODELS_STORAGE_KEY)) {
@@ -1003,6 +1016,7 @@ export function initOptionsApp(adapter, rootDocument) {
             applyLocale(state.config.targetLang);
           }
           if (prefsChanged) populatePreferences();
+          if (ttsChanged) populateTts();
         })
       : null;
 
@@ -1025,6 +1039,7 @@ export function initOptionsApp(adapter, rootDocument) {
     }
     applyConfigToForm();
     populatePreferences();
+    populateTts();
     applyLocale(state.config.targetLang);
     applySectionVisibility(readSectionFromHash(doc), false);
     void actions.refreshCacheStats();
@@ -1056,6 +1071,7 @@ export function initOptionsApp(adapter, rootDocument) {
     testConnection: actions.testConnection,
     resetAiFormToSaved: actions.resetAiFormToSaved,
     savePreferences: actions.savePreferences,
+    saveTtsConfig: actions.saveTtsConfig,
     testTts: actions.testTts,
     switchSection: (sectionId) => applySectionVisibility(sectionId, true),
     getActiveSection: () => state.activeSection,

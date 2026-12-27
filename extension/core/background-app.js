@@ -21,11 +21,12 @@ import { createUsageTracker } from "./usage-tracker.js";
 export const CONTEXT_MENU_IDS = Object.freeze({
   TOGGLE: "pi-trans-toggle",
   TRANSLATE_SELECTION: "pi-trans-selection",
+  SPEAK_SELECTION: "pi-trans-speak-selection",
 });
 
-export function buildMenuItems(locale = DEFAULT_UI_LOCALE) {
+export function buildMenuItems(locale = DEFAULT_UI_LOCALE, options = {}) {
   const uiCopy = getChromeUiMessages(locale);
-  return [
+  const items = [
     {
       id: CONTEXT_MENU_IDS.TOGGLE,
       title: uiCopy.contextMenuToggle,
@@ -37,6 +38,14 @@ export function buildMenuItems(locale = DEFAULT_UI_LOCALE) {
       contexts: ["selection"],
     },
   ];
+  if (options?.ttsEnabled) {
+    items.push({
+      id: CONTEXT_MENU_IDS.SPEAK_SELECTION,
+      title: uiCopy.contextMenuSpeakSelection,
+      contexts: ["selection"],
+    });
+  }
+  return items;
 }
 
 export function initBackgroundApp(adapter, deps = {}) {
@@ -108,17 +117,14 @@ export function initBackgroundApp(adapter, deps = {}) {
     return { raw, locale, validation };
   }
 
-  async function readConfiguredLocale() {
-    try {
-      const raw = await getRawConfig();
-      return resolveUiLocale(normalizeConfig(raw).targetLang);
-    } catch {
-      return DEFAULT_UI_LOCALE;
-    }
-  }
-
   async function syncChromeUiLocale(locale) {
     const uiCopy = getChromeUiMessages(locale);
+    let ttsEnabled = false;
+    try {
+      ttsEnabled = Boolean(normalizeConfig(await getRawConfig()).ttsEnabled);
+    } catch {
+      ttsEnabled = false;
+    }
     if (typeof adapter.contextMenus.update === "function") {
       try {
         await adapter.contextMenus.update(CONTEXT_MENU_IDS.TOGGLE, {
@@ -137,6 +143,15 @@ export function initBackgroundApp(adapter, deps = {}) {
       } catch {
         // Ignore context menu update failures before initial setup.
       }
+      if (ttsEnabled) {
+        try {
+          await adapter.contextMenus.update(CONTEXT_MENU_IDS.SPEAK_SELECTION, {
+            title: uiCopy.contextMenuSpeakSelection,
+          });
+        } catch {
+          // Ignore context menu update failures before initial setup.
+        }
+      }
     }
     if (typeof adapter.ui.setActionTitle === "function") {
       try {
@@ -148,9 +163,18 @@ export function initBackgroundApp(adapter, deps = {}) {
   }
 
   async function setupMenus() {
-    const locale = await readConfiguredLocale();
+    let locale = DEFAULT_UI_LOCALE;
+    let ttsEnabled = false;
+    try {
+      const config = normalizeConfig(await getRawConfig());
+      locale = resolveUiLocale(config.targetLang);
+      ttsEnabled = Boolean(config.ttsEnabled);
+    } catch {
+      locale = DEFAULT_UI_LOCALE;
+      ttsEnabled = false;
+    }
     const uiCopy = getChromeUiMessages(locale);
-    await adapter.contextMenus.setup(buildMenuItems(locale));
+    await adapter.contextMenus.setup(buildMenuItems(locale, { ttsEnabled }));
     if (typeof adapter.ui.setActionTitle === "function") {
       try {
         await adapter.ui.setActionTitle(uiCopy.actionTitle);
@@ -172,7 +196,9 @@ export function initBackgroundApp(adapter, deps = {}) {
         ) {
           cachedRawConfig = null;
         }
-        if (Object.hasOwn(changes, "targetLang")) {
+        if (Object.hasOwn(changes, "ttsEnabled")) {
+          void setupMenus();
+        } else if (Object.hasOwn(changes, "targetLang")) {
           const nextLocale = resolveUiLocale(changes.targetLang?.newValue);
           void syncChromeUiLocale(nextLocale);
         }
@@ -201,6 +227,12 @@ export function initBackgroundApp(adapter, deps = {}) {
     ) {
       await adapter.tabs.sendToTab(tabId, {
         type: MESSAGE_TYPES.TRANSLATE_SELECTION,
+        selectionText:
+          typeof info?.selectionText === "string" ? info.selectionText : "",
+      });
+    } else if (menuId === CONTEXT_MENU_IDS.SPEAK_SELECTION && tabId !== null) {
+      await adapter.tabs.sendToTab(tabId, {
+        type: MESSAGE_TYPES.SPEAK_SELECTION,
         selectionText:
           typeof info?.selectionText === "string" ? info.selectionText : "",
       });

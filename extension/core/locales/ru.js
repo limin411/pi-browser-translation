@@ -10,6 +10,7 @@ export const RU_OPTIONS_MESSAGES = Object.freeze({
   navAriaLabel: "Разделы настроек",
   navAi: "Модель",
   navPreferences: "Настройки",
+  navTts: "Озвучка",
   navUsage: "Расход",
   navGuide: "Справка и приватность",
 
@@ -250,11 +251,12 @@ export const RU_OPTIONS_MESSAGES = Object.freeze({
   selectionModeStudyTitle: "Режим изучения",
   selectionModeStudyDesc:
     "По делу добавляет транскрипцию, состав, примеры или разбор структуры и ключевых выражений для фраз; простые слова и предложения остаются краткими.",
-  ttsSectionLabel: "Озвучивание (TTS)",
-  ttsSectionAside: "Совместимо с /v1/audio/speech",
-  ttsEnableLabel: "Включить кроссплатформенную озвучку",
+  ttsCardTitle: "Озвучивание (TTS)",
+  ttsCardDesc:
+    "Отдельный пункт контекстного меню «Озвучить выделенный текст», совместимый с любым сервером OpenAI /v1/audio/speech.",
+  ttsEnableLabel: "Включить озвучку в контекстном меню",
   ttsEnableDesc:
-    "Использует любой облачный или локальный сервер OpenAI /v1/audio/speech (без системных голосов ОС).",
+    "Добавляет «Озвучить выделенный текст» в контекстное меню выделения с использованием облачного или локального сервера OpenAI /v1/audio/speech (без системных голосов ОС).",
   ttsFillFromAiBtn: "Подставить адрес и ключ модели",
   ttsBaseUrlLabel: "Base URL TTS",
   ttsBaseUrlPlaceholder:
@@ -275,6 +277,9 @@ export const RU_OPTIONS_MESSAGES = Object.freeze({
   ttsPlaybackFailed: (err) => `Ошибка воспроизведения: ${err}`,
   ttsApiKeyShowLabel: "Показать API Key TTS",
   ttsApiKeyHideLabel: "Скрыть API Key TTS",
+  saveTtsBtn: "Сохранить озвучку",
+  ttsSaveFailed: (err) => `Ошибка сохранения: ${err}`,
+  ttsSaved: "Настройки озвучивания сохранены",
   savePrefsBtn: "Сохранить настройки",
   prefsSaveFailed: (err) => `Ошибка сохранения: ${err}`,
   prefsSaved: "Настройки сохранены",
@@ -312,7 +317,7 @@ export const RU_OPTIONS_MESSAGES = Object.freeze({
 
   guideCardTitle: "Контекстное меню",
   guideCardDesc:
-    "Без глобальных горячих клавиш: на странице «Перевести / Оригинал», при выделении текста «Перевести выделенный текст».",
+    "Без глобальных горячих клавиш: на странице «Перевести / Оригинал», при выделении «Перевести выделенный текст», а также «Озвучить выделенный текст», если включено.",
   guideStep1Prefix: "Нажмите правой кнопкой мыши на любой странице и выберите ",
   guideMenuItem: "Перевести / Оригинал",
   guideStep1Suffix: ".",

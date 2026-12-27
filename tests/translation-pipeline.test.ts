@@ -26,6 +26,7 @@ import {
   formatStudyUserMessage,
   isStudySelectionCandidate,
   MAX_STUDY_CONTEXT_CHARS,
+  MAX_TTS_TEXT_CHARS,
   MESSAGE_TYPES,
   normalizeConfig,
   normalizeSelectionMode,
@@ -52,6 +53,7 @@ import {
 } from "../extension/core/renderer.js";
 import {
   captureSelectionContext,
+  SPEECH_BAR_CLASS,
   showSelectionPopover,
 } from "../extension/core/selection-popover.js";
 import {
@@ -882,7 +884,6 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     expect(Object.keys(mock.calls.storageGet[0])).toEqual([
       "targetLang",
       "selectionMode",
-      "ttsEnabled",
     ]);
     expect("apiKey" in mock.calls.storageGet[0]).toBe(false);
     expect("ttsApiKey" in mock.calls.storageGet[0]).toBe(false);
@@ -1885,9 +1886,21 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     ctrl.destroy();
   });
 
-  test("captureSelectionContext strips injected translations and showSelectionPopover plays /v1/audio/speech via AudioContext", async () => {
+  test("captureSelectionContext strips injected translations, popover omits speak button, and SPEAK_SELECTION drives standalone speech bar", async () => {
     // Context extraction slices containing sentence and strips .pi-trans-node noise.
     const doc = createDomStub() as any;
+    const docListeners = new Map<string, Set<(e: any) => void>>();
+    doc.addEventListener = (t: string, fn: (e: any) => void) => {
+      if (!docListeners.has(t)) docListeners.set(t, new Set());
+      docListeners.get(t)!.add(fn);
+    };
+    doc.removeEventListener = (t: string, fn: (e: any) => void) => {
+      docListeners.get(t)?.delete(fn);
+    };
+    doc.dispatchEvent = (e: any) => {
+      for (const fn of Array.from(docListeners.get(e?.type) ?? [])) fn(e);
+      return true;
+    };
     const p = doc.createElement("p");
     p.nodeType = 1;
     p.textContent =
@@ -1935,90 +1948,161 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       getSelection: () => ({
         rangeCount: 1,
         getRangeAt: () => ({ commonAncestorContainer: p }),
+        toString: () => "",
       }),
     };
     expect(captureSelectionContext(doc, "yield")).toBe(
       "Generators yield values lazily.",
     );
 
-    // Popover TTS button: loading -> playing -> stop, inline error, cancel on close, length cap, hidden when disabled.
-    let resolveSpeak: ((v: any) => void) | null = null;
+    // Selection translation popover must NEVER render a speak button even if onSpeak is passed.
     const fakeB64 = encodeBytesToBase64(new Uint8Array([1, 2, 3, 4]));
     const pop = showSelectionPopover(
       doc,
       { status: "ready", text: "产出", sourceText: "yield" },
       {
         locale: "zh-CN",
-        onSpeak: () =>
-          new Promise((resolve) => {
-            resolveSpeak = resolve;
-          }),
-      },
-    )!;
-    const speakBtn = pop.querySelector(".pi-sel-speak")!;
-    expect(speakBtn.textContent).toBe("朗读");
-    expect(speakBtn.getAttribute("aria-pressed")).toBe("false");
-
-    speakBtn.click();
-    expect(resumed).toBeGreaterThanOrEqual(1);
-    expect(speakBtn.textContent).toBe("加载中…");
-    expect(speakBtn.getAttribute("aria-busy")).toBe("true");
-    await waitFor(() => resolveSpeak !== null, 500, "onSpeak invoked");
-    resolveSpeak!({ ok: true, audioBase64: fakeB64, mimeType: "audio/mpeg" });
-    await waitFor(
-      () => speakBtn.textContent === "停止",
-      500,
-      "audio playback started",
-    );
-    expect(sources.length).toBe(1);
-    expect(sources[0].started).toBe(true);
-
-    // Closing popover stops active BufferSourceNode.
-    const btns = pop.querySelectorAll("button");
-    btns[btns.length - 1].click();
-    expect(sources[0].stopped).toBe(true);
-
-    // Failure surfaces inline error without falling back to browser voices.
-    const errPop = showSelectionPopover(
-      doc,
-      { status: "ready", text: "产出", sourceText: "yield" },
-      {
-        locale: "zh-CN",
-        onSpeak: async () => ({
-          ok: false,
-          code: "AUTH_ERROR",
-          error: "TTS key rejected",
-        }),
-      },
-    )!;
-    errPop.querySelector(".pi-sel-speak")!.click();
-    await waitFor(
-      () =>
-        errPop.querySelector(".pi-sel-tts-err")?.textContent ===
-        "TTS key rejected",
-      500,
-      "inline tts error shown",
-    );
-    errPop.querySelectorAll("button").at(-1)?.click();
-
-    // Long (>400 chars) selections or missing onSpeak hide the speak button.
-    const longPop = showSelectionPopover(
-      doc,
-      { status: "ready", text: "译文", sourceText: "a".repeat(401) },
-      {
-        locale: "zh-CN",
         onSpeak: async () => ({ ok: true, audioBase64: fakeB64 }),
       },
     )!;
-    expect(longPop.querySelector(".pi-sel-speak")).toBeNull();
-    longPop.querySelectorAll("button").at(-1)?.click();
+    expect(pop.querySelector(".pi-sel-speak")).toBeNull();
+    pop.querySelectorAll("button").at(-1)?.click();
 
-    const offPop = showSelectionPopover(
-      doc,
-      { status: "ready", text: "你好", sourceText: "hello" },
-      { locale: "zh-CN" },
-    )!;
-    expect(offPop.querySelector(".pi-sel-speak")).toBeNull();
+    // Standalone SPEAK_SELECTION via content-app: loading -> playing -> auto-dismiss onended,
+    // Stop button & Escape stop playback, re-trigger cancels stale response, empty & error bars show XSS-safe alert + Open Settings.
+    const speakResolvers: Array<(v: any) => void> = [];
+    let openedOptions = 0;
+    const mock = createMockAdapter(
+      { targetLang: "Simplified Chinese" },
+      {
+        sendToBackground: async (msg: any) => {
+          if (msg.type === MESSAGE_TYPES.OPEN_OPTIONS) {
+            openedOptions += 1;
+            return { ok: true };
+          }
+          if (msg.type === MESSAGE_TYPES.SPEAK_TEXT) {
+            return await new Promise((resolve) => {
+              speakResolvers.push(resolve);
+            });
+          }
+          return { ok: true };
+        },
+      },
+    );
+    const ctrl = initContentApp(mock.adapter, doc);
+    await ctrl.ready;
+
+    // 1. Loading -> playing -> onended auto-dismiss
+    void mock.listeners.message[0]({
+      type: MESSAGE_TYPES.SPEAK_SELECTION,
+      selectionText: "Generators yield values lazily.",
+    });
+    await waitFor(
+      () => speakResolvers.length === 1,
+      500,
+      "first SPEAK_TEXT sent",
+    );
+    expect(resumed).toBeGreaterThanOrEqual(1);
+    const loadingBar = doc.querySelector(`.${SPEECH_BAR_CLASS}`)!;
+    expect(loadingBar.textContent).toContain("正在合成语音…");
+    expect(
+      loadingBar.querySelector(".pi-tts-stop")?.getAttribute("aria-busy"),
+    ).toBe("true");
+
+    speakResolvers[0]({
+      ok: true,
+      audioBase64: fakeB64,
+      mimeType: "audio/mpeg",
+    });
+    await waitFor(
+      () =>
+        doc
+          .querySelector(`.${SPEECH_BAR_CLASS}`)
+          ?.textContent?.includes("正在朗读…") ?? false,
+      500,
+      "playing speech bar shown",
+    );
+    expect(sources.length).toBe(1);
+    expect(sources[0].started).toBe(true);
+    sources[0].onended?.();
+    expect(doc.querySelector(`.${SPEECH_BAR_CLASS}`)).toBeNull();
+
+    // 2. Re-trigger cancels stale response; Stop button halts active playback
+    void mock.listeners.message[0]({
+      type: MESSAGE_TYPES.SPEAK_SELECTION,
+      selectionText: "Stale request",
+    });
+    await waitFor(() => speakResolvers.length === 2, 500, "second sent");
+    void mock.listeners.message[0]({
+      type: MESSAGE_TYPES.SPEAK_SELECTION,
+      selectionText: "Latest request",
+    });
+    await waitFor(() => speakResolvers.length === 3, 500, "third sent");
+    speakResolvers[1]({ ok: true, audioBase64: fakeB64 });
+    await Bun.sleep(15);
+    expect(sources.length).toBe(1);
+    speakResolvers[2]({ ok: true, audioBase64: fakeB64 });
+    await waitFor(() => sources.length === 2, 500, "latest audio started");
+    doc.querySelector(`.${SPEECH_BAR_CLASS} .pi-tts-stop`)?.click();
+    expect(sources[1].stopped).toBe(true);
+    expect(doc.querySelector(`.${SPEECH_BAR_CLASS}`)).toBeNull();
+
+    // 3. Escape stops active playback
+    void mock.listeners.message[0]({
+      type: MESSAGE_TYPES.SPEAK_SELECTION,
+      selectionText: "Escape test",
+    });
+    await waitFor(() => speakResolvers.length === 4, 500, "fourth sent");
+    speakResolvers[3]({ ok: true, audioBase64: fakeB64 });
+    await waitFor(() => sources.length === 3, 500, "escape audio started");
+    doc.dispatchEvent({ type: "keydown", key: "Escape" });
+    expect(sources[2].stopped).toBe(true);
+    expect(doc.querySelector(`.${SPEECH_BAR_CLASS}`)).toBeNull();
+
+    // 4. Empty selection shows error speech bar cleanly
+    await mock.listeners.message[0]({
+      type: MESSAGE_TYPES.SPEAK_SELECTION,
+      selectionText: "",
+    });
+    await waitFor(
+      () =>
+        doc.querySelector(`.${SPEECH_BAR_CLASS}`)?.getAttribute("role") ===
+        "alert",
+      500,
+      "empty error bar shown",
+    );
+    expect(doc.querySelector(`.${SPEECH_BAR_CLASS}`)?.textContent).toContain(
+      "未检测到可朗读的选中文本",
+    );
+    doc.querySelector(`.${SPEECH_BAR_CLASS} button`)?.click();
+    expect(openedOptions).toBe(1);
+
+    // 5. Upstream error shows XSS-safe error bar with code and Close button
+    void mock.listeners.message[0]({
+      type: MESSAGE_TYPES.SPEAK_SELECTION,
+      selectionText: "Error test",
+    });
+    await waitFor(() => speakResolvers.length === 5, 500, "fifth sent");
+    speakResolvers[4]({
+      ok: false,
+      code: "TTS_NOT_CONFIGURED",
+      error: '请配置 TTS <img src=x onerror="window.__xss=1">',
+    });
+    await waitFor(
+      () =>
+        doc
+          .querySelector(`.${SPEECH_BAR_CLASS}`)
+          ?.textContent?.includes("TTS_NOT_CONFIGURED") ?? false,
+      500,
+      "upstream error bar shown",
+    );
+    const errBar = doc.querySelector(`.${SPEECH_BAR_CLASS}`)!;
+    expect(errBar.querySelectorAll("img").length).toBe(0);
+    expect(errBar.textContent).toContain("<img src=x");
+    errBar.querySelectorAll("button").at(-1)?.click();
+    expect(doc.querySelector(`.${SPEECH_BAR_CLASS}`)).toBeNull();
+
+    ctrl.destroy();
   });
 
   test("tts-client resolves URLs, validates config, caches L1/L2, deduplicates in-flight calls, and redacts errors", async () => {
@@ -2165,6 +2249,28 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     });
     expect(badAudio.ok).toBe(false);
     expect(badAudio.code).toBe("UPSTREAM_ERROR");
+
+    // Empty and oversized (>MAX_TTS_TEXT_CHARS) inputs return localized errors.
+    const emptyErr = await tts.synthesize({
+      ttsConfig: cfg,
+      text: "   ",
+      locale: "zh-CN",
+    });
+    expect(emptyErr).toMatchObject({
+      ok: false,
+      code: "BAD_REQUEST",
+      error: "未检测到可朗读的选中文本",
+    });
+    const tooLongErr = await tts.synthesize({
+      ttsConfig: cfg,
+      text: "a".repeat(MAX_TTS_TEXT_CHARS + 1),
+      locale: "en",
+    });
+    expect(tooLongErr).toMatchObject({
+      ok: false,
+      code: "BAD_REQUEST",
+    });
+    expect(tooLongErr.error).toContain(String(MAX_TTS_TEXT_CHARS));
 
     await tts.clearCache();
     expect(l2.size).toBe(0);
