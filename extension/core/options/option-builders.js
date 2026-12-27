@@ -1,4 +1,7 @@
-import { getOptionsMessages, TARGET_LANGUAGE_ENTRIES } from "../i18n.js";
+import {
+  getOptionsMessages,
+  TARGET_LANGUAGE_ENTRIES,
+} from "../i18n-options.js";
 import {
   CUSTOM_PROVIDERS,
   CUSTOM_THINKING_MODES,

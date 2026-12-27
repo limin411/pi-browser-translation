@@ -1,209 +1,182 @@
+const isFn = (v) => typeof v === "function";
 export function getChromeApi() {
   try {
-    const api = globalThis.chrome;
-    return api && (typeof api === "object" || typeof api === "function")
-      ? api
-      : null;
+    const a = globalThis.chrome;
+    return a && (typeof a === "object" || isFn(a)) ? a : null;
   } catch {
     return null;
   }
 }
-export function getRuntimeLastError(api) {
+export function getRuntimeLastError(a) {
   try {
-    return api?.runtime?.lastError ?? null;
+    return a?.runtime?.lastError ?? null;
   } catch {
     return null;
   }
 }
-const toError = (v, fb) =>
+const toErr = (v, fb) =>
   v instanceof Error
     ? v
     : new Error(
         (typeof v?.message === "string" && v.message) || String(v ?? "") || fb,
       );
 const errMsg = (v) => (v instanceof Error ? v.message : String(v));
-
-function invokeAsync(api, start) {
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const settle = (err, val) => {
-      if (settled) return;
-      settled = true;
-      if (err) reject(toError(err, "Chrome API call failed"));
-      else resolve(val);
+function invoke(api, start) {
+  return new Promise((res, rej) => {
+    let done = false;
+    const end = (e, v) => {
+      if (done) return;
+      done = true;
+      e ? rej(toErr(e, "Chrome API call failed")) : res(v);
     };
     let ret;
     try {
-      ret = start((val) => {
-        const lastError = getRuntimeLastError(api);
-        settle(
-          lastError ? new Error(lastError.message || "Chrome API error") : null,
-          val,
-        );
+      ret = start((v) => {
+        const le = getRuntimeLastError(api);
+        end(le ? new Error(le.message || "Chrome API error") : null, v);
       });
-    } catch (err) {
-      settle(err);
+    } catch (e) {
+      end(e);
       return;
     }
     if (ret?.then) {
       try {
-        ret.then((v) => settle(null, v), settle);
-      } catch (err) {
-        settle(err);
+        ret.then((v) => end(null, v), end);
+      } catch (e) {
+        end(e);
       }
     }
   });
 }
-
-export function isThenable(value) {
-  if (value === null || value === undefined) return false;
-  if (typeof value !== "object" && typeof value !== "function") return false;
+export function isThenable(v) {
+  if (v == null || (typeof v !== "object" && !isFn(v))) return false;
   try {
-    return typeof value.then === "function";
+    return isFn(v.then);
   } catch {
     return false;
   }
 }
-
-function swallow(fn) {
+const sw = (fn) => {
   try {
     fn?.();
   } catch {}
+};
+export function addListenerSafe(ev, fn) {
+  if (!isFn(ev?.addListener)) return () => {};
+  ev.addListener(fn);
+  return () => sw(() => ev.removeListener?.(fn));
 }
-
-export function addListenerSafe(event, listener) {
-  if (!event || typeof event.addListener !== "function") return () => {};
-  event.addListener(listener);
-  return () => swallow(() => event.removeListener?.(listener));
-}
-
-export function wrapChromePort(rawPort) {
+export function wrapChromePort(p) {
   let off = false;
-  const unsub = addListenerSafe(rawPort?.onDisconnect, () => {
+  const unsub = addListenerSafe(p?.onDisconnect, () => {
     off = true;
   });
   return {
-    name: String(rawPort?.name ?? ""),
-    postMessage(msg) {
-      if (off || typeof rawPort?.postMessage !== "function")
+    name: String(p?.name ?? ""),
+    postMessage(m) {
+      if (off || !isFn(p?.postMessage))
         throw new Error("Chrome message port is disconnected");
       try {
-        rawPort.postMessage(msg);
-      } catch (err) {
+        p.postMessage(m);
+      } catch (e) {
         off = true;
-        throw err;
+        throw e;
       }
     },
     onMessage: (h) =>
-      typeof h === "function"
-        ? addListenerSafe(rawPort?.onMessage, (m) => swallow(() => h(m)))
-        : () => {},
+      isFn(h) ? addListenerSafe(p?.onMessage, (m) => sw(() => h(m))) : () => {},
     onDisconnect: (h) =>
-      typeof h === "function"
-        ? addListenerSafe(rawPort?.onDisconnect, () => {
+      isFn(h)
+        ? addListenerSafe(p?.onDisconnect, () => {
             off = true;
-            swallow(h);
+            sw(h);
           })
         : () => {},
     disconnect() {
       if (off) return;
       off = true;
-      swallow(unsub);
-      swallow(() => rawPort?.disconnect?.());
+      sw(unsub);
+      sw(() => p?.disconnect?.());
     },
   };
 }
-
-export function createChromeStorage(chromeApi) {
+export function createChromeStorage(api) {
   return {
-    async get(defaults) {
-      const fb =
-        defaults && typeof defaults === "object" ? { ...defaults } : {};
-      const area = chromeApi?.storage?.local;
-      if (typeof area?.get !== "function") return fb;
+    async get(def) {
+      const fb = def && typeof def === "object" ? { ...def } : {};
+      const area = api?.storage?.local;
+      if (!isFn(area?.get)) return fb;
       try {
-        const res = await invokeAsync(chromeApi, (cb) =>
-          area.get(defaults, cb),
-        );
-        return res && typeof res === "object" ? res : fb;
+        const r = await invoke(api, (cb) => area.get(def, cb));
+        return r && typeof r === "object" ? r : fb;
       } catch {
         return fb;
       }
     },
-    async set(partial) {
-      const area = chromeApi?.storage?.local;
-      if (typeof area?.set !== "function")
+    async set(part) {
+      const area = api?.storage?.local;
+      if (!isFn(area?.set))
         throw new Error("chrome.storage.local.set is unavailable");
-      await invokeAsync(chromeApi, (cb) => area.set(partial, cb));
+      await invoke(api, (cb) => area.set(part, cb));
     },
     onChanged: (cb) =>
-      typeof cb === "function"
-        ? addListenerSafe(chromeApi?.storage?.onChanged, (ch, area) => {
-            if (area === "local") swallow(() => cb(ch));
+      isFn(cb)
+        ? addListenerSafe(api?.storage?.onChanged, (ch, area) => {
+            if (area === "local") sw(() => cb(ch));
           })
         : () => {},
   };
 }
-
-export function createChromeContentMessaging(chromeApi) {
+export function createChromeContentMessaging(api) {
   return {
-    async sendToBackground(message) {
-      const runtime = chromeApi?.runtime;
-      if (!runtime || typeof runtime.sendMessage !== "function") {
+    async sendToBackground(m) {
+      const rt = api?.runtime;
+      if (!isFn(rt?.sendMessage))
         throw new Error("chrome.runtime.sendMessage is unavailable");
-      }
-      return invokeAsync(chromeApi, (cb) => runtime.sendMessage(message, cb));
+      return invoke(api, (cb) => rt.sendMessage(m, cb));
     },
-    onMessage(handler) {
-      const event = chromeApi?.runtime?.onMessage;
-      if (typeof handler !== "function") return () => {};
-      return addListenerSafe(event, (message, sender, sendResponse) => {
-        let responded = false;
-        const respond = (v) => {
-          if (responded) return;
-          responded = true;
-          swallow(() => sendResponse?.(v));
+    onMessage(h) {
+      if (!isFn(h)) return () => {};
+      return addListenerSafe(api?.runtime?.onMessage, (m, sender, sendRes) => {
+        let done = false;
+        const reply = (v) => {
+          if (done) return;
+          done = true;
+          sw(() => sendRes?.(v));
         };
-        const fail = (err) =>
-          respond({
-            ok: false,
-            code: "INTERNAL_ERROR",
-            error: errMsg(err),
-          });
-        let result;
+        const fail = (e) =>
+          reply({ ok: false, code: "INTERNAL_ERROR", error: errMsg(e) });
+        let r;
         try {
-          result = handler(message, sender);
-        } catch (err) {
-          fail(err);
+          r = h(m, sender);
+        } catch (e) {
+          fail(e);
           return false;
         }
-        if (isThenable(result)) {
-          Promise.resolve(result).then(respond, fail);
+        if (isThenable(r)) {
+          Promise.resolve(r).then(reply, fail);
           return true;
         }
-        if (result !== undefined) respond(result);
+        if (r !== undefined) reply(r);
         return false;
       });
     },
-    openPort(name) {
-      const runtime = chromeApi?.runtime;
-      if (!runtime || typeof runtime.connect !== "function") {
-        return null;
-      }
+    openPort(n) {
+      const rt = api?.runtime;
+      if (!isFn(rt?.connect)) return null;
       try {
-        const rawPort = runtime.connect({ name: String(name ?? "") });
-        return rawPort ? wrapChromePort(rawPort) : null;
+        const p = rt.connect({ name: String(n ?? "") });
+        return p ? wrapChromePort(p) : null;
       } catch {
         return null;
       }
     },
   };
 }
-
 export function createChromeContentAdapter() {
-  const chromeApi = getChromeApi();
+  const api = getChromeApi();
   return {
-    storage: createChromeStorage(chromeApi),
-    messaging: createChromeContentMessaging(chromeApi),
+    storage: createChromeStorage(api),
+    messaging: createChromeContentMessaging(api),
   };
 }

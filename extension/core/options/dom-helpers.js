@@ -4,9 +4,45 @@ export const SECTION_KEYS = Object.freeze([
   "ai",
   "preferences",
   "tts",
+  "shortcuts",
   "usage",
   "guide",
 ]);
+
+const SHORTCUT_KEY_LABELS = Object.freeze({
+  Space: "Space",
+  Minus: "-",
+  Equal: "=",
+  BracketLeft: "[",
+  BracketRight: "]",
+  Backslash: "\\",
+  Semicolon: ";",
+  Quote: "'",
+  Comma: ",",
+  Period: ".",
+  Slash: "/",
+  Backquote: "`",
+  ArrowUp: "↑",
+  ArrowDown: "↓",
+  ArrowLeft: "←",
+  ArrowRight: "→",
+});
+
+export function formatShortcutLabel(combo, isMac = false) {
+  if (!combo || typeof combo !== "string") return "";
+  return combo
+    .split("+")
+    .map((part) => {
+      if (part === "Ctrl") return "Ctrl";
+      if (part === "Alt") return isMac ? "Option" : "Alt";
+      if (part === "Shift") return "Shift";
+      if (part === "Meta") return isMac ? "Cmd" : "Meta";
+      if (/^Key([A-Z])$/.test(part)) return part.slice(3);
+      if (/^Digit([0-9])$/.test(part)) return part.slice(5);
+      return SHORTCUT_KEY_LABELS[part] ?? part;
+    })
+    .join(" + ");
+}
 
 export function applyStaticI18n(doc, locale, dict) {
   try {
@@ -161,12 +197,19 @@ export function collectOptionsDom(doc) {
     shell,
   );
   const ttsSection = ensureElement(doc, "tts-section", "section", shell);
+  const shortcutsSection = ensureElement(
+    doc,
+    "shortcuts-section",
+    "section",
+    shell,
+  );
   const usageSection = ensureElement(doc, "usage-section", "section", shell);
   const guideSection = ensureElement(doc, "guide-section", "section", shell);
   const sectionElements = {
     ai: aiSection,
     preferences: prefsSection,
     tts: ttsSection,
+    shortcuts: shortcutsSection,
     usage: usageSection,
     guide: guideSection,
   };
@@ -381,6 +424,78 @@ export function collectOptionsDom(doc) {
       el.textContent = "保存朗读设置";
     },
   );
+  const shortcutTranslateInput = ensureElement(
+    doc,
+    "shortcut-translate-input",
+    "input",
+    shortcutsSection,
+    (el) => {
+      el.setAttribute("type", "text");
+      el.setAttribute("readonly", "");
+    },
+  );
+  const shortcutTranslateClearBtn = ensureElement(
+    doc,
+    "shortcut-translate-clear-btn",
+    "button",
+    shortcutsSection,
+    (el) => {
+      el.setAttribute("type", "button");
+      el.textContent = "清空";
+    },
+  );
+  const shortcutSpeakInput = ensureElement(
+    doc,
+    "shortcut-speak-input",
+    "input",
+    shortcutsSection,
+    (el) => {
+      el.setAttribute("type", "text");
+      el.setAttribute("readonly", "");
+    },
+  );
+  const shortcutSpeakClearBtn = ensureElement(
+    doc,
+    "shortcut-speak-clear-btn",
+    "button",
+    shortcutsSection,
+    (el) => {
+      el.setAttribute("type", "button");
+      el.textContent = "清空";
+    },
+  );
+  const shortcutsError = ensureElement(
+    doc,
+    "shortcuts-error",
+    "div",
+    shortcutsSection,
+  );
+  const shortcutsStatus = ensureElement(
+    doc,
+    "shortcuts-status",
+    "div",
+    shortcutsSection,
+  );
+  const resetShortcutsBtn = ensureElement(
+    doc,
+    "reset-shortcuts-btn",
+    "button",
+    shortcutsSection,
+    (el) => {
+      el.setAttribute("type", "button");
+      el.textContent = "恢复默认";
+    },
+  );
+  const saveShortcutsBtn = ensureElement(
+    doc,
+    "save-shortcuts-btn",
+    "button",
+    shortcutsSection,
+    (el) => {
+      el.setAttribute("type", "button");
+      el.textContent = "保存快捷键";
+    },
+  );
   const savePrefsBtn = ensureElement(
     doc,
     "save-prefs-btn",
@@ -460,6 +575,15 @@ export function collectOptionsDom(doc) {
     ttsTestResult,
     ttsStatus,
     saveTtsBtn,
+    shortcutsSection,
+    shortcutTranslateInput,
+    shortcutTranslateClearBtn,
+    shortcutSpeakInput,
+    shortcutSpeakClearBtn,
+    shortcutsError,
+    shortcutsStatus,
+    resetShortcutsBtn,
+    saveShortcutsBtn,
     savePrefsBtn,
     prefsStatus,
     cacheStatsMeta,

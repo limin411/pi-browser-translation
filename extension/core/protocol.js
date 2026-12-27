@@ -1,20 +1,30 @@
-import { DEFAULT_UI_LOCALE, formatErrorMessage } from "./i18n-errors.js";
+import {
+  DEFAULT_UI_LOCALE,
+  formatValidationError as formatErrorMessage,
+} from "./i18n-validation-errors.js";
 import {
   CONTENT_MESSAGE_TYPES,
   DEFAULT_CONTENT_PREFS,
   DEFAULT_SELECTION_MODE,
+  DEFAULT_SHORTCUT_SPEAK_SELECTION,
+  DEFAULT_SHORTCUT_TRANSLATE_SELECTION,
   DEFAULT_TARGET_LANG,
+  eventToShortcut,
   FATAL_ERROR_CODES,
   isStudySelectionCandidate,
   MAX_STUDY_CONTEXT_CHARS,
   MAX_STUDY_SELECTION_CHARS,
   MAX_TTS_TEXT_CHARS,
+  matchesShortcut,
   normalizeContentPrefs,
   normalizeSelectionMode,
+  normalizeShortcut,
   PORT_NAMES,
   SELECTION_MODES,
   STREAM_EVENT_TYPES,
 } from "./protocol-constants.js";
+
+export const MODIFIER_KEY_RE = /^(?:Control|Alt|Shift|Meta)(?:Left|Right)?$/;
 
 export const MESSAGE_TYPES = Object.freeze({
   ...CONTENT_MESSAGE_TYPES,
@@ -31,18 +41,134 @@ export {
   CONTENT_MESSAGE_TYPES,
   DEFAULT_CONTENT_PREFS,
   DEFAULT_SELECTION_MODE,
+  DEFAULT_SHORTCUT_SPEAK_SELECTION,
+  DEFAULT_SHORTCUT_TRANSLATE_SELECTION,
   DEFAULT_TARGET_LANG,
+  eventToShortcut,
   FATAL_ERROR_CODES,
   isStudySelectionCandidate,
   MAX_STUDY_CONTEXT_CHARS,
   MAX_STUDY_SELECTION_CHARS,
   MAX_TTS_TEXT_CHARS,
+  matchesShortcut,
   normalizeContentPrefs,
   normalizeSelectionMode,
+  normalizeShortcut,
   PORT_NAMES,
   SELECTION_MODES,
   STREAM_EVENT_TYPES,
 };
+
+const RESERVED_PRIMARY_KEYS = new Set([
+  "KeyC",
+  "KeyV",
+  "KeyX",
+  "KeyA",
+  "KeyZ",
+  "KeyY",
+  "KeyT",
+  "KeyW",
+  "KeyN",
+  "KeyQ",
+  "KeyR",
+  "KeyL",
+  "KeyF",
+  "KeyP",
+  "KeyS",
+  "KeyO",
+  "KeyH",
+  "KeyM",
+  "KeyD",
+  "KeyG",
+  "KeyU",
+  "Equal",
+  "Minus",
+  "Digit0",
+  "Digit1",
+  "Digit2",
+  "Digit3",
+  "Digit4",
+  "Digit5",
+  "Digit6",
+  "Digit7",
+  "Digit8",
+  "Digit9",
+]);
+const RESERVED_MAC_NAV_KEYS = new Set([
+  "BracketLeft",
+  "BracketRight",
+  "ArrowLeft",
+  "ArrowRight",
+]);
+const RESERVED_PRIMARY_SHIFT_KEYS = new Set([
+  "KeyT",
+  "KeyW",
+  "KeyN",
+  "KeyR",
+  "KeyZ",
+  "KeyV",
+  "KeyQ",
+  "KeyI",
+  "KeyC",
+]);
+
+export function isReservedBrowserShortcut(rawCombo, { isMac = false } = {}) {
+  const combo = normalizeShortcut(rawCombo, "");
+  if (!combo) return false;
+  const parts = combo.split("+");
+  const code = parts.pop();
+  const mods = new Set(parts);
+  const ctrl = mods.has("Ctrl");
+  const alt = mods.has("Alt");
+  const shift = mods.has("Shift");
+  const meta = mods.has("Meta");
+  if (!ctrl && !alt && !shift && !meta) {
+    return code === "F5" || code === "F11" || code === "F12";
+  }
+  if (!ctrl && alt && !shift && !meta) {
+    if (code === "F4") return true;
+    if (!isMac && (code === "ArrowLeft" || code === "ArrowRight")) return true;
+  }
+  if (ctrl && !alt && !shift && !meta && code === "F5") return true;
+  const prim = isMac ? meta : ctrl;
+  const other = isMac ? ctrl : meta;
+  if (prim && !other && !alt) {
+    if (!shift) {
+      return (
+        RESERVED_PRIMARY_KEYS.has(code) ||
+        (isMac && RESERVED_MAC_NAV_KEYS.has(code))
+      );
+    }
+    return RESERVED_PRIMARY_SHIFT_KEYS.has(code);
+  }
+  return false;
+}
+
+export function validateShortcutsConfig(raw, options = {}) {
+  const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const isMac = Boolean(options?.isMac);
+  const t = normalizeShortcut(src.shortcutTranslateSelection, null);
+  const s = normalizeShortcut(src.shortcutSpeakSelection, null);
+  if (t === null || s === null) {
+    return { ok: false, code: "INVALID_CONFIG", reason: "invalid" };
+  }
+  if (
+    isReservedBrowserShortcut(t, { isMac }) ||
+    isReservedBrowserShortcut(s, { isMac })
+  ) {
+    return { ok: false, code: "INVALID_CONFIG", reason: "reserved" };
+  }
+  if (t && s && t === s) {
+    return { ok: false, code: "INVALID_CONFIG", reason: "conflict" };
+  }
+  return {
+    ok: true,
+    shortcuts: {
+      shortcutTranslateSelection: t,
+      shortcutSpeakSelection: s,
+    },
+  };
+}
 
 export const CUSTOM_PROVIDERS = Object.freeze({
   OPENAI: "custom-openai",

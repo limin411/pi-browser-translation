@@ -22,18 +22,23 @@ import {
   CUSTOM_PROVIDERS,
   classifyStudyKind,
   DEFAULT_CONTENT_PREFS,
+  eventToShortcut,
   FATAL_ERROR_CODES,
   formatStudyUserMessage,
+  isReservedBrowserShortcut,
   isStudySelectionCandidate,
   MAX_STUDY_CONTEXT_CHARS,
   MAX_TTS_TEXT_CHARS,
   MESSAGE_TYPES,
+  matchesShortcut,
   normalizeConfig,
   normalizeSelectionMode,
+  normalizeShortcut,
   normalizeStudyContext,
   parseStudyResult,
   SELECTION_MODES,
   validateAiConfig,
+  validateShortcutsConfig,
   validateTranslateConfig,
   validateTtsConfig,
 } from "../extension/core/protocol.js";
@@ -89,6 +94,8 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       ttsVoice: "",
       targetLang: "Simplified Chinese",
       selectionMode: "fast",
+      shortcutTranslateSelection: "Alt+KeyT",
+      shortcutSpeakSelection: "Alt+KeyS",
     });
     expect(normalizeSelectionMode("study")).toBe(SELECTION_MODES.STUDY);
     expect(normalizeSelectionMode("unknown")).toBe(SELECTION_MODES.FAST);
@@ -113,6 +120,8 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       ttsVoice: "",
       targetLang: "Simplified Chinese",
       selectionMode: "fast",
+      shortcutTranslateSelection: "Alt+KeyT",
+      shortcutSpeakSelection: "Alt+KeyS",
     });
 
     expect(validateTranslateConfig({})).toMatchObject({
@@ -884,6 +893,8 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     expect(Object.keys(mock.calls.storageGet[0])).toEqual([
       "targetLang",
       "selectionMode",
+      "shortcutTranslateSelection",
+      "shortcutSpeakSelection",
     ]);
     expect("apiKey" in mock.calls.storageGet[0]).toBe(false);
     expect("ttsApiKey" in mock.calls.storageGet[0]).toBe(false);
@@ -2494,13 +2505,237 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     expect(freshPop.style.getPropertyValue("top")).toBe("16px");
     expect(freshPop.style.getPropertyValue("right")).toBe("16px");
 
-    // Clicking Close removes popover, detaches keydown listener, and cancels late loading response.
+    // Clicking Close removes popover, detaches popover keydown listener (keeping content-app's 1 shortcut listener), and cancels late loading response.
     freshPop.querySelectorAll("button").at(-1)?.click();
     expect(doc.querySelector(".pi-trans-selection-popover")).toBeNull();
-    expect(docEm.map.get("keydown")?.size ?? 0).toBe(0);
+    expect(docEm.map.get("keydown")?.size ?? 0).toBe(1);
     resolvers[1]({ ok: true, translations: ["不应重新弹出"] });
     await Bun.sleep(20);
     expect(doc.querySelector(".pi-trans-selection-popover")).toBeNull();
     ctrl.destroy();
+    expect(docEm.map.get("keydown")?.size ?? 0).toBe(0);
+  });
+
+  test("shortcut helpers normalize/match reliably and content-app triggers translate/speak on keydown", async () => {
+    expect(normalizeShortcut(undefined, "Alt+KeyT")).toBe("Alt+KeyT");
+    expect(normalizeShortcut("", "Alt+KeyT")).toBe("");
+    expect(normalizeShortcut("shift+alt+KeyT", "fallback")).toBe(
+      "Alt+Shift+KeyT",
+    );
+    expect(normalizeShortcut("KeyT", "fallback")).toBe("fallback");
+    expect(normalizeShortcut("F8", "fallback")).toBe("F8");
+
+    // macOS Option produces special e.key ("†") while e.code stays "KeyT".
+    expect(eventToShortcut({ code: "KeyT", key: "†", altKey: true })).toBe(
+      "Alt+KeyT",
+    );
+    expect(
+      matchesShortcut({ code: "KeyT", key: "†", altKey: true }, "Alt+KeyT"),
+    ).toBe(true);
+    expect(
+      matchesShortcut(
+        { code: "KeyT", key: "†", altKey: true, repeat: true },
+        "Alt+KeyT",
+      ),
+    ).toBe(false);
+    expect(eventToShortcut({ code: "KeyK", key: "k" })).toBe("");
+    expect(eventToShortcut({ code: "F7", key: "F7" })).toBe("F7");
+
+    // Platform-aware reserved browser/OS shortcut conflict checks.
+    for (const combo of [
+      "Meta+KeyC",
+      "Meta+KeyT",
+      "Meta+Shift+KeyW",
+      "Meta+Digit1",
+      "Meta+BracketLeft",
+      "F5",
+      "F11",
+      "F12",
+    ]) {
+      expect(isReservedBrowserShortcut(combo, { isMac: true })).toBe(true);
+    }
+    for (const combo of ["Alt+KeyT", "Alt+KeyS", "Ctrl+Shift+KeyK", "F9"]) {
+      expect(isReservedBrowserShortcut(combo, { isMac: true })).toBe(false);
+    }
+    for (const combo of [
+      "Ctrl+KeyC",
+      "Ctrl+KeyT",
+      "Ctrl+Shift+KeyI",
+      "Alt+F4",
+      "Alt+ArrowLeft",
+      "F5",
+    ]) {
+      expect(isReservedBrowserShortcut(combo, { isMac: false })).toBe(true);
+    }
+    for (const combo of ["Alt+KeyT", "Alt+KeyS", "Ctrl+Shift+KeyL"]) {
+      expect(isReservedBrowserShortcut(combo, { isMac: false })).toBe(false);
+    }
+    expect(
+      validateShortcutsConfig(
+        {
+          shortcutTranslateSelection: "Meta+KeyC",
+          shortcutSpeakSelection: "Alt+KeyS",
+        },
+        { isMac: true },
+      ),
+    ).toMatchObject({ ok: false, code: "INVALID_CONFIG", reason: "reserved" });
+    expect(
+      validateShortcutsConfig(
+        {
+          shortcutTranslateSelection: "Ctrl+KeyC",
+          shortcutSpeakSelection: "Alt+KeyS",
+        },
+        { isMac: false },
+      ),
+    ).toMatchObject({ ok: false, code: "INVALID_CONFIG", reason: "reserved" });
+
+    const doc = createDomStub() as any;
+    const listeners = new Map<string, Set<(e: any) => void>>();
+    doc.addEventListener = (t: string, fn: (e: any) => void) => {
+      if (!listeners.has(t)) listeners.set(t, new Set());
+      listeners.get(t)!.add(fn);
+    };
+    doc.removeEventListener = (t: string, fn: (e: any) => void) => {
+      listeners.get(t)?.delete(fn);
+    };
+    doc.dispatchEvent = (e: any) => {
+      for (const fn of Array.from(listeners.get(e?.type) ?? [])) fn(e);
+      return true;
+    };
+
+    let selected = "";
+    const sent: any[] = [];
+    const fakeAudio = encodeBytesToBase64(new Uint8Array([1, 2, 3, 4]));
+    doc.defaultView = {
+      getSelection: () => ({ toString: () => selected, rangeCount: 0 }),
+      AudioContext: class {
+        state = "running";
+        destination = {};
+        resume() {
+          return Promise.resolve();
+        }
+        decodeAudioData() {
+          return Promise.resolve({});
+        }
+        createBufferSource() {
+          return {
+            buffer: null,
+            onended: null,
+            connect() {},
+            disconnect() {},
+            start() {},
+            stop() {},
+          };
+        }
+      },
+    };
+    const mock = createMockAdapter(
+      { targetLang: "Simplified Chinese" },
+      {
+        sendToBackground: async (msg: any) => {
+          sent.push(msg);
+          if (msg.type === MESSAGE_TYPES.TRANSLATE_BATCH) {
+            return { ok: true, translations: ["你好"] };
+          }
+          if (msg.type === MESSAGE_TYPES.SPEAK_TEXT) {
+            return { ok: true, audioBase64: fakeAudio };
+          }
+          return { ok: true };
+        },
+      },
+    );
+    const ctrl = initContentApp(mock.adapter, doc);
+    await ctrl.ready;
+
+    // Empty selection does nothing and must not preventDefault.
+    let prevented = false;
+    doc.dispatchEvent({
+      type: "keydown",
+      code: "KeyT",
+      key: "†",
+      altKey: true,
+      preventDefault: () => {
+        prevented = true;
+      },
+    });
+    expect(prevented).toBe(false);
+    expect(sent.length).toBe(0);
+
+    // Editable targets are ignored even with selected text.
+    selected = "hello";
+    const inp = doc.createElement("input");
+    doc.dispatchEvent({
+      type: "keydown",
+      code: "KeyT",
+      key: "†",
+      altKey: true,
+      target: inp,
+      preventDefault: () => {
+        prevented = true;
+      },
+    });
+    expect(prevented).toBe(false);
+    expect(sent.length).toBe(0);
+
+    // Repeat events are ignored.
+    doc.dispatchEvent({
+      type: "keydown",
+      code: "KeyT",
+      key: "†",
+      altKey: true,
+      repeat: true,
+      preventDefault: () => {
+        prevented = true;
+      },
+    });
+    expect(prevented).toBe(false);
+    expect(sent.length).toBe(0);
+
+    // Default Alt+KeyT triggers TRANSLATE_SELECTION.
+    doc.dispatchEvent({
+      type: "keydown",
+      code: "KeyT",
+      key: "†",
+      altKey: true,
+      preventDefault: () => {
+        prevented = true;
+      },
+    });
+    expect(prevented).toBe(true);
+    await waitFor(
+      () =>
+        sent.some((m) => m.type === MESSAGE_TYPES.TRANSLATE_BATCH) &&
+        doc.querySelector(".pi-trans-selection-popover .pi-sel-body")
+          ?.textContent === "你好",
+    );
+
+    // Rebinding shortcutSpeakSelection via storage takes effect live; "" disables translate shortcut.
+    await mock.adapter.storage.set({
+      shortcutTranslateSelection: "",
+      shortcutSpeakSelection: "Ctrl+Shift+KeyL",
+    });
+    sent.length = 0;
+    doc.dispatchEvent({
+      type: "keydown",
+      code: "KeyT",
+      key: "†",
+      altKey: true,
+    });
+    await Bun.sleep(20);
+    expect(sent.length).toBe(0);
+
+    doc.dispatchEvent({
+      type: "keydown",
+      code: "KeyL",
+      key: "L",
+      ctrlKey: true,
+      shiftKey: true,
+    });
+    await waitFor(() => sent.some((m) => m.type === MESSAGE_TYPES.SPEAK_TEXT));
+    expect(sent.at(-1).text).toBe("hello");
+
+    // Teardown detaches keydown listener.
+    ctrl.destroy();
+    expect(listeners.get("keydown")?.size ?? 0).toBe(0);
   });
 });

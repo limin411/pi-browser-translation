@@ -1740,6 +1740,63 @@ describe.skipIf(skipBrowserTest)(
         expect(ctxTtsState.emptyBarRole).toBe("alert");
         expect(ctxTtsState.xssUndefined).toBe(true);
 
+        // Verify in-page keyboard shortcuts trigger TRANSLATE_SELECTION and rebound SPEAK_SELECTION,
+        // and are ignored inside focused <input> elements.
+        const shortcutState = await evaluate(
+          client,
+          `(async () => {
+            const p = document.getElementById("study-ctx-p");
+            const tn = p.firstChild;
+            const range = document.createRange();
+            const start = tn.nodeValue.indexOf("forsook");
+            range.setStart(tn, start);
+            range.setEnd(tn, start + 7);
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(range);
+            const inp = document.createElement("input");
+            inp.id = "shortcut-ignore-input";
+            document.body.appendChild(inp);
+            try {
+              // Default Alt+KeyT opens selection popover.
+              document.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyT", key: "†", altKey: true, bubbles: true, cancelable: true }));
+              let deadline = Date.now() + 4000;
+              while (Date.now() < deadline) {
+                if (document.querySelector(".pi-trans-selection-popover .pi-sel-pos")?.textContent === "v. → forsake") break;
+                await new Promise((r) => setTimeout(r, 25));
+              }
+              const transOpened = Boolean(document.querySelector(".pi-trans-selection-popover .pi-sel-pos")?.textContent === "v. → forsake");
+              document.querySelector(".pi-trans-selection-popover .pi-sel-actions button:last-child")?.click();
+
+              // Rebind shortcutSpeakSelection to Ctrl+Shift+KeyL and press it.
+              await chrome.storage.local.set({ shortcutSpeakSelection: "Ctrl+Shift+KeyL" });
+              window.__lastSpeakRequest = null;
+              document.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyL", key: "L", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+              deadline = Date.now() + 4000;
+              while (Date.now() < deadline) {
+                if (window.__lastSpeakRequest && document.querySelector(".pi-trans-speech-bar")) break;
+                await new Promise((r) => setTimeout(r, 25));
+              }
+              const speakOpened = Boolean(document.querySelector(".pi-trans-speech-bar"));
+              document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+
+              // Inside <input>, shortcut must NOT trigger popover.
+              inp.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyT", key: "†", altKey: true, bubbles: true, cancelable: true }));
+              await new Promise((r) => setTimeout(r, 40));
+              const blockedInInput = document.querySelector(".pi-trans-selection-popover") === null;
+              return { transOpened, speakOpened, blockedInInput };
+            } finally {
+              sel.removeAllRanges();
+              inp.remove();
+            }
+          })()`,
+        );
+        expect(shortcutState).toEqual({
+          transOpened: true,
+          speakOpened: true,
+          blockedInInput: true,
+        });
+
         // ===== Test 2: options.html with real built options.js (Centered Single-Column + Custom Searchable Pickers) =====
         await client.send("Emulation.clearDeviceMetricsOverride");
         await client.navigate(`${baseUrl}/options.html`);
@@ -1752,7 +1809,7 @@ describe.skipIf(skipBrowserTest)(
             return (
               badge &&
               badge.textContent.trim() === "v0.1.0" &&
-              navItems.length === 5 &&
+              navItems.length === 6 &&
               pill &&
               pill.textContent.includes("MiniMax-M3.1-Flash")
             );
@@ -1831,6 +1888,7 @@ describe.skipIf(skipBrowserTest)(
             `JSON.stringify((() => {
               const prefNav = document.querySelector('[data-nav-target="preferences"]');
               const ttsNav = document.querySelector('[data-nav-target="tts"]');
+              const shortcutsNav = document.querySelector('[data-nav-target="shortcuts"]');
               const usageNav = document.querySelector('[data-nav-target="usage"]');
               const guideNav = document.querySelector('[data-nav-target="guide"]');
               const aiNav = document.querySelector('[data-nav-target="ai"]');
@@ -1840,13 +1898,16 @@ describe.skipIf(skipBrowserTest)(
               ttsNav.click();
               const ttsVisible = !document.getElementById("tts-section").hidden;
               const prefsHiddenOnTts = document.getElementById("preferences-section").hidden;
+              shortcutsNav.click();
+              const shortcutsVisible = !document.getElementById("shortcuts-section").hidden;
+              const ttsHiddenOnShortcuts = document.getElementById("tts-section").hidden;
               usageNav.click();
               const usageVisible = !document.getElementById("usage-section").hidden;
               guideNav.click();
               const guideVisible = !document.getElementById("guide-section").hidden;
               aiNav.click();
               const aiVisibleBack = !document.getElementById("ai-section").hidden;
-              return { prefsVisible, aiHiddenOnPrefs, ttsVisible, prefsHiddenOnTts, usageVisible, guideVisible, aiVisibleBack };
+              return { prefsVisible, aiHiddenOnPrefs, ttsVisible, prefsHiddenOnTts, shortcutsVisible, ttsHiddenOnShortcuts, usageVisible, guideVisible, aiVisibleBack };
             })())`,
           ),
         );
@@ -1855,6 +1916,8 @@ describe.skipIf(skipBrowserTest)(
           aiHiddenOnPrefs: true,
           ttsVisible: true,
           prefsHiddenOnTts: true,
+          shortcutsVisible: true,
+          ttsHiddenOnShortcuts: true,
           usageVisible: true,
           guideVisible: true,
           aiVisibleBack: true,
@@ -1968,6 +2031,30 @@ describe.skipIf(skipBrowserTest)(
               ttsToggle.checked = false;
               ttsToggle.dispatchEvent(new Event("change", { bubbles: true }));
               const ttsHiddenAgain = Boolean(ttsPanel?.hidden);
+              document.querySelector('[data-nav-target="shortcuts"]').click();
+              const transInput = document.getElementById("shortcut-translate-input");
+              const speakInput = document.getElementById("shortcut-speak-input");
+              const isMac = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || "");
+              // Reserved browser shortcut (Cmd/Ctrl+C) is rejected without overwriting previous draft.
+              transInput.click();
+              transInput.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyC", key: "c", metaKey: isMac, ctrlKey: !isMac, bubbles: true, cancelable: true }));
+              const reservedErr = document.getElementById("shortcuts-error").textContent;
+              transInput.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape", key: "Escape", bubbles: true, cancelable: true }));
+              const keptAfterReserved = transInput.value;
+              transInput.click();
+              transInput.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyK", key: "k", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+              const recordedLabel = transInput.value;
+              // Conflict check
+              speakInput.click();
+              speakInput.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyK", key: "k", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+              document.getElementById("save-shortcuts-btn").click();
+              const conflictErr = document.getElementById("shortcuts-error").textContent;
+              // Clear speak, save valid shortcuts, then reset defaults
+              document.getElementById("shortcut-speak-clear-btn").click();
+              document.getElementById("save-shortcuts-btn").click();
+              const savedAfterClear = speakInput.value;
+              document.getElementById("reset-shortcuts-btn").click();
+              const resetTransLabel = transInput.value;
               document.querySelector('[data-nav-target="preferences"]').click();
               const hasTargetLangInput = Boolean(document.getElementById("target-lang-input"));
               const hasTargetLangSearch = Boolean(document.getElementById("target-lang-picker-search"));
@@ -1978,7 +2065,7 @@ describe.skipIf(skipBrowserTest)(
               document.querySelector('#target-lang-picker [data-option-value="English"]').click();
               const langBeforeSave = document.documentElement.lang;
               document.getElementById("save-prefs-btn").click();
-              return { initialLang, initialTitle, hasDisplayModeRadios, selectionFastChecked, ttsInsidePrefs, ttsInitiallyHidden, ttsVisibleWhenChecked, ttsFilledKey, ttsFilledUrl, ttsHiddenAgain, hasTargetLangInput, hasTargetLangSearch, targetLangValues, langBeforeSave };
+              return { initialLang, initialTitle, hasDisplayModeRadios, selectionFastChecked, ttsInsidePrefs, ttsInitiallyHidden, ttsVisibleWhenChecked, ttsFilledKey, ttsFilledUrl, ttsHiddenAgain, reservedErr, keptAfterReserved, recordedLabel, conflictErr, savedAfterClear, resetTransLabel, hasTargetLangInput, hasTargetLangSearch, targetLangValues, langBeforeSave };
             })())`,
           ),
         );
@@ -1992,6 +2079,12 @@ describe.skipIf(skipBrowserTest)(
         expect(i18nState.ttsFilledKey).toBe("sk-test-minimax");
         expect(i18nState.ttsFilledUrl).toContain("http");
         expect(i18nState.ttsHiddenAgain).toBe(true);
+        expect(i18nState.reservedErr).toContain("保留");
+        expect(i18nState.keptAfterReserved).toMatch(/^(Option|Alt) \+ T$/);
+        expect(i18nState.recordedLabel).toBe("Ctrl + Shift + K");
+        expect(i18nState.conflictErr).toContain("不能相同");
+        expect(i18nState.savedAfterClear).toBe("未设置");
+        expect(i18nState.resetTransLabel).toMatch(/^(Option|Alt) \+ T$/);
         expect(i18nState.hasTargetLangInput).toBe(false);
         expect(i18nState.hasTargetLangSearch).toBe(false);
         expect(i18nState.targetLangValues).toEqual([
@@ -2065,6 +2158,7 @@ describe.skipIf(skipBrowserTest)(
           "Model",
           "Preferences",
           "Read Aloud",
+          "Shortcuts",
           "Usage",
           "Guide & Privacy",
         ]);
@@ -2147,6 +2241,8 @@ describe.skipIf(skipBrowserTest)(
               `JSON.stringify((() => {
                 document.querySelector('[data-nav-target="tts"]').click();
                 const ttsOverflowX = document.documentElement.scrollWidth > window.innerWidth;
+                document.querySelector('[data-nav-target="shortcuts"]').click();
+                const shortcutsOverflowX = document.documentElement.scrollWidth > window.innerWidth;
                 document.querySelector('[data-nav-target="usage"]').click();
                 const usageOverflowX = document.documentElement.scrollWidth > window.innerWidth;
                 document.querySelector('[data-nav-target="guide"]').click();
@@ -2156,7 +2252,7 @@ describe.skipIf(skipBrowserTest)(
                 aiClone.querySelector("#test-result")?.remove();
                 const aiText = aiClone.textContent;
                 const hanInAi = (aiText.match(/[\\u4e00-\\u9fff]+/g) || []).join(" | ");
-                const overflowX = ttsOverflowX || usageOverflowX || document.documentElement.scrollWidth > window.innerWidth;
+                const overflowX = ttsOverflowX || shortcutsOverflowX || usageOverflowX || document.documentElement.scrollWidth > window.innerWidth;
                 return { guideText, hanInAi, overflowX };
               })())`,
             ),

@@ -1,15 +1,16 @@
 import { assertBrowserAdapter } from "./adapter.js";
 import { createCustomSelect } from "./custom-select.js";
+import { resolveUiLocale } from "./i18n-locales.js";
 import {
   getOptionsMessages,
   resolveSelectableTargetLang,
-  resolveUiLocale,
-} from "./i18n.js";
+} from "./i18n-options.js";
 import { createOptionsActions } from "./options/actions.js";
 import {
   applyStaticI18n,
   collectOptionsDom,
   findById,
+  formatShortcutLabel,
   isSameAiConfig,
   readSectionFromHash,
   SECTION_KEYS,
@@ -38,8 +39,13 @@ import {
   buildFetchedModelsScopeKey,
   CUSTOM_THINKING_MODES,
   DEFAULT_CONFIG,
+  DEFAULT_SHORTCUT_SPEAK_SELECTION,
+  DEFAULT_SHORTCUT_TRANSLATE_SELECTION,
+  eventToShortcut,
   FETCHED_MODELS_STORAGE_KEY,
   isCustomProvider,
+  isReservedBrowserShortcut,
+  MODIFIER_KEY_RE,
   normalizeAiConfig,
   normalizeConfig,
   normalizeCustomThinkingMode,
@@ -93,6 +99,13 @@ export function initOptionsApp(adapter, rootDocument) {
     lastTtsError: null,
     lastTtsTestResult: null,
     lastTtsStatus: null,
+    shortcutDraft: {
+      shortcutTranslateSelection: initialConfig.shortcutTranslateSelection,
+      shortcutSpeakSelection: initialConfig.shortcutSpeakSelection,
+    },
+    recordingShortcut: null,
+    lastShortcutsError: null,
+    lastShortcutsStatus: null,
     lastPrefsStatus: null,
     lastCacheStats: null,
     lastCacheStatus: null,
@@ -256,6 +269,8 @@ export function initOptionsApp(adapter, rootDocument) {
       lastTtsError: state.lastTtsError,
       lastTtsTestResult: state.lastTtsTestResult,
       lastTtsStatus: state.lastTtsStatus,
+      lastShortcutsError: state.lastShortcutsError,
+      lastShortcutsStatus: state.lastShortcutsStatus,
       lastPrefsStatus: state.lastPrefsStatus,
       lastCacheStatus: state.lastCacheStatus,
       lastUsageStatus: state.lastUsageStatus,
@@ -644,6 +659,50 @@ export function initOptionsApp(adapter, rootDocument) {
     if (dom.ttsError) dom.ttsError.textContent = "";
   }
 
+  const isMacPlatform = () => {
+    const nav = doc?.defaultView?.navigator;
+    return /Mac|iPhone|iPad/i.test(nav?.platform || nav?.userAgent || "");
+  };
+
+  function renderShortcutInputs() {
+    const dict = t();
+    const isMac = isMacPlatform();
+    const pairs = [
+      ["shortcutTranslateSelection", dom.shortcutTranslateInput],
+      ["shortcutSpeakSelection", dom.shortcutSpeakInput],
+    ];
+    for (const [key, input] of pairs) {
+      if (!input) continue;
+      const isRec = state.recordingShortcut === key;
+      const combo = state.shortcutDraft[key];
+      input.classList?.toggle?.("is-recording", isRec);
+      input.classList?.toggle?.("is-unset", !isRec && !combo);
+      input.value = isRec
+        ? dict.shortcutRecording
+        : combo
+          ? formatShortcutLabel(combo, isMac)
+          : dict.shortcutUnset;
+    }
+  }
+
+  function populateShortcuts() {
+    state.shortcutDraft = {
+      shortcutTranslateSelection: state.config.shortcutTranslateSelection,
+      shortcutSpeakSelection: state.config.shortcutSpeakSelection,
+    };
+    state.recordingShortcut = null;
+    state.lastShortcutsError = null;
+    renderShortcutInputs();
+  }
+
+  function readShortcutsDraft() {
+    return {
+      shortcutTranslateSelection:
+        state.shortcutDraft.shortcutTranslateSelection,
+      shortcutSpeakSelection: state.shortcutDraft.shortcutSpeakSelection,
+    };
+  }
+
   function applyLocale(nextLocale) {
     state.currentLocale = resolveUiLocale(nextLocale);
     const dict = t();
@@ -653,6 +712,12 @@ export function initOptionsApp(adapter, rootDocument) {
     dom.saveConfigBtn.textContent = dict.saveConfigBtn;
     dom.savePrefsBtn.textContent = dict.savePrefsBtn;
     if (dom.saveTtsBtn) dom.saveTtsBtn.textContent = dict.saveTtsBtn;
+    if (dom.resetShortcutsBtn) {
+      dom.resetShortcutsBtn.textContent = dict.resetShortcutsBtn;
+    }
+    if (dom.saveShortcutsBtn) {
+      dom.saveShortcutsBtn.textContent = dict.saveShortcutsBtn;
+    }
     if (dom.clearCacheBtn) dom.clearCacheBtn.textContent = dict.clearCacheBtn;
     if (dom.clearUsageBtn) dom.clearUsageBtn.textContent = dict.clearUsageBtn;
 
@@ -727,6 +792,7 @@ export function initOptionsApp(adapter, rootDocument) {
     updateStatusViews();
     renderCacheStats();
     renderUsageStats();
+    renderShortcutInputs();
     renderFeedbackStates();
   }
 
@@ -748,6 +814,9 @@ export function initOptionsApp(adapter, rootDocument) {
       readSelectedTargetLang,
       readSelectedSelectionMode,
       readTtsDraft,
+      readShortcutsDraft,
+      populateShortcuts,
+      isMacPlatform,
       stopTtsAudio,
       setTtsAudioStop(fn) {
         stopTtsAudioFn = fn;
@@ -888,6 +957,108 @@ export function initOptionsApp(adapter, rootDocument) {
   dom.saveTtsBtn?.addEventListener("click", () => {
     void actions.saveTtsConfig();
   });
+  dom.saveShortcutsBtn?.addEventListener("click", () => {
+    void actions.saveShortcuts();
+  });
+  dom.resetShortcutsBtn?.addEventListener("click", () => {
+    state.shortcutDraft = {
+      shortcutTranslateSelection: DEFAULT_SHORTCUT_TRANSLATE_SELECTION,
+      shortcutSpeakSelection: DEFAULT_SHORTCUT_SPEAK_SELECTION,
+    };
+    state.recordingShortcut = null;
+    state.lastShortcutsError = null;
+    state.lastShortcutsStatus = null;
+    renderShortcutInputs();
+    renderFeedbackStates();
+  });
+  const bindShortcutRecorder = (fieldKey, input, clearBtn) => {
+    const startRec = () => {
+      if (state.recordingShortcut === fieldKey) return;
+      state.recordingShortcut = fieldKey;
+      state.lastShortcutsError = null;
+      state.lastShortcutsStatus = null;
+      renderShortcutInputs();
+      renderFeedbackStates();
+    };
+    const stopRec = () => {
+      if (state.recordingShortcut !== fieldKey) return;
+      state.recordingShortcut = null;
+      renderShortcutInputs();
+    };
+    input?.addEventListener?.("focus", startRec);
+    input?.addEventListener?.("click", startRec);
+    input?.addEventListener?.("blur", stopRec);
+    input?.addEventListener?.("keydown", (e) => {
+      if (e?.key === "Tab") return;
+      e?.preventDefault?.();
+      e?.stopPropagation?.();
+      if (e?.key === "Escape") {
+        stopRec();
+        input.blur?.();
+        return;
+      }
+      if (
+        (e?.key === "Backspace" || e?.key === "Delete") &&
+        !e?.ctrlKey &&
+        !e?.altKey &&
+        !e?.metaKey &&
+        !e?.shiftKey
+      ) {
+        state.shortcutDraft[fieldKey] = "";
+        state.recordingShortcut = null;
+        state.lastShortcutsError = null;
+        state.lastShortcutsStatus = null;
+        renderShortcutInputs();
+        renderFeedbackStates();
+        input.blur?.();
+        return;
+      }
+      if (
+        MODIFIER_KEY_RE.test(e?.code || "") ||
+        MODIFIER_KEY_RE.test(e?.key || "")
+      ) {
+        return;
+      }
+      const combo = eventToShortcut(e);
+      if (!combo) {
+        state.lastShortcutsError = { kind: "invalid" };
+        state.lastShortcutsStatus = null;
+        renderFeedbackStates();
+        return;
+      }
+      if (isReservedBrowserShortcut(combo, { isMac: isMacPlatform() })) {
+        state.lastShortcutsError = { kind: "reserved" };
+        state.lastShortcutsStatus = null;
+        renderFeedbackStates();
+        return;
+      }
+      state.shortcutDraft[fieldKey] = combo;
+      state.recordingShortcut = null;
+      state.lastShortcutsError = null;
+      state.lastShortcutsStatus = null;
+      renderShortcutInputs();
+      renderFeedbackStates();
+      input.blur?.();
+    });
+    clearBtn?.addEventListener?.("click", () => {
+      state.shortcutDraft[fieldKey] = "";
+      state.recordingShortcut = null;
+      state.lastShortcutsError = null;
+      state.lastShortcutsStatus = null;
+      renderShortcutInputs();
+      renderFeedbackStates();
+    });
+  };
+  bindShortcutRecorder(
+    "shortcutTranslateSelection",
+    dom.shortcutTranslateInput,
+    dom.shortcutTranslateClearBtn,
+  );
+  bindShortcutRecorder(
+    "shortcutSpeakSelection",
+    dom.shortcutSpeakInput,
+    dom.shortcutSpeakClearBtn,
+  );
   dom.clearCacheBtn?.addEventListener("click", () => {
     void actions.clearCache();
   });
@@ -956,6 +1127,7 @@ export function initOptionsApp(adapter, rootDocument) {
           let aiChanged = false;
           let prefsChanged = false;
           let ttsChanged = false;
+          let shortcutsChanged = false;
           let targetLangChanged = false;
           for (const key of [
             "provider",
@@ -990,6 +1162,15 @@ export function initOptionsApp(adapter, rootDocument) {
               ttsChanged = true;
             }
           }
+          for (const key of [
+            "shortcutTranslateSelection",
+            "shortcutSpeakSelection",
+          ]) {
+            if (Object.hasOwn(changes, key)) {
+              next[key] = changes[key]?.newValue;
+              shortcutsChanged = true;
+            }
+          }
           if (Object.hasOwn(changes, FETCHED_MODELS_STORAGE_KEY)) {
             state.fetchedModelsCache = normalizeFetchedModelsCache(
               changes[FETCHED_MODELS_STORAGE_KEY]?.newValue,
@@ -1017,6 +1198,7 @@ export function initOptionsApp(adapter, rootDocument) {
           }
           if (prefsChanged) populatePreferences();
           if (ttsChanged) populateTts();
+          if (shortcutsChanged) populateShortcuts();
         })
       : null;
 
@@ -1040,6 +1222,7 @@ export function initOptionsApp(adapter, rootDocument) {
     applyConfigToForm();
     populatePreferences();
     populateTts();
+    populateShortcuts();
     applyLocale(state.config.targetLang);
     applySectionVisibility(readSectionFromHash(doc), false);
     void actions.refreshCacheStats();
@@ -1072,6 +1255,7 @@ export function initOptionsApp(adapter, rootDocument) {
     resetAiFormToSaved: actions.resetAiFormToSaved,
     savePreferences: actions.savePreferences,
     saveTtsConfig: actions.saveTtsConfig,
+    saveShortcuts: actions.saveShortcuts,
     testTts: actions.testTts,
     switchSection: (sectionId) => applySectionVisibility(sectionId, true),
     getActiveSection: () => state.activeSection,

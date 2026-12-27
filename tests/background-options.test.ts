@@ -1547,4 +1547,122 @@ describe("background-app & options-app offline tests", () => {
     );
     ctrl.destroy();
   });
+
+  test("options-app manages #shortcuts tab key recording, validation, conflict check, persistence, and live storage sync", async () => {
+    const optMock = createMockAdapter({
+      targetLang: "Simplified Chinese",
+      shortcutTranslateSelection: "Alt+KeyT",
+      shortcutSpeakSelection: "Alt+KeyS",
+    });
+    const doc = createDomStub() as any;
+    doc.defaultView.navigator = { platform: "MacIntel" };
+    const ctrl = initOptionsApp(optMock.adapter, doc);
+    await ctrl.ready;
+
+    ctrl.switchSection("shortcuts");
+    expect(ctrl.getActiveSection()).toBe("shortcuts");
+    expect(doc.getElementById("shortcuts-section")?.hidden).toBe(false);
+    expect(doc.getElementById("tts-section")?.hidden).toBe(true);
+
+    const transIn = doc.getElementById("shortcut-translate-input") as any;
+    const speakIn = doc.getElementById("shortcut-speak-input") as any;
+    const transClear = doc.getElementById(
+      "shortcut-translate-clear-btn",
+    ) as any;
+    const resetBtn = doc.getElementById("reset-shortcuts-btn") as any;
+    const errEl = doc.getElementById("shortcuts-error") as any;
+    const statusEl = doc.getElementById("shortcuts-status") as any;
+
+    expect(transIn.value).toBe("Option + T");
+    expect(speakIn.value).toBe("Option + S");
+
+    // Enter recording mode, ignore modifier-only key, reject bare key, cancel on Escape.
+    transIn.dispatchEvent({ type: "focus" });
+    expect(transIn.classList.contains("is-recording")).toBe(true);
+    transIn.dispatchEvent({
+      type: "keydown",
+      code: "AltLeft",
+      key: "Alt",
+      altKey: true,
+    });
+    expect(errEl.textContent).toBe("");
+    expect(transIn.classList.contains("is-recording")).toBe(true);
+
+    transIn.dispatchEvent({ type: "keydown", code: "KeyK", key: "k" });
+    expect(errEl.textContent.length).toBeGreaterThan(0);
+    expect(transIn.classList.contains("is-recording")).toBe(true);
+
+    // Reserved browser shortcut (Cmd+C on Mac) is rejected while keeping recording active and draft intact.
+    transIn.dispatchEvent({
+      type: "keydown",
+      code: "KeyC",
+      key: "c",
+      metaKey: true,
+    });
+    expect(errEl.textContent).toContain("保留");
+    expect(transIn.classList.contains("is-recording")).toBe(true);
+
+    transIn.dispatchEvent({ type: "keydown", code: "Escape", key: "Escape" });
+    expect(transIn.classList.contains("is-recording")).toBe(false);
+    expect(transIn.value).toBe("Option + T");
+
+    // Record valid macOS Option+Shift+K combo (with altered Option e.key).
+    transIn.dispatchEvent({ type: "click" });
+    transIn.dispatchEvent({
+      type: "keydown",
+      code: "KeyK",
+      key: "˚",
+      altKey: true,
+      shiftKey: true,
+    });
+    expect(transIn.classList.contains("is-recording")).toBe(false);
+    expect(transIn.value).toBe("Option + Shift + K");
+
+    // Conflict check blocks saving identical shortcuts.
+    speakIn.dispatchEvent({ type: "focus" });
+    speakIn.dispatchEvent({
+      type: "keydown",
+      code: "KeyK",
+      key: "˚",
+      altKey: true,
+      shiftKey: true,
+    });
+    const conflictRes = await ctrl.saveShortcuts();
+    expect(conflictRes.ok).toBe(false);
+    expect(errEl.textContent).toContain("不能相同");
+    expect(statusEl.textContent).toContain("保存失败");
+
+    // Backspace clears speak shortcut cleanly, Clear button clears translate shortcut.
+    speakIn.dispatchEvent({ type: "focus" });
+    speakIn.dispatchEvent({
+      type: "keydown",
+      code: "Backspace",
+      key: "Backspace",
+    });
+    expect(speakIn.value).toBe("未设置");
+    expect(speakIn.classList.contains("is-unset")).toBe(true);
+
+    const okEmptySpeak = await ctrl.saveShortcuts();
+    expect(okEmptySpeak.ok).toBe(true);
+    expect(optMock.store.shortcutTranslateSelection).toBe("Alt+Shift+KeyK");
+    expect(optMock.store.shortcutSpeakSelection).toBe("");
+    expect(statusEl.textContent).toBe("快捷键已保存");
+
+    transClear.click();
+    expect(transIn.value).toBe("未设置");
+
+    resetBtn.click();
+    expect(transIn.value).toBe("Option + T");
+    expect(speakIn.value).toBe("Option + S");
+
+    // Live storage.onChanged syncs inputs cleanly.
+    await optMock.adapter.storage.set({
+      shortcutTranslateSelection: "Ctrl+KeyJ",
+      shortcutSpeakSelection: "F9",
+    });
+    await waitFor(() => transIn.value === "Ctrl + J");
+    expect(speakIn.value).toBe("F9");
+
+    ctrl.destroy();
+  });
 });

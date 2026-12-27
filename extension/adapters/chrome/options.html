@@ -112,6 +112,28 @@
           class="seg-tab"
           role="tab"
           aria-selected="false"
+          data-nav-target="shortcuts"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="2" y="5" width="20" height="14" rx="2.5" />
+            <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8" />
+          </svg>
+          <span data-i18n="navShortcuts">快捷键</span>
+        </button>
+
+        <button
+          type="button"
+          class="seg-tab"
+          role="tab"
+          aria-selected="false"
           data-nav-target="usage"
         >
           <svg
@@ -698,7 +720,121 @@
         </div>
       </section>
 
-      <!-- Section 3: Token Usage (Last 7 Days) -->
+      <!-- Section 4: Selection Shortcuts -->
+      <section
+        id="shortcuts-section"
+        class="view-section"
+        data-section="shortcuts"
+        role="tabpanel"
+        aria-label="快捷键"
+        data-i18n-aria-label="navShortcuts"
+        hidden
+      >
+        <div class="surface-card">
+          <div class="card-header">
+            <div class="card-header-copy">
+              <h2 class="card-title" data-i18n="shortcutsCardTitle">划词快捷键</h2>
+              <p class="card-desc" data-i18n="shortcutsCardDesc">在页内直接按键触发划词翻译与划词朗读，避开浏览器右键二级菜单</p>
+            </div>
+          </div>
+
+          <div class="card-body">
+            <div class="shortcut-row">
+              <div class="shortcut-copy">
+                <label
+                  class="field-label"
+                  for="shortcut-translate-input"
+                  data-i18n="shortcutTranslateLabel"
+                >划词翻译</label>
+                <p class="field-help" data-i18n="shortcutTranslateDesc">选中文本后按下快捷键，直接弹出翻译/学习弹窗。</p>
+              </div>
+              <div class="shortcut-control">
+                <input
+                  id="shortcut-translate-input"
+                  type="text"
+                  class="control mono shortcut-input"
+                  readonly
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+                <button
+                  id="shortcut-translate-clear-btn"
+                  type="button"
+                  class="btn btn-ghost shortcut-clear-btn"
+                  data-i18n="shortcutClearBtn"
+                >
+                  清空
+                </button>
+              </div>
+            </div>
+
+            <div class="card-divider"></div>
+
+            <div class="shortcut-row">
+              <div class="shortcut-copy">
+                <label
+                  class="field-label"
+                  for="shortcut-speak-input"
+                  data-i18n="shortcutSpeakLabel"
+                >划词朗读</label>
+                <p class="field-help" data-i18n="shortcutSpeakDesc">选中文本后按下快捷键，直接朗读（需先在「划词朗读」启用并配置 TTS）。</p>
+              </div>
+              <div class="shortcut-control">
+                <input
+                  id="shortcut-speak-input"
+                  type="text"
+                  class="control mono shortcut-input"
+                  readonly
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+                <button
+                  id="shortcut-speak-clear-btn"
+                  type="button"
+                  class="btn btn-ghost shortcut-clear-btn"
+                  data-i18n="shortcutClearBtn"
+                >
+                  清空
+                </button>
+              </div>
+            </div>
+
+            <p class="field-help" data-i18n="shortcutsHelp">
+              点击输入框后直接按下组合键（需包含 Ctrl / Alt / Option / Cmd，或使用 F1–F12）；按 Esc 取消录入，按 Backspace 清空；在输入框或编辑区打字时不会误触发。
+            </p>
+            <div id="shortcuts-error" class="field-error" role="alert"></div>
+          </div>
+
+          <div class="card-footer">
+            <div
+              id="shortcuts-status"
+              class="footer-status"
+              role="status"
+              aria-live="polite"
+            ></div>
+            <div class="footer-right">
+              <button
+                id="reset-shortcuts-btn"
+                type="button"
+                class="btn btn-ghost"
+                data-i18n="resetShortcutsBtn"
+              >
+                恢复默认
+              </button>
+              <button
+                id="save-shortcuts-btn"
+                type="button"
+                class="btn btn-primary"
+                data-i18n="saveShortcutsBtn"
+              >
+                保存快捷键
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 5: Token Usage (Last 7 Days) -->
       <section
         id="usage-section"
         class="view-section"

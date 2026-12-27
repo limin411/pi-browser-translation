@@ -10,6 +10,7 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
   navAi: "मॉडल",
   navPreferences: "प्राथमिकताएँ",
   navTts: "पाठ वाचन",
+  navShortcuts: "शॉर्टकट",
   navUsage: "उपयोग",
   navGuide: "गाइड और गोपनीयता",
 
@@ -272,6 +273,28 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
   saveTtsBtn: "पाठ वाचन सहेजें",
   ttsSaveFailed: (err) => `सहेजने में विफल: ${err}`,
   ttsSaved: "पाठ वाचन सेटिंग्स सहेजी गईं",
+  shortcutsCardTitle: "चयन शॉर्टकट",
+  shortcutsCardDesc:
+    "ब्राउज़र के उप-मेनू के बिना सीधे कीबोर्ड से चयन अनुवाद और पाठ वाचन चलाएँ।",
+  shortcutTranslateLabel: "चयनित पाठ का अनुवाद",
+  shortcutTranslateDesc: "पाठ चुनने के बाद अनुवाद या अध्ययन पॉपअप खोलने के लिए दबाएँ।",
+  shortcutSpeakLabel: "चयनित पाठ सुनें",
+  shortcutSpeakDesc:
+    "पाठ चुनने के बाद उसे सुनने के लिए दबाएँ (पहले ‘पाठ वाचन’ में TTS सक्षम करें)।",
+  shortcutRecording: "कुंजी संयोजन दबाएँ…",
+  shortcutUnset: "सेट नहीं",
+  shortcutClearBtn: "हटाएँ",
+  shortcutsHelp:
+    "बॉक्स पर क्लिक कर Ctrl / Alt / Option / Cmd के साथ संयोजन (या F1–F12) दबाएँ। रद्द करने के लिए Esc और हटाने के लिए Backspace दबाएँ। इनपुट बॉक्स में टाइप करते समय यह निष्क्रिय रहता है।",
+  shortcutsInvalidKey:
+    "कृपया Ctrl / Alt / Cmd वाला संयोजन या F1–F12 कुंजी उपयोग करें।",
+  shortcutsConflict: "अनुवाद और पाठ वाचन के शॉर्टकट समान नहीं हो सकते।",
+  shortcutsReserved:
+    "यह कुंजी संयोजन ब्राउज़र या OS के लिए आरक्षित है। कोई अन्य संयोजन चुनें (जैसे Alt / Option + अक्षर)।",
+  resetShortcutsBtn: "डिफ़ॉल्ट करें",
+  saveShortcutsBtn: "शॉर्टकट सहेजें",
+  shortcutsSaved: "शॉर्टकट सहेजे गए",
+  shortcutsSaveFailed: (err) => `सहेजने में विफल: ${err}`,
   savePrefsBtn: "प्राथमिकताएँ सहेजें",
   prefsSaveFailed: (err) => `सहेजने में विफल: ${err}`,
   prefsSaved: "प्राथमिकताएँ सहेजी गईं",
@@ -309,7 +332,7 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
 
   guideCardTitle: "संदर्भ मेनू उपयोग",
   guideCardDesc:
-    "कोई वैश्विक शॉर्टकट नहीं: पृष्ठ पर “अनुवाद / मूल”, चयन पर “चयनित पाठ का अनुवाद करें” और सक्षम होने पर “चयनित पाठ सुनें” दिखता है।",
+    "पृष्ठ पर राइट-क्लिक से “अनुवाद / मूल” दिखता है। चयनित पाठ के लिए संदर्भ मेनू या अपने शॉर्टकट उपयोग करें।",
   guideStep1Prefix: "किसी भी वेबपेज पर राइट-क्लिक करें और चुनें ",
   guideMenuItem: "अनुवाद / मूल",
   guideStep1Suffix: "।",

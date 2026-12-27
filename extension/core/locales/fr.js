@@ -10,6 +10,7 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
   navAi: "Modèle",
   navPreferences: "Préférences",
   navTts: "Lecture audio",
+  navShortcuts: "Raccourcis",
   navUsage: "Utilisation",
   navGuide: "Guide & vie privée",
 
@@ -281,6 +282,30 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
   saveTtsBtn: "Enregistrer la lecture",
   ttsSaveFailed: (err) => `Échec de l’enregistrement : ${err}`,
   ttsSaved: "Paramètres de lecture enregistrés",
+  shortcutsCardTitle: "Raccourcis de sélection",
+  shortcutsCardDesc:
+    "Déclenchez la traduction et la lecture audio directement au clavier, sans passer par le sous-menu contextuel.",
+  shortcutTranslateLabel: "Traduire la sélection",
+  shortcutTranslateDesc:
+    "Appuyez après avoir sélectionné du texte pour ouvrir la fenêtre de traduction ou d’étude.",
+  shortcutSpeakLabel: "Lire la sélection",
+  shortcutSpeakDesc:
+    "Appuyez après avoir sélectionné du texte pour le lire à voix haute (activez d’abord TTS dans Lecture audio).",
+  shortcutRecording: "Appuyez sur une combinaison…",
+  shortcutUnset: "Non défini",
+  shortcutClearBtn: "Effacer",
+  shortcutsHelp:
+    "Cliquez dans un champ puis appuyez sur une combinaison avec Ctrl / Alt / Option / Cmd (ou F1–F12). Échap annule, Retour arrière efface. Ignoré dans les champs de saisie.",
+  shortcutsInvalidKey:
+    "Utilisez une combinaison avec Ctrl / Alt / Cmd ou une touche F1–F12.",
+  shortcutsConflict:
+    "Les raccourcis de traduction et de lecture ne peuvent pas être identiques.",
+  shortcutsReserved:
+    "Ce raccourci est réservé par le navigateur ou le système. Choisissez une autre combinaison (ex. Alt / Option + lettre).",
+  resetShortcutsBtn: "Réinitialiser",
+  saveShortcutsBtn: "Enregistrer les raccourcis",
+  shortcutsSaved: "Raccourcis enregistrés",
+  shortcutsSaveFailed: (err) => `Échec de l’enregistrement : ${err}`,
   savePrefsBtn: "Enregistrer les préférences",
   prefsSaveFailed: (err) => `Échec de l’enregistrement : ${err}`,
   prefsSaved: "Préférences enregistrées",
@@ -319,7 +344,7 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
 
   guideCardTitle: "Menu contextuel",
   guideCardDesc:
-    "Aucun raccourci global : clic droit sur la page « Traduire / Original », sur une sélection « Traduire la sélection », et « Lire la sélection » si activé.",
+    "Clic droit sur la page : « Traduire / Original ». Pour une sélection, utilisez le menu contextuel ou vos raccourcis personnalisés.",
   guideStep1Prefix:
     "Faites un clic droit sur n’importe quelle page et sélectionnez ",
   guideMenuItem: "Traduire / Original",

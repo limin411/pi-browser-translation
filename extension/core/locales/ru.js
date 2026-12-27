@@ -11,6 +11,7 @@ export const RU_OPTIONS_MESSAGES = Object.freeze({
   navAi: "Модель",
   navPreferences: "Настройки",
   navTts: "Озвучка",
+  navShortcuts: "Клавиши",
   navUsage: "Расход",
   navGuide: "Справка и приватность",
 
@@ -280,6 +281,29 @@ export const RU_OPTIONS_MESSAGES = Object.freeze({
   saveTtsBtn: "Сохранить озвучку",
   ttsSaveFailed: (err) => `Ошибка сохранения: ${err}`,
   ttsSaved: "Настройки озвучивания сохранены",
+  shortcutsCardTitle: "Горячие клавиши выделения",
+  shortcutsCardDesc:
+    "Запускайте перевод и озвучивание выделенного текста сочетанием клавиш без подменю контекстного меню.",
+  shortcutTranslateLabel: "Перевести выделенный текст",
+  shortcutTranslateDesc:
+    "Нажмите после выделения текста, чтобы открыть окно перевода или изучения.",
+  shortcutSpeakLabel: "Озвучить выделенный текст",
+  shortcutSpeakDesc:
+    "Нажмите после выделения текста для озвучивания (сначала включите TTS в разделе «Озвучивание»).",
+  shortcutRecording: "Нажмите сочетание…",
+  shortcutUnset: "Не задано",
+  shortcutClearBtn: "Очистить",
+  shortcutsHelp:
+    "Нажмите на поле и введите сочетание с Ctrl / Alt / Option / Cmd (или F1–F12). Esc — отмена, Backspace — очистка. Не срабатывает при вводе в полях и редакторах.",
+  shortcutsInvalidKey:
+    "Используйте сочетание с Ctrl / Alt / Cmd или клавишу F1–F12.",
+  shortcutsConflict: "Сочетания для перевода и озвучивания не могут совпадать.",
+  shortcutsReserved:
+    "Это сочетание зарезервировано браузером или ОС. Выберите другое (например, Alt / Option + буква).",
+  resetShortcutsBtn: "По умолчанию",
+  saveShortcutsBtn: "Сохранить клавиши",
+  shortcutsSaved: "Горячие клавиши сохранены",
+  shortcutsSaveFailed: (err) => `Ошибка сохранения: ${err}`,
   savePrefsBtn: "Сохранить настройки",
   prefsSaveFailed: (err) => `Ошибка сохранения: ${err}`,
   prefsSaved: "Настройки сохранены",
@@ -317,7 +341,7 @@ export const RU_OPTIONS_MESSAGES = Object.freeze({
 
   guideCardTitle: "Контекстное меню",
   guideCardDesc:
-    "Без глобальных горячих клавиш: на странице «Перевести / Оригинал», при выделении «Перевести выделенный текст», а также «Озвучить выделенный текст», если включено.",
+    "На странице правый клик показывает «Перевести / Оригинал». Для выделенного текста доступны контекстное меню и горячие клавиши.",
   guideStep1Prefix: "Нажмите правой кнопкой мыши на любой странице и выберите ",
   guideMenuItem: "Перевести / Оригинал",
   guideStep1Suffix: ".",

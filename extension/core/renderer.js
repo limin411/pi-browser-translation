@@ -56,70 +56,68 @@ const boundByHost = new WeakMap();
 export const isCjkTargetLang = (targetLang) =>
   /^(?:zh-|ja|ko)/.test(matchTargetLangLocale(targetLang) || "");
 
-const isTranslationActive = (doc) =>
+const isActive = (doc) =>
   Boolean(
     doc?.documentElement &&
       !doc.documentElement.classList?.contains?.(HIDDEN_CLASS),
   );
 
-function stashHostDirectText(host) {
+function stashText(host) {
   if (!host?.childNodes || typeof host.childNodes.length !== "number") return;
-  const boundary = boundByHost.get(host);
-  let entries = stashByHost.get(host);
-  for (const node of Array.from(host.childNodes)) {
-    if (boundary && node === boundary) break;
-    const val = node?.nodeType === 3 ? node.nodeValue : "";
+  const bound = boundByHost.get(host);
+  let list = stashByHost.get(host);
+  for (const n of Array.from(host.childNodes)) {
+    if (bound && n === bound) break;
+    const val = n?.nodeType === 3 ? n.nodeValue : "";
     if (typeof val !== "string" || !val) continue;
-    if (!entries) {
-      entries = [];
-      stashByHost.set(host, entries);
+    if (!list) {
+      list = [];
+      stashByHost.set(host, list);
     }
-    const existing = entries.find((item) => item.node === node);
-    if (existing) existing.text = val;
-    else entries.push({ node, text: val });
-    stashedSet.add(node);
-    node.nodeValue = "";
+    const ex = list.find((it) => it.node === n);
+    if (ex) ex.text = val;
+    else list.push({ node: n, text: val });
+    stashedSet.add(n);
+    n.nodeValue = "";
   }
 }
 
 export function restoreHostDirectText(element) {
   if (!element) return false;
   const host = hostByEl.get(element) ?? element;
-  const entries = stashByHost.get(host);
-  if (!entries?.length) return false;
+  const list = stashByHost.get(host);
+  if (!list?.length) return false;
   stashByHost.delete(host);
-  for (const { node, text } of entries) {
+  for (const { node, text } of list) {
     stashedSet.delete(node);
-    if (node.parentNode === host && node.nodeValue === "") {
+    if (node.parentNode === host && node.nodeValue === "")
       node.nodeValue = text;
-    }
   }
   return true;
 }
 
-const applyHostStash = (host, active) =>
-  active ? stashHostDirectText(host) : restoreHostDirectText(host);
+const applyStash = (h, on) => (on ? stashText(h) : restoreHostDirectText(h));
 
 export const syncHostReplaceText = (doc, el) =>
-  el && applyHostStash(hostByEl.get(el) ?? el, isTranslationActive(doc));
+  el && applyStash(hostByEl.get(el) ?? el, isActive(doc));
 
 export const isStashedTextMutation = (n) =>
   Boolean(n && stashedSet.has(n) && n.nodeValue === "");
 
-const addReplaceHost = (doc, host) => {
+const addHost = (doc, host) => {
   let hosts = replaceDocs.get(doc);
   if (!hosts) {
     hosts = new Set();
     replaceDocs.set(doc, hosts);
   }
   hosts.add(host);
-  if (isTranslationActive(doc)) stashHostDirectText(host);
+  if (isActive(doc)) stashText(host);
 };
 
-const findStyleInRoot = (root, id) =>
+const findStyle = (root, id) =>
   root.getElementById?.(id) ?? root.querySelector?.(`#${id}`) ?? null;
 
-function getShadowStateCss(doc) {
+function shadowCss(doc) {
   const root = doc?.documentElement;
   if (root?.classList?.contains?.(HIDDEN_CLASS)) return SHADOW_HIDDEN_STYLES;
   return root?.getAttribute?.("data-pi-target-script") === "cjk"
@@ -130,20 +128,20 @@ function getShadowStateCss(doc) {
 export function syncShadowStyles(doc) {
   if (!doc) return;
   const set = shadowDocs.get(doc);
-  if (!set || set.size === 0) return;
-  const css = getShadowStateCss(doc);
+  if (!set?.size) return;
+  const css = shadowCss(doc);
   for (const sr of Array.from(set)) {
     if (sr.host?.isConnected === false) {
       set.delete(sr);
       continue;
     }
-    let stateStyle = findStyleInRoot(sr, SHADOW_STATE_STYLE_ID);
-    if (!stateStyle && typeof doc.createElement === "function") {
-      stateStyle = doc.createElement("style");
-      stateStyle.setAttribute("id", SHADOW_STATE_STYLE_ID);
-      sr.appendChild?.(stateStyle);
+    let st = findStyle(sr, SHADOW_STATE_STYLE_ID);
+    if (!st && typeof doc.createElement === "function") {
+      st = doc.createElement("style");
+      st.setAttribute("id", SHADOW_STATE_STYLE_ID);
+      sr.appendChild?.(st);
     }
-    if (stateStyle) stateStyle.textContent = css;
+    if (st) st.textContent = css;
   }
 }
 
@@ -152,14 +150,14 @@ export function syncDisplayState(doc) {
   syncShadowStyles(doc);
   const hosts = replaceDocs.get(doc);
   if (!hosts?.size) return;
-  const active = isTranslationActive(doc);
-  for (const host of Array.from(hosts)) {
-    if (host.isConnected === false) {
-      hosts.delete(host);
-      restoreHostDirectText(host);
+  const on = isActive(doc);
+  for (const h of Array.from(hosts)) {
+    if (h.isConnected === false) {
+      hosts.delete(h);
+      restoreHostDirectText(h);
       continue;
     }
-    applyHostStash(host, active);
+    applyStash(h, on);
   }
 }
 
@@ -183,7 +181,7 @@ export function registerShadowRoot(doc, shadowRoot) {
   }
   set.add(shadowRoot);
   if (
-    !findStyleInRoot(shadowRoot, STYLE_ELEMENT_ID) &&
+    !findStyle(shadowRoot, STYLE_ELEMENT_ID) &&
     typeof doc.createElement === "function"
   ) {
     const style = doc.createElement("style");
@@ -194,16 +192,16 @@ export function registerShadowRoot(doc, shadowRoot) {
   syncShadowStyles(doc);
 }
 
-const stripTransNodes = (el) => {
+const stripNodes = (el) => {
   for (const c of Array.from(el?.children ?? []))
     if (isTransNode(c)) removeNode(c);
 };
-const clearHostAttrs = (el) => {
-  stripTransNodes(el);
+const clearAttrs = (el) => {
+  stripNodes(el);
   el.removeAttribute?.("data-pi-trans-has-node");
   el.style?.removeProperty?.("--pi-orig-lh");
 };
-const clearOrigMarks = (el) => {
+const clearOrig = (el) => {
   for (const c of Array.from(el?.children ?? []))
     c?.removeAttribute?.("data-pi-trans-orig");
 };
@@ -215,9 +213,9 @@ export function clearElementTranslation(element) {
   replaceDocs.get(element.ownerDocument)?.delete(host);
   hostByEl.delete(element);
   boundByHost.delete(element);
-  clearOrigMarks(element);
-  clearHostAttrs(host);
-  if (host !== element) clearHostAttrs(element);
+  clearOrig(element);
+  clearAttrs(host);
+  if (host !== element) clearAttrs(element);
   element.removeAttribute?.("data-pi-trans-state");
   element.removeAttribute?.("data-pi-trans-src");
 }
@@ -246,7 +244,7 @@ const isTransNode = (c) =>
         .includes(TRANS_NODE_CLASS),
   );
 
-function findSingleInlineWrapper(el, getCS, view) {
+function findWrap(el, getCS, view) {
   let cur = el;
   for (let d = 0; d < 4; d += 1) {
     if (
@@ -281,46 +279,39 @@ function findSingleInlineWrapper(el, getCS, view) {
 const INLINE_TAG_RE = /<\/?[icv]\d+\s*\/?>/g;
 const INLINE_TOKEN_RE = /<(i|c)(\d+)>|<\/(i|c)(\d+)>|<v(\d+)\s*\/?>/g;
 
-const stripInlineTags = (text) => String(text).replace(INLINE_TAG_RE, "");
+const stripTags = (s) => String(s).replace(INLINE_TAG_RE, "");
 
-function cloneInlineNode(node, deep) {
-  const clone = node.cloneNode(deep);
-  clone.removeAttribute?.("id");
-  if (deep && typeof clone.querySelectorAll === "function") {
-    for (const el of clone.querySelectorAll("[id]")) {
-      el.removeAttribute?.("id");
-    }
-  }
-  return clone;
+function cloneInl(n, deep) {
+  const c = n.cloneNode(deep);
+  c.removeAttribute?.("id");
+  if (deep && typeof c.querySelectorAll === "function")
+    for (const el of c.querySelectorAll("[id]")) el.removeAttribute?.("id");
+  return c;
 }
 
-function populateTransSpan(doc, span, translated, slots) {
+function fillSpan(doc, span, tr, slots) {
   if (!slots?.length || typeof doc.createTextNode !== "function") {
-    span.textContent = stripInlineTags(translated);
+    span.textContent = stripTags(tr);
     return;
   }
   const root = doc.createElement("span");
-  const stack = [{ el: root, kind: "", id: -1 }];
+  const st = [{ el: root, kind: "", id: -1 }];
   const used = new Set();
   let skip = 0;
   let bad = false;
   let last = 0;
   INLINE_TOKEN_RE.lastIndex = 0;
-  for (
-    let m = INLINE_TOKEN_RE.exec(translated);
-    m;
-    m = INLINE_TOKEN_RE.exec(translated)
-  ) {
-    const top = stack[stack.length - 1];
+  for (let m = INLINE_TOKEN_RE.exec(tr); m; m = INLINE_TOKEN_RE.exec(tr)) {
+    const top = st[st.length - 1];
     if (!skip && m.index > last)
-      top.el.appendChild(doc.createTextNode(translated.slice(last, m.index)));
+      top.el.appendChild(doc.createTextNode(tr.slice(last, m.index)));
     last = m.index + m[0].length;
     if (m[3]) {
-      if (stack.length <= 1 || top.kind !== m[3] || top.id !== Number(m[4])) {
+      if (st.length <= 1 || top.kind !== m[3] || top.id !== Number(m[4])) {
         bad = true;
         break;
       }
-      stack.pop();
+      st.pop();
       if (m[3] === "c") skip -= 1;
       continue;
     }
@@ -332,16 +323,16 @@ function populateTransSpan(doc, span, translated, slots) {
       break;
     }
     used.add(id);
-    const el = cloneInlineNode(slot.node, kind !== "i");
+    const el = cloneInl(slot.node, kind !== "i");
     top.el.appendChild(el);
-    if (kind === "i") stack.push({ el, kind, id });
+    if (kind === "i") st.push({ el, kind, id });
     else if (kind === "c") {
-      stack.push({ el: null, kind, id });
+      st.push({ el: null, kind, id });
       skip += 1;
     }
   }
-  if (!bad && !skip && last < translated.length)
-    root.appendChild(doc.createTextNode(translated.slice(last)));
+  if (!bad && !skip && last < tr.length)
+    root.appendChild(doc.createTextNode(tr.slice(last)));
   if (
     !bad &&
     !skip &&
@@ -349,7 +340,7 @@ function populateTransSpan(doc, span, translated, slots) {
     slots.every((s, i) => !s?.emitted || s.kind === "i" || used.has(i))
   ) {
     for (const c of Array.from(root.childNodes ?? [])) span.appendChild(c);
-  } else span.textContent = stripInlineTags(translated);
+  } else span.textContent = stripTags(tr);
 }
 
 export function renderTranslation(
@@ -359,45 +350,39 @@ export function renderTranslation(
   options = {},
 ) {
   if (!element) return null;
-  const original = String(originalText ?? "").trim();
-  const translated = String(translatedText ?? "").trim();
+  const orig = String(originalText ?? "").trim();
+  const tr = String(translatedText ?? "").trim();
   const slots = options?.slots?.length ? options.slots : null;
-  const plain = stripInlineTags(translated).trim();
+  const plain = stripTags(tr).trim();
   const markDone = () => {
     element.setAttribute("data-pi-trans-state", "done");
-    element.setAttribute("data-pi-trans-src", computeTextSignature(original));
+    element.setAttribute("data-pi-trans-src", computeTextSignature(orig));
   };
-  if (!plain || plain === original) {
+  if (!plain || plain === orig) {
     markDone();
     return null;
   }
 
   const doc = element.ownerDocument;
-  const defaultView = doc?.defaultView;
+  const view = doc?.defaultView;
   const getCS =
     options.getComputedStyle ??
-    defaultView?.getComputedStyle ??
+    view?.getComputedStyle ??
     globalThis.getComputedStyle;
   const prevHost = hostByEl.get(element);
   restoreHostDirectText(element);
-  if (prevHost && prevHost !== element) stripTransNodes(prevHost);
-  stripTransNodes(element);
+  if (prevHost && prevHost !== element) stripNodes(prevHost);
+  stripNodes(element);
 
-  const elStyle = readStyle(getCS, defaultView, element);
-  const boundary = findLeadingBlockBoundary(element);
-  const renderHost =
-    !boundary && !slots
-      ? findSingleInlineWrapper(element, getCS, defaultView)
-      : element;
+  const elSt = readStyle(getCS, view, element);
+  const bound = findLeadingBlockBoundary(element);
+  const host = !bound && !slots ? findWrap(element, getCS, view) : element;
 
-  if (prevHost && prevHost !== renderHost) {
-    clearHostAttrs(prevHost);
+  if (prevHost && prevHost !== host) {
+    clearAttrs(prevHost);
     replaceDocs.get(doc)?.delete(prevHost);
   }
-  const hs =
-    renderHost !== element
-      ? (readStyle(getCS, defaultView, renderHost) ?? elStyle)
-      : elStyle;
+  const hs = host !== element ? (readStyle(getCS, view, host) ?? elSt) : elSt;
   const fontSize = readCssProp(hs, "fontSize", "1rem");
   const lineHeight = readCssProp(hs, "lineHeight", "normal");
   const isCjk =
@@ -417,37 +402,36 @@ export function renderTranslation(
           lh < fs * minR
         ? `${Math.round(fs * tgtR * 100) / 100}px`
         : "";
-  if (guardedLh) renderHost.style?.setProperty?.("--pi-orig-lh", guardedLh);
-  else renderHost.style?.removeProperty?.("--pi-orig-lh");
+  if (guardedLh) host.style?.setProperty?.("--pi-orig-lh", guardedLh);
+  else host.style?.removeProperty?.("--pi-orig-lh");
   if (!doc?.createElement) return null;
   const span = doc.createElement("span");
   span.className = TRANS_NODE_CLASS;
   span.setAttribute("translate", "no");
-  populateTransSpan(doc, span, translated, slots);
+  fillSpan(doc, span, tr, slots);
 
-  if (boundary && typeof element.insertBefore === "function") {
+  if (bound && typeof element.insertBefore === "function") {
     hostByEl.delete(element);
-    clearOrigMarks(element);
-    for (const child of Array.from(element.childNodes ?? [])) {
-      if (child === boundary) break;
-      if (child?.nodeType === 1 && !isTransNode(child)) {
-        child.setAttribute?.("data-pi-trans-orig", "1");
-      }
+    clearOrig(element);
+    for (const c of Array.from(element.childNodes ?? [])) {
+      if (c === bound) break;
+      if (c?.nodeType === 1 && !isTransNode(c))
+        c.setAttribute?.("data-pi-trans-orig", "1");
     }
-    element.insertBefore(span, boundary);
+    element.insertBefore(span, bound);
     markDone();
     element.removeAttribute?.("data-pi-trans-has-node");
-    boundByHost.set(element, boundary);
-    addReplaceHost(doc, element);
+    boundByHost.set(element, bound);
+    addHost(doc, element);
     return span;
   }
   boundByHost.delete(element);
-  clearOrigMarks(element);
-  renderHost.appendChild(span);
+  clearOrig(element);
+  host.appendChild(span);
   markDone();
-  renderHost.setAttribute("data-pi-trans-has-node", "1");
-  hostByEl.set(element, renderHost);
-  addReplaceHost(doc, renderHost);
+  host.setAttribute("data-pi-trans-has-node", "1");
+  hostByEl.set(element, host);
+  addHost(doc, host);
   return span;
 }
 

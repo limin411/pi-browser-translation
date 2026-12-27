@@ -103,7 +103,7 @@ input {
 
 /* ===== Centered Single-Column Shell ===== */
 .page-shell {
-  max-width: 720px;
+  max-width: 780px;
   margin: 0 auto;
   padding: 36px 20px 72px;
   display: flex;
@@ -224,7 +224,7 @@ input {
 /* ===== Segmented Pill Navigation ===== */
 .segmented-nav {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
   border-radius: var(--radius-lg);
@@ -1490,6 +1490,54 @@ input {
   flex-wrap: wrap;
 }
 
+/* ===== Selection Shortcuts ===== */
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.shortcut-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.shortcut-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.shortcut-input {
+  width: 190px;
+  text-align: center;
+  font-weight: 600;
+  cursor: pointer;
+  background: #fafbfd;
+}
+
+.shortcut-input.is-unset {
+  color: var(--text-muted);
+  font-weight: 450;
+}
+
+.shortcut-input.is-recording {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.shortcut-clear-btn {
+  padding: 0 10px;
+  height: 36px;
+}
+
 /* ===== Guide & Privacy ===== */
 .menu-showcase {
   display: grid;
@@ -1712,6 +1760,12 @@ input {
 }
 
 /* ===== Responsive ===== */
+@media (max-width: 700px) {
+  .segmented-nav {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 620px) {
   .page-shell {
     padding: 20px 14px 48px;
@@ -1724,13 +1778,22 @@ input {
     padding-right: 16px;
   }
 
-  .segmented-nav,
   .usage-summary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .segmented-nav .seg-tab:last-child:nth-child(odd) {
-    grid-column: 1 / -1;
+  .shortcut-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .shortcut-control {
+    justify-content: space-between;
+  }
+
+  .shortcut-input {
+    width: auto;
+    flex: 1;
   }
 
   .mode-grid,
@@ -1755,5 +1818,11 @@ input {
 
   .status-pill {
     max-width: 100%;
+  }
+}
+
+@media (max-width: 520px) {
+  .segmented-nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

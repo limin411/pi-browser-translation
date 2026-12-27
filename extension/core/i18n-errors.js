@@ -1,24 +1,13 @@
 import {
   DEFAULT_UI_LOCALE,
   normalizeUiLocale,
+  SUPPORTED_UI_LOCALES,
   UI_LOCALES,
-} from "./i18n-runtime.js";
+} from "./i18n-locales.js";
+import { VALIDATION_ERROR_TEMPLATES } from "./i18n-validation-errors.js";
 
-export const ERROR_TEMPLATES = Object.freeze({
+const RUNTIME_ERROR_TEMPLATES = Object.freeze({
   [UI_LOCALES.ZH_CN]: Object.freeze({
-    invalidAiConfigFormat: () => "AI 配置格式无效",
-    modelNotConfigured: () => "请先在扩展设置页配置 AI 服务商与模型",
-    invalidProvider: () => "请选择有效的服务商（Provider）",
-    modelNotSelected: () => "请显式选择或填写具体模型 ID",
-    invalidModel: () => "模型 ID 不得包含空白或控制字符",
-    customBaseUrlRequired: () =>
-      "自定义服务商必须填写有效的 http:// 或 https:// Base URL",
-    providerBaseUrlRequired: ({ provider }) =>
-      `服务商 ${provider} 必须填写有效的 http:// 或 https:// Base URL`,
-    invalidBaseUrl: () => "Base URL 必须为合法的 http:// 或 https:// 地址",
-    invalidApiKeyChars: () => "API Key 不得包含换行或控制字符",
-    apiKeyRequired: ({ provider }) => `请为服务商 ${provider} 填写 API Key`,
-    invalidTargetLang: () => "目标语言格式无效",
     timeout: () => "翻译请求超时，请稍后重试或切换更快的模型",
     aborted: () => "翻译请求已取消",
     authError: ({ label, detail }) =>
@@ -32,7 +21,6 @@ export const ERROR_TEMPLATES = Object.freeze({
     emptyResponse: () => "上游模型返回空响应",
     invalidJsonOutput: () => "模型输出格式异常，无法解析为 JSON 数组",
     translateFailed: () => "翻译请求失败",
-    testFailed: () => "连接测试失败",
     testEmptySample: () => "测试连接成功但模型返回了空译文",
     modelListTimeout: () => "拉取模型列表超时，请检查网络或自定义地址后重试",
     modelListAuthError: ({ provider, detail }) =>
@@ -43,40 +31,19 @@ export const ERROR_TEMPLATES = Object.freeze({
       `${provider} 当前端点不支持在线拉取 /models 列表，请使用内置目录或手动输入模型 ID`,
     modelListEmpty: ({ provider }) =>
       `${provider} 接口返回了空模型列表，请检查端点地址或手动输入模型 ID`,
-    modelListFailed: ({ provider, detail }) =>
-      `拉取 ${provider} 模型列表失败${detail ? `: ${detail}` : ""}`,
     unknownMessageType: () => "未知的消息类型",
     backgroundFailure: () => "后台处理失败",
-    ttsNotConfigured: () => "请先在设置页启用并配置朗读语音（TTS）接口",
-    ttsBaseUrlRequired: () => "请填写有效的语音接口 Base URL",
-    ttsModelRequired: () => "请填写语音模型 ID（如 gpt-4o-mini-tts）",
-    ttsVoiceRequired: () => "请填写语音音色名称（如 alloy）",
-    ttsInvalidVoice: () => "音色名称不得包含换行或控制字符",
     ttsTimeout: () => "语音合成请求超时，请检查网络或地址后重试",
     ttsAuthError: ({ detail }) =>
       `语音接口鉴权失败，请检查 TTS API Key${detail ? `: ${detail}` : ""}`,
     ttsRateLimited: ({ detail }) =>
       `语音接口触发限流或额度不足${detail ? `: ${detail}` : ""}`,
-    ttsFailed: ({ detail }) => `语音合成失败${detail ? `: ${detail}` : ""}`,
     ttsInvalidAudio: () => "语音接口未返回有效的音频数据",
     ttsEmptyText: () => "未检测到可朗读的选中文本",
     ttsTextTooLong: ({ max }) => `选中文本超过朗读上限（最多 ${max} 字符）`,
   }),
 
   [UI_LOCALES.ZH_TW]: Object.freeze({
-    invalidAiConfigFormat: () => "AI 設定格式無效",
-    modelNotConfigured: () => "請先在擴充功能設定頁配置 AI 服務商與模型",
-    invalidProvider: () => "請選擇有效的服務商（Provider）",
-    modelNotSelected: () => "請明確選擇或填寫具體模型 ID",
-    invalidModel: () => "模型 ID 不得包含空白或控制字元",
-    customBaseUrlRequired: () =>
-      "自訂服務商必須填寫有效的 http:// 或 https:// Base URL",
-    providerBaseUrlRequired: ({ provider }) =>
-      `服務商 ${provider} 必須填寫有效的 http:// 或 https:// Base URL`,
-    invalidBaseUrl: () => "Base URL 必須為合法的 http:// 或 https:// 位址",
-    invalidApiKeyChars: () => "API Key 不得包含換行或控制字元",
-    apiKeyRequired: ({ provider }) => `請為服務商 ${provider} 填寫 API Key`,
-    invalidTargetLang: () => "目標語言格式無效",
     timeout: () => "翻譯請求逾時，請稍後重試或切換更快的模型",
     aborted: () => "翻譯請求已取消",
     authError: ({ label, detail }) =>
@@ -90,7 +57,6 @@ export const ERROR_TEMPLATES = Object.freeze({
     emptyResponse: () => "上游模型回傳空回應",
     invalidJsonOutput: () => "模型輸出格式異常，無法解析為 JSON 陣列",
     translateFailed: () => "翻譯請求失敗",
-    testFailed: () => "連線測試失敗",
     testEmptySample: () => "連線測試成功但模型回傳了空譯文",
     modelListTimeout: () => "取得模型清單逾時，請檢查網路或自訂位址後重試",
     modelListAuthError: ({ provider, detail }) =>
@@ -101,44 +67,19 @@ export const ERROR_TEMPLATES = Object.freeze({
       `${provider} 目前端點不支援線上取得 /models 清單，請使用內建目錄或手動輸入模型 ID`,
     modelListEmpty: ({ provider }) =>
       `${provider} 介面回傳了空模型清單，請檢查端點位址或手動輸入模型 ID`,
-    modelListFailed: ({ provider, detail }) =>
-      `取得 ${provider} 模型清單失敗${detail ? `: ${detail}` : ""}`,
     unknownMessageType: () => "未知的訊息類型",
     backgroundFailure: () => "背景處理失敗",
-    ttsNotConfigured: () => "請先在設定頁啟用並配置朗讀語音（TTS）介面",
-    ttsBaseUrlRequired: () => "請填寫有效的語音介面 Base URL",
-    ttsModelRequired: () => "請填寫語音模型 ID（如 gpt-4o-mini-tts）",
-    ttsVoiceRequired: () => "請填寫語音音色名稱（如 alloy）",
-    ttsInvalidVoice: () => "音色名稱不得包含換行或控制字元",
     ttsTimeout: () => "語音合成請求逾時，請檢查網路或位址後重試",
     ttsAuthError: ({ detail }) =>
       `語音介面驗證失敗，請檢查 TTS API Key${detail ? `: ${detail}` : ""}`,
     ttsRateLimited: ({ detail }) =>
       `語音介面觸發限流或額度不足${detail ? `: ${detail}` : ""}`,
-    ttsFailed: ({ detail }) => `語音合成失敗${detail ? `: ${detail}` : ""}`,
     ttsInvalidAudio: () => "語音介面未回傳有效的音訊資料",
     ttsEmptyText: () => "未偵測到可朗讀的選取文字",
     ttsTextTooLong: ({ max }) => `選取文字超過朗讀上限（最多 ${max} 字元）`,
   }),
 
   [UI_LOCALES.EN]: Object.freeze({
-    invalidAiConfigFormat: () => "Invalid AI configuration format.",
-    modelNotConfigured: () =>
-      "Please configure an AI provider and model in the extension settings first.",
-    invalidProvider: () => "Please select a valid provider.",
-    modelNotSelected: () => "Please select or enter a specific model ID.",
-    invalidModel: () =>
-      "Model ID cannot contain whitespace or control characters.",
-    customBaseUrlRequired: () =>
-      "Custom providers require a valid http:// or https:// Base URL.",
-    providerBaseUrlRequired: ({ provider }) =>
-      `Provider ${provider} requires a valid http:// or https:// Base URL.`,
-    invalidBaseUrl: () => "Base URL must be a valid http:// or https:// URL.",
-    invalidApiKeyChars: () =>
-      "API Key cannot contain newlines or control characters.",
-    apiKeyRequired: ({ provider }) =>
-      `Please enter an API Key for provider ${provider}.`,
-    invalidTargetLang: () => "Invalid target language format.",
     timeout: () =>
       "Translation request timed out. Please try again or switch to a faster model.",
     aborted: () => "Translation request was cancelled.",
@@ -161,7 +102,6 @@ export const ERROR_TEMPLATES = Object.freeze({
     invalidJsonOutput: () =>
       "Model output format is invalid and could not be parsed as a JSON array.",
     translateFailed: () => "Translation request failed.",
-    testFailed: () => "Connection test failed.",
     testEmptySample: () =>
       "Connection succeeded, but the model returned an empty translation.",
     modelListTimeout: () =>
@@ -178,20 +118,8 @@ export const ERROR_TEMPLATES = Object.freeze({
       `${provider} endpoint does not expose a compatible /models listing. Use the built-in catalog or enter a model ID manually.`,
     modelListEmpty: ({ provider }) =>
       `${provider} returned an empty model list. Verify the Base URL or enter a model ID manually.`,
-    modelListFailed: ({ provider, detail }) =>
-      detail
-        ? `Failed to fetch models for ${provider}: ${detail}`
-        : `Failed to fetch models for ${provider}.`,
     unknownMessageType: () => "Unknown message type.",
     backgroundFailure: () => "Background request failed.",
-    ttsNotConfigured: () =>
-      "Enable and configure the Text-to-Speech (TTS) endpoint in Settings first.",
-    ttsBaseUrlRequired: () => "Please enter a valid TTS Base URL.",
-    ttsModelRequired: () =>
-      "Please enter a TTS model ID (e.g. gpt-4o-mini-tts).",
-    ttsVoiceRequired: () => "Please enter a TTS voice name (e.g. alloy).",
-    ttsInvalidVoice: () =>
-      "Voice name cannot contain newlines or control characters.",
     ttsTimeout: () =>
       "Speech synthesis timed out. Check your network or TTS Base URL and try again.",
     ttsAuthError: ({ detail }) =>
@@ -202,10 +130,6 @@ export const ERROR_TEMPLATES = Object.freeze({
       detail
         ? `TTS endpoint hit a rate limit or exceeded quota: ${detail}`
         : "TTS endpoint hit a rate limit or exceeded quota.",
-    ttsFailed: ({ detail }) =>
-      detail
-        ? `Speech synthesis failed: ${detail}`
-        : "Speech synthesis failed.",
     ttsInvalidAudio: () => "TTS endpoint did not return valid audio data.",
     ttsEmptyText: () => "No selected text to read aloud.",
     ttsTextTooLong: ({ max }) =>
@@ -213,22 +137,6 @@ export const ERROR_TEMPLATES = Object.freeze({
   }),
 
   [UI_LOCALES.JA]: Object.freeze({
-    invalidAiConfigFormat: () => "AI 設定の形式が無効です",
-    modelNotConfigured: () =>
-      "先に拡張機能の設定ページで AI プロバイダーとモデルを設定してください",
-    invalidProvider: () => "有効なプロバイダーを選択してください",
-    modelNotSelected: () => "具体的なモデル ID を選択または入力してください",
-    invalidModel: () => "モデル ID に空白や制御文字は使用できません",
-    customBaseUrlRequired: () =>
-      "カスタムプロバイダーには有効な http:// または https:// の Base URL が必要です",
-    providerBaseUrlRequired: ({ provider }) =>
-      `プロバイダー ${provider} には有効な http:// または https:// の Base URL が必要です`,
-    invalidBaseUrl: () =>
-      "Base URL は有効な http:// または https:// の URL である必要があります",
-    invalidApiKeyChars: () => "API Key に改行や制御文字は使用できません",
-    apiKeyRequired: ({ provider }) =>
-      `プロバイダー ${provider} の API Key を入力してください`,
-    invalidTargetLang: () => "翻訳先言語の形式が無効です",
     timeout: () =>
       "翻訳リクエストがタイムアウトしました。再試行するか、より高速なモデルに切り替えてください",
     aborted: () => "翻訳リクエストがキャンセルされました",
@@ -246,7 +154,6 @@ export const ERROR_TEMPLATES = Object.freeze({
     invalidJsonOutput: () =>
       "モデルの出力形式が無効で、JSON 配列として解析できませんでした",
     translateFailed: () => "翻訳リクエストに失敗しました",
-    testFailed: () => "接続テストに失敗しました",
     testEmptySample: () =>
       "接続には成功しましたが、モデルが空の訳文を返しました",
     modelListTimeout: () =>
@@ -259,25 +166,14 @@ export const ERROR_TEMPLATES = Object.freeze({
       `${provider} のエンドポイントは互換性のある /models 一覧取得に対応していません。内蔵カタログを使用するか、モデル ID を手動入力してください`,
     modelListEmpty: ({ provider }) =>
       `${provider} から空のモデル一覧が返されました。Base URL を確認するか、モデル ID を手動入力してください`,
-    modelListFailed: ({ provider, detail }) =>
-      `${provider} のモデル一覧の取得に失敗しました${detail ? `: ${detail}` : ""}`,
     unknownMessageType: () => "不明なメッセージタイプです",
     backgroundFailure: () => "バックグラウンド処理に失敗しました",
-    ttsNotConfigured: () =>
-      "先に設定ページで読み上げ音声（TTS）エンドポイントを有効にして設定してください",
-    ttsBaseUrlRequired: () => "有効な TTS Base URL を入力してください",
-    ttsModelRequired: () =>
-      "音声モデル ID（例: gpt-4o-mini-tts）を入力してください",
-    ttsVoiceRequired: () => "音声ボイス名（例: alloy）を入力してください",
-    ttsInvalidVoice: () => "ボイス名に改行や制御文字は使用できません",
     ttsTimeout: () =>
       "音声合成リクエストがタイムアウトしました。ネットワークまたは Base URL を確認してください",
     ttsAuthError: ({ detail }) =>
       `TTS 認証に失敗しました。TTS API Key を確認してください${detail ? `: ${detail}` : ""}`,
     ttsRateLimited: ({ detail }) =>
       `TTS エンドポイントがレート制限またはクォータ上限に達しました${detail ? `: ${detail}` : ""}`,
-    ttsFailed: ({ detail }) =>
-      `音声合成に失敗しました${detail ? `: ${detail}` : ""}`,
     ttsInvalidAudio: () =>
       "TTS エンドポイントから有効な音声データが返されませんでした",
     ttsEmptyText: () => "読み上げる選択テキストがありません",
@@ -286,23 +182,6 @@ export const ERROR_TEMPLATES = Object.freeze({
   }),
 
   [UI_LOCALES.KO]: Object.freeze({
-    invalidAiConfigFormat: () => "AI 설정 형식이 올바르지 않습니다.",
-    modelNotConfigured: () =>
-      "먼저 확장 프로그램 설정 페이지에서 AI 공급자와 모델을 구성해 주세요.",
-    invalidProvider: () => "유효한 공급자를 선택해 주세요.",
-    modelNotSelected: () => "구체적인 모델 ID를 선택하거나 입력해 주세요.",
-    invalidModel: () => "모델 ID에는 공백이나 제어 문자를 포함할 수 없습니다.",
-    customBaseUrlRequired: () =>
-      "사용자 지정 공급자에는 유효한 http:// 또는 https:// Base URL이 필요합니다.",
-    providerBaseUrlRequired: ({ provider }) =>
-      `공급자 ${provider}에는 유효한 http:// 또는 https:// Base URL이 필요합니다.`,
-    invalidBaseUrl: () =>
-      "Base URL은 유효한 http:// 또는 https:// 주소여야 합니다.",
-    invalidApiKeyChars: () =>
-      "API Key에는 줄바꿈이나 제어 문자를 포함할 수 없습니다.",
-    apiKeyRequired: ({ provider }) =>
-      `공급자 ${provider}의 API Key를 입력해 주세요.`,
-    invalidTargetLang: () => "대상 언어 형식이 올바르지 않습니다.",
     timeout: () =>
       "번역 요청 시간이 초과되었습니다. 다시 시도하거나 더 빠른 모델로 전환해 주세요.",
     aborted: () => "번역 요청이 취소되었습니다.",
@@ -325,7 +204,6 @@ export const ERROR_TEMPLATES = Object.freeze({
     invalidJsonOutput: () =>
       "모델 출력 형식이 올바르지 않아 JSON 배열로 파싱할 수 없습니다.",
     translateFailed: () => "번역 요청에 실패했습니다.",
-    testFailed: () => "연결 테스트에 실패했습니다.",
     testEmptySample: () =>
       "연결에는 성공했지만 모델이 빈 번역 결과를 반환했습니다.",
     modelListTimeout: () =>
@@ -342,19 +220,8 @@ export const ERROR_TEMPLATES = Object.freeze({
       `${provider} 엔드포인트는 호환되는 /models 목록 조회를 지원하지 않습니다. 내장 카탈로그를 사용하거나 모델 ID를 직접 입력해 주세요.`,
     modelListEmpty: ({ provider }) =>
       `${provider}에서 빈 모델 목록을 반환했습니다. Base URL을 확인하거나 모델 ID를 직접 입력해 주세요.`,
-    modelListFailed: ({ provider, detail }) =>
-      detail
-        ? `${provider} 모델 목록 조회에 실패했습니다: ${detail}`
-        : `${provider} 모델 목록 조회에 실패했습니다.`,
     unknownMessageType: () => "알 수 없는 메시지 유형입니다.",
     backgroundFailure: () => "백그라운드 처리에 실패했습니다.",
-    ttsNotConfigured: () =>
-      "먼저 설정 페이지에서 읽기 음성(TTS) 엔드포인트를 활성화하고 구성해 주세요.",
-    ttsBaseUrlRequired: () => "유효한 TTS Base URL을 입력해 주세요.",
-    ttsModelRequired: () => "TTS 모델 ID(예: gpt-4o-mini-tts)를 입력해 주세요.",
-    ttsVoiceRequired: () => "TTS 음성 이름(예: alloy)을 입력해 주세요.",
-    ttsInvalidVoice: () =>
-      "음성 이름에는 줄바꿈이나 제어 문자를 포함할 수 없습니다.",
     ttsTimeout: () =>
       "음성 합성 시간이 초과되었습니다. 네트워크 또는 Base URL을 확인해 주세요.",
     ttsAuthError: ({ detail }) =>
@@ -365,10 +232,6 @@ export const ERROR_TEMPLATES = Object.freeze({
       detail
         ? `TTS 요청 한도 또는 할당량을 초과했습니다: ${detail}`
         : "TTS 요청 한도 또는 할당량을 초과했습니다.",
-    ttsFailed: ({ detail }) =>
-      detail
-        ? `음성 합성에 실패했습니다: ${detail}`
-        : "음성 합성에 실패했습니다.",
     ttsInvalidAudio: () =>
       "TTS 엔드포인트가 유효한 오디오 데이터를 반환하지 않았습니다.",
     ttsEmptyText: () => "읽을 선택 텍스트가 없습니다.",
@@ -377,25 +240,6 @@ export const ERROR_TEMPLATES = Object.freeze({
   }),
 
   [UI_LOCALES.FR]: Object.freeze({
-    invalidAiConfigFormat: () => "Format de configuration IA invalide.",
-    modelNotConfigured: () =>
-      "Veuillez d’abord configurer un fournisseur et un modèle IA dans les paramètres de l’extension.",
-    invalidProvider: () => "Veuillez sélectionner un fournisseur valide.",
-    modelNotSelected: () =>
-      "Veuillez sélectionner ou saisir un identifiant de modèle précis.",
-    invalidModel: () =>
-      "L’identifiant du modèle ne doit contenir ni espaces ni caractères de contrôle.",
-    customBaseUrlRequired: () =>
-      "Les fournisseurs personnalisés nécessitent une Base URL http:// ou https:// valide.",
-    providerBaseUrlRequired: ({ provider }) =>
-      `Le fournisseur ${provider} nécessite une Base URL http:// ou https:// valide.`,
-    invalidBaseUrl: () =>
-      "La Base URL doit être une adresse http:// ou https:// valide.",
-    invalidApiKeyChars: () =>
-      "La clé API ne doit contenir ni sauts de ligne ni caractères de contrôle.",
-    apiKeyRequired: ({ provider }) =>
-      `Veuillez saisir une clé API pour le fournisseur ${provider}.`,
-    invalidTargetLang: () => "Format de langue cible invalide.",
     timeout: () =>
       "La requête de traduction a expiré. Veuillez réessayer ou choisir un modèle plus rapide.",
     aborted: () => "La requête de traduction a été annulée.",
@@ -418,7 +262,6 @@ export const ERROR_TEMPLATES = Object.freeze({
     invalidJsonOutput: () =>
       "Le format de sortie du modèle est invalide et ne peut pas être analysé en tableau JSON.",
     translateFailed: () => "Échec de la requête de traduction.",
-    testFailed: () => "Échec du test de connexion.",
     testEmptySample: () =>
       "La connexion a réussi, mais le modèle a renvoyé une traduction vide.",
     modelListTimeout: () =>
@@ -435,20 +278,8 @@ export const ERROR_TEMPLATES = Object.freeze({
       `Le point de terminaison ${provider} ne propose pas de liste /models compatible. Utilisez le catalogue intégré ou saisissez un ID de modèle manuellement.`,
     modelListEmpty: ({ provider }) =>
       `${provider} a renvoyé une liste de modèles vide. Vérifiez la Base URL ou saisissez un ID de modèle manuellement.`,
-    modelListFailed: ({ provider, detail }) =>
-      detail
-        ? `Impossible de récupérer les modèles pour ${provider} : ${detail}`
-        : `Impossible de récupérer les modèles pour ${provider}.`,
     unknownMessageType: () => "Type de message inconnu.",
     backgroundFailure: () => "Échec du traitement en arrière-plan.",
-    ttsNotConfigured: () =>
-      "Activez et configurez d’abord le point de terminaison de synthèse vocale (TTS) dans les paramètres.",
-    ttsBaseUrlRequired: () => "Veuillez saisir une Base URL TTS valide.",
-    ttsModelRequired: () =>
-      "Veuillez saisir un ID de modèle TTS (ex. gpt-4o-mini-tts).",
-    ttsVoiceRequired: () => "Veuillez saisir un nom de voix TTS (ex. alloy).",
-    ttsInvalidVoice: () =>
-      "Le nom de la voix ne doit contenir ni sauts de ligne ni caractères de contrôle.",
     ttsTimeout: () =>
       "La synthèse vocale a expiré. Vérifiez le réseau ou la Base URL TTS et réessayez.",
     ttsAuthError: ({ detail }) =>
@@ -459,10 +290,6 @@ export const ERROR_TEMPLATES = Object.freeze({
       detail
         ? `Limite de débit ou de quota atteinte pour le TTS : ${detail}`
         : "Limite de débit ou de quota atteinte pour le TTS.",
-    ttsFailed: ({ detail }) =>
-      detail
-        ? `Échec de la synthèse vocale : ${detail}`
-        : "Échec de la synthèse vocale.",
     ttsInvalidAudio: () =>
       "Le point de terminaison TTS n’a pas renvoyé de données audio valides.",
     ttsEmptyText: () => "Aucun texte sélectionné à lire.",
@@ -471,24 +298,6 @@ export const ERROR_TEMPLATES = Object.freeze({
   }),
 
   [UI_LOCALES.RU]: Object.freeze({
-    invalidAiConfigFormat: () => "Неверный формат конфигурации ИИ.",
-    modelNotConfigured: () =>
-      "Сначала настройте провайдера и модель ИИ в параметрах расширения.",
-    invalidProvider: () => "Выберите корректного провайдера.",
-    modelNotSelected: () => "Выберите или введите конкретный ID модели.",
-    invalidModel: () =>
-      "ID модели не может содержать пробелы или управляющие символы.",
-    customBaseUrlRequired: () =>
-      "Для пользовательских провайдеров требуется корректный Base URL (http:// или https://).",
-    providerBaseUrlRequired: ({ provider }) =>
-      `Для провайдера ${provider} требуется корректный Base URL (http:// или https://).`,
-    invalidBaseUrl: () =>
-      "Base URL должен быть корректным адресом http:// или https://.",
-    invalidApiKeyChars: () =>
-      "API Key не может содержать переносы строк или управляющие символы.",
-    apiKeyRequired: ({ provider }) =>
-      `Введите API Key для провайдера ${provider}.`,
-    invalidTargetLang: () => "Неверный формат целевого языка.",
     timeout: () =>
       "Превышено время ожидания перевода. Повторите попытку или выберите более быструю модель.",
     aborted: () => "Запрос перевода отменён.",
@@ -512,7 +321,6 @@ export const ERROR_TEMPLATES = Object.freeze({
     invalidJsonOutput: () =>
       "Неверный формат ответа модели: не удалось разобрать массив JSON.",
     translateFailed: () => "Ошибка запроса перевода.",
-    testFailed: () => "Проверка подключения не удалась.",
     testEmptySample: () =>
       "Подключение успешно, но модель вернула пустой перевод.",
     modelListTimeout: () =>
@@ -529,20 +337,8 @@ export const ERROR_TEMPLATES = Object.freeze({
       `Конечная точка ${provider} не поддерживает совместимый список /models. Используйте встроенный каталог или введите ID модели вручную.`,
     modelListEmpty: ({ provider }) =>
       `${provider} вернул пустой список моделей. Проверьте Base URL или введите ID модели вручную.`,
-    modelListFailed: ({ provider, detail }) =>
-      detail
-        ? `Не удалось загрузить список моделей ${provider}: ${detail}`
-        : `Не удалось загрузить список моделей ${provider}.`,
     unknownMessageType: () => "Неизвестный тип сообщения.",
     backgroundFailure: () => "Ошибка фоновой обработки.",
-    ttsNotConfigured: () =>
-      "Сначала включите и настройте эндпоинт озвучивания (TTS) в настройках.",
-    ttsBaseUrlRequired: () => "Введите корректный Base URL для TTS.",
-    ttsModelRequired: () =>
-      "Введите ID модели TTS (например, gpt-4o-mini-tts).",
-    ttsVoiceRequired: () => "Введите имя голоса TTS (например, alloy).",
-    ttsInvalidVoice: () =>
-      "Имя голоса не может содержать переносы строк или управляющие символы.",
     ttsTimeout: () =>
       "Превышено время ожидания синтеза речи. Проверьте сеть или Base URL TTS.",
     ttsAuthError: ({ detail }) =>
@@ -553,8 +349,6 @@ export const ERROR_TEMPLATES = Object.freeze({
       detail
         ? `Превышен лимит запросов или квоты TTS: ${detail}`
         : "Превышен лимит запросов или квоты TTS.",
-    ttsFailed: ({ detail }) =>
-      detail ? `Ошибка синтеза речи: ${detail}` : "Ошибка синтеза речи.",
     ttsInvalidAudio: () => "Эндпоинт TTS не вернул корректные аудиоданные.",
     ttsEmptyText: () => "Нет выделенного текста для озвучивания.",
     ttsTextTooLong: ({ max }) =>
@@ -562,22 +356,6 @@ export const ERROR_TEMPLATES = Object.freeze({
   }),
 
   [UI_LOCALES.HI]: Object.freeze({
-    invalidAiConfigFormat: () => "AI कॉन्फ़िगरेशन का प्रारूप अमान्य है।",
-    modelNotConfigured: () =>
-      "कृपया पहले एक्सटेंशन सेटिंग्स में एक AI प्रदाता और मॉडल कॉन्फ़िगर करें।",
-    invalidProvider: () => "कृपया एक मान्य प्रदाता चुनें।",
-    modelNotSelected: () => "कृपया एक विशिष्ट मॉडल ID चुनें या दर्ज करें।",
-    invalidModel: () => "मॉडल ID में रिक्त स्थान या नियंत्रण वर्ण नहीं हो सकते।",
-    customBaseUrlRequired: () =>
-      "कस्टम प्रदाताओं के लिए मान्य http:// या https:// Base URL आवश्यक है।",
-    providerBaseUrlRequired: ({ provider }) =>
-      `प्रदाता ${provider} के लिए मान्य http:// या https:// Base URL आवश्यक है।`,
-    invalidBaseUrl: () =>
-      "Base URL एक मान्य http:// या https:// पता होना चाहिए।",
-    invalidApiKeyChars: () => "API Key में नई पंक्ति या नियंत्रण वर्ण नहीं हो सकते।",
-    apiKeyRequired: ({ provider }) =>
-      `कृपया प्रदाता ${provider} के लिए API Key दर्ज करें।`,
-    invalidTargetLang: () => "लक्ष्य भाषा का प्रारूप अमान्य है।",
     timeout: () =>
       "अनुवाद अनुरोध का समय समाप्त हो गया। कृपया पुनः प्रयास करें या तेज़ मॉडल चुनें।",
     aborted: () => "अनुवाद अनुरोध रद्द कर दिया गया।",
@@ -600,7 +378,6 @@ export const ERROR_TEMPLATES = Object.freeze({
     invalidJsonOutput: () =>
       "मॉडल आउटपुट प्रारूप अमान्य है और इसे JSON सरणी के रूप में पार्स नहीं किया जा सका।",
     translateFailed: () => "अनुवाद अनुरोध विफल रहा।",
-    testFailed: () => "कनेक्शन परीक्षण विफल रहा।",
     testEmptySample: () => "कनेक्शन सफल रहा, लेकिन मॉडल ने खाली अनुवाद लौटाया।",
     modelListTimeout: () =>
       "मॉडल सूची प्राप्त करने का समय समाप्त हो गया। अपना नेटवर्क या Base URL जाँचकर पुनः प्रयास करें।",
@@ -616,18 +393,8 @@ export const ERROR_TEMPLATES = Object.freeze({
       `${provider} एंडपॉइंट संगत /models सूची का समर्थन नहीं करता। अंतर्निहित कैटलॉग का उपयोग करें या मॉडल ID मैन्युअल रूप से दर्ज करें।`,
     modelListEmpty: ({ provider }) =>
       `${provider} ने खाली मॉडल सूची लौटाई। Base URL की पुष्टि करें या मॉडल ID मैन्युअल रूप से दर्ज करें।`,
-    modelListFailed: ({ provider, detail }) =>
-      detail
-        ? `${provider} के मॉडल प्राप्त करने में विफल: ${detail}`
-        : `${provider} के मॉडल प्राप्त करने में विफल।`,
     unknownMessageType: () => "अज्ञात संदेश प्रकार।",
     backgroundFailure: () => "बैकग्राउंड अनुरोध विफल रहा।",
-    ttsNotConfigured: () =>
-      "कृपया पहले सेटिंग्स में टेक्स्ट-टू-स्पीच (TTS) एंडपॉइंट सक्षम और कॉन्फ़िगर करें।",
-    ttsBaseUrlRequired: () => "कृपया एक मान्य TTS Base URL दर्ज करें।",
-    ttsModelRequired: () => "कृपया TTS मॉडल ID दर्ज करें (जैसे gpt-4o-mini-tts)।",
-    ttsVoiceRequired: () => "कृपया TTS आवाज़ का नाम दर्ज करें (जैसे alloy)।",
-    ttsInvalidVoice: () => "आवाज़ के नाम में नई पंक्ति या नियंत्रण वर्ण नहीं हो सकते।",
     ttsTimeout: () =>
       "स्पीच सिंथेसिस का समय समाप्त हो गया। नेटवर्क या TTS Base URL जाँचें।",
     ttsAuthError: ({ detail }) =>
@@ -638,14 +405,24 @@ export const ERROR_TEMPLATES = Object.freeze({
       detail
         ? `TTS एंडपॉइंट की दर सीमा या कोटा समाप्त हो गया: ${detail}`
         : "TTS एंडपॉइंट की दर सीमा या कोटा समाप्त हो गया।",
-    ttsFailed: ({ detail }) =>
-      detail ? `स्पीच सिंथेसिस विफल रहा: ${detail}` : "स्पीच सिंथेसिस विफल रहा।",
     ttsInvalidAudio: () => "TTS एंडपॉइंट ने मान्य ऑडियो डेटा नहीं लौटाया।",
     ttsEmptyText: () => "सुनने के लिए कोई चयनित पाठ नहीं है।",
     ttsTextTooLong: ({ max }) =>
       `चयनित पाठ वाचन सीमा (अधिकतम ${max} वर्ण) से अधिक है।`,
   }),
 });
+
+export const ERROR_TEMPLATES = Object.freeze(
+  Object.fromEntries(
+    SUPPORTED_UI_LOCALES.map((loc) => [
+      loc,
+      Object.freeze({
+        ...VALIDATION_ERROR_TEMPLATES[loc],
+        ...RUNTIME_ERROR_TEMPLATES[loc],
+      }),
+    ]),
+  ),
+);
 
 export function formatErrorMessage(locale, key, params = {}) {
   const resolved = normalizeUiLocale(locale);
@@ -659,4 +436,4 @@ export {
   normalizeUiLocale,
   resolveUiLocale,
   UI_LOCALES,
-} from "./i18n-runtime.js";
+} from "./i18n-locales.js";

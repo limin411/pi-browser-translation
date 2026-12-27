@@ -10,6 +10,7 @@ export const ZH_CN_OPTIONS_MESSAGES = Object.freeze({
   navAi: "模型配置",
   navPreferences: "翻译偏好",
   navTts: "划词朗读",
+  navShortcuts: "快捷键",
   navUsage: "用量统计",
   navGuide: "使用与隐私",
 
@@ -259,6 +260,28 @@ export const ZH_CN_OPTIONS_MESSAGES = Object.freeze({
   saveTtsBtn: "保存朗读设置",
   ttsSaveFailed: (err) => `保存失败：${err}`,
   ttsSaved: "朗读设置已保存",
+  shortcutsCardTitle: "划词快捷键",
+  shortcutsCardDesc:
+    "在页内直接按键触发划词翻译与划词朗读，避开浏览器右键二级菜单",
+  shortcutTranslateLabel: "划词翻译",
+  shortcutTranslateDesc: "选中文本后按下快捷键，直接弹出翻译/学习弹窗。",
+  shortcutSpeakLabel: "划词朗读",
+  shortcutSpeakDesc:
+    "选中文本后按下快捷键，直接朗读（需先在「划词朗读」启用并配置 TTS）。",
+  shortcutRecording: "请按下组合键…",
+  shortcutUnset: "未设置",
+  shortcutClearBtn: "清空",
+  shortcutsHelp:
+    "点击输入框后直接按下组合键（需包含 Ctrl / Alt / Option / Cmd，或使用 F1–F12）；按 Esc 取消录入，按 Backspace 清空；在输入框或编辑区打字时不会误触发。",
+  shortcutsInvalidKey:
+    "请使用包含 Ctrl / Alt / Cmd 的组合键，或单独使用 F1–F12 功能键。",
+  shortcutsConflict: "划词翻译与划词朗读的快捷键不能相同。",
+  shortcutsReserved:
+    "该组合键为浏览器或系统常用保留快捷键，请换用其他组合（如 Alt / Option + 字母）",
+  resetShortcutsBtn: "恢复默认",
+  saveShortcutsBtn: "保存快捷键",
+  shortcutsSaved: "快捷键已保存",
+  shortcutsSaveFailed: (err) => `保存失败：${err}`,
   savePrefsBtn: "保存偏好",
   prefsSaveFailed: (err) => `保存失败：${err}`,
   prefsSaved: "翻译偏好已保存",
@@ -295,7 +318,7 @@ export const ZH_CN_OPTIONS_MESSAGES = Object.freeze({
 
   guideCardTitle: "右键菜单操作",
   guideCardDesc:
-    "零全局快捷键占用：空白处显示「翻译/原文」，划词后显示「翻译选中文本」；启用朗读后同时显示「朗读选中文本」",
+    "空白处右键显示「翻译/原文」；划词后可使用右键菜单或自定义快捷键触发「划词翻译」与「划词朗读」",
   guideStep1Prefix: "在任意网页点击右键，选择 ",
   guideMenuItem: "翻译/原文",
   guideStep1Suffix: "。",

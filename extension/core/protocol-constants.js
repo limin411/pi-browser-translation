@@ -6,6 +6,60 @@ export const SELECTION_MODES = Object.freeze({
 });
 
 export const DEFAULT_SELECTION_MODE = SELECTION_MODES.FAST;
+export const DEFAULT_SHORTCUT_TRANSLATE_SELECTION = "Alt+KeyT";
+export const DEFAULT_SHORTCUT_SPEAK_SELECTION = "Alt+KeyS";
+const CODE_RE =
+  /^(?:Key[A-Z]|Digit[0-9]|F(?:[1-9]|1[0-2])|Space|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash|Backquote|Arrow(?:Up|Down|Left|Right))$/;
+const F_RE = /^F(?:[1-9]|1[0-2])$/;
+const fmtKey = (c, a, s, m, code) =>
+  !code || !(c || a || m || F_RE.test(code))
+    ? ""
+    : [c && "Ctrl", a && "Alt", s && "Shift", m && "Meta", code]
+        .filter(Boolean)
+        .join("+");
+
+export function normalizeShortcut(raw, fb = "") {
+  if (typeof raw !== "string") return fb;
+  const s = raw.trim();
+  if (!s) return "";
+  let c = 0;
+  let a = 0;
+  let sh = 0;
+  let m = 0;
+  let code = "";
+  for (const p of s.split("+")) {
+    const t = p.trim();
+    const l = t.toLowerCase();
+    if (l === "ctrl") c = 1;
+    else if (l === "alt") a = 1;
+    else if (l === "shift") sh = 1;
+    else if (l === "meta") m = 1;
+    else if (!code && CODE_RE.test(t)) code = t;
+    else return fb;
+  }
+  return fmtKey(c, a, sh, m, code) || fb;
+}
+
+export function eventToShortcut(e) {
+  let code = typeof e?.code === "string" ? e.code : "";
+  const k = !code && typeof e?.key === "string" ? e.key : "";
+  if (k)
+    code = /^[a-z]$/i.test(k)
+      ? `Key${k.toUpperCase()}`
+      : /^[0-9]$/.test(k)
+        ? `Digit${k}`
+        : F_RE.test(k.toUpperCase())
+          ? k.toUpperCase()
+          : "";
+  return CODE_RE.test(code)
+    ? fmtKey(e.ctrlKey, e.altKey, e.shiftKey, e.metaKey, code)
+    : "";
+}
+
+export const matchesShortcut = (e, combo) =>
+  Boolean(
+    combo && e && !e.repeat && !e.isComposing && eventToShortcut(e) === combo,
+  );
 
 export function normalizeSelectionMode(raw) {
   return typeof raw === "string" && raw.trim() === SELECTION_MODES.STUDY
@@ -16,6 +70,8 @@ export function normalizeSelectionMode(raw) {
 export const DEFAULT_CONTENT_PREFS = Object.freeze({
   targetLang: DEFAULT_TARGET_LANG,
   selectionMode: DEFAULT_SELECTION_MODE,
+  shortcutTranslateSelection: DEFAULT_SHORTCUT_TRANSLATE_SELECTION,
+  shortcutSpeakSelection: DEFAULT_SHORTCUT_SPEAK_SELECTION,
 });
 
 export const CONTENT_MESSAGE_TYPES = Object.freeze({
@@ -73,20 +129,19 @@ export function isStudySelectionCandidate(rawText) {
   return true;
 }
 
-export function normalizeContentPrefs(rawConfig) {
-  const raw =
-    rawConfig && typeof rawConfig === "object" && !Array.isArray(rawConfig)
-      ? rawConfig
-      : {};
-
-  let targetLang = DEFAULT_TARGET_LANG;
-  if (typeof raw.targetLang === "string") {
-    const trimmed = raw.targetLang.trim();
-    if (trimmed.length > 0) targetLang = trimmed;
-  }
-
+export function normalizeContentPrefs(raw) {
+  const r = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const t = typeof r.targetLang === "string" ? r.targetLang.trim() : "";
   return {
-    targetLang,
-    selectionMode: normalizeSelectionMode(raw.selectionMode),
+    targetLang: t || DEFAULT_TARGET_LANG,
+    selectionMode: normalizeSelectionMode(r.selectionMode),
+    shortcutTranslateSelection: normalizeShortcut(
+      r.shortcutTranslateSelection,
+      DEFAULT_SHORTCUT_TRANSLATE_SELECTION,
+    ),
+    shortcutSpeakSelection: normalizeShortcut(
+      r.shortcutSpeakSelection,
+      DEFAULT_SHORTCUT_SPEAK_SELECTION,
+    ),
   };
 }

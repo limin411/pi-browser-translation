@@ -1,5 +1,5 @@
 import { playBase64Audio, unlockAudioContext } from "../audio-player.js";
-import { formatErrorMessage } from "../i18n.js";
+import { formatValidationError as formatErrorMessage } from "../i18n-validation-errors.js";
 import {
   buildFetchedModelsScopeKey,
   FETCHED_MODELS_STORAGE_KEY,
@@ -9,6 +9,7 @@ import {
   normalizeFetchedModelsCache,
   validateAiConfig,
   validateModelListRequest,
+  validateShortcutsConfig,
   validateTargetLang,
   validateTtsConfig,
 } from "../protocol.js";
@@ -515,6 +516,55 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
     return { ok: true, config: state.config };
   }
 
+  async function saveShortcuts() {
+    if (state.destroyed) {
+      return {
+        ok: false,
+        code: "BAD_REQUEST",
+        error: callbacks.t().destroyedError,
+      };
+    }
+    state.lastShortcutsError = null;
+    state.lastShortcutsStatus = null;
+    callbacks.renderFeedbackStates();
+
+    const draft = callbacks.readShortcutsDraft();
+    const isMac = Boolean(callbacks.isMacPlatform?.());
+    const check = validateShortcutsConfig(draft, { isMac });
+    if (!check.ok) {
+      const reason =
+        check.reason === "conflict" || check.reason === "reserved"
+          ? check.reason
+          : "invalid";
+      const dict = callbacks.t();
+      state.lastShortcutsError = { kind: reason };
+      state.lastShortcutsStatus = { kind: "failed", reason };
+      callbacks.renderFeedbackStates();
+      return {
+        ...check,
+        error:
+          reason === "conflict"
+            ? dict.shortcutsConflict
+            : reason === "reserved"
+              ? dict.shortcutsReserved
+              : dict.shortcutsInvalidKey,
+      };
+    }
+
+    state.config = normalizeConfig({
+      ...state.config,
+      ...check.shortcuts,
+    });
+    await adapter.storage.set({
+      shortcutTranslateSelection: state.config.shortcutTranslateSelection,
+      shortcutSpeakSelection: state.config.shortcutSpeakSelection,
+    });
+    callbacks.populateShortcuts?.();
+    state.lastShortcutsStatus = { kind: "saved" };
+    callbacks.renderFeedbackStates();
+    return { ok: true, config: state.config };
+  }
+
   async function testTts() {
     if (state.destroyed) {
       return {
@@ -646,6 +696,7 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
     testConnection,
     savePreferences,
     saveTtsConfig,
+    saveShortcuts,
     testTts,
   };
 }

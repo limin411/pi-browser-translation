@@ -20,6 +20,7 @@ import {
   DEFAULT_CONTENT_PREFS,
   isStudySelectionCandidate,
   MESSAGE_TYPES,
+  matchesShortcut,
   normalizeContentPrefs,
   PORT_NAMES,
   SELECTION_MODES,
@@ -50,6 +51,13 @@ import {
 
 const OWN_SEL =
   ".pi-trans-node, .pi-trans-error-banner, .pi-trans-selection-popover, .pi-trans-speech-bar, #pi-pure-trans-style";
+const OBS_CFG = { childList: true, subtree: true, characterData: true };
+const isFn = (v) => typeof v === "function";
+const toArr = (v) => Array.from(v ?? []);
+const has = Object.hasOwn;
+const normPref = (k, v) => normalizeContentPrefs({ [k]: v })[k];
+const attr = (el, k) => el?.getAttribute?.(k);
+const setAttr = (el, k, v) => el?.setAttribute?.(k, v);
 
 const isOwn = (node) => {
   const el = node?.nodeType === 3 ? node.parentElement : node;
@@ -75,6 +83,8 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   const initialPrefs = normalizeContentPrefs(DEFAULT_CONTENT_PREFS);
   let targetLang = initialPrefs.targetLang;
   let selMode = initialPrefs.selectionMode;
+  let keyTrans = initialPrefs.shortcutTranslateSelection;
+  let keySpeak = initialPrefs.shortcutSpeakSelection;
   const loc = () => resolveUiLocale(targetLang);
   const getCopy = () => getContentMessages(loc());
   let enabled = false;
@@ -101,7 +111,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   applyTargetScript(doc, targetLang);
 
   const failStreams = (pred, error) => {
-    for (const [id, e] of Array.from(streams.entries())) {
+    for (const [id, e] of toArr(streams.entries())) {
       if (pred(e)) {
         streams.delete(id);
         e.resolve({ ok: false, code: "UPSTREAM_ERROR", error });
@@ -164,7 +174,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   function postPort(port, texts, onItem) {
     const requestId = `req-${++streamSeq}`;
     let resolve;
-    const promise = new Promise((r) => {
+    const p = new Promise((r) => {
       resolve = r;
     });
     streams.set(requestId, {
@@ -175,7 +185,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     });
     try {
       port.postMessage({ requestId, texts });
-      return promise;
+      return p;
     } catch {
       streams.delete(requestId);
       if (streamPort === port) streamPort = null;
@@ -185,16 +195,13 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   }
 
   function streamBatch(texts, { onItem } = {}) {
-    for (let attempt = 0; attempt < 2; attempt += 1) {
+    for (let i = 0; i < 2; i += 1) {
       const port = getPort();
       if (!port) break;
-      const promise = postPort(port, texts, onItem);
-      if (promise) return promise;
+      const p = postPort(port, texts, onItem);
+      if (p) return p;
     }
-    return sendBg({
-      type: MESSAGE_TYPES.TRANSLATE_BATCH,
-      texts,
-    });
+    return sendBg({ type: MESSAGE_TYPES.TRANSLATE_BATCH, texts });
   }
 
   const setHidden = (hide) => {
@@ -216,46 +223,34 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     obsEls = new Set();
   }
 
-  function unobs(element) {
-    if (!element) return;
-    obsEls.delete(element);
-    safeCall(() => io?.unobserve?.(element));
+  function unobs(el) {
+    if (!el) return;
+    obsEls.delete(el);
+    safeCall(() => io?.unobserve?.(el));
   }
 
-  function enqueueBlock(element, priority) {
-    const { plainText, sendText, slots, skip } = extractTaggedBlock(element);
+  function enqBlock(el, priority) {
+    const { plainText, sendText, slots, skip } = extractTaggedBlock(el);
     if (skip) {
-      element.setAttribute?.("data-pi-trans-state", "done");
-      element.setAttribute?.(
-        "data-pi-trans-src",
-        computeTextSignature(plainText),
-      );
+      setAttr(el, "data-pi-trans-state", "done");
+      setAttr(el, "data-pi-trans-src", computeTextSignature(plainText));
       return false;
     }
-    if (!sendText) return false;
-    return batchQueue.enqueueElement(element, sendText, {
-      priority,
-      plainText,
-      slots,
-    });
+    return sendText
+      ? batchQueue.enqueueElement(el, sendText, { priority, plainText, slots })
+      : false;
   }
 
-  function tryEnq(element, priority = "normal") {
-    if (
-      !enabled ||
-      !element ||
-      !shouldTranslateElement(element, { targetLang })
-    ) {
-      return false;
-    }
-    return enqueueBlock(element, priority);
-  }
+  const tryEnq = (el, priority = "normal") =>
+    !enabled || !el || !shouldTranslateElement(el, { targetLang })
+      ? false
+      : enqBlock(el, priority);
 
-  function scanElements(elements) {
-    if (!enabled || !elements) return;
-    for (const el of elements) {
+  function scanEls(els) {
+    if (!enabled || !els) return;
+    for (const el of els) {
       if (!el || obsEls.has(el)) continue;
-      const st = el.getAttribute?.("data-pi-trans-state");
+      const st = attr(el, "data-pi-trans-state");
       if (st === "pending" || st === "done") continue;
       if (!shouldTranslateElement(el, { targetLang })) continue;
       if (io) {
@@ -267,72 +262,56 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
           obsEls.delete(el);
         }
       }
-      enqueueBlock(el, isInView(el, doc) ? "high" : "normal");
+      enqBlock(el, isInView(el, doc) ? "high" : "normal");
     }
   }
 
-  const getCtor = (name) =>
-    deps[name] ?? doc?.defaultView?.[name] ?? globalThis[name];
+  const getCtor = (n) => deps[n] ?? doc?.defaultView?.[n] ?? globalThis[n];
 
-  function obsShadow(shadowRoot) {
-    if (!shadowRoot || shadowObs.has(shadowRoot)) return;
-    registerShadowRoot(doc, shadowRoot);
+  function obsShadow(sr) {
+    if (!sr || shadowObs.has(sr)) return;
+    registerShadowRoot(doc, sr);
     const MO = getCtor("MutationObserver");
-    if (typeof MO !== "function") {
-      shadowObs.set(shadowRoot, null);
+    if (!isFn(MO)) {
+      shadowObs.set(sr, null);
       return;
     }
     try {
       const obs = new MO(onMut);
-      obs.observe(shadowRoot, {
-        childList: true,
-        subtree: true,
-        characterData: true,
-      });
-      shadowObs.set(shadowRoot, obs);
+      obs.observe(sr, OBS_CFG);
+      shadowObs.set(sr, obs);
     } catch {}
   }
 
-  function findShadows(root, visited = new Set()) {
+  function findShadows(root, seen = new Set()) {
     if (!enabled || !root) return;
-    const all =
-      typeof root.querySelectorAll === "function"
-        ? Array.from(root.querySelectorAll("*"))
-        : [];
+    const all = isFn(root.querySelectorAll)
+      ? toArr(root.querySelectorAll("*"))
+      : [];
     if (root.shadowRoot) all.unshift(root);
     for (const el of all) {
       const sr = el?.shadowRoot;
-      if (!sr || visited.has(sr) || isOwn(el)) continue;
-      visited.add(sr);
+      if (!sr || seen.has(sr) || isOwn(el)) continue;
+      seen.add(sr);
       const isNew = !shadowObs.has(sr);
       obsShadow(sr);
-      if (isNew) {
-        scanSubtree(sr, visited);
-      }
+      if (isNew) scanTree(sr, seen);
     }
   }
 
-  function scanSubtree(root, visitedShadows = new Set()) {
-    if (!enabled || !root) return;
-    if (root.isConnected === false) return;
-    if (isOwn(root)) return;
-    scanElements(collectTranslatableElements(root));
-    findShadows(root, visitedShadows);
+  function scanTree(root, seenSr = new Set()) {
+    if (!enabled || !root || root.isConnected === false || isOwn(root)) return;
+    scanEls(collectTranslatableElements(root));
+    findShadows(root, seenSr);
   }
 
-  function scanDocument() {
-    if (!enabled || !doc || typeof doc.querySelectorAll !== "function") return;
-    scanSubtree(doc);
-  }
+  const scanDoc = () => enabled && isFn(doc?.querySelectorAll) && scanTree(doc);
 
   function qMut(el) {
     if (!el || isOwn(el)) return false;
     const doneHost = el.closest?.("[data-pi-trans-state='done']");
-    if (doneHost && !isOwn(doneHost)) {
-      rechecks.add(doneHost);
-    } else {
-      mutRoots.add(el);
-    }
+    if (doneHost && !isOwn(doneHost)) rechecks.add(doneHost);
+    else mutRoots.add(el);
     return true;
   }
 
@@ -348,18 +327,18 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
             rel = true;
           continue;
         }
-        const added = Array.from(r.addedNodes ?? []);
-        const removed = Array.from(r.removedNodes ?? []);
-        if (!added.length && !removed.length) continue;
+        const add = toArr(r.addedNodes);
+        const rem = toArr(r.removedNodes);
+        if (!add.length && !rem.length) continue;
         let ext = false;
-        for (const n of added) {
+        for (const n of add) {
           if (!n || isOwn(n)) continue;
           ext = true;
           if (n.nodeType === 3) {
             if (r.target && !isOwn(r.target)) mutRoots.add(r.target);
           } else if (n.nodeType !== 8) mutRoots.add(n);
         }
-        if (!ext && removed.some((n) => n && !isOwn(n))) ext = true;
+        if (!ext && rem.some((n) => n && !isOwn(n))) ext = true;
         if (ext && qMut(r.target)) rel = true;
       }
       if (!rel && !fullScan && !rechecks.size) return;
@@ -369,37 +348,37 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       mutTimer = null;
       if (!enabled) return;
       const fs = fullScan;
-      const rc = Array.from(rechecks);
-      const rt = Array.from(mutRoots);
+      const rc = toArr(rechecks);
+      const rt = toArr(mutRoots);
       fullScan = false;
       rechecks.clear();
       mutRoots.clear();
-      for (const host of rc) {
+      for (const h of rc) {
         if (
-          !host ||
-          host.isConnected === false ||
-          host.getAttribute?.("data-pi-trans-state") !== "done"
+          !h ||
+          h.isConnected === false ||
+          attr(h, "data-pi-trans-state") !== "done"
         )
           continue;
-        const had = restoreHostDirectText(host);
+        const had = restoreHostDirectText(h);
         if (
-          computeTextSignature(extractBlockText(host)) !==
-          host.getAttribute?.("data-pi-trans-src")
+          computeTextSignature(extractBlockText(h)) !==
+          attr(h, "data-pi-trans-src")
         ) {
-          clearElementTranslation(host);
-          unobs(host);
-          rt.push(host);
-        } else if (had) syncHostReplaceText(doc, host);
+          clearElementTranslation(h);
+          unobs(h);
+          rt.push(h);
+        } else if (had) syncHostReplaceText(doc, h);
       }
-      if (fs) scanDocument();
-      else for (const root of rt) scanSubtree(root);
+      if (fs) scanDoc();
+      else for (const root of rt) scanTree(root);
     }, MUTATION_DEBOUNCE_MS);
   }
 
-  function startObservers() {
+  function startObs() {
     const IO = getCtor("IntersectionObserver");
     const MO = getCtor("MutationObserver");
-    if (!io && typeof IO === "function") {
+    if (!io && isFn(IO)) {
       try {
         io = new IO(
           (entries) => {
@@ -407,23 +386,24 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
               doc?.defaultView?.innerHeight ??
               doc?.documentElement?.clientHeight ??
               0;
-            const high = [];
-            const normal = [];
-            for (const entry of entries || []) {
-              if (!enabled || entry?.isIntersecting === false) continue;
-              const t = entry?.target ?? entry;
+            const hi = [];
+            const lo = [];
+            for (const en of entries || []) {
+              if (!enabled || en?.isIntersecting === false) continue;
+              const t = en?.target ?? en;
               if (!t) continue;
-              const st = t.getAttribute?.("data-pi-trans-state");
+              const st = attr(t, "data-pi-trans-state");
               if (st !== "pending" && st !== "done") {
-                const r = entry?.boundingClientRect;
-                const inV =
-                  r && vh > 0 ? r.bottom >= 0 && r.top <= vh : isInView(t, doc);
-                (inV ? high : normal).push(t);
+                const r = en?.boundingClientRect;
+                ((r && vh > 0 ? r.bottom >= 0 && r.top <= vh : isInView(t, doc))
+                  ? hi
+                  : lo
+                ).push(t);
               }
               unobs(t);
             }
-            for (const t of high) tryEnq(t, "high");
-            for (const t of normal) tryEnq(t, "normal");
+            for (const t of hi) tryEnq(t, "high");
+            for (const t of lo) tryEnq(t, "normal");
           },
           { rootMargin: INTERSECTION_ROOT_MARGIN },
         );
@@ -431,29 +411,24 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
         io = null;
       }
     }
-    if (!mo && typeof MO === "function") {
+    if (!mo && isFn(MO)) {
       try {
         mo = new MO(onMut);
         const target = doc?.body || doc?.documentElement;
-        if (target)
-          mo.observe(target, {
-            childList: true,
-            subtree: true,
-            characterData: true,
-          });
+        if (target) mo.observe(target, OBS_CFG);
       } catch {
         mo = null;
       }
     }
   }
 
-  function openOptions() {
+  function openOpts() {
     const r = sendBg({ type: MESSAGE_TYPES.OPEN_OPTIONS });
     r?.catch?.(() => {});
     return r;
   }
 
-  const openOpt = { onOpenOptions: openOptions };
+  const openOpt = { onOpenOptions: openOpts };
   const toErrPayload = (r) => ({
     status: "error",
     code: r?.code || "UPSTREAM_ERROR",
@@ -479,7 +454,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     safeCall(stop);
     clearSpeechBar(doc);
   }
-  async function speakSelection(rawText) {
+  async function speakSel(rawText) {
     stopSpeech();
     const id = ttsSeq;
     const win = doc?.defaultView ?? globalThis;
@@ -545,7 +520,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     }
   }
 
-  async function translateSelection(rawText) {
+  async function transSel(rawText) {
     const reqId = ++selSeq;
     const anchorRect = captureSelectionRect(doc);
     const pos = {};
@@ -564,34 +539,30 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       showPop({ status: "error", text: getCopy().selEmpty }, openOpt);
       return { ok: false, code: "EMPTY_SELECTION" };
     }
-    const useStudyCand = isStudySelectionCandidate(text);
-    const context = useStudyCand ? captureSelectionContext(doc, text) : "";
+    const cand = isStudySelectionCandidate(text);
+    const ctx = cand ? captureSelectionContext(doc, text) : "";
     if (!initSettled) {
       await ready;
       if (reqId !== selSeq) return { ok: false, code: "STALE" };
     }
     showPop({ status: "loading" });
-    const useStudy = selMode === SELECTION_MODES.STUDY && useStudyCand;
+    const isSt = selMode === SELECTION_MODES.STUDY && cand;
     let res;
     try {
       res = await sendBg(
-        useStudy
+        isSt
           ? {
               type: MESSAGE_TYPES.TRANSLATE_SELECTION_STUDY,
               text,
-              ...(context ? { context } : {}),
+              ...(ctx ? { context: ctx } : {}),
             }
           : {
               type: MESSAGE_TYPES.TRANSLATE_BATCH,
               texts: splitLongSegment(text, MAX_SEGMENT_CHARS),
             },
       );
-    } catch (err) {
-      res = {
-        ok: false,
-        code: "UPSTREAM_ERROR",
-        error: errOf(err),
-      };
+    } catch (e) {
+      res = { ok: false, code: "UPSTREAM_ERROR", error: errOf(e) };
     }
     if (reqId !== selSeq) return { ok: false, code: "STALE" };
     if (!res?.ok) {
@@ -599,9 +570,9 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       showPop(toErrPayload(err), openOpt);
       return err;
     }
-    const study = useStudy ? (res.study ?? null) : null;
-    const translated =
-      (useStudy
+    const study = isSt ? (res.study ?? null) : null;
+    const out =
+      (isSt
         ? String(res.translation ?? "")
         : combineChunkResults(
             Array.isArray(res.translations) ? res.translations : [],
@@ -609,34 +580,23 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       ).trim() || text;
     showPop({
       status: "ready",
-      text: translated,
+      text: out,
       sourceText: text,
-      ...(useStudy ? { study } : {}),
+      ...(isSt ? { study } : {}),
     });
-    return useStudy
-      ? { ok: true, translation: translated, study }
-      : { ok: true, translation: translated };
+    return isSt
+      ? { ok: true, translation: out, study }
+      : { ok: true, translation: out };
   }
 
   const batchQueue = createBatchQueue({
     lookupCache: (texts) => sendBg({ type: MESSAGE_TYPES.CACHE_LOOKUP, texts }),
     translateBatch: (texts) =>
       sendBg({ type: MESSAGE_TYPES.TRANSLATE_BATCH, texts }),
-    translateBatchStream:
-      typeof adapter.messaging.openPort === "function" ? streamBatch : null,
+    translateBatchStream: isFn(adapter.messaging.openPort) ? streamBatch : null,
     getLocale: loc,
-    onRender: (element, originalText, translatedText, renderOpts) =>
-      renderTranslation(element, originalText, translatedText, renderOpts),
-    onError: ({ code, error, fatal }) => {
-      showErrorBanner(
-        doc,
-        { code, error, fatal },
-        {
-          locale: loc(),
-          onOpenOptions: openOptions,
-        },
-      );
-    },
+    onRender: renderTranslation,
+    onError: (e) => showErrorBanner(doc, e, { locale: loc(), ...openOpt }),
     onCircuitBreak: () => {
       stopObs();
       closePort();
@@ -644,7 +604,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     },
   });
 
-  function start() {
+  const start = () => {
     clearErrorBanner(doc);
     setHidden(false);
     if (!enabled) {
@@ -652,66 +612,78 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       batchQueue.enable();
     }
     hasActivated = true;
-    startObservers();
-    scanDocument();
-    if (!initSettled) {
-      void ready.then(() => {
-        if (enabled) scanDocument();
-      });
-    }
+    startObs();
+    scanDoc();
+    if (!initSettled) void ready.then(() => enabled && scanDoc());
     return true;
-  }
-
-  function hide() {
+  };
+  const hide = (keep = false) => {
     batchQueue.disable();
     stopObs();
     closePort();
     enabled = false;
-    setHidden(true);
+    if (!keep) setHidden(true);
     return false;
-  }
-
-  function toggle() {
-    if (enabled) return hide();
-    return start();
-  }
-
+  };
+  const toggle = () => (enabled ? hide() : start());
+  const applyPrefs = (c) => {
+    targetLang = c.targetLang;
+    selMode = c.selectionMode;
+    keyTrans = c.shortcutTranslateSelection;
+    keySpeak = c.shortcutSpeakSelection;
+    applyTargetScript(doc, targetLang);
+  };
   const ready = (async () => {
     try {
-      const raw = await adapter.storage.get(DEFAULT_CONTENT_PREFS);
-      const config = normalizeContentPrefs(raw);
-      targetLang = config.targetLang;
-      selMode = config.selectionMode;
-      applyTargetScript(doc, targetLang);
+      applyPrefs(
+        normalizeContentPrefs(await adapter.storage.get(DEFAULT_CONTENT_PREFS)),
+      );
     } catch {
-      // Keep defaults if storage initialization fails.
     } finally {
       initSettled = true;
     }
-    if (enabled) scanDocument();
+    if (enabled) scanDoc();
   })();
 
-  const offStorage = adapter.storage.onChanged?.((changes) => {
-    if (!changes || typeof changes !== "object") return;
-    if (Object.hasOwn(changes, "targetLang")) {
-      targetLang = normalizeContentPrefs({
-        targetLang: changes.targetLang?.newValue,
-      }).targetLang;
+  const isEditable = (n) =>
+    Boolean(
+      n &&
+        (n.isContentEditable ||
+          /^(?:INPUT|TEXTAREA|SELECT)$/.test(n.tagName || "") ||
+          n.closest?.("[contenteditable='true']")),
+    );
+  const onKey = (e) => {
+    if (!e || e.repeat || e.isComposing || isEditable(e.target)) return;
+    const hT = keyTrans && matchesShortcut(e, keyTrans);
+    const hS = !hT && keySpeak && matchesShortcut(e, keySpeak);
+    if (!hT && !hS) return;
+    const text = readSelText();
+    if (!text) return;
+    e.preventDefault?.();
+    if (hT) void transSel(text);
+    else void speakSel(text);
+  };
+  doc.addEventListener?.("keydown", onKey);
+
+  const offStorage = adapter.storage.onChanged?.((ch) => {
+    if (!ch || typeof ch !== "object") return;
+    const g = (k) => normPref(k, ch[k]?.newValue);
+    if (has(ch, "targetLang")) {
+      targetLang = g("targetLang");
       applyTargetScript(doc, targetLang);
     }
-    if (Object.hasOwn(changes, "selectionMode")) {
-      selMode = normalizeContentPrefs({
-        selectionMode: changes.selectionMode?.newValue,
-      }).selectionMode;
-    }
+    if (has(ch, "selectionMode")) selMode = g("selectionMode");
+    if (has(ch, "shortcutTranslateSelection"))
+      keyTrans = g("shortcutTranslateSelection");
+    if (has(ch, "shortcutSpeakSelection"))
+      keySpeak = g("shortcutSpeakSelection");
   });
-  const offMessage = adapter.messaging.onMessage?.((message) => {
-    if (message?.type === MESSAGE_TYPES.TOGGLE_TRANSLATE)
+  const offMessage = adapter.messaging.onMessage?.((m) => {
+    const t = m?.type;
+    if (t === MESSAGE_TYPES.TOGGLE_TRANSLATE)
       return { ok: true, enabled: toggle() };
-    if (message?.type === MESSAGE_TYPES.TRANSLATE_SELECTION)
-      void translateSelection(message?.selectionText);
-    if (message?.type === MESSAGE_TYPES.SPEAK_SELECTION)
-      void speakSelection(message?.selectionText);
+    if (t === MESSAGE_TYPES.TRANSLATE_SELECTION) void transSel(m.selectionText);
+    if (t === MESSAGE_TYPES.SPEAK_SELECTION) void speakSel(m.selectionText);
     return { ok: true };
   });
 
@@ -719,10 +691,8 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     selSeq += 1;
     clearSelectionPopover(doc);
     stopSpeech();
-    batchQueue.disable();
-    stopObs();
-    closePort();
-    enabled = false;
+    hide(true);
+    doc.removeEventListener?.("keydown", onKey);
     safeCall(offStorage);
     safeCall(offMessage);
   }

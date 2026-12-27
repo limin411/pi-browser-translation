@@ -2,7 +2,7 @@ import {
   DEFAULT_UI_LOCALE,
   normalizeUiLocale,
   UI_LOCALES,
-} from "./i18n-runtime.js";
+} from "./i18n-locales.js";
 
 export const CHROME_UI_MESSAGES = Object.freeze({
   [UI_LOCALES.ZH_CN]: Object.freeze({

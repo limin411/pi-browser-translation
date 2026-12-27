@@ -10,6 +10,7 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
   navAi: "Model",
   navPreferences: "Preferences",
   navTts: "Read Aloud",
+  navShortcuts: "Shortcuts",
   navUsage: "Usage",
   navGuide: "Guide & Privacy",
 
@@ -275,6 +276,30 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
   saveTtsBtn: "Save Read Aloud Settings",
   ttsSaveFailed: (err) => `Save failed: ${err}`,
   ttsSaved: "Read Aloud settings saved",
+  shortcutsCardTitle: "Selection Shortcuts",
+  shortcutsCardDesc:
+    "Trigger selection translation and read aloud directly with custom keys, bypassing Chrome's nested context submenu.",
+  shortcutTranslateLabel: "Translate Selection",
+  shortcutTranslateDesc:
+    "Press after selecting text to open the translation or study popup.",
+  shortcutSpeakLabel: "Read Aloud Selection",
+  shortcutSpeakDesc:
+    "Press after selecting text to speak it aloud (enable and configure TTS under Read Aloud first).",
+  shortcutRecording: "Press shortcut…",
+  shortcutUnset: "Not set",
+  shortcutClearBtn: "Clear",
+  shortcutsHelp:
+    "Click a box and press a key combination with Ctrl / Alt / Option / Cmd (or F1–F12). Press Esc to cancel or Backspace to clear. Ignored while typing in inputs or editors.",
+  shortcutsInvalidKey:
+    "Use a combination with Ctrl / Alt / Cmd, or an F1–F12 function key.",
+  shortcutsConflict:
+    "Translate Selection and Read Aloud shortcuts cannot be identical.",
+  shortcutsReserved:
+    "This key combination is reserved by the browser or OS. Choose another combo (e.g. Alt / Option + letter).",
+  resetShortcutsBtn: "Reset Defaults",
+  saveShortcutsBtn: "Save Shortcuts",
+  shortcutsSaved: "Shortcuts saved",
+  shortcutsSaveFailed: (err) => `Save failed: ${err}`,
   savePrefsBtn: "Save Preferences",
   prefsSaveFailed: (err) => `Save failed: ${err}`,
   prefsSaved: "Preferences saved",
@@ -312,7 +337,7 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
 
   guideCardTitle: "Context Menu Usage",
   guideCardDesc:
-    "No global shortcuts: blank/link right-click shows “Translate / Original”; selecting text shows “Translate Selection”, plus “Read Aloud Selection” when enabled.",
+    "Blank/link right-click shows “Translate / Original”. For selected text, use either the context menu or your custom shortcuts.",
   guideStep1Prefix: "Right-click any webpage and select ",
   guideMenuItem: "Translate / Original",
   guideStep1Suffix: ".",

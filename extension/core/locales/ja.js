@@ -11,6 +11,7 @@ export const JA_OPTIONS_MESSAGES = Object.freeze({
   navAi: "モデル設定",
   navPreferences: "翻訳設定",
   navTts: "読み上げ",
+  navShortcuts: "ショートカット",
   navUsage: "使用量",
   navGuide: "使い方とプライバシー",
 
@@ -276,6 +277,30 @@ export const JA_OPTIONS_MESSAGES = Object.freeze({
   saveTtsBtn: "読み上げ設定を保存",
   ttsSaveFailed: (err) => `保存失敗: ${err}`,
   ttsSaved: "読み上げ設定を保存しました",
+  shortcutsCardTitle: "選択ショートカット",
+  shortcutsCardDesc:
+    "右クリックのサブメニューを経由せず、キー操作だけで選択翻訳と読み上げを直接実行します。",
+  shortcutTranslateLabel: "選択テキストを翻訳",
+  shortcutTranslateDesc:
+    "テキストを選択して押すと、翻訳・学習ポップアップを開きます。",
+  shortcutSpeakLabel: "選択テキストを読み上げ",
+  shortcutSpeakDesc:
+    "テキストを選択して押すと読み上げます（「選択読み上げ」で TTS の有効化・設定が必要）。",
+  shortcutRecording: "キーを入力…",
+  shortcutUnset: "未設定",
+  shortcutClearBtn: "クリア",
+  shortcutsHelp:
+    "入力欄をクリックして Ctrl / Alt / Option / Cmd を含む組み合わせ（または F1〜F12）を押してください。Esc でキャンセル、Backspace でクリア。入力欄やエディタ内では無効です。",
+  shortcutsInvalidKey:
+    "Ctrl / Alt / Cmd を含む組み合わせ、または F1〜F12 キーを使用してください。",
+  shortcutsConflict:
+    "選択翻訳と選択読み上げに同じショートカットは設定できません。",
+  shortcutsReserved:
+    "この組み合わせはブラウザまたは OS の予約ショートカットです。別の組み合わせ（Alt / Option + 文字など）を指定してください。",
+  resetShortcutsBtn: "初期値に戻す",
+  saveShortcutsBtn: "ショートカットを保存",
+  shortcutsSaved: "ショートカットを保存しました",
+  shortcutsSaveFailed: (err) => `保存失敗: ${err}`,
   savePrefsBtn: "設定を保存",
   prefsSaveFailed: (err) => `保存失敗: ${err}`,
   prefsSaved: "翻訳設定を保存しました",
@@ -314,7 +339,7 @@ export const JA_OPTIONS_MESSAGES = Object.freeze({
 
   guideCardTitle: "右クリックメニューの使い方",
   guideCardDesc:
-    "グローバルショートカット不使用。空白時は「翻訳 / 原文」、選択時は「選択テキストを翻訳」、読み上げ有効時は「選択テキストを読み上げ」も表示します。",
+    "空白時は「翻訳 / 原文」を表示。選択テキストには右クリックメニューまたはカスタムショートカットから翻訳・読み上げを実行できます。",
   guideStep1Prefix: "任意のウェブページで右クリックし、",
   guideMenuItem: "翻訳 / 原文",
   guideStep1Suffix: " を選択します。",

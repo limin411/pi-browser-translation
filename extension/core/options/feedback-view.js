@@ -1,4 +1,4 @@
-import { formatErrorMessage } from "../i18n.js";
+import { formatValidationError as formatErrorMessage } from "../i18n-validation-errors.js";
 import {
   CUSTOM_THINKING_MODES,
   isCustomProvider,
@@ -226,6 +226,8 @@ export function renderFeedbackStatesView({
   lastTtsError,
   lastTtsTestResult,
   lastTtsStatus,
+  lastShortcutsError,
+  lastShortcutsStatus,
   lastPrefsStatus,
   lastCacheStatus,
   lastUsageStatus,
@@ -363,6 +365,37 @@ export function renderFeedbackStatesView({
       dom.ttsStatus.textContent = dict.ttsSaveFailed(
         check.ok ? "" : check.error,
       );
+    }
+  }
+
+  if (dom.shortcutsError) {
+    if (!lastShortcutsError) {
+      dom.shortcutsError.textContent = "";
+    } else if (lastShortcutsError.kind === "conflict") {
+      dom.shortcutsError.textContent = dict.shortcutsConflict;
+    } else if (lastShortcutsError.kind === "reserved") {
+      dom.shortcutsError.textContent = dict.shortcutsReserved;
+    } else {
+      dom.shortcutsError.textContent = dict.shortcutsInvalidKey;
+    }
+  }
+
+  if (dom.shortcutsStatus) {
+    if (!lastShortcutsStatus) {
+      dom.shortcutsStatus.textContent = "";
+      setTone(dom.shortcutsStatus, "");
+    } else if (lastShortcutsStatus.kind === "saved") {
+      setTone(dom.shortcutsStatus, "ok");
+      dom.shortcutsStatus.textContent = dict.shortcutsSaved;
+    } else if (lastShortcutsStatus.kind === "failed") {
+      const reasonText =
+        lastShortcutsStatus.reason === "conflict"
+          ? dict.shortcutsConflict
+          : lastShortcutsStatus.reason === "reserved"
+            ? dict.shortcutsReserved
+            : dict.shortcutsInvalidKey;
+      setTone(dom.shortcutsStatus, "error");
+      dom.shortcutsStatus.textContent = dict.shortcutsSaveFailed(reasonText);
     }
   }
 
