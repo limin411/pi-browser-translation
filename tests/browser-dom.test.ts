@@ -1083,7 +1083,7 @@ describe.skipIf(skipBrowserTest)(
       await client.send("Page.addScriptToEvaluateOnNewDocument", {
         source: `(${chromeMockBootstrap.toString()})(${JSON.stringify(SILENT_WAV_BASE64)});`,
       });
-    });
+    }, 30000);
 
     afterAll(async () => {
       if (client) {
@@ -1143,7 +1143,7 @@ describe.skipIf(skipBrowserTest)(
         }
         tempRoot = "";
       }
-    });
+    }, 15000);
 
     test("content.js verifies translation-only display, inline styles, XSS safety, popover drag/study/TTS, and shortcuts", async () => {
       exceptions.length = 0;
