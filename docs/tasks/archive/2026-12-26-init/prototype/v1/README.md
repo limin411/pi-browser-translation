@@ -1,23 +1,23 @@
-# Settings 高保真交互原型 · v1（已同步 `r11` 契约与蓝色蘑菇 Logo）
+# High-Fidelity Settings Interactive Prototype · v1 (Synced to `r11` Contract & Blue Mushroom Logo)
 
-[返回任务总览](../../README.md) · [Logo 规范](../../../../../../assets/logo/README.md) · [跨浏览器扩展子契约](../../specs/extension.md) · [本地桥接子契约](../../specs/bridge.md)
+[Back to Task Overview](../../README.md) · [Logo Spec](../../../../../../assets/logo/README.md) · [Cross-Browser Extension Sub-Contract](../../specs/extension.md) · [Local Bridge Sub-Contract](../../specs/bridge.md)
 
-**零外部依赖单文件原型**：直接用浏览器双击打开 [index.html](index.html)（支持 `file://` 离线运行，无 CDN / 无 `node_modules` / 无 `innerHTML`）。
+**Zero-dependency single-file prototype**: Open [index.html](index.html) directly in a browser (works offline via `file://`, no CDN / no `node_modules` / no `innerHTML`).
 
-## 覆盖交互与状态
+## Covered Interactions & States
 
-顶部虚线工具栏为**原型模拟控制台**（与下方真实扩展 UI 视觉隔离），可一键切换以下全部契约状态：
+The dashed toolbar at the top is a **prototype simulation console** (visually separated from the real extension UI below) allowing one-click switching across all contract states:
 
-1. **极简设置页视图**（对应 `options.html` + `options-app.js`）：
-   - 品牌头与页面 `favicon` 已同步简约蘑菇 Logo（见 [assets/logo](../../../../../../assets/logo/README.md)），模拟右键菜单头部亦预览 `16px` 级别图标效果; 头部版本徽标动态绑定 `APP_VERSION`
-   - `本地端口`（`1024–65535` 校验 + 实时回环地址预览）+ 免密钥零配置防护只读说明（`Host` + `X-Pi-Bridge: 1` + 扩展 `Origin` 白名单）
-   - `翻译模型 *`（**无“默认/自动”选项**；内置 2026-12-26 实测的本机 Pi `1.11.0` 全部 9 个可用模型元数据；打开即自动拉取，支持「刷新模型列表」）
-   - `思考强度`只读锁定行（固定 `--thinking off`，说明由 Pi 自动收敛至最低支持档位）
-   - `显示模式`二选一卡片（`双语对照（默认）` / `仅译文（覆盖原文）`，0ms 无损切换）
-   - `目标语言`快捷标签与自定义输入、右键菜单使用说明（无任何快捷键）、脏状态提示与「测试本地连接」诊断卡片（新增「扩展 / 桥接版本」与「协议版本」字段，支持同协议版本漂移与协议不兼容提示）
-2. **模拟场景**：
-   - 正常已连接（9 模型就绪） / 首次打开（已直连，待显式选模） / 已选模型失活（`422 MODEL_UNAVAILABLE` 标红保留回显）/ 桥接版本漂移（提醒重启 `launchd`）/ 扩展来源被拒（`403 ORIGIN_DENIED`）/ 桥接未启动 / 无可用模型（空列表）/ 翻译超时（`504` 非熔断）/ XSS 报错转义验证
-3. **网页效果与右键菜单视图**：
-   - 在模拟网页内直接右键（或点「打开右键菜单」）即可唤起 `Pi 网页翻译` 上下文菜单，测试「开启 / 隐藏当前页翻译」、radio 切换「双语对照 / 仅译文（覆盖原文）」与「打开翻译设置…」
-   - 真实演示非破坏性 CSS 覆盖效果：标题字号与列表 `::marker` 精确还原、代码块自动跳过、未译段落绝不白屏、段内链接切回双语/隐藏后 100% 恢复
-   - 复现右上角悬浮 `.pi-trans-error-banner`（致命错误熔断 vs 504 超时非熔断）与浅色/深色主题切换
+1. **Minimal Settings Page View** (maps to `options.html` + `options-app.js`):
+   - Brand header and `favicon` synced to the minimal mushroom logo (see [assets/logo](../../../../../../assets/logo/README.md)), plus a `16px` icon preview inside the simulated context menu header; header version badge dynamically binds `APP_VERSION`.
+   - `Local port` (`1024–65535` validation + live loopback URL preview) + read-only keyless security notice (`Host` + `X-Pi-Bridge: 1` + extension `Origin` allowlist).
+   - `Translation model *` (**no "default/auto" option**; embeds metadata for all 9 local Pi `1.11.0` models verified on 2026-12-26; auto-fetches on open and supports refreshing the model list).
+   - Read-only locked `Thinking level` row (fixed to `--thinking off`, noting Pi auto-clamps to the lowest supported tier).
+   - Two-option `Display mode` card (`双语对照` bilingual default / `仅译文（覆盖原文）` translation-only, 0ms lossless switching).
+   - `Target language` quick chips and custom input, context-menu usage note (zero shortcuts), dirty-state indicator, and "Test local connection" diagnostics card (with extension/bridge version, protocol version, same-protocol drift warning, and protocol mismatch alert).
+2. **Simulated Scenarios**:
+   - Connected normally (9 models ready) / First open (connected directly, awaiting explicit model choice) / Saved model unavailable (`422 MODEL_UNAVAILABLE` highlighted red with selection retained) / Bridge version drift (restart `launchd` reminder) / Extension origin denied (`403 ORIGIN_DENIED`) / Bridge offline / No available models (empty list) / Translation timeout (`504`, non-circuit-breaking) / XSS error escaping check.
+3. **Web Page Effect & Context Menu View**:
+   - Right-click inside the simulated web page (or click the "Open context menu" button) to open the `Pi 网页翻译` menu and test toggling translation, radio-switching Bilingual / Translation-Only, and opening settings.
+   - Demonstrates real non-destructive CSS replacement: heading font sizes and list `::marker` restore accurately, code blocks are skipped, untranslated paragraphs never go blank, and inline links restore 100% when switching back to bilingual or hiding translations.
+   - Reproduces the floating top-right `.pi-trans-error-banner` (fatal circuit-breaking vs non-breaking `504` timeout) and light/dark theme switching.

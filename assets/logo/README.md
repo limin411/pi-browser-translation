@@ -1,40 +1,40 @@
-# 产品 Logo 设计规范 · 简约蘑菇图形（`r11`）
+# Product Logo Specification · Minimal Mushroom Mark (`r11`)
 
-[当前直连方案（已归档）](../../docs/tasks/archive/2026-12-27-direct-pi-ai/SPEC.md) · [归档任务总览](../../docs/tasks/archive/2026-12-26-init/README.md) · [交互原型 v1](../../docs/tasks/archive/2026-12-26-init/prototype/v1/README.md) · [修订记录 r7](../../docs/tasks/archive/2026-12-26-init/changelog/r7.md) · [修订记录 r11](../../docs/tasks/archive/2026-12-26-init/changelog/r11.md)
+[Current Direct Architecture (Archived)](../../docs/tasks/archive/2026-12-27-direct-pi-ai/SPEC.md) · [Archived Task Overview](../../docs/tasks/archive/2026-12-26-init/README.md) · [Interactive Prototype v1](../../docs/tasks/archive/2026-12-26-init/prototype/v1/README.md) · [Revision r7](../../docs/tasks/archive/2026-12-26-init/changelog/r7.md) · [Revision r11](../../docs/tasks/archive/2026-12-26-init/changelog/r11.md)
 
-![简约蘑菇 Logo 浅色与深色全尺寸预览](preview.png)
+![Minimal mushroom logo full-size light and dark preview](preview.png)
 
-## 1. 设计概念
+## 1. Design Concept
 
-- **核心意象**：以极简几何蘑菇为主体（圆润穹顶菌盖 + 微弧留白断层 + 微微外扩的圆角菌柄），去除卡通双圆点（避免 `16px` 下误读为表情/骷髅），仅保留一道左侧弯弧高光镂空，确保从 `16px` Chrome 工具栏到 `128px` 扩展卡片都具备一眼可辨的蘑菇轮廓。
-- **双层隐喻**：菌盖与菌柄之间保留清晰的负空间呼吸间隙（`badge` 约 `8.5px` / `128px`），并以「纯白菌盖 + 浅冰蓝菌柄」做轻盈双色区隔，呼应「原文 / 译文」上下双层阅读节奏；天青到钴蓝的渐变与设置页主色系无缝统一，同时保持清爽高辨识度。
-- **技术洁净**：全部 SVG 仅使用 `fill-rule="evenodd"` 镂空闭合路径，**不含 `<mask>` 与跨文档 ID 冲突**，零外部字体与依赖，支持直接内联、`<img>` 引用与离线光栅化。
+- **Core Motif**: A minimal geometric mushroom (rounded dome cap + gently curved negative-space gap + subtly flared rounded stem), dropping the cartoon double dots (which can misread as a face or skull at `16px`) and keeping only a single curved highlight cutout on the left, ensuring immediate legibility from the `16px` Chrome toolbar icon up to the `128px` extension card.
+- **Dual-Layer Metaphor**: A crisp negative-space breathing gap separates the cap and stem (`~8.5px` on a `128px` badge), paired with a light two-tone palette ("pure white cap + pale ice-blue stem") echoing the stacked "original / translation" reading rhythm. The sky-blue to cobalt gradient aligns seamlessly with the settings page accent palette while remaining crisp and recognizable.
+- **Technical Cleanliness**: Every SVG uses only closed `fill-rule="evenodd"` cutout paths—**no `<mask>` elements and no cross-document ID collisions**—with zero external fonts or dependencies, ready for inline embedding, `<img>` references, and offline rasterization.
 
-## 2. 资产清单
+## 2. Asset Inventory
 
-| 文件 | 规格 | 用途 |
+| File | Spec | Usage |
 |---|---|---|
-| [logo-badge.svg](logo-badge.svg) | `128×128` 矢量 | **主图标母版**（天青钴蓝圆角方底 + 纯白菌盖 / 冰蓝菌柄），用于扩展图标、设置页品牌标与 `favicon` |
-| [logo.svg](logo.svg) | `128×128` 透明底矢量 | 无边框独立彩标（天青钴蓝菌盖 + 雾蓝灰菌柄），兼容浅色/深色背景 |
-| [logo-mono.svg](logo-mono.svg) | `128×128` 单色矢量 | `currentColor` 单色版，适用于文档、暗/亮色单色场景与小图标 |
-| [icon-16.png](icon-16.png) / [icon-32.png](icon-32.png) / [icon-48.png](icon-48.png) / [icon-128.png](icon-128.png) | `16` / `32` / `48` / `128` px PNG | Chrome MV3 `manifest.json` 的 `icons` 与 `action.default_icon`（由 `logo-badge.svg` 经 `rsvg-convert` 导出） |
-| [preview.png](preview.png) | `1120×668` PNG | 浅色/深色背景对比、`48/32/16` 尺寸矩阵与模拟 Chrome 工具栏缩放预览 |
+| [logo-badge.svg](logo-badge.svg) | `128×128` vector | **Primary icon master** (sky-blue to cobalt rounded square + white cap / ice-blue stem), used for extension icons, the settings brand mark, and `favicon` |
+| [logo.svg](logo.svg) | `128×128` transparent vector | Standalone borderless color mark (sky-blue to cobalt cap + slate-blue stem), compatible with both light and dark backgrounds |
+| [logo-mono.svg](logo-mono.svg) | `128×128` monochrome vector | `currentColor` monochrome variant for docs, light/dark monochrome contexts, and small UI icons |
+| [icon-16.png](icon-16.png) / [icon-32.png](icon-32.png) / [icon-48.png](icon-48.png) / [icon-128.png](icon-128.png) | `16` / `32` / `48` / `128` px PNG | Chrome MV3 `manifest.json` `icons` and `action.default_icon` (exported from `logo-badge.svg` via `rsvg-convert`) |
+| [preview.png](preview.png) | `1120×668` PNG | Light/dark background comparison, `48/32/16` size matrix, and simulated Chrome toolbar zoom preview |
 
-## 3. 配色与几何基线
+## 3. Color & Geometry Baseline
 
-| 令牌 | 色值 | 说明 |
+| Token | Value | Notes |
 |---|---|---|
-| 主色渐变（起点 → 终点） | `#0EA5E9` → `#1D4ED8` | 天青到皇家钴蓝（`logo-badge.svg` 圆角底与 `logo.svg` 菌盖），兼顾浅/深色工具栏通透度与对比度 |
-| 菌体前景色（徽章版） | 菌盖 `#FFFFFF` / 菌柄 `#DBEAFE`（`opacity: 0.96`） | 纯白与浅冰蓝轻双色层级，保持 `16px` 工具栏清晰度 |
-| 菌柄渐变（独立彩标版） | `#B6C4D8` → `#8396B2` | 雾蓝中性灰，在 `#FFFFFF` 与 `#151922` 上均可辨识 |
-| 徽章底框 | `x=4 y=4 w=120 h=120 rx=28` | 占画布 `93.75%`，兼顾 Chrome 工具栏视觉体量与圆角留白 |
+| Primary gradient (start → end) | `#0EA5E9` → `#1D4ED8` | Sky blue to royal cobalt (`logo-badge.svg` rounded square and `logo.svg` cap), balancing translucency and contrast on light/dark toolbars |
+| Mushroom foreground (badge variant) | Cap `#FFFFFF` / Stem `#DBEAFE` (`opacity: 0.96`) | Crisp white and pale ice-blue two-tone hierarchy for clarity at `16px` |
+| Stem gradient (standalone color mark) | `#B6C4D8` → `#8396B2` | Neutral slate-blue gray legible on both `#FFFFFF` and `#151922` |
+| Badge frame | `x=4 y=4 w=120 h=120 rx=28` | Spans `93.75%` of the canvas for balanced toolbar optical weight and corner padding |
 
-## 4. Chrome MV3 集成约定（`S2` 落地）
+## 4. Chrome MV3 Integration Convention (Implemented in `S2`)
 
-- 仓库根目录 `assets/logo/` 为产品 Logo 与扩展图标的**单一真源（SSOT）**；
-- 在 `S2` 实现阶段，`scripts/build-extension.ts` 构建时直接将 `assets/logo/icon-{16,32,48,128}.png` 复制至 `dist/chrome/icons/`（**不在 `extension/adapters/chrome/` 下冗余保存第二份图标副本**）；
-- `manifest.json` 同时声明 `icons`（`16/32/48/128`）与 `action.default_icon`（`16/32/48/128`）；
-- 若后续调整 `logo-badge.svg`，重新执行以下命令导出 PNG：
+- The repository root `assets/logo/` is the **single source of truth (SSOT)** for product branding and extension icons.
+- During `S2`, `scripts/build-extension.ts` copies `assets/logo/icon-{16,32,48,128}.png` directly to `dist/chrome/icons/` (**no duplicate icon copies are stored under `extension/adapters/chrome/`**).
+- `manifest.json` declares both `icons` (`16/32/48/128`) and `action.default_icon` (`16/32/48/128`).
+- If `logo-badge.svg` is modified later, re-export the PNG icons with:
   ```bash
   for s in 16 32 48 128; do
     rsvg-convert -w "$s" -h "$s" logo-badge.svg -o "icon-${s}.png"

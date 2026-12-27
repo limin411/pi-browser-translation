@@ -1,84 +1,86 @@
 # Pi Browser Translation
 
-轻量网页纯文本双语翻译浏览器扩展（Chrome MV3 首发 · 扩展内直连 `@earendil-works/pi-ai` 多协议模型 · **零本地常驻服务** · 最低强制思考 · 双语 / 仅译文 0ms 无损切换 · 纯右键菜单）。
+English | [简体中文](README.zh-CN.md)
 
-> 当前架构：纯浏览器扩展方案（参见 [2026-12-27-direct-pi-ai 方案说明（已归档）](docs/tasks/archive/2026-12-27-direct-pi-ai/SPEC.md)）；早期本地桥接设计已归档至 [2026-12-26-init](docs/tasks/archive/2026-12-26-init/README.md)。
+Lightweight plain-text bilingual web page translation browser extension (Chrome MV3 first · connects directly to `@earendil-works/pi-ai` multi-protocol models inside the extension · **zero local daemon** · forced lowest thinking tier · lossless 0ms bilingual / translation-only switching · context-menu only).
 
-## 核心特性
+> Current architecture: pure browser extension (see [2026-12-27-direct-pi-ai specification (archived)](docs/tasks/archive/2026-12-27-direct-pi-ai/SPEC.md)); the earlier local bridge design is archived under [2026-12-26-init](docs/tasks/archive/2026-12-26-init/README.md).
 
-- **彻底零本地常驻服务**：无需运行任何本机 HTTP 桥接端口、`pi` CLI 或 `launchd` 后台进程；Chrome MV3 Service Worker 内直接打包 `@earendil-works/pi-ai` 浏览器子包，开箱即用。
-- **多协议内置服务商 + 自定义端点**：内置 20 个浏览器安全 Provider（MiniMax CN/Global、DeepSeek、Moonshot CN/Global、Z.AI CN/Global、Qwen CN、Xiaomi、OpenAI、Anthropic、Google Gemini、OpenRouter、xAI、Groq、Mistral、Together、Fireworks、Cerebras、NVIDIA），并支持 `custom-openai` / `custom-anthropic` / `custom-google` 自定义 Base URL（兼容 Ollama / LM Studio / 自建网关）。
-- **单套简洁 AI 配置**：在居中单栏设置页中通过自定义可搜索下拉选择器直接配置「服务商 + 模型 + API Key + 可折叠 Base URL」，支持连接测试与未保存变更提示；坚持显式选模、零静默回退。
-- **最低强制思考强度**：通过 `@earendil-works/pi-ai/models` 的 `clampThinkingLevel(model, "off")` 自动将每次翻译收敛至该模型最低支持档位（支持 `off` 的模型彻底关闭思考，强制推理模型自动钳位至 `low` 等最低档）。
-- **非破坏性双显示模式**：支持「双语对照」与「仅译文（覆盖原文）」，纯 CSS 0ms 无损切换，不移动或删除原始 DOM 节点，兼容 React / Vue 等 SPA 页面并自动还原原字号行高。
-- **极简右键菜单触发，零全局快捷键**：不注册任何 `commands` 全局快捷键，网页右键菜单仅保留「翻译/原文」一个按钮，其他配置项全部收口在设置页（点击工具栏图标直达）。
-- **隐私与安全**：API Key 仅保存在本机浏览器 `chrome.storage.local`，由 Service Worker 直连用户配置的服务商端点，零第三方云端中转；译文与报错信息全程经 `textContent` 写入（零 `innerHTML`），错误回显自动对 API Key 脱敏。
+## Key Features
 
-## 快速开始
+- **Zero Local Daemon**: No local HTTP bridge port, `pi` CLI, or `launchd` background process required; the Chrome MV3 Service Worker bundles the `@earendil-works/pi-ai` browser subpackage directly and works out of the box.
+- **Built-in Multi-Protocol Providers + Custom Endpoints**: Includes 20 browser-safe providers (MiniMax CN/Global, DeepSeek, Moonshot CN/Global, Z.AI CN/Global, Qwen CN, Xiaomi, OpenAI, Anthropic, Google Gemini, OpenRouter, xAI, Groq, Mistral, Together, Fireworks, Cerebras, NVIDIA), plus `custom-openai` / `custom-anthropic` / `custom-google` custom Base URLs (compatible with Ollama, LM Studio, and self-hosted gateways).
+- **Single Minimal AI Configuration**: Configure "Provider + Model + API Key + collapsible Base URL" via custom searchable dropdown pickers on a centered single-column settings page, with connection testing and unsaved-changes alerts; enforces explicit model selection with zero silent fallback.
+- **Forced Lowest Thinking Level**: Uses `clampThinkingLevel(model, "off")` from `@earendil-works/pi-ai/models` to automatically clamp every translation call to the model's lowest supported tier (models supporting `off` disable thinking completely; reasoning-mandatory models clamp to the lowest tier such as `low`).
+- **Non-Destructive Dual Display Modes**: Supports **Bilingual** and **Translation Only (Replace Original)** with pure-CSS 0ms lossless switching; never moves or removes original DOM nodes, stays compatible with React/Vue SPAs, and restores original font sizes and line heights automatically.
+- **Minimal Context Menu, Zero Global Shortcuts**: Registers no `commands` global shortcuts; the page context menu keeps only a single **Translate/Original** button (UI label: `翻译/原文`), and all other options live on the settings page (opened by clicking the toolbar icon).
+- **Privacy & Security**: API keys are stored solely in local `chrome.storage.local`; the Service Worker connects directly to the provider endpoint you configure with zero third-party cloud relay; all translations and error messages are written exclusively via `textContent` (zero `innerHTML`), and API keys are automatically redacted from error output.
 
-### 1. 安装依赖并构建 Chrome MV3 扩展
+## Quick Start
+
+### 1. Install Dependencies and Build the Chrome MV3 Extension
 
 ```bash
 bun install
 bun run build:chrome
 ```
 
-构建产物输出至 `dist/chrome/`（`content.js` 保持纯轻量 IIFE 不含模型 SDK，`options.js` 仅含轻量模型目录数据，`background.js` 打包 `@earendil-works/pi-ai` 浏览器运行时）。
+Build artifacts are written to `dist/chrome/` (`content.js` remains a lightweight IIFE without any model SDK, `options.js` includes only static model catalog metadata, and `background.js` bundles the `@earendil-works/pi-ai` browser runtime).
 
-### 2. 在 Chrome 中加载未打包扩展
+### 2. Load the Unpacked Extension in Chrome
 
-1. 打开 `chrome://extensions/` 并开启「开发者模式」；
-2. 点击「加载已解压的扩展程序」，选择仓库的 `dist/chrome/` 目录；
-3. 若后续重新构建或重载了扩展，请在 `chrome://extensions/` 点击刷新，并**刷新已打开的目标网页标签页**使 Content Script 生效。
+1. Open `chrome://extensions/` and enable **Developer mode**.
+2. Click **Load unpacked** and select this repository's `dist/chrome/` directory.
+3. After rebuilding or reloading the extension, click refresh on `chrome://extensions/` and **reload any open target web page tabs** so the content script takes effect.
 
-### 3. 配置并测试 AI 模型
+### 3. Configure and Test the AI Model
 
-1. 点击 Chrome 工具栏中的扩展图标，直达设置页（顶部胶囊导航：`模型配置` / `翻译偏好` / `使用与隐私`）；
-2. 在「模型配置」选择服务商与具体模型（或切换为自定义模型 ID）、填写 API Key（自定义本机 Ollama 端点可留空）；
-3. 点击「测试连接」验证连通性、延迟与最低思考档位，再点击「保存设置」生效。
+1. Click the extension icon in the Chrome toolbar to open the settings page (top pill navigation: Model Config `模型配置` / Translation Preferences `翻译偏好` / Usage & Privacy `使用与隐私`).
+2. Under Model Config, choose a provider and specific model (or switch to a custom model ID), then enter your API key (optional for local custom Ollama endpoints).
+3. Click Test Connection (`测试连接`) to verify connectivity, latency, and lowest thinking tier, then click Save Settings (`保存设置`) to apply.
 
-## 日常使用
+## Daily Usage
 
-在任意网页正文或空白处点击右键，点击 **`翻译/原文`** 即可启停当前页翻译（再次点击时 0ms 还原原文并保留已译缓存）。显示模式（`双语对照` / `仅译文（覆盖原文）`）、目标语言及模型配置全部通过工具栏图标打开的设置页统一管理（纯文本替换期间段内 `<a>` 链接随原文隐藏，切回双语对照或隐藏翻译后 100% 恢复）。
+Right-click any article body or empty area on a web page and click **Translate/Original** (`翻译/原文`) to toggle translation for the current tab (clicking again restores the original text in 0ms while keeping cached translations). Display mode (`双语对照` bilingual / `仅译文（覆盖原文）` translation-only), target language, and model configuration are all managed on the settings page opened from the toolbar icon (in replace mode, inline `<a>` links are hidden along with the original text and restored 100% when switching back to bilingual or hiding translations).
 
-内置保护机制：
-- **智能过滤、扩展覆盖与排版适配**：自动跳过 `pre`/`code`/`svg`/视觉裁剪隐藏节点（`.sr-only`、`1px` 裁剪等）/面包屑与纯按钮列表项/短文本/纯数字标点，并清理子级 `aria-hidden`/`tooltip` 计数噪声；同时覆盖正文表格单元格（跳过文件目录树表格）、Hacker News 首页标题及 `div.commtext` 等混合容器首段裸文本（就地插入，不破坏子段）；双语模式自动收敛标题字号并对 `flex` 横向容器安全换行，替换模式兜底紧凑行高；目标语言为中文时自动跳过纯中文段落；超过 `3000` 字符的长段落自动按句末无损拆块并在翻译完成后重组为单个译文节点。
-- **报错条与熔断**：当未配置模型（`MODEL_NOT_CONFIGURED`）、鉴权失败（`AUTH_ERROR`）或模型不可用（`MODEL_UNAVAILABLE`）时，页面右上角弹出纯文本报错条并立即熔断后续队列；瞬态错误（如 `TIMEOUT`、`RATE_LIMITED`）弹出报错条而不破坏已译内容。
-- **模型隔离缓存与并发控制**：Service Worker 内置 `LRUCache(2000)`（按 `provider/model + baseUrl + targetLang + text` 严格隔离，切换模型不串缓存）与 `Semaphore(2)` 并发上限。
+Built-in protections:
+- **Smart filtering, extended coverage, and typography adaptation**: Automatically skips `pre`/`code`/`svg`, visually clipped/hidden elements (`.sr-only`, `1px` clips, etc.), breadcrumbs, control-only list items, short strings, and pure numbers/punctuation, while stripping child `aria-hidden`/`tooltip` counter noise. Also covers prose table cells (skipping file-tree tables), Hacker News front-page headlines, and leading bare text inside mixed containers such as `div.commtext` (inserted in place without breaking child blocks). Bilingual mode softens heading font sizes and wraps `flex` row containers safely; replace mode enforces a tight line-height floor. Pure Chinese paragraphs are skipped when the target language is Chinese. Paragraphs exceeding `3000` characters are split losslessly at sentence boundaries and reassembled into a single translation node once completed.
+- **Error banner and circuit breaker**: When no model is configured (`MODEL_NOT_CONFIGURED`), authentication fails (`AUTH_ERROR`), or the model is unavailable (`MODEL_UNAVAILABLE`), a plain-text error banner appears in the top-right corner and immediately breaks the queue; transient errors (such as `TIMEOUT` or `RATE_LIMITED`) display the banner without disturbing already translated content.
+- **Model-isolated cache and concurrency control**: The Service Worker includes an `LRUCache(2000)` (strictly isolated by `provider/model + baseUrl + targetLang + text` so switching models never mixes cache entries) and a `Semaphore(2)` concurrency cap.
 
-## 打包发布与版本管理
+## Packaging & Versioning
 
-- 根 [package.json](package.json) 为版本号唯一真源（SSOT），产品发版记录在 [CHANGELOG.md](CHANGELOG.md)；
-- 打包发布归档（生成 `dist/pi-browser-translation-chrome-v<version>.zip`，已由 `.gitignore` 忽略）：
+- The root [package.json](package.json) is the single source of truth (SSOT) for versioning; product releases are recorded in [CHANGELOG.md](CHANGELOG.md).
+- Build a release archive (outputs `dist/pi-browser-translation-chrome-v<version>.zip`, ignored by `.gitignore`):
 
 ```bash
 bun run release:chrome
 ```
 
-## 测试与验证
+## Testing & Verification
 
-运行全量离线测试套件（含 `@earendil-works/pi-ai` 本地模拟 HTTP 协议测试、核心单测、构建/静态边界/断链检查以及 Headless Chrome 原生 CDP 真实引擎验证）：
+Run the full offline test suite (includes local mock HTTP protocol tests for `@earendil-works/pi-ai`, core unit tests, build/static-boundary/link checks, and native Headless Chrome CDP engine verification):
 
 ```bash
 bun test
 ```
 
-跳过本机 Headless Chrome CDP 测试（无 Chrome 环境）：
+Skip local Headless Chrome CDP tests (for environments without Chrome):
 
 ```bash
 PI_SKIP_BROWSER_TEST=1 bun test
 ```
 
-按需执行真实上游 `@earendil-works/pi-ai` 联调测试（默认在 `bun test` 中跳过；需设置 `PI_LIVE_API_KEY` 或本机已有 `~/.pi/agent/auth.json`）：
+Run live upstream `@earendil-works/pi-ai` integration tests on demand (skipped by default in `bun test`; requires `PI_LIVE_API_KEY` or local `~/.pi/agent/auth.json`):
 
 ```bash
 env -u http_proxy -u https_proxy -u all_proxy -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY bun run test:live
 ```
 
-## 相关文档
+## Related Documentation
 
-- [当前纯扩展直连方案契约（已归档）](docs/tasks/archive/2026-12-27-direct-pi-ai/SPEC.md)
-- [产品 Logo 与图标规范](assets/logo/README.md)
-- [变更日志](CHANGELOG.md)
-- [后续路线与功能备忘](docs/ROADMAP.md)
-- [任务索引](docs/tasks/README.md)
+- [Current Direct-Extension Contract (Archived)](docs/tasks/archive/2026-12-27-direct-pi-ai/SPEC.md)
+- [Product Logo & Icon Specification](assets/logo/README.md)
+- [Changelog](CHANGELOG.md)
+- [Roadmap & Backlog](docs/ROADMAP.md)
+- [Task Index](docs/tasks/README.md)

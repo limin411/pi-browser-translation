@@ -1,25 +1,25 @@
-# Pi Browser Translation · 方案 B：纯浏览器扩展直连 `@earendil-works/pi-ai`（单配置架构）
+# Pi Browser Translation · Scheme B: Pure Browser Extension Connecting Directly to `@earendil-works/pi-ai` (Single-Config Architecture)
 
-[任务索引](../../README.md) · [产品说明](../../../../README.md) · [变更日志](../../../../CHANGELOG.md) · [Logo 规范](../../../../assets/logo/README.md)
+[Task Index](../../README.md) · [Product README](../../../../README.md) · [Changelog](../../../../CHANGELOG.md) · [Logo Spec](../../../../assets/logo/README.md)
 
-**状态**：已完成并归档（2026-12-27）· 取代历史本机桥接方案（已归档至 [2026-12-26-init](../2026-12-26-init/README.md)）
+**Status**: Completed and archived (2026-12-27) · Supersedes the historical local bridge design (archived under [2026-12-26-init](../2026-12-26-init/README.md))
 
 ---
 
-## 1. 架构拍板结论
+## 1. Architecture Decisions
 
-1. **零本地组件 / 零常驻进程**：彻底移除 `bridge/`、`scripts/install-launchd.ts` 及桥接测试，无需启动任何本地 HTTP 端口或 `launchd` 服务，扩展安装即用。
-2. **引入 `@earendil-works/pi-ai` 浏览器子包**：在 Chrome MV3 Service Worker（`background.js`）内通过 `@earendil-works/pi-ai/models` 与浏览器安全 Provider 工厂（内置 DeepSeek、MiniMax CN/Global、OpenAI、Anthropic、Google Gemini、OpenRouter、xAI、Groq、Mistral、Moonshot CN/Global、Z.AI CN/Global、Qwen CN、Xiaomi、Together、Fireworks、Cerebras、NVIDIA，以及 `custom-openai` / `custom-anthropic` / `custom-google` 自定义协议端点）统一调度多协议上游模型，无需手写多套 HTTP 协议适配。
-3. **单套全局 AI 配置与极简设置页**：
-   - 不维护多 Profile；设置页采用纯浅色单栏居中布局与顶部胶囊导航（`模型配置` / `翻译偏好` / `使用与隐私`），通过自定义可搜索下拉选择器统一管理单套「服务商 + 模型 ID + API Key + 可折叠 Base URL」及全局显示模式/目标语言；
-   - **严禁隐式默认模型与静默回退**：未配置返回 `MODEL_NOT_CONFIGURED`，上游鉴权失败返回 `AUTH_ERROR`，模型不存在返回 `MODEL_UNAVAILABLE`，均弹出页面报错条并熔断队列，绝不静默切换其他模型。
-4. **强制最低思考强度**：每次调用通过 `@earendil-works/pi-ai/models` 的 `clampThinkingLevel(model, "off")` 自动收敛至该模型最低支持档位（支持 `off` 则完全关闭思考，强制推理模型收敛至 `low` 等最低档）。
-5. **保留全部前端高标准不变量**：
-   - `extension/core/**` 严禁直接引用 `chrome.*` 或 `browser.*` 全局对象；
-   - `content.js` 保持纯轻量 IIFE（不引入 `@earendil-works/pi-ai`）；
-   - `options.js` 仅依赖静态模型目录数据（不打包重型上游 SDK）；
-   - 保留并增强 `dom-extractor.js`（视觉隐藏/导航/纯按钮列表过滤、隐藏子节点去噪、正文表格与混合容器首段裸文本提取、纯中文跳过、`>3000` 字符无损拆块）、`batch-queue.js`（`20` 段/`3000` 字/`180ms` + 代际令牌 + 致命错误熔断）、`renderer.js`（非破坏性 `bilingual`/`replace` 0ms CSS 切换、`flex` 横排换行、标题字号收敛、紧凑行高兜底、混合容器就地 `insertBefore` 渲染 + `textContent` 防 XSS）、纯右键菜单（零 `commands` 全局快捷键）；
-   - Service Worker 内置按模型隔离 `LRUCache(2000)` + `Semaphore(2)` + 英文 Prompt Injection 防护 + `<segments_json>` 围栏转义 + API Key 脱敏。
-6. **权限与隐私边界**：
-   - Chrome MV3 `manifest.json` 权限：`permissions: ["storage", "activeTab", "contextMenus"]`，`host_permissions: ["https://*/*", "http://127.0.0.1/*", "http://localhost/*"]`；
-   - API Key 仅存储在浏览器本地 `chrome.storage.local`，由 Service Worker 直连用户所选服务商端点，零第三方云端中转；所有错误回显均对 API Key 脱敏。
+1. **Zero Local Components / Zero Daemon**: Completely removes `bridge/`, `scripts/install-launchd.ts`, and bridge test suites. No local HTTP port or `launchd` service is needed; the extension works out of the box upon installation.
+2. **Adopt the `@earendil-works/pi-ai` Browser Subpackage**: Inside the Chrome MV3 Service Worker (`background.js`), use `@earendil-works/pi-ai/models` and browser-safe provider factories (built-in DeepSeek, MiniMax CN/Global, OpenAI, Anthropic, Google Gemini, OpenRouter, xAI, Groq, Mistral, Moonshot CN/Global, Z.AI CN/Global, Qwen CN, Xiaomi, Together, Fireworks, Cerebras, NVIDIA, plus `custom-openai` / `custom-anthropic` / `custom-google` custom protocol endpoints) to orchestrate multi-protocol upstream models uniformly without hand-writing per-protocol HTTP adapters.
+3. **Single Global AI Configuration and Minimal Settings Page**:
+   - Does not maintain multiple profiles. The settings page uses a light, centered single-column layout with top pill navigation (`模型配置` Model Config / `翻译偏好` Translation Preferences / `使用与隐私` Usage & Privacy) and custom searchable dropdown pickers to manage a single "Provider + Model ID + API Key + collapsible Base URL" configuration along with global display mode and target language.
+   - **No implicit default model or silent fallback**: Unconfigured returns `MODEL_NOT_CONFIGURED`, upstream auth failure returns `AUTH_ERROR`, and missing/unavailable model returns `MODEL_UNAVAILABLE`. Each displays an in-page error banner and breaks the queue—never silently switching to another model.
+4. **Forced Lowest Thinking Level**: Every call uses `clampThinkingLevel(model, "off")` from `@earendil-works/pi-ai/models` to clamp to the model's lowest supported tier (models supporting `off` disable thinking entirely; reasoning-mandatory models clamp to the lowest tier such as `low`).
+5. **Preserve All High-Standard Frontend Invariants**:
+   - `extension/core/**` must never reference `chrome.*` or `browser.*` globals directly.
+   - `content.js` remains a pure lightweight IIFE (does not bundle `@earendil-works/pi-ai`).
+   - `options.js` depends only on static model catalog metadata (does not bundle the heavy upstream SDK).
+   - Preserves and enhances `dom-extractor.js` (visually hidden/navigation/control-only list filtering, hidden child noise stripping, prose table cells and leading bare text inside mixed containers, pure-Chinese skipping, lossless `>3000`-character chunking), `batch-queue.js` (`20` items / `3000` chars / `180ms` + generation token + fatal error circuit breaker), `renderer.js` (non-destructive `bilingual`/`replace` 0ms CSS switching, `flex` row wrapping, softened heading sizing, tight line-height floor, in-place `insertBefore` rendering for mixed containers, and `textContent` XSS defense), and context-menu-only triggering (zero `commands` global shortcuts).
+   - Service Worker includes a model-isolated `LRUCache(2000)`, `Semaphore(2)`, English prompt-injection guardrails, `<segments_json>` fence escaping, and API key redaction.
+6. **Permissions and Privacy Boundary**:
+   - Chrome MV3 `manifest.json` permissions: `permissions: ["storage", "activeTab", "contextMenus"]`, `host_permissions: ["https://*/*", "http://127.0.0.1/*", "http://localhost/*"]`.
+   - API keys are stored only locally in `chrome.storage.local`; the Service Worker connects directly to the provider endpoint selected by the user with zero third-party cloud relay. All error messages redact API keys.
