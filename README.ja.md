@@ -1,0 +1,105 @@
+<p align="center">
+  <img src="assets/logo/logo-badge.svg" alt="Pi Browser Translation ロゴ" width="84" height="84" />
+</p>
+
+<h1 align="center">Pi Browser Translation</h1>
+
+<p align="center">
+  <strong>ローカル常駐サービス不要・プライバシー重視の Chrome MV3 バイリンガル翻訳拡張機能</strong><br />
+  <code>@earendil-works/pi-ai</code> 直接内蔵 · 39+ 公式プロバイダー · 最小思考レベル強制 · 0ms 無損失切替
+</p>
+
+<p align="center">
+  <a href="https://github.com/limin411/pi-browser-translation/actions/workflows/ci.yml"><img src="https://github.com/limin411/pi-browser-translation/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT" /></a>
+  <img src="https://img.shields.io/badge/Chrome-MV3-4285F4.svg" alt="Chrome MV3" />
+  <img src="https://img.shields.io/badge/i18n-8%20languages-0EA5E9.svg" alt="8 言語対応" />
+</p>
+
+<p align="center">
+  <a href="README.md">English</a> | <a href="README.zh-CN.md">简体中文</a> | <a href="README.zh-TW.md">繁體中文</a> | 日本語 | <a href="README.ko.md">한국어</a> | <a href="README.fr.md">Français</a> | <a href="README.ru.md">Русский</a> | <a href="README.hi.md">हिन्दी</a>
+</p>
+
+---
+
+## プレビュー
+
+| バイリンガル表示 | シンプルな 1 カラム設定画面 |
+| :---: | :---: |
+| ![バイリンガル翻訳プレビュー](assets/screenshots/bilingual-preview.png) | ![Pi Browser Translation 設定画面](assets/screenshots/options-en.png) |
+
+## 主な機能
+
+- **ローカルデーモン完全不要**：ローカル HTTP ブリッジや `pi` CLI、常駐プロセスは不要。Chrome MV3 Service Worker がブラウザ互換の `@earendil-works/pi-ai` サブパッケージを直接バンドルして動作します。
+- **公式 `@earendil-works/pi-ai` カタログ同期 + オンデマンド取得**：ブラウザ対応の API キー方式チャットプロバイダー（**39 内蔵プロバイダー / 1,400+ モデル**）に加え、`custom-openai` / `custom-anthropic` / `custom-google`（Ollama / LM Studio / セルフホストゲートウェイ）に対応。「最新モデルを取得」から `/models` を都度取得し、未収録モデルを上部に表示してローカル保存します。
+- **シンプルな 4 タブ設定 & カスタムドロップダウン**：`モデル設定` / `翻訳設定` / `使用量` / `使い方とプライバシー` の 4 タブ構成。プロバイダー・モデル・翻訳先言語にネイティブ `<select>` を使わないカスタムドロップダウンを採用し、接続テスト・未保存バッジ・明示的モデル選択（サイレントフォールバックなし）を備えます。
+- **最小思考レベル強制**：内蔵モデルは `clampThinkingLevel(model, "off")` で最小思考レベルへ自動制限。カスタム／未収録エンドポイントでは思考無効化プロトコルを明示選択できます。
+- **非破壊デュアル表示 + オープン Shadow DOM**：純 CSS で「対訳表示」と「訳文のみ（原文置換）」を 0ms 無損失切替。通常 DOM とオープン Shadow DOM に対応し、元ノードやリンク `<a>` を破壊しません。
+- **排他的な右クリック選択翻訳**：サブメニューなし。空白／リンク上では **翻訳 / 原文**、テキスト選択時は **選択テキストを翻訳** のみ表示。選択箇所付近に軽量なプレーンテキストポップオーバーを開き（コピー・閉じる・`Esc`/外側クリック閉じ・長文分割）、ページ全体トグルから独立動作します。
+- **直近 7 日間のローカル トークン使用量統計**：専用の `使用量` タブに、実際の翻訳リクエストの消費トークン（合計・入力・出力・回数・プロンプトキャッシュ読取メモ・日別バー）を `chrome.storage.local` にのみ保存して表示し、ワンクリックでリセットできます（キャッシュヒットは 0、接続テストは除外）。
+- **並列ストリーミング・永続キャッシュ・軽量バンドル**：メモリ `LRUCache(2000)` と 5,000 件の IndexedDB 永続キャッシュ（`provider + model + baseUrl + targetLang + text` 分離）、インフライト重複排除、`Semaphore(4)`、ビューポート優先バッチ、JSONL ストリーミング、差分 Mutation スキャン、設定メモリキャッシュ、ビルド時カタログスリム化（`options.js` を約 320 KB に削減）。
+- **8 言語フルスタック対応 & プライバシー設計**：`zh-CN`・`zh-TW`・`en`・`ja`・`ko`・`fr`・`ru`・`hi` の全画面・メニュー・エラーを完全ローカライズ。API キーはブラウザ内のみに保存・自動マスクされ、すべての訳文やエラーは `textContent` のみで安全に描画します（`innerHTML` ゼロ）。詳細は [PRIVACY.md](PRIVACY.md)。
+
+## クイックスタート
+
+### 方法 A: GitHub Releases からインストール
+
+1. [GitHub Releases](https://github.com/limin411/pi-browser-translation/releases) から最新の `pi-browser-translation-chrome-v*.zip` をダウンロードして展開します。
+2. `chrome://extensions/` を開き、「デベロッパー モード」を有効にします。
+3. 「パッケージ化されていない拡張機能を読み込む」から展開先フォルダを選択します。
+
+### 方法 B: ソースからビルド
+
+必要な環境：[Bun](https://bun.sh/) `>= 1.2.0`
+
+```bash
+git clone https://github.com/limin411/pi-browser-translation.git
+cd pi-browser-translation
+bun install
+bun run build:chrome
+```
+
+1. `chrome://extensions/` を開き、「デベロッパー モード」を有効にします。
+2. 「パッケージ化されていない拡張機能を読み込む」から `dist/chrome/` を選択します。
+3. 再ビルドや更新後は拡張機能を再読み込みし、**開いている対象タブもリロード**してください。
+
+## 使い方
+
+- **ページ全体翻訳**：空白やリンクで右クリックし **`翻訳 / 原文`** を選択（再クリックでキャッシュを保持したまま 0ms で復元）。
+- **選択テキスト翻訳**：単語や文章を選択して右クリックし **`選択テキストを翻訳`** を選択すると、近くに訳文ポップオーバーが表示されます。
+- **設定と統計**：ツールバーアイコンから設定ページを開き、表示モード、カスタムドロップダウンによる翻訳先言語、キャッシュ消去、7 日間トークン使用量を管理できます。
+
+内蔵保護：本文要素、`dt`/`summary`/`caption`/`legend`、短い見出し・表ヘッダー（文字を含み 2 文字以上）、通常テーブル（ファイルツリー・グリッド・相対時刻等を除外）、SPA リーフ `div`/`span`/`article`/`section`（12 文字以上）、Hacker News 見出し、混在コンテナ、オープン Shadow DOM、テキスト原地更新（`characterData`）に対応。コードブロック・SVG・非表示要素・同言語段落をスキップし、3000 文字超は文末で無損失分割。致命的エラー時はバナーを表示してキューを自動停止します。
+
+## カタログ監視・自動化
+
+```bash
+bun run check:models
+bun run check:models -- --offline
+```
+
+ワークフロー：[`.github/dependabot.yml`](.github/dependabot.yml)、[`.github/workflows/ci.yml`](.github/workflows/ci.yml)、[`.github/workflows/check-pi-ai-updates.yml`](.github/workflows/check-pi-ai-updates.yml)、[`.github/workflows/release.yml`](.github/workflows/release.yml)。
+
+## ビルド・リント・テスト
+
+```bash
+bun run check
+bun test
+PI_SKIP_BROWSER_TEST=1 bun test
+bun run test:live
+bun run release:chrome
+```
+
+## ドキュメント
+
+- [アーキテクチャ](docs/ARCHITECTURE.md)
+- [ロードマップ](docs/ROADMAP.md)
+- [変更履歴](CHANGELOG.md)
+- [プライバシーポリシー](PRIVACY.md)
+- [コントリビュートガイド](CONTRIBUTING.md)
+- [セキュリティポリシー](SECURITY.md)
+- [ロゴ・アイコン仕様](assets/logo/README.md)
+
+## ライセンス
+
+[MIT License](LICENSE) の下で公開されています。

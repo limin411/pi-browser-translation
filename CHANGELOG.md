@@ -7,9 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Selection context-menu translation with plain-text popover**: split context menus into mutually exclusive zero-submenu entries (`contexts: ["page", "link"]` → **Translate / Original**; `contexts: ["selection"]` → **Translate Selection**) and added `extension/core/selection-popover.js` rendering a `textContent`-only popover near the selection (Copy, Close, `Esc`/outside-click dismiss, long-text chunking, stale-request guarding, independent of the whole-page toggle) with full 8-language localization.
+- **Local 7-day token usage tracking (`Usage` tab)**: added a 3rd independent settings tab (`#usage`), `extension/core/usage-tracker.js` (rolling 7 local calendar days in `chrome.storage.local` with serialized writes), `usage` forwarding in `pi-ai-client.js`, and `onUsage` hooking in `translator-service.js` counting actual translation requests only (including selection translation; cache hits count as `0`, connection tests excluded), plus missing-usage and prompt cache-read notes and one-click reset.
+- **6 localized root READMEs**: added `README.zh-TW.md`, `README.ja.md`, `README.ko.md`, `README.fr.md`, `README.ru.md`, and `README.hi.md` with a unified 8-language switcher bar across all 8 root READMEs, and included them in `tests/build.test.ts` path-hygiene and relative-link checks.
+
 ### Changed
 
-- **Slimmer `content.js` bundle & least-privilege content adapter**: isolated Chrome UI strings (`extension/core/i18n-browser-ui.js`), options target-language metadata (`extension/core/i18n.js`), AI/provider/cache/thinking constants (`extension/core/protocol.js`), and a minimal `storage + messaging` content adapter (`extension/adapters/chrome/content-adapter.js`, validated by `assertContentAdapter`), and narrowed `content-app.js` storage reads to `DEFAULT_CONTENT_PREFS` (`targetLang` and `displayMode` only, excluding `apiKey`).
+- **Comprehensive DOM extraction coverage, open Shadow DOM & in-place re-translation**: expanded `BLOCK_SELECTOR`/`TRANSLATE_SELECTOR` with `dt`, `summary`, `caption`, `legend`, and `[data-testid='tweetText']`; lowered heading/label threshold to `>= 2` letter-containing chars and prose threshold to `>= 4` chars; opened ordinary table cells (still excluding `grid`/`treegrid`/`presentation`, file trees, filenames, and relative times); added SPA leaf `div`/`span`/`article`/`section` extraction (`>= 12` chars outside toolbars/nav); added open Shadow DOM discovery with synced display-mode/hidden styles; and enabled `characterData` + `data-pi-trans-src` signature checks to re-translate in-place text updates.
+- **Custom non-native target-language dropdown**: replaced the 8-card radio grid in `options.html` with a `createCustomSelect` dropdown (`searchable: false`, zero native `<select>`), keeping UI locale switching gated on **Save Preferences**.
+- **Long-lived `develop` branch workflow**: added `develop` to `.github/workflows/ci.yml` push triggers and updated `AGENTS.md` and `CONTRIBUTING.md` to document `develop` → `main` Merge Commit releases.
+- **Slimmer `content.js` bundle & least-privilege content adapter**: isolated Chrome UI strings (`extension/core/i18n-browser-ui.js`), options target-language metadata (`extension/core/i18n.js`), AI/provider/cache/thinking constants (`extension/core/protocol.js`, keeping `protocol-constants.js` strictly content-safe), and a minimal `storage + messaging` content adapter (`extension/adapters/chrome/content-adapter.js`, validated by `assertContentAdapter`), and narrowed `content-app.js` storage reads to `DEFAULT_CONTENT_PREFS` (`targetLang` and `displayMode` only, excluding `apiKey`).
+
+### Performance
+
+- **Incremental content observers, background config caching & `options.js` catalog slimming**: filtered extension-owned DOM mutations and switched `MutationObserver` to incremental subtree scanning while unobserving handled elements in `IntersectionObserver`; added `storage.onChanged`-invalidated config caching and validation deduplication in `background-app.js`; and extracted `extension/core/provider-catalog-source.js` with a `Bun.build` plugin in `scripts/build-extension.ts` so `dist/chrome/options.js` ships only a compact snapshot of the 39 browser-compatible providers (~320 KB, down from 1.24 MB).
 
 ## [0.2.0] - 2026-12-27
 

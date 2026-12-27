@@ -26,17 +26,20 @@ extension/
 ├── core/                         # Browser-agnostic business logic (ZERO chrome.*/browser.* globals)
 │   ├── adapter.js                # BrowserAdapter & ContentBrowserAdapter contract assertions
 │   ├── protocol-constants.js     # Content-safe message/event constants & preference normalizer
-│   ├── protocol.js               # Config normalization, validation, JSON/JSONL parsing, redaction
-│   ├── dom-extractor.js          # Visibility/noise filtering, table/mixed-container extraction, sentence chunking
+│   ├── protocol.js               # Full MESSAGE_TYPES, config validation, JSON/JSONL parsing, redaction
+│   ├── dom-extractor.js          # Visibility/noise filtering, SPA leaf/table/mixed extraction, chunking, text signatures
 │   ├── batch-queue.js            # Viewport-prioritized batching, generation tokens, circuit breaker
-│   ├── renderer.js               # Non-destructive CSS bilingual/replace rendering & plain-text error banner
-│   ├── content-app.js            # Page-side lifecycle, IntersectionObserver/MutationObserver, port streaming
-│   ├── provider-catalog.js       # Dynamic catalog loader from @earendil-works/pi-ai/providers/all + 3 custom endpoints
-│   ├── pi-ai-client.js           # Direct @earendil-works/pi-ai multi-protocol execution & thinking clamp
+│   ├── renderer.js               # Non-destructive CSS bilingual/replace rendering, Shadow DOM styles & error banner
+│   ├── selection-popover.js      # Lightweight plain-text selection translation popover (Copy/Close/Esc)
+│   ├── content-app.js            # Page-side lifecycle, incremental observers, Shadow DOM & selection handling
+│   ├── provider-catalog-source.js # Unslimmed @earendil-works/pi-ai catalog snapshot loader (build-time plugin source)
+│   ├── provider-catalog.js       # Catalog facade layered over provider-catalog-source.js + 3 custom endpoints
+│   ├── pi-ai-client.js           # Direct @earendil-works/pi-ai multi-protocol execution, thinking clamp & usage
+│   ├── usage-tracker.js          # Serialized 7-day local token usage accumulator in chrome.storage.local
 │   ├── model-discovery.js        # On-demand multi-protocol /models fetcher
 │   ├── persistent-cache.js       # IndexedDB L2 persistent LRU cache (5,000 entries)
-│   ├── translator-service.js     # L1 memory LRU(2000) + L2 IndexedDB, in-flight dedup, Semaphore(4)
-│   ├── background-app.js         # Context menu, action icon, message/stream port routing
+│   ├── translator-service.js     # L1 memory LRU(2000) + L2 IndexedDB, in-flight dedup, Semaphore(4), onUsage hook
+│   ├── background-app.js         # Mutually exclusive context menus, cached config, message/port routing
 │   ├── custom-select.js          # Accessible searchable dropdown picker component
 │   ├── options-app.js            # Settings page orchestrator
 │   ├── options/                  # Modular settings helpers, option builders, views, and async actions
@@ -70,10 +73,10 @@ assets/
 
 ### 3.1 Page Translation & Progressive Streaming
 
-1. The user right-clicks a page and clicks **Translate / Original** (the sole registered context-menu entry; zero global `commands` shortcuts).
+1. Right-click menus stay mutually exclusive with zero submenus: blank/link areas show **Translate / Original** (`contexts: ["page", "link"]`), while selected text shows **Translate Selection** (`contexts: ["selection"]`), opening a lightweight plain-text popover positioned near the selection independently of the whole-page toggle.
 2. `content-app.js` toggles page state:
-   - If translations already exist, pure CSS toggles visibility in `0ms` without re-requesting the model.
-   - Otherwise, `dom-extractor.js` walks translatable leaf text blocks, prose table cells (skipping file trees), Hacker News headlines, and mixed containers with leading bare text before child blocks. Visually hidden nodes (`.sr-only`, `1px` clips), code/SVG blocks, breadcrumbs, pure numbers/punctuation, and same-script paragraphs are skipped; segments `> 3000` characters are split losslessly at sentence boundaries (including CJK and Devanagari `।`).
+   - If translations already exist, pure CSS toggles visibility in `0ms` without re-requesting the model (including synced styles in open Shadow DOM roots).
+   - Otherwise, `dom-extractor.js` collects translatable blocks (`p`, `li`, `h1`–`h6`, `blockquote`, `dd`, `dt`, `summary`, `figcaption`, `caption`, `legend`), short headings/table headers (`>= 2` chars with letters), ordinary tables (skipping file-tree/grid tables, filenames, and relative times), SPA leaf `div`/`span`/`article`/`section` blocks (`>= 12` chars), Hacker News headlines, mixed containers with leading bare text, and open Shadow DOM trees. `MutationObserver` ignores extension-owned nodes, scans dirty subtrees incrementally, and re-translates `done` elements on in-place `characterData`/text changes via `data-pi-trans-src` signatures. Segments `> 3000` characters split losslessly at sentence boundaries (including CJK and Devanagari `।`).
 3. `batch-queue.js` schedules viewport-visible nodes ahead of offscreen nodes using adaptive batch sizes (`5` items for the initial visible batch, `10` items / `3000` chars for subsequent batches, up to `3` concurrent in-flight batches per tab).
 4. Before streaming a batch, `content-app.js` runs a fast `CACHE_LOOKUP` against the Service Worker so cached paragraphs render immediately.
 5. Uncached segments stream over a `chrome.runtime.connect` port (`pi-trans-stream`). The Service Worker runs `translator-service.js`:
@@ -112,7 +115,7 @@ Eight locales (`zh-CN`, `zh-TW`, `en`, `ja`, `ko`, `fr`, `ru`, `hi`) are kept in
 | Artifact | Format | Bundle Boundary |
 | --- | --- | --- |
 | `content.js` | IIFE (unminified) | `< 100 KB`; zero model SDK, zero `OPTIONS_MESSAGES`, `ERROR_TEMPLATES`, `CHROME_UI_MESSAGES`, `TARGET_LANGUAGE_ENTRIES`, `CUSTOM_THINKING_MODES`, background adapter APIs, or `apiKey` |
-| `options.js` | ESM (minified) | Static catalog metadata + UI only; no runtime inference SDK |
+| `options.js` | ESM (minified) | `< 350 KB` via build-time `Bun.build` plugin slimming `provider-catalog-source.js` (excludes unsupported providers, pricing, and image/classifier catalogs); zero runtime inference SDK |
 | `background.js` | ESM (minified) | Bundles browser-safe `@earendil-works/pi-ai` runtime; zero static `node:` imports |
 | `options.html` + `options.css` | Static assets | Copied directly with zero inline CSS bloat |
 | `icons/icon-{16,32,48,128}.png` | PNG assets | Copied byte-for-byte from `assets/logo/` SSOT |

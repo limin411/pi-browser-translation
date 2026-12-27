@@ -18,8 +18,8 @@
 
 - [ ] **Retranslate Current Page (Close the Config-Change Loop)**
   - Add a "Retranslate current page" action that clears injected translation nodes on the active page, resets translation state, and rescans/retranslates—eliminating the need to manually reload tabs after switching models or target languages.
-- [ ] **Selection Context-Menu Translation**
-  - Trigger partial translation for selected text via the context menu (`contexts: ["selection"]`), reusing the existing `TRANSLATE_BATCH` pipeline and displaying a lightweight plain-text (`textContent`) popover near the selection for quick sentence/word lookups.
+- [x] **Selection Context-Menu Translation** _(implemented on `develop`, targeting `v0.3.0`)_
+  - Mutually exclusive right-click menu (`contexts: ["selection"]`) reusing `TRANSLATE_BATCH` with a lightweight plain-text (`textContent`) popover near the selection, Copy/Close/`Esc` dismissal, and long-text chunking.
 - [ ] **Lightweight Status Indicator (Extension Icon Badge)**
   - Show zero-DOM-intrusion status feedback on the active tab's extension badge (e.g. `…` translating / `ON` enabled / `!` error) so users do not mistake slow upstream responses for ignored clicks.
 - [ ] **Per-Site Auto-Translate Allowlist**

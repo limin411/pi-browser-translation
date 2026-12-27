@@ -98,6 +98,12 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
       "AGENTS.md",
       "README.md",
       "README.zh-CN.md",
+      "README.zh-TW.md",
+      "README.ja.md",
+      "README.ko.md",
+      "README.fr.md",
+      "README.ru.md",
+      "README.hi.md",
       "CHANGELOG.md",
       "CONTRIBUTING.md",
       "SECURITY.md",
@@ -333,6 +339,12 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
     addMarkdownFile("AGENTS.md");
     addMarkdownFile("README.md");
     addMarkdownFile("README.zh-CN.md");
+    addMarkdownFile("README.zh-TW.md");
+    addMarkdownFile("README.ja.md");
+    addMarkdownFile("README.ko.md");
+    addMarkdownFile("README.fr.md");
+    addMarkdownFile("README.ru.md");
+    addMarkdownFile("README.hi.md");
     addMarkdownFile("CHANGELOG.md");
     addMarkdownFile("CONTRIBUTING.md");
     addMarkdownFile("SECURITY.md");
