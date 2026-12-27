@@ -1822,6 +1822,22 @@ describe("batch queue, renderer, single-config background & options offline test
       "qwen2.5:14b",
     );
     expect(fetchStatus2.textContent).toContain("已加载缓存的 2 个在线模型");
+
+    // Built-in provider requiring Base URL (azure) auto-expands Base URL while keeping modelPicker visible and API key required.
+    ctrl2.setProvider("azure");
+    expect(ctrl2.isBaseUrlExpanded()).toBe(true);
+    expect(doc2.getElementById("model-picker")!.hidden).toBe(false);
+    doc2.getElementById("apikey-input")!.value = "az-secret";
+    doc2.getElementById("baseurl-input")!.value = "";
+    ctrl2.setModel("gpt-4o-mini");
+    const azureMissingUrl = await ctrl2.saveConfig();
+    expect(azureMissingUrl).toMatchObject({ ok: false, code: "INVALID_CONFIG" });
+    doc2.getElementById("baseurl-input")!.value =
+      "https://my-resource.openai.azure.com";
+    const azureOk = await ctrl2.saveConfig();
+    expect(azureOk.ok).toBe(true);
+    expect(optMock.store.provider).toBe("azure");
+    expect(optMock.store.baseUrl).toBe("https://my-resource.openai.azure.com");
     ctrl2.destroy();
   });
 });

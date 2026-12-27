@@ -177,13 +177,14 @@ function buildCustomThinkingOptions(providerId, locale) {
     ];
   } else if (
     providerId === CUSTOM_PROVIDERS.GOOGLE ||
-    api === "google-generative-ai"
+    api === "google-generative-ai" ||
+    api === "google-vertex"
   ) {
     modeKeys = [
       CUSTOM_THINKING_MODES.AUTO,
       CUSTOM_THINKING_MODES.DISABLED_GOOGLE,
     ];
-  } else if (api === "openai-responses") {
+  } else if (api === "openai-responses" || api === "azure-openai-responses") {
     modeKeys = [
       CUSTOM_THINKING_MODES.AUTO,
       CUSTOM_THINKING_MODES.DISABLED_OPENAI,
@@ -792,8 +793,10 @@ export function initOptionsApp(adapter, rootDocument) {
     if (!lastConfigError) {
       configError.textContent = "";
     } else if (lastConfigError.kind === "aiValidation") {
+      const entry = getProviderCatalogEntry(lastConfigError.draft?.provider);
       const check = validateAiConfig(lastConfigError.draft, {
         locale: currentLocale,
+        requiresBaseUrl: entry ? Boolean(entry.requiresBaseUrl) : undefined,
       });
       configError.textContent = check.ok ? "" : check.error;
     }
@@ -802,8 +805,10 @@ export function initOptionsApp(adapter, rootDocument) {
       testResult.textContent = "";
       setTone(testResult, "");
     } else if (lastTestResult.kind === "notSaved") {
+      const entry = getProviderCatalogEntry(lastTestResult.draft?.provider);
       const check = validateAiConfig(lastTestResult.draft, {
         locale: currentLocale,
+        requiresBaseUrl: entry ? Boolean(entry.requiresBaseUrl) : undefined,
       });
       setTone(testResult, "error");
       testResult.textContent = dict.configNotSaved(check.ok ? "" : check.error);
@@ -814,8 +819,10 @@ export function initOptionsApp(adapter, rootDocument) {
         lastTestResult.model,
       );
     } else if (lastTestResult.kind === "testBlocked") {
+      const entry = getProviderCatalogEntry(lastTestResult.draft?.provider);
       const check = validateAiConfig(lastTestResult.draft, {
         locale: currentLocale,
+        requiresBaseUrl: entry ? Boolean(entry.requiresBaseUrl) : undefined,
       });
       setTone(testResult, "error");
       testResult.textContent = dict.testNotStarted(check.ok ? "" : check.error);
@@ -931,9 +938,11 @@ export function initOptionsApp(adapter, rootDocument) {
         return;
       }
       if (lastModelFetchFeedback.kind === "blocked") {
+        const entry = getProviderCatalogEntry(lastModelFetchFeedback.draft?.provider);
         const check = validateModelListRequest(lastModelFetchFeedback.draft, {
           locale: currentLocale,
           allowsPublicModelList: lastModelFetchFeedback.allowsPublicModelList,
+          requiresBaseUrl: entry ? Boolean(entry.requiresBaseUrl) : undefined,
         });
         setTone(modelFetchStatus, "error");
         modelFetchStatus.textContent = dict.modelFetchBlocked(
@@ -1135,22 +1144,29 @@ export function initOptionsApp(adapter, rootDocument) {
     const dict = t();
     const entry = getProviderCatalogEntry(selectedProviderId);
     const custom = isCustomProvider(selectedProviderId);
+    const requiresBaseUrl = custom || Boolean(entry?.requiresBaseUrl);
+    const overrideCopy = dict.providerBaseUrlOverrides?.[selectedProviderId];
     const currentUrl = String(baseUrlInput.value || "").trim();
 
     if (typeof expandedOverride === "boolean") {
       baseUrlExpanded = expandedOverride;
     }
-    if (custom) {
+    if (requiresBaseUrl) {
       baseUrlExpanded = true;
     }
 
-    if (custom) {
+    if (requiresBaseUrl) {
       setHidden(baseUrlToggleBtn, true);
       setHidden(baseUrlRequiredLabel, false);
       setHidden(baseUrlPanel, false);
-      baseUrlInput.setAttribute("placeholder", dict.baseUrlPlaceholderCustom);
+      baseUrlInput.setAttribute(
+        "placeholder",
+        overrideCopy?.placeholder || dict.baseUrlPlaceholderCustom,
+      );
       if (baseUrlHint) {
-        baseUrlHint.textContent = dict.baseUrlHintCustom;
+        baseUrlHint.textContent =
+          overrideCopy?.hint ||
+          (custom ? dict.baseUrlHintCustom : dict.baseUrlHintRequiredBuiltin);
       }
       return;
     }
@@ -1167,9 +1183,10 @@ export function initOptionsApp(adapter, rootDocument) {
     const defaultUrl = entry?.defaultBaseUrl || "";
     baseUrlInput.setAttribute(
       "placeholder",
-      defaultUrl
-        ? dict.baseUrlPlaceholderWithDefault(defaultUrl)
-        : dict.baseUrlPlaceholderDefault,
+      overrideCopy?.placeholder ||
+        (defaultUrl
+          ? dict.baseUrlPlaceholderWithDefault(defaultUrl)
+          : dict.baseUrlPlaceholderDefault),
     );
 
     if (baseUrlToggleMeta) {
@@ -1188,9 +1205,11 @@ export function initOptionsApp(adapter, rootDocument) {
     }
 
     if (baseUrlHint) {
-      baseUrlHint.textContent = defaultUrl
-        ? dict.baseUrlHintWithDefault(defaultUrl)
-        : dict.baseUrlHintFallback;
+      baseUrlHint.textContent =
+        overrideCopy?.hint ||
+        (defaultUrl
+          ? dict.baseUrlHintWithDefault(defaultUrl)
+          : dict.baseUrlHintFallback);
     }
   }
 
@@ -1270,8 +1289,10 @@ export function initOptionsApp(adapter, rootDocument) {
     testResult.textContent = "";
     setTone(testResult, "");
     populateModelForProvider(selectedProviderId, "");
+    const nextEntry = getProviderCatalogEntry(selectedProviderId);
     const shouldExpand =
       isCustomProvider(selectedProviderId) ||
+      Boolean(nextEntry?.requiresBaseUrl) ||
       String(baseUrlInput.value || "").trim().length > 0;
     updateBaseUrlUi(shouldExpand);
     updateDirtyState();
@@ -1323,7 +1344,11 @@ export function initOptionsApp(adapter, rootDocument) {
 
   function updateStatusViews() {
     const dict = t();
-    const validation = validateAiConfig(config, { locale: currentLocale });
+    const entry = getProviderCatalogEntry(config.provider);
+    const validation = validateAiConfig(config, {
+      locale: currentLocale,
+      requiresBaseUrl: entry ? Boolean(entry.requiresBaseUrl) : undefined,
+    });
     if (validation.ok) {
       const saved = validation.aiConfig;
       setTone(aiStatusPill, "ok");
@@ -1349,8 +1374,11 @@ export function initOptionsApp(adapter, rootDocument) {
     apiKeyInput.value = config.apiKey;
     baseUrlInput.value = config.baseUrl;
     populateModelForProvider(selectedProviderId, config.model);
+    const entry = getProviderCatalogEntry(selectedProviderId);
     const shouldExpandBaseUrl =
-      isCustomProvider(selectedProviderId) || config.baseUrl.length > 0;
+      isCustomProvider(selectedProviderId) ||
+      Boolean(entry?.requiresBaseUrl) ||
+      config.baseUrl.length > 0;
     updateBaseUrlUi(shouldExpandBaseUrl);
     lastConfigError = null;
     configError.textContent = "";
@@ -1452,6 +1480,7 @@ export function initOptionsApp(adapter, rootDocument) {
     const validation = validateModelListRequest(draft, {
       locale: currentLocale,
       allowsPublicModelList,
+      requiresBaseUrl: entry ? Boolean(entry.requiresBaseUrl) : undefined,
     });
     if (!validation.ok) {
       lastModelFetchFeedback = {
@@ -1591,7 +1620,11 @@ export function initOptionsApp(adapter, rootDocument) {
     configError.textContent = "";
 
     const draft = readAiDraft();
-    const validation = validateAiConfig(draft, { locale: currentLocale });
+    const entry = getProviderCatalogEntry(draft.provider);
+    const validation = validateAiConfig(draft, {
+      locale: currentLocale,
+      requiresBaseUrl: entry ? Boolean(entry.requiresBaseUrl) : undefined,
+    });
     if (!validation.ok) {
       lastConfigError = { kind: "aiValidation", draft };
       lastTestResult = { kind: "notSaved", draft };
@@ -1632,7 +1665,11 @@ export function initOptionsApp(adapter, rootDocument) {
     configError.textContent = "";
 
     const draft = readAiDraft();
-    const validation = validateAiConfig(draft, { locale: currentLocale });
+    const entry = getProviderCatalogEntry(draft.provider);
+    const validation = validateAiConfig(draft, {
+      locale: currentLocale,
+      requiresBaseUrl: entry ? Boolean(entry.requiresBaseUrl) : undefined,
+    });
     if (!validation.ok) {
       lastConfigError = { kind: "aiValidation", draft };
       lastTestResult = { kind: "testBlocked", draft };

@@ -4,19 +4,23 @@ import {
   fetchProviderModels,
   parseModelsPayload,
 } from "../extension/core/model-discovery.js";
+import { createBrowserModels } from "../extension/core/pi-ai-client.js";
 import {
   buildFetchedModelsScopeKey,
   CUSTOM_PROVIDERS,
   MAX_FETCHED_MODEL_SCOPES,
   MAX_FETCHED_MODELS_PER_SCOPE,
   normalizeFetchedModelsCache,
+  validateAiConfig,
   validateModelListRequest,
 } from "../extension/core/protocol.js";
 import {
   BUILTIN_CATALOG_DATE,
   BUILTIN_CATALOG_GENERATED_AT,
   BUILTIN_PROVIDER_IDS,
+  getProviderCatalogEntry,
   PROVIDER_CATALOG,
+  UNSUPPORTED_BROWSER_PROVIDERS,
 } from "../extension/core/provider-catalog.js";
 import {
   auditLocalCatalog,
@@ -40,12 +44,49 @@ afterEach(async () => {
 });
 
 describe("catalog sync guard & check-models CLI (offline)", () => {
-  test("built-in catalog and runtime pi-ai client stay strictly in sync with zero unclassified upstream providers", () => {
+  test("built-in catalog and runtime pi-ai client dynamically pull all browser-compatible official providers with zero drift", () => {
     expect(typeof BUILTIN_CATALOG_GENERATED_AT).toBe("number");
     expect(BUILTIN_CATALOG_GENERATED_AT!).toBeGreaterThan(0);
     expect(BUILTIN_CATALOG_DATE).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(BUILTIN_PROVIDER_IDS.length).toBe(20);
-    expect(PROVIDER_CATALOG.length).toBe(23);
+    expect(BUILTIN_PROVIDER_IDS.length).toBeGreaterThanOrEqual(39);
+    expect(PROVIDER_CATALOG.length).toBe(BUILTIN_PROVIDER_IDS.length + 3);
+
+    const runtimeModels = createBrowserModels();
+    for (const id of [
+      "ant-ling",
+      "azure",
+      "baseten",
+      "cloudflare-workers-ai",
+      "github-copilot",
+      "google-vertex",
+      "huggingface",
+      "kimi-coding",
+      "meta",
+      "opencode",
+      "opencode-go",
+      "qwen-token-plan",
+      "qwen-token-plan-individual",
+      "qwen-token-plan-individual-cn",
+      "radius",
+      "vercel-ai-gateway",
+      "xiaomi-token-plan-ams",
+      "xiaomi-token-plan-cn",
+      "xiaomi-token-plan-sgp",
+    ]) {
+      expect(getProviderCatalogEntry(id)).not.toBeNull();
+      expect(runtimeModels.getProvider(id)).toBeDefined();
+    }
+    expect(getProviderCatalogEntry("azure")?.requiresBaseUrl).toBe(true);
+    expect(getProviderCatalogEntry("cloudflare-workers-ai")?.requiresBaseUrl).toBe(
+      true,
+    );
+    expect(getProviderCatalogEntry("google-vertex")?.requiresBaseUrl).toBe(false);
+
+    // Non-browser / OAuth-only / classifier-only providers stay excluded.
+    for (const excluded of Object.keys(UNSUPPORTED_BROWSER_PROVIDERS)) {
+      expect(getProviderCatalogEntry(excluded)).toBeNull();
+      expect(runtimeModels.getProvider(excluded)).toBeUndefined();
+    }
 
     const audit = auditLocalCatalog();
     expect(audit.missingInClient).toEqual([]);
@@ -55,8 +96,8 @@ describe("catalog sync guard & check-models CLI (offline)", () => {
     expect(audit.unclassifiedUpstreamProviders).toEqual([]);
     expect(audit.staleIgnoredProviders).toEqual([]);
     expect(audit.localHealthy).toBe(true);
-    expect(audit.integratedBuiltinCount).toBe(20);
-    expect(audit.integratedModelCount).toBeGreaterThan(100);
+    expect(audit.integratedBuiltinCount).toBe(BUILTIN_PROVIDER_IDS.length);
+    expect(audit.integratedModelCount).toBeGreaterThan(1000);
     expect(
       audit.integratedBuiltinCount +
         Object.keys(KNOWN_UNINTEGRATED_PROVIDERS).length,
@@ -201,6 +242,58 @@ describe("multi-protocol live model discovery & cache bounds (offline)", () => {
       url: "http://127.0.0.1:11434/models",
       fallbackUrl: "http://127.0.0.1:11434/v1/models",
     });
+
+    // Azure normalizes root host to /openai/v1/models and sends both Bearer + api-key headers.
+    expect(
+      buildModelsRequestSpec({
+        provider: "azure",
+        baseUrl: "https://demo-resource.openai.azure.com",
+        apiKey: "az-secret",
+      }),
+    ).toMatchObject({
+      protocol: "openai",
+      url: "https://demo-resource.openai.azure.com/openai/v1/models",
+      headers: {
+        authorization: "Bearer az-secret",
+        "api-key": "az-secret",
+      },
+    });
+
+    // Azure & Cloudflare Workers AI require both Base URL and API Key.
+    expect(
+      validateAiConfig({
+        provider: "azure",
+        model: "gpt-4o-mini",
+        apiKey: "az-key",
+        baseUrl: "",
+      }),
+    ).toMatchObject({ ok: false, code: "INVALID_CONFIG" });
+    expect(
+      validateAiConfig({
+        provider: "azure",
+        model: "gpt-4o-mini",
+        apiKey: "",
+        baseUrl: "https://demo.openai.azure.com",
+      }),
+    ).toMatchObject({ ok: false, code: "AUTH_ERROR" });
+    expect(
+      validateAiConfig({
+        provider: "azure",
+        model: "gpt-4o-mini",
+        apiKey: "az-key",
+        baseUrl: "https://demo.openai.azure.com",
+      }).ok,
+    ).toBe(true);
+
+    // Google Vertex Express works without Base URL (apiKey only).
+    expect(
+      validateAiConfig({
+        provider: "google-vertex",
+        model: "gemini-2.5-flash",
+        apiKey: "AIza-vertex",
+        baseUrl: "",
+      }).ok,
+    ).toBe(true);
 
     // OpenRouter allows public model listing without an API key; other built-ins require a key.
     expect(

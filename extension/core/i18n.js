@@ -47,6 +47,8 @@ const ERROR_TEMPLATES = Object.freeze({
     invalidModel: () => "模型 ID 不得包含空白或控制字符",
     customBaseUrlRequired: () =>
       "自定义服务商必须填写有效的 http:// 或 https:// Base URL",
+    providerBaseUrlRequired: ({ provider }) =>
+      `服务商 ${provider} 必须填写有效的 http:// 或 https:// Base URL`,
     invalidBaseUrl: () => "Base URL 必须为合法的 http:// 或 https:// 地址",
     invalidApiKeyChars: () => "API Key 不得包含换行或控制字符",
     apiKeyRequired: ({ provider }) => `请为服务商 ${provider} 填写 API Key`,
@@ -91,6 +93,8 @@ const ERROR_TEMPLATES = Object.freeze({
       "Model ID cannot contain whitespace or control characters.",
     customBaseUrlRequired: () =>
       "Custom providers require a valid http:// or https:// Base URL.",
+    providerBaseUrlRequired: ({ provider }) =>
+      `Provider ${provider} requires a valid http:// or https:// Base URL.`,
     invalidBaseUrl: () => "Base URL must be a valid http:// or https:// URL.",
     invalidApiKeyChars: () =>
       "API Key cannot contain newlines or control characters.",
@@ -217,6 +221,24 @@ export const OPTIONS_MESSAGES = Object.freeze({
     baseUrlMetaCustom: "已自定义",
     baseUrlMetaDefault: (host) => `默认 ${host}`,
     baseUrlHintCustom: "必填，支持本机 Ollama / LM Studio 或自建兼容网关。",
+    baseUrlHintRequiredBuiltin:
+      "必填，请填写该服务商为您分配的专属接口地址（Base URL）。",
+    providerBaseUrlOverrides: Object.freeze({
+      azure: Object.freeze({
+        placeholder:
+          "例如 https://<resource>.openai.azure.com 或 https://<resource>.ai.azure.com",
+        hint: "必填，填写您的 Azure OpenAI / Foundry 资源地址（自动补全 /openai/v1）。",
+      }),
+      "cloudflare-workers-ai": Object.freeze({
+        placeholder:
+          "https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1",
+        hint: "必填，请将 <ACCOUNT_ID> 替换为您的 Cloudflare Account ID。",
+      }),
+      "google-vertex": Object.freeze({
+        placeholder: "留空使用 Vertex AI Express 默认地址",
+        hint: "使用 Vertex AI Express API Key 时可留空；如需代理或区域端点可手动填写。",
+      }),
+    }),
     baseUrlHintWithDefault: (url) => `留空将直连官方默认地址：${url}`,
     baseUrlHintFallback: "留空将使用服务商默认接口地址。",
 
@@ -481,6 +503,24 @@ export const OPTIONS_MESSAGES = Object.freeze({
     baseUrlMetaDefault: (host) => `Default ${host}`,
     baseUrlHintCustom:
       "Required. Supports local Ollama / LM Studio or self-hosted compatible gateways.",
+    baseUrlHintRequiredBuiltin:
+      "Required. Enter the dedicated endpoint Base URL provisioned for this provider.",
+    providerBaseUrlOverrides: Object.freeze({
+      azure: Object.freeze({
+        placeholder:
+          "e.g. https://<resource>.openai.azure.com or https://<resource>.ai.azure.com",
+        hint: "Required. Enter your Azure OpenAI / Foundry resource URL (/openai/v1 is normalized automatically).",
+      }),
+      "cloudflare-workers-ai": Object.freeze({
+        placeholder:
+          "https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1",
+        hint: "Required. Replace <ACCOUNT_ID> with your Cloudflare Account ID.",
+      }),
+      "google-vertex": Object.freeze({
+        placeholder: "Leave empty to use Vertex AI Express default endpoint",
+        hint: "Leave empty when using a Vertex AI Express API key, or enter a custom proxy / regional endpoint.",
+      }),
+    }),
     baseUrlHintWithDefault: (url) =>
       `Leave empty to connect directly to the official default URL: ${url}`,
     baseUrlHintFallback:
@@ -565,6 +605,7 @@ export const OPTIONS_MESSAGES = Object.freeze({
     }),
     providerNameOverrides: Object.freeze({
       "zai-coding-cn": "Z.AI Coding CN (Zhipu)",
+      "ant-ling": "Ant Ling",
     }),
     customProviders: Object.freeze({
       "custom-openai": Object.freeze({

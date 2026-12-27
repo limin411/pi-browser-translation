@@ -11,6 +11,7 @@ import {
   BUILTIN_CATALOG_DATE,
   BUILTIN_PROVIDER_IDS,
   PROVIDER_CATALOG,
+  UNSUPPORTED_BROWSER_PROVIDERS,
 } from "../extension/core/provider-catalog.js";
 
 const REPO_ROOT = path.resolve(import.meta.dir, "..");
@@ -18,40 +19,11 @@ const PI_AI_PACKAGE_NAME = "@earendil-works/pi-ai";
 const DEFAULT_NPM_REGISTRY_URL = `https://registry.npmjs.org/${encodeURIComponent(PI_AI_PACKAGE_NAME)}/latest`;
 
 /**
- * Upstream @earendil-works/pi-ai built-in providers intentionally omitted from the
- * curated 20-provider browser extension picker (keeps bundle size and UI lean).
- *
- * When upgrading @earendil-works/pi-ai, any brand-new upstream provider not listed
- * in either PROVIDER_CATALOG or this map will immediately be flagged by both
- * `bun run check:models` and `bun test`.
+ * Single source of truth for upstream @earendil-works/pi-ai providers excluded
+ * from the browser extension (non-browser auth, OAuth-only, or 0 chat models).
  */
 export const KNOWN_UNINTEGRATED_PROVIDERS: Readonly<Record<string, string>> =
-  Object.freeze({
-    "amazon-bedrock": "Requires AWS SDK / IAM credentials (non-browser)",
-    "ant-ling": "Optional specialized provider (usable via Custom OpenAI-Compatible)",
-    azure: "Requires Azure resource & deployment endpoint (usable via Custom OpenAI-Compatible)",
-    baseten: "Optional specialized provider (usable via Custom OpenAI-Compatible)",
-    "cloudflare-ai-gateway": "Requires account/gateway ID (usable via Custom Compatible)",
-    "cloudflare-workers-ai": "Requires Cloudflare account ID (usable via Custom OpenAI-Compatible)",
-    "github-copilot": "Requires GitHub OAuth flow",
-    "google-ai-ultra": "Requires Google OAuth client (google-interactions)",
-    "google-vertex": "Requires Google Cloud project/ADC credentials (non-browser)",
-    huggingface: "Optional model hub (usable via Custom OpenAI-Compatible)",
-    "kimi-coding": "Subscription endpoint (standard Moonshot CN/Global already integrated)",
-    meta: "Optional specialized provider (usable via Custom OpenAI-Compatible)",
-    "openai-codex": "Requires ChatGPT OAuth subscription flow",
-    opencode: "Optional multi-protocol gateway (usable via Custom Compatible)",
-    "opencode-go": "Optional gateway plan (usable via Custom Compatible)",
-    "qwen-token-plan": "Global Token Plan variant (CN Token Plan integrated; custom endpoint supported)",
-    "qwen-token-plan-individual": "Individual Token Plan variant (custom endpoint supported)",
-    "qwen-token-plan-individual-cn": "CN Individual Token Plan variant (custom endpoint supported)",
-    radius: "Pi Radius gateway (pi-messages protocol / OAuth)",
-    typesafe: "Classifier-only provider (0 chat models)",
-    "vercel-ai-gateway": "Optional AI gateway (usable via Custom Compatible)",
-    "xiaomi-token-plan-ams": "Regional Xiaomi Token Plan (standard Xiaomi API integrated)",
-    "xiaomi-token-plan-cn": "Regional Xiaomi Token Plan (standard Xiaomi API integrated)",
-    "xiaomi-token-plan-sgp": "Regional Xiaomi Token Plan (standard Xiaomi API integrated)",
-  });
+  UNSUPPORTED_BROWSER_PROVIDERS;
 
 export interface SemverParts {
   readonly major: number;
@@ -392,15 +364,15 @@ function formatTextReport(report: CheckModelsReport): string {
       lines.push(`  - ${item.id} (${item.chatModelCount} chat models)`);
     }
     lines.push(
-      "  Either integrate them in extension/core/provider-catalog.js & pi-ai-client.js,",
+      "  Browser-compatible API-key providers are picked up automatically; if a new provider",
     );
     lines.push(
-      "  or document why they are omitted in scripts/check-models.ts (KNOWN_UNINTEGRATED_PROVIDERS).",
+      "  is OAuth-only or non-browser, add it to UNSUPPORTED_BROWSER_PROVIDERS in provider-catalog.js.",
     );
   }
   if (local.staleIgnoredProviders.length > 0) {
     lines.push(
-      `[ERROR] Stale entries in KNOWN_UNINTEGRATED_PROVIDERS: ${local.staleIgnoredProviders.join(", ")}`,
+      `[ERROR] Stale entries in UNSUPPORTED_BROWSER_PROVIDERS: ${local.staleIgnoredProviders.join(", ")}`,
     );
   }
 

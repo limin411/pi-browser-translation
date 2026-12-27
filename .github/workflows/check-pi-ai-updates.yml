@@ -86,7 +86,7 @@ jobs:
               "bun run build:chrome",
               "```",
               "",
-              "If `bun run check:models -- --offline` flags newly added upstream providers, either integrate them into `extension/core/provider-catalog.js` and `extension/core/pi-ai-client.js` or classify them in `scripts/check-models.ts`.",
+              "Browser-compatible API-key providers from `@earendil-works/pi-ai/providers/all` are synced automatically. If `bun run check:models -- --offline` flags a new OAuth-only or non-browser provider, add it to `UNSUPPORTED_BROWSER_PROVIDERS` in `extension/core/provider-catalog.js`.",
             ].join("\n");
 
             const openIssues = await github.rest.issues.listForRepo({

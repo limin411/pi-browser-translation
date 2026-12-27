@@ -9,7 +9,7 @@
 ## 核心特性
 
 - **彻底零本地常驻服务**：无需运行任何本机 HTTP 桥接端口、`pi` CLI 或 `launchd` 后台进程；Chrome MV3 Service Worker 内直接打包 `@earendil-works/pi-ai` 浏览器子包，开箱即用。
-- **多协议内置服务商 + 按需拉取最新模型**：内置 20 个浏览器安全 Provider（MiniMax CN/Global、DeepSeek、Moonshot CN/Global、Z.AI CN/Global、Qwen CN、Xiaomi、OpenAI、Anthropic、Google Gemini、OpenRouter、xAI、Groq、Mistral、Together、Fireworks、Cerebras、NVIDIA），并支持 `custom-openai` / `custom-anthropic` / `custom-google` 自定义 Base URL（兼容 Ollama / LM Studio / 自建网关）。在设置页点击「拉取最新模型」即可直接请求所选厂商的 `/models` 接口，置顶高亮新发布的未收录模型，并缓存至本机 `chrome.storage.local`（零后台静默轮询）。
+- **完整同步官方 `@earendil-works/pi-ai` 供应商目录 + 按需拉取最新模型**：直接从 `@earendil-works/pi-ai/providers/all` 动态加载全部浏览器可用的 API Key 对话服务商（当前共 **39 个内置服务商** / **1400+ 模型**，涵盖 MiniMax CN/Global、DeepSeek、Moonshot CN/Global、Kimi For Coding、Z.AI CN/Global、Qwen Token Plan 团队/个人及国内/国际版、蚂蚁百灵 Ant Ling、Xiaomi MiMo 及各区 Token Plan、OpenAI、Anthropic、Google Gemini、Google Vertex AI Express、OpenRouter、Vercel AI Gateway、Azure OpenAI、GitHub Copilot、Hugging Face、xAI、Groq、Mistral、Meta、Together、Fireworks、Cerebras、NVIDIA NIM、Baseten、OpenCode Zen/Go、Pi Radius、Cloudflare Workers AI），并支持 `custom-openai` / `custom-anthropic` / `custom-google` 自定义 Base URL（兼容 Ollama / LM Studio / 自建网关）。在设置页点击「拉取最新模型」即可直接请求所选厂商的 `/models` 接口，置顶高亮新发布的未收录模型，并缓存至本机 `chrome.storage.local`（零后台静默轮询）。
 - **单套简洁 AI 配置**：在居中单栏设置页中通过自定义可搜索下拉选择器直接配置「服务商 + 模型 + API Key + 可折叠 Base URL」，支持连接测试与未保存变更提示；坚持显式选模、零静默回退。
 - **最低强制思考强度**：通过 `@earendil-works/pi-ai/models` 的 `clampThinkingLevel(model, "off")` 自动将每次翻译收敛至该模型最低支持档位（支持 `off` 的模型彻底关闭思考，强制推理模型自动钳位至 `low` 等最低档）。
 - **非破坏性双显示模式**：支持「双语对照」与「仅译文（覆盖原文）」，纯 CSS 0ms 无损切换，不移动或删除原始 DOM 节点，兼容 React / Vue 等 SPA 页面并自动还原原字号行高。

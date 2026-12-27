@@ -31,15 +31,40 @@ const NON_CHAT_MODEL_TYPES = Object.freeze(
 const AUTH_STATUS_CODES = new Set([401, 403]);
 const UNSUPPORTED_STATUS_CODES = new Set([404, 405, 501]);
 const VERSIONED_PATH_SUFFIX = /\/v\d+(?:[a-z0-9-]*)?$/i;
+const TEMPLATE_URL_PATTERN = /\{[^}]+\}/;
 
 function stripTrailingSlashes(url) {
   return String(url ?? "").trim().replace(/\/+$/, "");
 }
 
+function normalizeAzureModelsBaseUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    const isAzureHost =
+      parsed.hostname.endsWith(".openai.azure.com") ||
+      parsed.hostname.endsWith(".cognitiveservices.azure.com") ||
+      parsed.hostname.endsWith(".ai.azure.com");
+    const path = parsed.pathname.replace(/\/+$/, "");
+    if (
+      isAzureHost &&
+      (path === "" ||
+        path === "/" ||
+        path === "/openai" ||
+        path === "/openai/v1/responses")
+    ) {
+      parsed.pathname = "/openai/v1";
+      parsed.search = "";
+    }
+    return parsed.toString().replace(/\/+$/, "");
+  } catch {
+    return rawUrl;
+  }
+}
+
 function resolveProtocol(providerId, catalogEntry) {
   const api = catalogEntry?.defaultApi || "openai-completions";
   if (api === "anthropic-messages") return "anthropic";
-  if (api === "google-generative-ai") return "google";
+  if (api === "google-generative-ai" || api === "google-vertex") return "google";
   return "openai";
 }
 
@@ -51,9 +76,13 @@ export function buildModelsRequestSpec({
 }) {
   const protocol = resolveProtocol(provider, catalogEntry);
   const customBase = stripTrailingSlashes(baseUrl);
-  const effectiveBase = customBase || stripTrailingSlashes(catalogEntry?.defaultBaseUrl);
-  if (!effectiveBase) {
+  let effectiveBase =
+    customBase || stripTrailingSlashes(catalogEntry?.defaultBaseUrl);
+  if (!effectiveBase || TEMPLATE_URL_PATTERN.test(effectiveBase)) {
     return null;
+  }
+  if (provider === "azure") {
+    effectiveBase = normalizeAzureModelsBaseUrl(effectiveBase);
   }
 
   if (protocol === "anthropic") {
@@ -96,7 +125,7 @@ export function buildModelsRequestSpec({
     };
   }
 
-  // OpenAI-compatible protocols (openai-completions / openai-responses)
+  // OpenAI-compatible protocols (openai-completions / openai-responses / azure / mistral)
   let url;
   let fallbackUrl = null;
   if (!customBase && (provider === "mistral" || provider === "fireworks")) {
@@ -113,6 +142,9 @@ export function buildModelsRequestSpec({
   };
   if (apiKey) {
     headers.authorization = `Bearer ${apiKey}`;
+    if (provider === "azure") {
+      headers["api-key"] = apiKey;
+    }
   }
 
   return {
@@ -301,6 +333,7 @@ export async function fetchProviderModels({
   const validation = validateModelListRequest(aiConfig, {
     locale,
     allowsPublicModelList: Boolean(catalogEntry?.allowsPublicModelList),
+    requiresBaseUrl: catalogEntry ? Boolean(catalogEntry.requiresBaseUrl) : undefined,
   });
   if (!validation.ok) {
     return validation;
@@ -316,8 +349,8 @@ export async function fetchProviderModels({
   if (!spec) {
     return {
       ok: false,
-      code: "INVALID_CONFIG",
-      error: formatErrorMessage(locale, "customBaseUrlRequired"),
+      code: "MODEL_LIST_UNSUPPORTED",
+      error: formatErrorMessage(locale, "modelListUnsupported", { provider }),
     };
   }
 

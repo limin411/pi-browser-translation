@@ -6,26 +6,7 @@ import {
   createModels,
   createProvider,
 } from "@earendil-works/pi-ai/models";
-import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
-import { cerebrasProvider } from "@earendil-works/pi-ai/providers/cerebras";
-import { deepseekProvider } from "@earendil-works/pi-ai/providers/deepseek";
-import { fireworksProvider } from "@earendil-works/pi-ai/providers/fireworks";
-import { googleProvider } from "@earendil-works/pi-ai/providers/google";
-import { groqProvider } from "@earendil-works/pi-ai/providers/groq";
-import { minimaxProvider } from "@earendil-works/pi-ai/providers/minimax";
-import { minimaxCnProvider } from "@earendil-works/pi-ai/providers/minimax-cn";
-import { mistralProvider } from "@earendil-works/pi-ai/providers/mistral";
-import { moonshotaiProvider } from "@earendil-works/pi-ai/providers/moonshotai";
-import { moonshotaiCnProvider } from "@earendil-works/pi-ai/providers/moonshotai-cn";
-import { nvidiaProvider } from "@earendil-works/pi-ai/providers/nvidia";
-import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
-import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
-import { qwenTokenPlanCnProvider } from "@earendil-works/pi-ai/providers/qwen-token-plan-cn";
-import { togetherProvider } from "@earendil-works/pi-ai/providers/together";
-import { xaiProvider } from "@earendil-works/pi-ai/providers/xai";
-import { xiaomiProvider } from "@earendil-works/pi-ai/providers/xiaomi";
-import { zaiProvider } from "@earendil-works/pi-ai/providers/zai";
-import { zaiCodingCnProvider } from "@earendil-works/pi-ai/providers/zai-coding-cn";
+import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
 import { DEFAULT_UI_LOCALE, formatErrorMessage } from "./i18n.js";
 import {
   buildSystemPrompt,
@@ -38,7 +19,10 @@ import {
   parseTranslationArray,
   redactErrorText,
 } from "./protocol.js";
-import { getProviderCatalogEntry } from "./provider-catalog.js";
+import {
+  getProviderCatalogEntry,
+  isUnsupportedBrowserProvider,
+} from "./provider-catalog.js";
 
 const AUTH_ERROR_PATTERN =
   /no api key|invalid api key|incorrect api key|unauthorized|authentication|invalid x-api-key|permission denied|\b401\b|\b403\b/i;
@@ -139,27 +123,14 @@ function applyCustomThinkingMode(model, rawMode) {
 
 export function createBrowserModels(extraProviders = []) {
   const models = createModels();
-  const builtins = [
-    minimaxCnProvider(),
-    deepseekProvider(),
-    moonshotaiCnProvider(),
-    zaiCodingCnProvider(),
-    qwenTokenPlanCnProvider(),
-    xiaomiProvider(),
-    openaiProvider(),
-    anthropicProvider(),
-    googleProvider(),
-    openrouterProvider(),
-    minimaxProvider(),
-    xaiProvider(),
-    groqProvider(),
-    mistralProvider(),
-    moonshotaiProvider(),
-    zaiProvider(),
-    togetherProvider(),
-    fireworksProvider(),
-    cerebrasProvider(),
-    nvidiaProvider(),
+  const officialBuiltins = builtinProviders().filter(
+    (provider) =>
+      provider &&
+      !isUnsupportedBrowserProvider(provider.id) &&
+      Boolean(provider.auth?.apiKey) &&
+      provider.getModels().length > 0,
+  );
+  const customBuiltins = [
     makeCustomProvider(
       CUSTOM_PROVIDERS.OPENAI,
       "Custom OpenAI-Compatible",
@@ -177,7 +148,7 @@ export function createBrowserModels(extraProviders = []) {
     ),
   ];
 
-  for (const provider of builtins) {
+  for (const provider of [...officialBuiltins, ...customBuiltins]) {
     models.setProvider(provider);
   }
   for (const extra of extraProviders) {

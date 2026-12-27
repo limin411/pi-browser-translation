@@ -87,11 +87,25 @@ const PROVIDER_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 const TARGET_LANG_PATTERN = /^[\p{L}\p{N} ()/_-]{1,64}$/u;
 const CONTROL_OR_NEWLINE_PATTERN = /[\r\n\x00-\x1F\x7F]/;
 
+export const PROVIDERS_REQUIRING_BASE_URL = Object.freeze(
+  new Set(["azure", "cloudflare-workers-ai"]),
+);
+
 export function isCustomProvider(providerId) {
   return (
     providerId === CUSTOM_PROVIDERS.OPENAI ||
     providerId === CUSTOM_PROVIDERS.ANTHROPIC ||
     providerId === CUSTOM_PROVIDERS.GOOGLE
+  );
+}
+
+export function providerRequiresBaseUrl(providerId, explicitRequiresBaseUrl) {
+  if (typeof explicitRequiresBaseUrl === "boolean") {
+    return explicitRequiresBaseUrl;
+  }
+  return (
+    isCustomProvider(providerId) ||
+    PROVIDERS_REQUIRING_BASE_URL.has(String(providerId ?? "").trim())
   );
 }
 
@@ -251,11 +265,17 @@ export function validateModelListRequest(rawAiConfig, options = {}) {
   }
 
   const custom = isCustomProvider(provider);
-  if (custom && !baseUrl) {
+  const needsBaseUrl = providerRequiresBaseUrl(
+    provider,
+    options?.requiresBaseUrl,
+  );
+  if (needsBaseUrl && !baseUrl) {
     return {
       ok: false,
       code: "INVALID_CONFIG",
-      error: formatErrorMessage(locale, "customBaseUrlRequired"),
+      error: custom
+        ? formatErrorMessage(locale, "customBaseUrlRequired")
+        : formatErrorMessage(locale, "providerBaseUrlRequired", { provider }),
     };
   }
   if (baseUrl && !isValidHttpUrl(baseUrl)) {
@@ -346,11 +366,17 @@ export function validateAiConfig(rawAiConfig, options = {}) {
   }
 
   const custom = isCustomProvider(provider);
-  if (custom && !baseUrl) {
+  const needsBaseUrl = providerRequiresBaseUrl(
+    provider,
+    options?.requiresBaseUrl,
+  );
+  if (needsBaseUrl && !baseUrl) {
     return {
       ok: false,
       code: "INVALID_CONFIG",
-      error: formatErrorMessage(locale, "customBaseUrlRequired"),
+      error: custom
+        ? formatErrorMessage(locale, "customBaseUrlRequired")
+        : formatErrorMessage(locale, "providerBaseUrlRequired", { provider }),
     };
   }
   if (baseUrl && !isValidHttpUrl(baseUrl)) {

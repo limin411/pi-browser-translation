@@ -1230,7 +1230,7 @@ describe.skipIf(skipBrowserTest)(
         expect(optionsState.nativeSelectCount).toBe(0);
         expect(optionsState.baseUrlInitiallyHidden).toBe(true);
         expect(optionsState.baseUrlAfterToggle).toBe(true);
-        expect(optionsState.providerCount).toBeGreaterThanOrEqual(23);
+        expect(optionsState.providerCount).toBeGreaterThanOrEqual(42);
         expect(optionsState.filteredProviderCount).toBe(1);
         expect(optionsState.openRouterModelCount).toBeGreaterThan(100);
         expect(optionsState.filteredModelCount).toBeGreaterThan(0);
