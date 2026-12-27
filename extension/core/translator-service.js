@@ -4,12 +4,12 @@ import {
   MAX_BATCH_CHARS,
   MAX_SEGMENT_CHARS,
   MAX_TEXTS_PER_BATCH,
-  validateProfile,
+  validateAiConfig,
   validateTargetLang,
 } from "./protocol.js";
 
-export function buildProfileCacheKey(profile, targetLang, text) {
-  return `${profile.id}::${profile.provider}/${profile.model}::${profile.baseUrl || ""}::${targetLang}::${text}`;
+export function buildCacheKey(aiConfig, targetLang, text) {
+  return `${aiConfig.provider}/${aiConfig.model}::${aiConfig.baseUrl || ""}::${targetLang}::${text}`;
 }
 
 export class LRUCache {
@@ -89,11 +89,11 @@ export function createTranslatorService(options) {
   const cache = options.cache ?? new LRUCache(DEFAULT_CACHE_CAPACITY);
   const semaphore = options.semaphore ?? new Semaphore(DEFAULT_MAX_CONCURRENCY);
 
-  async function translateBatch({ profile, targetLang, texts, timeoutMs }) {
+  async function translateBatch({ aiConfig, targetLang, texts, timeoutMs }) {
     const startedAt = Date.now();
-    const profileCheck = validateProfile(profile);
-    if (!profileCheck.ok) return profileCheck;
-    const validatedProfile = profileCheck.profile;
+    const aiCheck = validateAiConfig(aiConfig);
+    if (!aiCheck.ok) return aiCheck;
+    const validatedAiConfig = aiCheck.aiConfig;
 
     const langCheck = validateTargetLang(targetLang);
     if (!langCheck.ok) return langCheck;
@@ -132,7 +132,7 @@ export function createTranslatorService(options) {
     for (let i = 0; i < normalizedTexts.length; i += 1) {
       const text = normalizedTexts[i];
       if (!text) continue;
-      const key = buildProfileCacheKey(validatedProfile, validatedLang, text);
+      const key = buildCacheKey(validatedAiConfig, validatedLang, text);
       const cached = cache.get(key);
       if (cached !== undefined) {
         translations[i] = cached;
@@ -170,7 +170,7 @@ export function createTranslatorService(options) {
       let result;
       try {
         result = await translator.translateItems({
-          profile: validatedProfile,
+          aiConfig: validatedAiConfig,
           targetLang: validatedLang,
           items: batchItems,
           timeoutMs,
@@ -197,8 +197,8 @@ export function createTranslatorService(options) {
         const batchId = group.indices[0];
         const translatedText = byId.get(batchId);
         if (typeof translatedText === "string" && translatedText.trim().length > 0) {
-          const key = buildProfileCacheKey(
-            validatedProfile,
+          const key = buildCacheKey(
+            validatedAiConfig,
             validatedLang,
             group.text,
           );
@@ -214,10 +214,8 @@ export function createTranslatorService(options) {
       ok: true,
       translations,
       meta: {
-        profileId: validatedProfile.id,
-        profileName: validatedProfile.name,
-        provider: validatedProfile.provider,
-        model: validatedProfile.model,
+        provider: validatedAiConfig.provider,
+        model: validatedAiConfig.model,
         thinkingPolicy: "lowest-forced",
         thinkingLevel,
         total: normalizedTexts.length,
@@ -228,11 +226,11 @@ export function createTranslatorService(options) {
     };
   }
 
-  async function testProfile({ profile, targetLang, timeoutMs }) {
+  async function testConnection({ aiConfig, targetLang, timeoutMs }) {
     const startedAt = Date.now();
-    const profileCheck = validateProfile(profile);
-    if (!profileCheck.ok) return profileCheck;
-    const validatedProfile = profileCheck.profile;
+    const aiCheck = validateAiConfig(aiConfig);
+    if (!aiCheck.ok) return aiCheck;
+    const validatedAiConfig = aiCheck.aiConfig;
 
     const langCheck = validateTargetLang(targetLang);
     if (!langCheck.ok) return langCheck;
@@ -241,7 +239,7 @@ export function createTranslatorService(options) {
     let result;
     try {
       result = await translator.translateItems({
-        profile: validatedProfile,
+        aiConfig: validatedAiConfig,
         targetLang: langCheck.targetLang,
         items: [{ id: 0, t: "Hello, world!" }],
         timeoutMs,
@@ -274,8 +272,8 @@ export function createTranslatorService(options) {
       ok: true,
       latencyMs: Date.now() - startedAt,
       sample: sample.trim(),
-      provider: validatedProfile.provider,
-      model: validatedProfile.model,
+      provider: validatedAiConfig.provider,
+      model: validatedAiConfig.model,
       thinkingLevel: result.thinkingLevel || "off",
       api: result.api || "",
     };
@@ -285,6 +283,6 @@ export function createTranslatorService(options) {
     cache,
     semaphore,
     translateBatch,
-    testProfile,
+    testConnection,
   };
 }

@@ -1,13 +1,12 @@
 import { assertBrowserAdapter } from "./adapter.js";
 import {
-  createProfileId,
   DEFAULT_CONFIG,
   DISPLAY_MODES,
-  getActiveProfile,
   isCustomProvider,
   MESSAGE_TYPES,
+  normalizeAiConfig,
   normalizeConfig,
-  validateProfile,
+  validateAiConfig,
   validateTargetLang,
 } from "./protocol.js";
 import {
@@ -18,6 +17,23 @@ import {
 } from "./provider-catalog.js";
 
 const CUSTOM_MODEL_OPTION = "__custom__";
+
+const SECTIONS = Object.freeze({
+  ai: {
+    title: "模型配置",
+    subtitle: "直连 @earendil-works/pi-ai 多协议服务商 · 显式选模、零隐式回退",
+  },
+  preferences: {
+    title: "翻译偏好",
+    subtitle: "全局显示模式与目标语言 · 0ms 无损切换",
+  },
+  guide: {
+    title: "使用与隐私",
+    subtitle: "右键菜单触发方式、内置保护机制与本地安全边界",
+  },
+});
+
+const SECTION_KEYS = Object.keys(SECTIONS);
 
 function findById(doc, id) {
   if (!doc) return null;
@@ -63,67 +79,147 @@ function formatModelOptionLabel(model) {
   return `${model.id} (${meta.join(" · ")})`;
 }
 
+function readSectionFromHash(doc) {
+  try {
+    const raw = String(doc?.defaultView?.location?.hash ?? "").replace(/^#/, "");
+    return SECTION_KEYS.includes(raw) ? raw : "ai";
+  } catch {
+    return "ai";
+  }
+}
+
+function writeSectionHash(doc, sectionId) {
+  try {
+    const view = doc?.defaultView;
+    const loc = view?.location;
+    if (!loc) return;
+    const targetHash = `#${sectionId}`;
+    if (loc.hash === targetHash) return;
+    if (typeof view.history?.replaceState === "function") {
+      view.history.replaceState(null, "", targetHash);
+    } else {
+      loc.hash = targetHash;
+    }
+  } catch {
+    // Ignore history API restrictions in stub/sandboxed environments.
+  }
+}
+
+function isSameAiConfig(a, b) {
+  return (
+    a.provider === b.provider &&
+    a.model === b.model &&
+    a.apiKey === b.apiKey &&
+    a.baseUrl === b.baseUrl
+  );
+}
+
 export function initOptionsApp(adapter, rootDocument) {
   assertBrowserAdapter(adapter);
   const doc = rootDocument;
   const body = doc.body || doc.documentElement;
   const shell = findById(doc, "app") || body;
 
-  const profilesSection = ensureElement(doc, "profiles-section", "section", shell);
-  const editorSection = ensureElement(doc, "profile-editor-section", "section", shell);
-  const prefsSection = ensureElement(doc, "preferences-section", "section", shell);
-  const header = doc.querySelector?.("header") || profilesSection;
+  const aiSection = ensureElement(doc, "ai-section", "section", shell);
+  const prefsSection = ensureElement(
+    doc,
+    "preferences-section",
+    "section",
+    shell,
+  );
+  const guideSection = ensureElement(doc, "guide-section", "section", shell);
+  const sectionElements = {
+    ai: aiSection,
+    preferences: prefsSection,
+    guide: guideSection,
+  };
 
-  const versionBadge = ensureElement(doc, "ext-version-badge", "span", header);
-  const activeProfilePill = ensureElement(doc, "active-profile-pill", "span", header);
+  const versionBadge = ensureElement(doc, "ext-version-badge", "span", shell);
+  const aboutVersionValue = findById(doc, "about-version-value");
+  const pageTitle = findById(doc, "page-title");
+  const pageSubtitle = findById(doc, "page-subtitle");
+  const aiStatusPill = ensureElement(doc, "ai-status-pill", "span", shell);
+  const sidebarStatusCard = findById(doc, "sidebar-status-card");
+  const sidebarStatusLabel = findById(doc, "sidebar-status-label");
+  const sidebarStatusDetail = findById(doc, "sidebar-status-detail");
 
-  const newProfileBtn = ensureElement(doc, "new-profile-btn", "button", profilesSection, (el) => {
-    el.setAttribute("type", "button");
-    el.textContent = "+ 新建配置";
-  });
-  const profilesList = ensureElement(doc, "profiles-list", "div", profilesSection);
+  const summaryProvider = findById(doc, "summary-provider");
+  const summaryModel = findById(doc, "summary-model");
+  const summaryThinking = findById(doc, "summary-thinking");
+  const dirtyBadge = findById(doc, "config-dirty-badge");
 
-  const editorTitle = ensureElement(doc, "editor-title", "h2", editorSection);
-  const profileNameInput = ensureElement(doc, "profile-name-input", "input", editorSection, (el) => {
-    el.setAttribute("type", "text");
-  });
-  const providerSelect = ensureElement(doc, "profile-provider-select", "select", editorSection);
-  const modelSelect = ensureElement(doc, "profile-model-select", "select", editorSection);
+  const providerSelect = ensureElement(
+    doc,
+    "provider-select",
+    "select",
+    aiSection,
+  );
+  const modelSelect = ensureElement(doc, "model-select", "select", aiSection);
   const customModelInput = ensureElement(
     doc,
-    "profile-custom-model-input",
+    "custom-model-input",
     "input",
-    editorSection,
+    aiSection,
     (el) => {
       el.setAttribute("type", "text");
     },
   );
-  const apiKeyInput = ensureElement(doc, "profile-apikey-input", "input", editorSection, (el) => {
+  const apiKeyInput = ensureElement(doc, "apikey-input", "input", aiSection, (el) => {
     el.setAttribute("type", "password");
   });
-  const toggleApiKeyBtn = ensureElement(doc, "toggle-apikey-btn", "button", editorSection, (el) => {
-    el.setAttribute("type", "button");
-    el.textContent = "显示";
-  });
-  const apiKeyHint = ensureElement(doc, "profile-apikey-hint", "div", editorSection);
-  const baseUrlInput = ensureElement(doc, "profile-baseurl-input", "input", editorSection, (el) => {
-    el.setAttribute("type", "url");
-  });
-  const thinkingInfo = ensureElement(doc, "profile-thinking-info", "div", editorSection);
-  const editorError = ensureElement(doc, "profile-editor-error", "div", editorSection);
-  const testProfileBtn = ensureElement(doc, "test-profile-btn", "button", editorSection, (el) => {
-    el.setAttribute("type", "button");
-    el.textContent = "测试此配置";
-  });
-  const testProfileResult = ensureElement(doc, "test-profile-result", "div", editorSection);
-  const saveProfileBtn = ensureElement(doc, "save-profile-btn", "button", editorSection, (el) => {
-    el.setAttribute("type", "button");
-    el.textContent = "保存并启用";
-  });
-  const cancelEditBtn = ensureElement(doc, "cancel-edit-btn", "button", editorSection, (el) => {
-    el.setAttribute("type", "button");
-    el.textContent = "重置表单";
-  });
+  const toggleApiKeyBtn = ensureElement(
+    doc,
+    "toggle-apikey-btn",
+    "button",
+    aiSection,
+    (el) => {
+      el.setAttribute("type", "button");
+      el.textContent = "显示";
+    },
+  );
+  const apiKeyHint = ensureElement(doc, "apikey-hint", "div", aiSection);
+  const baseUrlInput = ensureElement(
+    doc,
+    "baseurl-input",
+    "input",
+    aiSection,
+    (el) => {
+      el.setAttribute("type", "url");
+    },
+  );
+  const thinkingInfo = ensureElement(doc, "thinking-info", "div", aiSection);
+  const configError = ensureElement(doc, "config-error", "div", aiSection);
+  const testConnectionBtn = ensureElement(
+    doc,
+    "test-connection-btn",
+    "button",
+    aiSection,
+    (el) => {
+      el.setAttribute("type", "button");
+      el.textContent = "测试连接";
+    },
+  );
+  const testResult = ensureElement(doc, "test-result", "div", aiSection);
+  const resetConfigBtn = ensureElement(
+    doc,
+    "reset-config-btn",
+    "button",
+    aiSection,
+    (el) => {
+      el.setAttribute("type", "button");
+      el.textContent = "恢复已保存";
+    },
+  );
+  const saveConfigBtn = ensureElement(
+    doc,
+    "save-config-btn",
+    "button",
+    aiSection,
+    (el) => {
+      el.setAttribute("type", "button");
+      el.textContent = "保存设置";
+    },
+  );
 
   const modeBilingual = ensureElement(
     doc,
@@ -156,20 +252,75 @@ export function initOptionsApp(adapter, rootDocument) {
       el.setAttribute("type", "text");
     },
   );
-  const targetLangError = ensureElement(doc, "target-lang-error", "div", prefsSection);
-  const savePrefsBtn = ensureElement(doc, "save-prefs-btn", "button", prefsSection, (el) => {
-    el.setAttribute("type", "button");
-    el.textContent = "保存翻译偏好";
-  });
+  const targetLangError = ensureElement(
+    doc,
+    "target-lang-error",
+    "div",
+    prefsSection,
+  );
+  const savePrefsBtn = ensureElement(
+    doc,
+    "save-prefs-btn",
+    "button",
+    prefsSection,
+    (el) => {
+      el.setAttribute("type", "button");
+      el.textContent = "保存翻译偏好";
+    },
+  );
   const prefsStatus = ensureElement(doc, "prefs-status", "div", prefsSection);
+
+  const navButtons = Array.from(doc.querySelectorAll?.("[data-nav-target]") ?? []);
+  const presetButtons = Array.from(
+    doc.querySelectorAll?.("[data-lang-preset]") ?? [],
+  );
 
   const extensionVersion = String(adapter.meta?.extensionVersion ?? "0.0.0");
   versionBadge.textContent = `v${extensionVersion}`;
+  if (aboutVersionValue) aboutVersionValue.textContent = `v${extensionVersion}`;
 
   let config = normalizeConfig(DEFAULT_CONFIG);
-  let editingProfileId = null;
+  let activeSection = readSectionFromHash(doc);
   let apiKeyVisible = false;
+  let dirty = false;
   let destroyed = false;
+
+  function applySectionVisibility(sectionId, updateHash = false) {
+    const resolved = SECTION_KEYS.includes(sectionId) ? sectionId : "ai";
+    activeSection = resolved;
+
+    for (const key of SECTION_KEYS) {
+      const section = sectionElements[key];
+      if (!section) continue;
+      if (key === resolved) {
+        section.removeAttribute?.("hidden");
+        section.hidden = false;
+      } else {
+        section.setAttribute?.("hidden", "");
+        section.hidden = true;
+      }
+    }
+
+    for (const button of navButtons) {
+      const target = button.getAttribute?.("data-nav-target");
+      const isCurrent = target === resolved;
+      button.classList?.toggle?.("is-active", isCurrent);
+      if (isCurrent) {
+        button.setAttribute?.("aria-current", "page");
+      } else {
+        button.removeAttribute?.("aria-current");
+      }
+    }
+
+    const meta = SECTIONS[resolved];
+    if (pageTitle) pageTitle.textContent = meta.title;
+    if (pageSubtitle) pageSubtitle.textContent = meta.subtitle;
+
+    if (updateHash) {
+      writeSectionHash(doc, resolved);
+    }
+    return resolved;
+  }
 
   function populateProviderSelect() {
     clearChildren(providerSelect);
@@ -194,26 +345,61 @@ export function initOptionsApp(adapter, rootDocument) {
     }
   }
 
+  function resolveFormModelValue() {
+    const selected = String(modelSelect.value || "").trim();
+    if (
+      selected === CUSTOM_MODEL_OPTION ||
+      isCustomProvider(String(providerSelect.value || "").trim())
+    ) {
+      return String(customModelInput.value || "").trim();
+    }
+    return selected;
+  }
+
+  function readAiDraft() {
+    return normalizeAiConfig({
+      provider: providerSelect.value,
+      model: resolveFormModelValue(),
+      apiKey: apiKeyInput.value,
+      baseUrl: baseUrlInput.value,
+    });
+  }
+
+  function updateDirtyState() {
+    const saved = normalizeAiConfig(config);
+    const draft = readAiDraft();
+    dirty = !isSameAiConfig(saved, draft);
+    if (dirtyBadge) {
+      if (dirty) {
+        dirtyBadge.removeAttribute?.("hidden");
+        dirtyBadge.hidden = false;
+      } else {
+        dirtyBadge.setAttribute?.("hidden", "");
+        dirtyBadge.hidden = true;
+      }
+    }
+  }
+
   function updateThinkingInfo() {
     const providerId = String(providerSelect.value || "").trim();
-    const modelId = resolveEditorModelValue();
+    const modelId = resolveFormModelValue();
     if (!modelId) {
       thinkingInfo.textContent =
-        "思考强度固定锁定最低支持档位（显式选择具体模型后自动判定 off / low）";
+        "思考强度自动锁定最低支持档位：显式选择具体模型后自动判定 off 或 low。";
       return;
     }
     const catalogModel = getCatalogModel(providerId, modelId);
     if (!catalogModel) {
       thinkingInfo.textContent =
-        `自定义模型 ${modelId}：默认关闭额外思考强度，不启用重型推理`;
+        `自定义模型 ${modelId}：默认关闭额外思考强度，不启用重型推理。`;
       return;
     }
     if (!catalogModel.reasoning || catalogModel.lowestThinkingLevel === "off") {
       thinkingInfo.textContent =
-        `已锁定最低思考档位：off（${catalogModel.id} 关闭思考，最低延迟与成本）`;
+        `已锁定最低思考档位：off（${catalogModel.id} 关闭思考，最低延迟与成本）。`;
     } else {
       thinkingInfo.textContent =
-        `已锁定最低思考档位：${catalogModel.lowestThinkingLevel}（${catalogModel.id} 强制推理，已由 @earendil-works/pi-ai 自动钳位至最低档）`;
+        `已锁定最低思考档位：${catalogModel.lowestThinkingLevel}（${catalogModel.id} 强制推理，已由 @earendil-works/pi-ai 自动钳位至最低档）。`;
     }
   }
 
@@ -236,7 +422,7 @@ export function initOptionsApp(adapter, rootDocument) {
         "自定义端点支持留空（例如本机 Ollama / LM Studio）；如服务端需要鉴权请填写 API Key。";
     } else {
       apiKeyHint.textContent =
-        "必填。API Key 仅保存在本机浏览器扩展存储中，由 Service Worker 直连服务商官方端点。";
+        "必填。API Key 仅保存在本机浏览器扩展存储中，由 Service Worker 直连官方端点。";
     }
   }
 
@@ -293,171 +479,65 @@ export function initOptionsApp(adapter, rootDocument) {
     updateThinkingInfo();
   }
 
-  function resolveEditorModelValue() {
-    const selected = String(modelSelect.value || "").trim();
-    if (selected === CUSTOM_MODEL_OPTION || isCustomProvider(String(providerSelect.value || "").trim())) {
-      return String(customModelInput.value || "").trim();
-    }
-    return selected;
-  }
+  function updateStatusViews() {
+    const validation = validateAiConfig(config);
+    if (validation.ok) {
+      const saved = validation.aiConfig;
+      const entry = getProviderCatalogEntry(saved.provider);
+      const catalogModel = getCatalogModel(saved.provider, saved.model);
+      const thinkingLevel = catalogModel?.lowestThinkingLevel ?? "off";
+      const thinkingLabel =
+        thinkingLevel === "off" ? "关闭 · off" : `最低 · ${thinkingLevel}`;
 
-  function readEditorDraft() {
-    return {
-      id: editingProfileId || createProfileId(),
-      name: String(profileNameInput.value || "").trim(),
-      provider: String(providerSelect.value || "").trim(),
-      model: resolveEditorModelValue(),
-      apiKey: String(apiKeyInput.value || "").trim(),
-      baseUrl: String(baseUrlInput.value || "").trim(),
-    };
-  }
+      setTone(aiStatusPill, "ok");
+      aiStatusPill.textContent = `已就绪 · ${saved.provider}/${saved.model}`;
 
-  function updateActivePill() {
-    const active = getActiveProfile(config);
-    if (active) {
-      setTone(activeProfilePill, "ok");
-      activeProfilePill.textContent = `当前方案：${active.name} (${active.provider}/${active.model})`;
+      if (sidebarStatusCard) setTone(sidebarStatusCard, "ok");
+      if (sidebarStatusLabel) sidebarStatusLabel.textContent = "模型已配置";
+      if (sidebarStatusDetail) {
+        sidebarStatusDetail.textContent = `${entry?.name || saved.provider} · ${saved.model}`;
+      }
+
+      if (summaryProvider) {
+        summaryProvider.textContent = entry?.name || saved.provider;
+      }
+      if (summaryModel) summaryModel.textContent = saved.model;
+      if (summaryThinking) summaryThinking.textContent = thinkingLabel;
     } else {
-      setTone(activeProfilePill, "warn");
-      activeProfilePill.textContent = "未启用模型配置";
+      setTone(aiStatusPill, "warn");
+      aiStatusPill.textContent = "未配置 AI 模型";
+
+      if (sidebarStatusCard) setTone(sidebarStatusCard, "warn");
+      if (sidebarStatusLabel) sidebarStatusLabel.textContent = "等待配置";
+      if (sidebarStatusDetail) {
+        sidebarStatusDetail.textContent = "请先填写服务商与模型";
+      }
+
+      if (summaryProvider) summaryProvider.textContent = "未配置";
+      if (summaryModel) summaryModel.textContent = "未选择";
+      if (summaryThinking) summaryThinking.textContent = "—";
     }
   }
 
-  function renderProfilesList() {
-    clearChildren(profilesList);
-    updateActivePill();
-
-    if (config.profiles.length === 0) {
-      const empty = doc.createElement("div");
-      empty.className = "empty-profiles";
-      empty.textContent =
-        "尚未添加任何模型配置。请在下方填写服务商、模型与 API Key 创建首个配置方案。";
-      profilesList.appendChild(empty);
-      return;
-    }
-
-    for (const profile of config.profiles) {
-      const isActive = profile.id === config.activeProfileId;
-      const isEditing = profile.id === editingProfileId;
-
-      const row = doc.createElement("div");
-      row.className = isActive ? "profile-row is-active" : "profile-row";
-      row.setAttribute("data-profile-id", profile.id);
-      if (isActive) row.setAttribute("data-active", "true");
-
-      const info = doc.createElement("div");
-      info.className = "profile-info";
-
-      const titleRow = doc.createElement("div");
-      titleRow.className = "profile-title-row";
-
-      const nameSpan = doc.createElement("span");
-      nameSpan.className = "profile-name";
-      nameSpan.textContent = profile.name;
-      titleRow.appendChild(nameSpan);
-
-      if (isActive) {
-        const activeTag = doc.createElement("span");
-        activeTag.className = "profile-badge is-active";
-        activeTag.textContent = "当前启用";
-        titleRow.appendChild(activeTag);
-      }
-      if (isEditing) {
-        const editTag = doc.createElement("span");
-        editTag.className = "profile-badge";
-        editTag.textContent = "编辑中";
-        titleRow.appendChild(editTag);
-      }
-      info.appendChild(titleRow);
-
-      const meta = doc.createElement("div");
-      meta.className = "profile-meta";
-      const providerEntry = getProviderCatalogEntry(profile.provider);
-      const parts = [
-        `${providerEntry?.name || profile.provider}`,
-        profile.model,
-        profile.apiKey ? "API Key 已填" : "无 API Key",
-      ];
-      if (profile.baseUrl) parts.push(profile.baseUrl);
-      meta.textContent = parts.join(" · ");
-      info.appendChild(meta);
-
-      row.appendChild(info);
-
-      const actions = doc.createElement("div");
-      actions.className = "profile-actions";
-
-      if (!isActive) {
-        const activateBtn = doc.createElement("button");
-        activateBtn.setAttribute("type", "button");
-        activateBtn.className = "btn btn-sm";
-        activateBtn.setAttribute("data-action", "activate");
-        activateBtn.setAttribute("data-profile-id", profile.id);
-        activateBtn.textContent = "设为当前";
-        activateBtn.addEventListener("click", () => {
-          void activateProfile(profile.id);
-        });
-        actions.appendChild(activateBtn);
-      }
-
-      const editBtn = doc.createElement("button");
-      editBtn.setAttribute("type", "button");
-      editBtn.className = "btn btn-sm";
-      editBtn.setAttribute("data-action", "edit");
-      editBtn.setAttribute("data-profile-id", profile.id);
-      editBtn.textContent = "编辑";
-      editBtn.addEventListener("click", () => {
-        openProfileForEdit(profile.id);
-      });
-      actions.appendChild(editBtn);
-
-      const deleteBtn = doc.createElement("button");
-      deleteBtn.setAttribute("type", "button");
-      deleteBtn.className = "btn btn-sm btn-danger";
-      deleteBtn.setAttribute("data-action", "delete");
-      deleteBtn.setAttribute("data-profile-id", profile.id);
-      deleteBtn.textContent = "删除";
-      deleteBtn.addEventListener("click", () => {
-        void deleteProfile(profile.id);
-      });
-      actions.appendChild(deleteBtn);
-
-      row.appendChild(actions);
-      profilesList.appendChild(row);
-    }
-  }
-
-  function resetEditorToNew() {
-    editingProfileId = null;
-    editorTitle.textContent = "新建模型配置";
-    saveProfileBtn.textContent = "保存并启用";
-    profileNameInput.value = "";
+  function applyConfigToForm() {
     const defaultProvider = PROVIDER_CATALOG[0]?.id || "minimax-cn";
-    providerSelect.value = defaultProvider;
-    populateModelSelect(defaultProvider, "");
-    apiKeyInput.value = "";
-    baseUrlInput.value = "";
-    editorError.textContent = "";
-    testProfileResult.textContent = "";
-    setTone(testProfileResult, "");
-    renderProfilesList();
+    const providerId = config.provider || defaultProvider;
+    providerSelect.value = providerId;
+    populateModelSelect(providerId, config.model);
+    apiKeyInput.value = config.apiKey;
+    baseUrlInput.value = config.baseUrl;
+    configError.textContent = "";
+    updateDirtyState();
+    updateStatusViews();
   }
 
-  function openProfileForEdit(profileId) {
-    const profile = config.profiles.find((item) => item.id === profileId);
-    if (!profile) return;
-    editingProfileId = profile.id;
-    editorTitle.textContent = `编辑配置：${profile.name}`;
-    saveProfileBtn.textContent = "保存修改";
-    profileNameInput.value = profile.name;
-    providerSelect.value = profile.provider;
-    populateModelSelect(profile.provider, profile.model);
-    apiKeyInput.value = profile.apiKey;
-    baseUrlInput.value = profile.baseUrl;
-    editorError.textContent = "";
-    testProfileResult.textContent = "";
-    setTone(testProfileResult, "");
-    renderProfilesList();
+  function updatePresetChipStates() {
+    const current = String(targetLangInput.value ?? "").trim();
+    for (const button of presetButtons) {
+      const value = String(button.getAttribute?.("data-lang-preset") ?? "").trim();
+      const matched = value.length > 0 && value === current;
+      button.classList?.toggle?.("is-active", matched);
+    }
   }
 
   function populatePreferences() {
@@ -465,102 +545,66 @@ export function initOptionsApp(adapter, rootDocument) {
     modeReplace.checked = config.displayMode === DISPLAY_MODES.REPLACE;
     targetLangInput.value = config.targetLang;
     targetLangError.textContent = "";
+    updatePresetChipStates();
   }
 
-  async function activateProfile(profileId) {
-    if (destroyed) return { ok: false };
-    if (!config.profiles.some((item) => item.id === profileId)) {
-      return { ok: false, code: "PROFILE_NOT_CONFIGURED" };
-    }
-    config = normalizeConfig({ ...config, activeProfileId: profileId });
-    await adapter.storage.set({ activeProfileId: profileId });
-    renderProfilesList();
-    return { ok: true, activeProfileId: profileId };
+  function resetAiFormToSaved() {
+    applyConfigToForm();
+    testResult.textContent = "";
+    setTone(testResult, "");
+    return { ok: true, aiConfig: normalizeAiConfig(config) };
   }
 
-  async function deleteProfile(profileId) {
-    if (destroyed) return { ok: false };
-    const nextProfiles = config.profiles.filter((item) => item.id !== profileId);
-    const nextActiveId =
-      config.activeProfileId === profileId ? "" : config.activeProfileId;
-    config = normalizeConfig({
-      ...config,
-      profiles: nextProfiles,
-      activeProfileId: nextActiveId,
-    });
-    if (editingProfileId === profileId) {
-      editingProfileId = null;
-      resetEditorToNew();
-    }
-    await adapter.storage.set({
-      profiles: nextProfiles,
-      activeProfileId: nextActiveId,
-    });
-    renderProfilesList();
-    return { ok: true, profiles: nextProfiles, activeProfileId: nextActiveId };
-  }
-
-  async function saveProfile() {
+  async function saveConfig() {
     if (destroyed) return { ok: false, code: "BAD_REQUEST", error: "已销毁" };
-    editorError.textContent = "";
+    configError.textContent = "";
 
-    const draft = readEditorDraft();
-    const validation = validateProfile(draft);
+    const draft = readAiDraft();
+    const validation = validateAiConfig(draft);
     if (!validation.ok) {
-      editorError.textContent = validation.error;
+      configError.textContent = validation.error;
+      setTone(testResult, "error");
+      testResult.textContent = `未保存：${validation.error}`;
       return validation;
     }
 
-    const saved = validation.profile;
-    const isUpdate = editingProfileId !== null && config.profiles.some((p) => p.id === editingProfileId);
-    const nextProfiles = isUpdate
-      ? config.profiles.map((p) => (p.id === saved.id ? saved : p))
-      : [...config.profiles, saved];
-    const nextActiveId = isUpdate
-      ? config.activeProfileId || saved.id
-      : saved.id;
-
-    config = normalizeConfig({
-      ...config,
-      profiles: nextProfiles,
-      activeProfileId: nextActiveId,
-    });
+    const saved = validation.aiConfig;
+    config = normalizeConfig({ ...config, ...saved });
     await adapter.storage.set({
-      profiles: nextProfiles,
-      activeProfileId: nextActiveId,
+      provider: saved.provider,
+      model: saved.model,
+      apiKey: saved.apiKey,
+      baseUrl: saved.baseUrl,
     });
 
-    editingProfileId = saved.id;
-    editorTitle.textContent = `编辑配置：${saved.name}`;
-    saveProfileBtn.textContent = "保存修改";
-    setTone(testProfileResult, "ok");
-    testProfileResult.textContent = isUpdate
-      ? `配置「${saved.name}」已更新`
-      : `配置「${saved.name}」已保存并启用`;
-    renderProfilesList();
-    return { ok: true, profile: saved, config };
+    updateDirtyState();
+    updateStatusViews();
+    setTone(testResult, "ok");
+    testResult.textContent = `已保存：${saved.provider}/${saved.model}`;
+    return { ok: true, aiConfig: saved, config };
   }
 
-  async function testProfile() {
+  async function testConnection() {
     if (destroyed) return { ok: false, code: "BAD_REQUEST", error: "已销毁" };
-    editorError.textContent = "";
-    const draft = readEditorDraft();
-    const validation = validateProfile(draft);
+    configError.textContent = "";
+
+    const draft = readAiDraft();
+    const validation = validateAiConfig(draft);
     if (!validation.ok) {
-      editorError.textContent = validation.error;
-      setTone(testProfileResult, "error");
-      testProfileResult.textContent = `测试未发起：${validation.error}`;
+      configError.textContent = validation.error;
+      setTone(testResult, "error");
+      testResult.textContent = `测试未发起：${validation.error}`;
       return validation;
     }
 
-    setTone(testProfileResult, "loading");
-    testProfileResult.textContent = "正在通过 @earendil-works/pi-ai 测试上游连接…";
+    setTone(testResult, "loading");
+    testResult.textContent = "正在通过 @earendil-works/pi-ai 测试上游连接…";
 
     let response;
     try {
       response = await adapter.messaging.sendToBackground({
-        type: MESSAGE_TYPES.TEST_PROFILE,
-        profile: validation.profile,
+        type: MESSAGE_TYPES.TEST_CONNECTION,
+        aiConfig: validation.aiConfig,
         targetLang: String(targetLangInput.value || config.targetLang).trim(),
       });
     } catch (err) {
@@ -574,13 +618,13 @@ export function initOptionsApp(adapter, rootDocument) {
     if (!response || !response.ok) {
       const code = response?.code || "UPSTREAM_ERROR";
       const msg = response?.error || "连接测试失败";
-      setTone(testProfileResult, "error");
-      testProfileResult.textContent = `测试失败 (${code})：${msg}`;
+      setTone(testResult, "error");
+      testResult.textContent = `测试失败 (${code})：${msg}`;
       return response || { ok: false, code, error: msg };
     }
 
-    setTone(testProfileResult, "ok");
-    testProfileResult.textContent =
+    setTone(testResult, "ok");
+    testResult.textContent =
       `连接成功（${response.latencyMs}ms · 思考档位: ${response.thinkingLevel}）示例译文：「${response.sample}」`;
     return response;
   }
@@ -612,53 +656,79 @@ export function initOptionsApp(adapter, rootDocument) {
       displayMode,
       targetLang: langCheck.targetLang,
     });
+    updatePresetChipStates();
     setTone(prefsStatus, "ok");
     prefsStatus.textContent = "翻译偏好已保存";
     return { ok: true, config };
   }
 
   populateProviderSelect();
-  resetEditorToNew();
+  applyConfigToForm();
+  applySectionVisibility(activeSection, false);
 
-  newProfileBtn.addEventListener("click", () => {
-    resetEditorToNew();
-  });
+  for (const button of navButtons) {
+    button.addEventListener?.("click", () => {
+      const target = button.getAttribute?.("data-nav-target");
+      if (target) applySectionVisibility(target, true);
+    });
+  }
+
+  const onHashChange = () => {
+    if (destroyed) return;
+    applySectionVisibility(readSectionFromHash(doc), false);
+  };
+  doc.defaultView?.addEventListener?.("hashchange", onHashChange);
+
   providerSelect.addEventListener("change", () => {
-    editorError.textContent = "";
+    configError.textContent = "";
     populateModelSelect(String(providerSelect.value || ""), "");
+    updateDirtyState();
   });
   modelSelect.addEventListener("change", () => {
-    editorError.textContent = "";
+    configError.textContent = "";
     if (String(modelSelect.value || "") === CUSTOM_MODEL_OPTION) {
       customModelInput.removeAttribute?.("hidden");
     } else if (!isCustomProvider(String(providerSelect.value || ""))) {
       customModelInput.setAttribute?.("hidden", "");
     }
     updateThinkingInfo();
+    updateDirtyState();
   });
   customModelInput.addEventListener?.("input", () => {
-    editorError.textContent = "";
+    configError.textContent = "";
     updateThinkingInfo();
+    updateDirtyState();
+  });
+  apiKeyInput.addEventListener?.("input", () => {
+    configError.textContent = "";
+    updateDirtyState();
+  });
+  baseUrlInput.addEventListener?.("input", () => {
+    configError.textContent = "";
+    updateDirtyState();
   });
   toggleApiKeyBtn.addEventListener("click", () => {
     apiKeyVisible = !apiKeyVisible;
     apiKeyInput.setAttribute("type", apiKeyVisible ? "text" : "password");
     toggleApiKeyBtn.textContent = apiKeyVisible ? "隐藏" : "显示";
   });
-  saveProfileBtn.addEventListener("click", () => {
-    void saveProfile();
+  testConnectionBtn.addEventListener("click", () => {
+    void testConnection();
   });
-  testProfileBtn.addEventListener("click", () => {
-    void testProfile();
+  resetConfigBtn.addEventListener("click", () => {
+    resetAiFormToSaved();
   });
-  cancelEditBtn.addEventListener("click", () => {
-    resetEditorToNew();
+  saveConfigBtn.addEventListener("click", () => {
+    void saveConfig();
   });
   savePrefsBtn.addEventListener("click", () => {
     void savePreferences();
   });
+  targetLangInput.addEventListener?.("input", () => {
+    targetLangError.textContent = "";
+    updatePresetChipStates();
+  });
 
-  const presetButtons = doc.querySelectorAll?.("[data-lang-preset]") ?? [];
   for (const button of presetButtons) {
     button.addEventListener?.("click", () => {
       const value =
@@ -668,6 +738,7 @@ export function initOptionsApp(adapter, rootDocument) {
         "";
       targetLangInput.value = String(value);
       targetLangError.textContent = "";
+      updatePresetChipStates();
     });
   }
 
@@ -676,15 +747,13 @@ export function initOptionsApp(adapter, rootDocument) {
       ? adapter.storage.onChanged((changes) => {
           if (destroyed || !changes || typeof changes !== "object") return;
           const next = { ...config };
-          let profilesChanged = false;
+          let aiChanged = false;
           let prefsChanged = false;
-          if (Object.prototype.hasOwnProperty.call(changes, "profiles")) {
-            next.profiles = changes.profiles?.newValue;
-            profilesChanged = true;
-          }
-          if (Object.prototype.hasOwnProperty.call(changes, "activeProfileId")) {
-            next.activeProfileId = changes.activeProfileId?.newValue;
-            profilesChanged = true;
+          for (const key of ["provider", "model", "apiKey", "baseUrl"]) {
+            if (Object.prototype.hasOwnProperty.call(changes, key)) {
+              next[key] = changes[key]?.newValue;
+              aiChanged = true;
+            }
           }
           if (Object.prototype.hasOwnProperty.call(changes, "displayMode")) {
             next.displayMode = changes.displayMode?.newValue;
@@ -695,7 +764,14 @@ export function initOptionsApp(adapter, rootDocument) {
             prefsChanged = true;
           }
           config = normalizeConfig(next);
-          if (profilesChanged) renderProfilesList();
+          if (aiChanged) {
+            if (!dirty) {
+              applyConfigToForm();
+            } else {
+              updateStatusViews();
+              updateDirtyState();
+            }
+          }
           if (prefsChanged) populatePreferences();
         })
       : null;
@@ -707,12 +783,9 @@ export function initOptionsApp(adapter, rootDocument) {
     } catch {
       config = normalizeConfig(DEFAULT_CONFIG);
     }
+    applyConfigToForm();
     populatePreferences();
-    renderProfilesList();
-    const active = getActiveProfile(config);
-    if (active) {
-      openProfileForEdit(active.id);
-    }
+    applySectionVisibility(readSectionFromHash(doc), false);
   })();
 
   function destroy() {
@@ -722,17 +795,21 @@ export function initOptionsApp(adapter, rootDocument) {
     } catch {
       // Ignore teardown failures.
     }
+    try {
+      doc.defaultView?.removeEventListener?.("hashchange", onHashChange);
+    } catch {
+      // Ignore teardown failures.
+    }
   }
 
   return {
     ready,
-    saveProfile,
-    testProfile,
-    activateProfile,
-    deleteProfile,
-    openProfileForEdit,
-    resetEditorToNew,
+    saveConfig,
+    testConnection,
+    resetAiFormToSaved,
     savePreferences,
+    switchSection: (sectionId) => applySectionVisibility(sectionId, true),
+    getActiveSection: () => activeSection,
     destroy,
   };
 }

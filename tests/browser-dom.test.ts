@@ -349,31 +349,18 @@ function chromeMockBootstrap() {
   const isOptions = pagePath.indexOf("options") !== -1;
   const store = isOptions
     ? {
-        activeProfileId: "prof-1",
-        profiles: [
-          {
-            id: "prof-1",
-            name: "MiniMax CN Flash",
-            provider: "minimax-cn",
-            model: "MiniMax-M3.1-Flash",
-            apiKey: "sk-test-minimax",
-            baseUrl: "",
-          },
-          {
-            id: "prof-2",
-            name: "DeepSeek Fast",
-            provider: "deepseek",
-            model: "deepseek-flash",
-            apiKey: "sk-test-deepseek",
-            baseUrl: "",
-          },
-        ],
+        provider: "minimax-cn",
+        model: "MiniMax-M3.1-Flash",
+        apiKey: "sk-test-minimax",
+        baseUrl: "",
         targetLang: "Simplified Chinese",
         displayMode: "bilingual",
       }
     : {
-        activeProfileId: "prof-1",
-        profiles: [],
+        provider: "",
+        model: "",
+        apiKey: "",
+        baseUrl: "",
         targetLang: "Simplified Chinese",
         displayMode: "bilingual",
       };
@@ -439,7 +426,7 @@ function chromeMockBootstrap() {
   function handleRuntimeMessage(message) {
     const type = message && message.type;
     if (isOptions) {
-      if (type === "TEST_PROFILE") {
+      if (type === "TEST_CONNECTION") {
         return Promise.resolve({
           ok: false,
           code: "AUTH_ERROR",
@@ -943,33 +930,31 @@ describe.skipIf(skipBrowserTest)(
         expect(xssState.imgCount).toBe(0);
         expect(xssState.xssUndefined).toBe(true);
 
-        // ===== Test 2: options.html with real built options.js (Multi-Profile UI) =====
+        // ===== Test 2: options.html with real built options.js (Single AI Config + Left Sidebar Nav) =====
         await client.navigate(`${baseUrl}/options.html`);
         await waitForValue(
           client,
           `(() => {
             const badge = document.getElementById("ext-version-badge");
-            const rows = document.querySelectorAll("#profiles-list .profile-row");
-            const pill = document.getElementById("active-profile-pill");
+            const pill = document.getElementById("ai-status-pill");
+            const navItems = document.querySelectorAll("[data-nav-target]");
             return (
               badge &&
               badge.textContent.trim() === "v0.1.0" &&
-              rows.length === 2 &&
+              navItems.length === 3 &&
               pill &&
-              pill.textContent.includes("MiniMax CN Flash")
+              pill.textContent.includes("MiniMax-M3.1-Flash")
             );
           })()`,
           8000,
-          "options page multi-profile rendering",
+          "options page sidebar rendering",
         );
 
-        // Switch active profile to prof-2 and test XSS-safe error rendering on TEST_PROFILE.
+        // Trigger TEST_CONNECTION XSS-safe error check, then verify sidebar navigation switching.
         await evaluate(
           client,
           `(() => {
-            const btn = document.querySelector('[data-action="activate"][data-profile-id="prof-2"]');
-            if (btn) btn.click();
-            const testBtn = document.getElementById("test-profile-btn");
+            const testBtn = document.getElementById("test-connection-btn");
             if (testBtn) testBtn.click();
             return true;
           })()`,
@@ -978,42 +963,65 @@ describe.skipIf(skipBrowserTest)(
         await waitForValue(
           client,
           `(() => {
-            const pill = document.getElementById("active-profile-pill");
-            const result = document.getElementById("test-profile-result");
-            return (
-              pill &&
-              pill.textContent.includes("DeepSeek Fast") &&
-              result &&
-              result.textContent.includes("AUTH_ERROR")
-            );
+            const result = document.getElementById("test-result");
+            return result && result.textContent.includes("AUTH_ERROR");
           })()`,
           5000,
-          "profile switch and test result",
+          "test connection result",
         );
+
+        const navState = JSON.parse(
+          await evaluate(
+            client,
+            `JSON.stringify((() => {
+              const prefNav = document.querySelector('[data-nav-target="preferences"]');
+              const guideNav = document.querySelector('[data-nav-target="guide"]');
+              const aiNav = document.querySelector('[data-nav-target="ai"]');
+              prefNav.click();
+              const prefsVisible = !document.getElementById("preferences-section").hidden;
+              const aiHiddenOnPrefs = document.getElementById("ai-section").hidden;
+              const prefsTitle = document.getElementById("page-title").textContent;
+              guideNav.click();
+              const guideVisible = !document.getElementById("guide-section").hidden;
+              const guideTitle = document.getElementById("page-title").textContent;
+              aiNav.click();
+              const aiVisibleBack = !document.getElementById("ai-section").hidden;
+              return { prefsVisible, aiHiddenOnPrefs, prefsTitle, guideVisible, guideTitle, aiVisibleBack };
+            })())`,
+          ),
+        );
+        expect(navState).toEqual({
+          prefsVisible: true,
+          aiHiddenOnPrefs: true,
+          prefsTitle: "翻译偏好",
+          guideVisible: true,
+          guideTitle: "使用与隐私",
+          aiVisibleBack: true,
+        });
 
         const optionsState = JSON.parse(
           await evaluate(
             client,
             `JSON.stringify((() => {
               const badge = document.getElementById("ext-version-badge");
-              const pill = document.getElementById("active-profile-pill");
-              const thinking = document.getElementById("profile-thinking-info");
-              const testResult = document.getElementById("test-profile-result");
-              const providerCount = document.querySelectorAll("#profile-provider-select option").length;
+              const pill = document.getElementById("ai-status-pill");
+              const thinking = document.getElementById("thinking-info");
+              const testResult = document.getElementById("test-result");
+              const providerCount = document.querySelectorAll("#provider-select option").length;
               return {
                 badge: badge ? badge.textContent.trim() : "",
                 pillText: pill ? pill.textContent : "",
                 thinkingText: thinking ? thinking.textContent : "",
                 testResultText: testResult ? testResult.textContent : "",
                 providerCount,
-                injectedImgCount: document.querySelectorAll("#test-profile-result img").length,
+                injectedImgCount: document.querySelectorAll("#test-result img").length,
                 xssUndefined: typeof window.__xss === "undefined",
               };
             })())`,
           ),
         );
         expect(optionsState.badge).toBe("v0.1.0");
-        expect(optionsState.pillText).toContain("DeepSeek Fast");
+        expect(optionsState.pillText).toContain("minimax-cn/MiniMax-M3.1-Flash");
         expect(optionsState.thinkingText).toContain("low");
         expect(optionsState.testResultText).toContain("AUTH_ERROR");
         expect(optionsState.providerCount).toBeGreaterThanOrEqual(23);
@@ -1031,11 +1039,9 @@ describe.skipIf(skipBrowserTest)(
         const bgResult = await evaluate(
           client,
           `window.__triggerMessage({
-            type: "TEST_PROFILE",
+            type: "TEST_CONNECTION",
             targetLang: "Simplified Chinese",
-            profile: {
-              id: "cdp-p1",
-              name: "Chrome V8 Direct Test",
+            aiConfig: {
               provider: "custom-openai",
               model: "cdp-fast-model",
               apiKey: "sk-cdp-secret",

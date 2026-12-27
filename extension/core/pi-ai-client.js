@@ -55,7 +55,7 @@ function makeCustomProvider(id, name, api) {
           signal?.throwIfAborted?.();
           return {
             auth: { apiKey: credential?.key || "not-needed" },
-            source: "profile",
+            source: "config",
           };
         },
       },
@@ -114,9 +114,9 @@ export function createBrowserModels(extraProviders = []) {
   return models;
 }
 
-export function resolveModelForProfile(models, profile) {
-  const providerId = profile.provider;
-  const modelId = profile.model;
+export function resolveModelForConfig(models, aiConfig) {
+  const providerId = aiConfig.provider;
+  const modelId = aiConfig.model;
   const provider = models.getProvider(providerId);
   if (!provider) {
     return null;
@@ -125,10 +125,10 @@ export function resolveModelForProfile(models, profile) {
   const catalogEntry = getProviderCatalogEntry(providerId);
   const builtIn = models.getModel(providerId, modelId);
   if (builtIn) {
-    if (profile.baseUrl) {
+    if (aiConfig.baseUrl) {
       return {
         ...builtIn,
-        baseUrl: profile.baseUrl,
+        baseUrl: aiConfig.baseUrl,
       };
     }
     return builtIn;
@@ -139,7 +139,7 @@ export function resolveModelForProfile(models, profile) {
     provider.getModels?.()?.[0]?.api ||
     "openai-completions";
   const fallbackBaseUrl =
-    profile.baseUrl ||
+    aiConfig.baseUrl ||
     catalogEntry?.defaultBaseUrl ||
     provider.baseUrl ||
     "";
@@ -162,17 +162,22 @@ export function resolveModelForProfile(models, profile) {
   };
 }
 
-export function classifyUpstreamError(rawMessage, profile, sourceTexts = [], timedOut = false) {
+export function classifyUpstreamError(
+  rawMessage,
+  aiConfig,
+  sourceTexts = [],
+  timedOut = false,
+) {
   const raw = String(rawMessage ?? "");
-  const secrets = profile?.apiKey ? [profile.apiKey] : [];
+  const secrets = aiConfig?.apiKey ? [aiConfig.apiKey] : [];
   const detail = redactErrorText(raw, secrets, sourceTexts);
-  const label = `${profile?.provider || "unknown"}/${profile?.model || "unknown"}`;
+  const label = `${aiConfig?.provider || "unknown"}/${aiConfig?.model || "unknown"}`;
 
   if (timedOut || TIMEOUT_PATTERN.test(raw)) {
     return {
       ok: false,
       code: "TIMEOUT",
-      error: "翻译请求超时，请稍后重试或切换更快的模型配置",
+      error: "翻译请求超时，请稍后重试或切换更快的模型",
     };
   }
   if (AUTH_ERROR_PATTERN.test(raw)) {
@@ -219,17 +224,17 @@ export function createPiAiTranslator(options = {}) {
       : DEFAULT_TIMEOUT_MS;
 
   async function translateItems({
-    profile,
+    aiConfig,
     targetLang,
     items,
     timeoutMs = defaultTimeoutMs,
   }) {
-    const model = resolveModelForProfile(models, profile);
+    const model = resolveModelForConfig(models, aiConfig);
     if (!model) {
       return {
         ok: false,
         code: "MODEL_UNAVAILABLE",
-        error: `无法解析服务商或模型 ${profile.provider}/${profile.model}，请检查配置`,
+        error: `无法解析服务商或模型 ${aiConfig.provider}/${aiConfig.model}，请检查配置`,
       };
     }
 
@@ -255,7 +260,7 @@ export function createPiAiTranslator(options = {}) {
 
     const timeoutSignal = AbortSignal.timeout(timeoutMs);
     const requestOptions = {
-      apiKey: profile.apiKey || "not-needed",
+      apiKey: aiConfig.apiKey || "not-needed",
       signal: timeoutSignal,
     };
     if (model.reasoning && lowestThinking !== "off") {
@@ -269,14 +274,14 @@ export function createPiAiTranslator(options = {}) {
     } catch (err) {
       return classifyUpstreamError(
         err instanceof Error ? err.message : String(err),
-        profile,
+        aiConfig,
         sourceTexts,
         timeoutSignal.aborted,
       );
     }
 
     if (timeoutSignal.aborted) {
-      return classifyUpstreamError("Request timed out", profile, sourceTexts, true);
+      return classifyUpstreamError("Request timed out", aiConfig, sourceTexts, true);
     }
 
     if (!response) {
@@ -290,7 +295,7 @@ export function createPiAiTranslator(options = {}) {
     if (response.stopReason === "error" || response.stopReason === "aborted") {
       return classifyUpstreamError(
         response.errorMessage || `stopReason=${response.stopReason}`,
-        profile,
+        aiConfig,
         sourceTexts,
         response.stopReason === "aborted" && timeoutSignal.aborted,
       );

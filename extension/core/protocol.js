@@ -18,8 +18,10 @@ export const DEFAULT_MAX_CONCURRENCY = 2;
 export const DEFAULT_CACHE_CAPACITY = 2000;
 
 export const DEFAULT_CONFIG = Object.freeze({
-  activeProfileId: "",
-  profiles: Object.freeze([]),
+  provider: "",
+  model: "",
+  apiKey: "",
+  baseUrl: "",
   targetLang: DEFAULT_TARGET_LANG,
   displayMode: DISPLAY_MODES.BILINGUAL,
 });
@@ -28,14 +30,14 @@ export const MESSAGE_TYPES = Object.freeze({
   TOGGLE_TRANSLATE: "TOGGLE_TRANSLATE",
   SET_DISPLAY_MODE: "SET_DISPLAY_MODE",
   TRANSLATE_BATCH: "TRANSLATE_BATCH",
-  TEST_PROFILE: "TEST_PROFILE",
+  TEST_CONNECTION: "TEST_CONNECTION",
   OPEN_OPTIONS: "OPEN_OPTIONS",
 });
 
 export const FATAL_ERROR_CODES = Object.freeze(
   new Set([
-    "PROFILE_NOT_CONFIGURED",
-    "INVALID_PROFILE",
+    "MODEL_NOT_CONFIGURED",
+    "INVALID_CONFIG",
     "MODEL_NOT_SELECTED",
     "MODEL_UNAVAILABLE",
     "INVALID_MODEL",
@@ -55,27 +57,14 @@ export function isCustomProvider(providerId) {
   );
 }
 
-export function createProfileId() {
-  const random = Math.random().toString(36).slice(2, 8);
-  return `prof_${Date.now().toString(36)}_${random}`;
-}
-
-export function normalizeProfile(raw) {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const id = typeof raw.id === "string" ? raw.id.trim() : "";
-  if (!id) return null;
-  const name = typeof raw.name === "string" ? raw.name.trim() : "";
-  const provider = typeof raw.provider === "string" ? raw.provider.trim() : "";
-  const model = typeof raw.model === "string" ? raw.model.trim() : "";
-  const apiKey = typeof raw.apiKey === "string" ? raw.apiKey.trim() : "";
-  const baseUrl = typeof raw.baseUrl === "string" ? raw.baseUrl.trim() : "";
+export function normalizeAiConfig(raw) {
+  const source =
+    raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   return {
-    id,
-    name: name || `${provider || "custom"}/${model || "profile"}`,
-    provider,
-    model,
-    apiKey,
-    baseUrl,
+    provider: typeof source.provider === "string" ? source.provider.trim() : "",
+    model: typeof source.model === "string" ? source.model.trim() : "",
+    apiKey: typeof source.apiKey === "string" ? source.apiKey.trim() : "",
+    baseUrl: typeof source.baseUrl === "string" ? source.baseUrl.trim() : "",
   };
 }
 
@@ -85,22 +74,7 @@ export function normalizeConfig(rawConfig) {
       ? rawConfig
       : {};
 
-  const seenIds = new Set();
-  const profiles = [];
-  if (Array.isArray(raw.profiles)) {
-    for (const item of raw.profiles) {
-      const normalized = normalizeProfile(item);
-      if (!normalized || seenIds.has(normalized.id)) continue;
-      seenIds.add(normalized.id);
-      profiles.push(normalized);
-    }
-  }
-
-  let activeProfileId =
-    typeof raw.activeProfileId === "string" ? raw.activeProfileId.trim() : "";
-  if (activeProfileId && !seenIds.has(activeProfileId)) {
-    activeProfileId = "";
-  }
+  const ai = normalizeAiConfig(raw);
 
   let targetLang = DEFAULT_TARGET_LANG;
   if (typeof raw.targetLang === "string") {
@@ -114,21 +88,10 @@ export function normalizeConfig(rawConfig) {
       : DISPLAY_MODES.BILINGUAL;
 
   return {
-    activeProfileId,
-    profiles,
+    ...ai,
     targetLang,
     displayMode,
   };
-}
-
-export function getActiveProfile(config) {
-  const normalized = normalizeConfig(config);
-  if (!normalized.activeProfileId) return null;
-  return (
-    normalized.profiles.find(
-      (profile) => profile.id === normalized.activeProfileId,
-    ) ?? null
-  );
 }
 
 export function isValidHttpUrl(rawUrl) {
@@ -140,40 +103,44 @@ export function isValidHttpUrl(rawUrl) {
   }
 }
 
-export function validateProfile(rawProfile) {
-  if (!rawProfile || typeof rawProfile !== "object" || Array.isArray(rawProfile)) {
+export function validateAiConfig(rawAiConfig) {
+  if (
+    !rawAiConfig ||
+    typeof rawAiConfig !== "object" ||
+    Array.isArray(rawAiConfig)
+  ) {
     return {
       ok: false,
-      code: "INVALID_PROFILE",
-      error: "配置格式无效",
-    };
-  }
-
-  const id =
-    typeof rawProfile.id === "string" && rawProfile.id.trim()
-      ? rawProfile.id.trim()
-      : createProfileId();
-  const name = typeof rawProfile.name === "string" ? rawProfile.name.trim() : "";
-  if (!name || name.length > 64 || CONTROL_OR_NEWLINE_PATTERN.test(name)) {
-    return {
-      ok: false,
-      code: "INVALID_PROFILE",
-      error: "请输入有效的配置名称（1–64 个字符）",
+      code: "INVALID_CONFIG",
+      error: "AI 配置格式无效",
     };
   }
 
   const provider =
-    typeof rawProfile.provider === "string" ? rawProfile.provider.trim() : "";
+    typeof rawAiConfig.provider === "string" ? rawAiConfig.provider.trim() : "";
+  const model =
+    typeof rawAiConfig.model === "string" ? rawAiConfig.model.trim() : "";
+  const baseUrl =
+    typeof rawAiConfig.baseUrl === "string" ? rawAiConfig.baseUrl.trim() : "";
+  const apiKey =
+    typeof rawAiConfig.apiKey === "string" ? rawAiConfig.apiKey.trim() : "";
+
+  if (!provider && !model && !baseUrl && !apiKey) {
+    return {
+      ok: false,
+      code: "MODEL_NOT_CONFIGURED",
+      error: "请先在扩展设置页配置 AI 服务商与模型",
+    };
+  }
+
   if (!provider || !PROVIDER_ID_PATTERN.test(provider)) {
     return {
       ok: false,
-      code: "INVALID_PROFILE",
+      code: "INVALID_CONFIG",
       error: "请选择有效的服务商（Provider）",
     };
   }
 
-  const model =
-    typeof rawProfile.model === "string" ? rawProfile.model.trim() : "";
   if (!model) {
     return {
       ok: false,
@@ -189,26 +156,22 @@ export function validateProfile(rawProfile) {
     };
   }
 
-  const baseUrl =
-    typeof rawProfile.baseUrl === "string" ? rawProfile.baseUrl.trim() : "";
   const custom = isCustomProvider(provider);
   if (custom && !baseUrl) {
     return {
       ok: false,
-      code: "INVALID_PROFILE",
+      code: "INVALID_CONFIG",
       error: "自定义服务商必须填写有效的 http:// 或 https:// Base URL",
     };
   }
   if (baseUrl && !isValidHttpUrl(baseUrl)) {
     return {
       ok: false,
-      code: "INVALID_PROFILE",
+      code: "INVALID_CONFIG",
       error: "Base URL 必须为合法的 http:// 或 https:// 地址",
     };
   }
 
-  const apiKey =
-    typeof rawProfile.apiKey === "string" ? rawProfile.apiKey.trim() : "";
   if (CONTROL_OR_NEWLINE_PATTERN.test(apiKey)) {
     return {
       ok: false,
@@ -226,9 +189,7 @@ export function validateProfile(rawProfile) {
 
   return {
     ok: true,
-    profile: {
-      id,
-      name,
+    aiConfig: {
       provider,
       model,
       apiKey,
@@ -273,27 +234,19 @@ export function validateTranslateConfig(rawConfig) {
     return langCheck;
   }
 
-  const active = getActiveProfile(normalized);
-  if (!active) {
-    return {
-      ok: false,
-      code: "PROFILE_NOT_CONFIGURED",
-      error: "请先在扩展设置页添加并选择一个翻译配置（Profile）",
-    };
-  }
-
-  const profileCheck = validateProfile(active);
-  if (!profileCheck.ok) {
-    return profileCheck;
+  const aiCheck = validateAiConfig(normalized);
+  if (!aiCheck.ok) {
+    return aiCheck;
   }
 
   return {
     ok: true,
     config: {
       ...normalized,
+      ...aiCheck.aiConfig,
       targetLang: langCheck.targetLang,
     },
-    profile: profileCheck.profile,
+    aiConfig: aiCheck.aiConfig,
   };
 }
 

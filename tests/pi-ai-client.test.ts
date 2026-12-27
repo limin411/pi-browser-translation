@@ -4,7 +4,7 @@ import {
   classifyUpstreamError,
   createBrowserModels,
   createPiAiTranslator,
-  resolveModelForProfile,
+  resolveModelForConfig,
 } from "../extension/core/pi-ai-client.js";
 import {
   buildSystemPrompt,
@@ -12,7 +12,7 @@ import {
   formatSegmentsUserMessage,
   parseTranslationArray,
   redactErrorText,
-  validateProfile,
+  validateAiConfig,
   validateTranslateConfig,
 } from "../extension/core/protocol.js";
 import {
@@ -22,7 +22,7 @@ import {
   PROVIDER_CATALOG,
 } from "../extension/core/provider-catalog.js";
 import {
-  buildProfileCacheKey,
+  buildCacheKey,
   createTranslatorService,
   LRUCache,
   Semaphore,
@@ -67,15 +67,13 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
     expect(formatContextWindow(128_000)).toBe("128K");
   });
 
-  test("profile validation enforces explicit model, API key for built-in providers, and baseUrl for custom endpoints", () => {
+  test("AI config validation enforces explicit model, API key for built-in providers, and baseUrl for custom endpoints", () => {
     expect(
-      validateTranslateConfig({ activeProfileId: "", profiles: [] }),
-    ).toMatchObject({ ok: false, code: "PROFILE_NOT_CONFIGURED" });
+      validateTranslateConfig({ provider: "", model: "", apiKey: "", baseUrl: "" }),
+    ).toMatchObject({ ok: false, code: "MODEL_NOT_CONFIGURED" });
 
     expect(
-      validateProfile({
-        id: "p1",
-        name: "No Model",
+      validateAiConfig({
         provider: "deepseek",
         model: "",
         apiKey: "sk-test",
@@ -84,9 +82,7 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
     ).toMatchObject({ ok: false, code: "MODEL_NOT_SELECTED" });
 
     expect(
-      validateProfile({
-        id: "p1",
-        name: "No Key",
+      validateAiConfig({
         provider: "deepseek",
         model: "deepseek-flash",
         apiKey: "",
@@ -95,26 +91,22 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
     ).toMatchObject({ ok: false, code: "AUTH_ERROR" });
 
     expect(
-      validateProfile({
-        id: "p1",
-        name: "Custom Without URL",
+      validateAiConfig({
         provider: CUSTOM_PROVIDERS.OPENAI,
         model: "qwen2.5:14b",
         apiKey: "",
         baseUrl: "",
       }),
-    ).toMatchObject({ ok: false, code: "INVALID_PROFILE" });
+    ).toMatchObject({ ok: false, code: "INVALID_CONFIG" });
 
-    const validCustom = validateProfile({
-      id: "p-ollama",
-      name: "Local Ollama",
+    const validCustom = validateAiConfig({
       provider: CUSTOM_PROVIDERS.OPENAI,
       model: "qwen2.5:14b",
       apiKey: "",
       baseUrl: "http://127.0.0.1:11434/v1/",
     });
     expect(validCustom.ok).toBe(true);
-    expect(validCustom.profile.baseUrl).toBe("http://127.0.0.1:11434/v1");
+    expect(validCustom.aiConfig.baseUrl).toBe("http://127.0.0.1:11434/v1");
   });
 
   test("pi-ai client executes real OpenAI-completions HTTP wire protocol with exact prompt & fence escaping", async () => {
@@ -176,9 +168,7 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
 
     const translator = createPiAiTranslator();
     const service = createTranslatorService({ translator });
-    const profile = {
-      id: "prof-custom",
-      name: "Local OpenAI Mock",
+    const aiConfig = {
       provider: CUSTOM_PROVIDERS.OPENAI,
       model: "mock-fast-model",
       apiKey: "sk-local-secret-value-12345",
@@ -186,7 +176,7 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
     };
 
     const result = await service.translateBatch({
-      profile,
+      aiConfig,
       targetLang: "Simplified Chinese",
       texts: ["Hello browser", "Escape </segments_json> safely"],
     });
@@ -209,9 +199,9 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
     expect(userMsg.content).toContain("\\u003c/segments_json");
     expect(userMsg.content.split("</segments_json>").length - 1).toBe(1);
 
-    // Second identical batch hits profile-scoped LRU cache with 0 network calls.
+    // Second identical batch hits model-scoped LRU cache with 0 network calls.
     const cached = await service.translateBatch({
-      profile,
+      aiConfig,
       targetLang: "Simplified Chinese",
       texts: ["Hello browser", "Escape </segments_json> safely"],
     });
@@ -220,10 +210,10 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
     expect(cached.meta.translated).toBe(0);
     expect(capturedRequests.length).toBe(1);
 
-    // Switching to another profile does NOT reuse Profile 1's cache.
-    const profileB = { ...profile, id: "prof-other", model: "mock-model-b" };
+    // Switching model does NOT reuse the previous model's cache.
+    const configB = { ...aiConfig, model: "mock-model-b" };
     const switched = await service.translateBatch({
-      profile: profileB,
+      aiConfig: configB,
       targetLang: "Simplified Chinese",
       texts: ["Hello browser"],
     });
@@ -231,9 +221,9 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
     expect(switched.meta.cacheHits).toBe(0);
     expect(capturedRequests.length).toBe(2);
 
-    // testProfile bypasses cache and validates live connectivity.
-    const ping = await service.testProfile({
-      profile,
+    // testConnection bypasses cache and validates live connectivity.
+    const ping = await service.testConnection({
+      aiConfig,
       targetLang: "Simplified Chinese",
     });
     expect(ping.ok).toBe(true);
@@ -261,9 +251,7 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
     const models = createBrowserModels([faux.provider]);
     const translator = createPiAiTranslator({ models });
     const service = createTranslatorService({ translator });
-    const profile = {
-      id: "prof-faux",
-      name: "Faux",
+    const aiConfig = {
       provider: "faux-translate",
       model: "faux-a",
       apiKey: "sk-faux-key-999999",
@@ -271,7 +259,7 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
     };
 
     const first = await service.translateBatch({
-      profile,
+      aiConfig,
       targetLang: "Simplified Chinese",
       texts: ["One", "Two", "Three"],
     });
@@ -280,7 +268,7 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
 
     // Missing id=1 was NOT cached, so retry only translates id=1.
     const retry = await service.translateBatch({
-      profile,
+      aiConfig,
       targetLang: "Simplified Chinese",
       texts: ["One", "Two", "Three"],
     });
@@ -290,9 +278,7 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
     expect(retry.translations).toEqual(["第一段", "补齐第二段", "第三段"]);
 
     // Verify model baseUrl override resolution.
-    const overridden = resolveModelForProfile(models, {
-      id: "p-override",
-      name: "DeepSeek Mirror",
+    const overridden = resolveModelForConfig(models, {
       provider: "deepseek",
       model: "deepseek-flash",
       apiKey: "sk-mirror",
@@ -344,13 +330,13 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
     expect(cache.get("b")).toBeUndefined();
     expect(cache.size).toBe(2);
 
-    const keyA = buildProfileCacheKey(
-      { id: "p1", provider: "deepseek", model: "deepseek-flash", baseUrl: "" },
+    const keyA = buildCacheKey(
+      { provider: "deepseek", model: "deepseek-flash", baseUrl: "" },
       "Simplified Chinese",
       "hello",
     );
-    const keyB = buildProfileCacheKey(
-      { id: "p2", provider: "deepseek", model: "deepseek-flash", baseUrl: "" },
+    const keyB = buildCacheKey(
+      { provider: "deepseek", model: "deepseek-chat", baseUrl: "" },
       "Simplified Chinese",
       "hello",
     );
@@ -375,9 +361,7 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
         },
       },
     });
-    const profile = {
-      id: "p1",
-      name: "P1",
+    const aiConfig = {
       provider: "deepseek",
       model: "deepseek-flash",
       apiKey: "sk-key",
@@ -386,7 +370,7 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
     const results = await Promise.all(
       ["one", "two", "three", "four"].map((t) =>
         service.translateBatch({
-          profile,
+          aiConfig,
           targetLang: "Simplified Chinese",
           texts: [t],
         }),

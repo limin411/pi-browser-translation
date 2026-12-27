@@ -16,9 +16,6 @@ export const CONTEXT_MENU_IDS = Object.freeze({
   MODE_BILINGUAL: "pi-trans-mode-bilingual",
   MODE_REPLACE: "pi-trans-mode-replace",
   SEP_2: "pi-trans-sep-2",
-  PROFILES_ROOT: "pi-trans-profiles-root",
-  PROFILE_PREFIX: "pi-trans-profile:",
-  SEP_3: "pi-trans-sep-3",
   OPEN_OPTIONS: "pi-trans-open-options",
 });
 
@@ -26,7 +23,7 @@ const MENU_CONTEXTS = ["page", "selection", "link"];
 
 export function buildMenuItems(config) {
   const normalized = normalizeConfig(config);
-  const items = [
+  return [
     {
       id: CONTEXT_MENU_IDS.ROOT,
       title: "Pi 网页翻译",
@@ -66,41 +63,13 @@ export function buildMenuItems(config) {
       type: "separator",
       contexts: [...MENU_CONTEXTS],
     },
+    {
+      id: CONTEXT_MENU_IDS.OPEN_OPTIONS,
+      parentId: CONTEXT_MENU_IDS.ROOT,
+      title: "打开翻译设置…",
+      contexts: [...MENU_CONTEXTS],
+    },
   ];
-
-  if (normalized.profiles.length > 0) {
-    items.push({
-      id: CONTEXT_MENU_IDS.PROFILES_ROOT,
-      parentId: CONTEXT_MENU_IDS.ROOT,
-      title: "切换模型配置",
-      contexts: [...MENU_CONTEXTS],
-    });
-    for (const profile of normalized.profiles) {
-      items.push({
-        id: `${CONTEXT_MENU_IDS.PROFILE_PREFIX}${profile.id}`,
-        parentId: CONTEXT_MENU_IDS.PROFILES_ROOT,
-        type: "radio",
-        title: `${profile.name} (${profile.provider}/${profile.model})`,
-        checked: profile.id === normalized.activeProfileId,
-        contexts: [...MENU_CONTEXTS],
-      });
-    }
-    items.push({
-      id: CONTEXT_MENU_IDS.SEP_3,
-      parentId: CONTEXT_MENU_IDS.ROOT,
-      type: "separator",
-      contexts: [...MENU_CONTEXTS],
-    });
-  }
-
-  items.push({
-    id: CONTEXT_MENU_IDS.OPEN_OPTIONS,
-    parentId: CONTEXT_MENU_IDS.ROOT,
-    title: "打开翻译设置…",
-    contexts: [...MENU_CONTEXTS],
-  });
-
-  return items;
 }
 
 export function initBackgroundApp(adapter, deps = {}) {
@@ -163,17 +132,6 @@ export function initBackgroundApp(adapter, deps = {}) {
       return;
     }
 
-    if (
-      typeof menuId === "string" &&
-      menuId.startsWith(CONTEXT_MENU_IDS.PROFILE_PREFIX)
-    ) {
-      const profileId = menuId.slice(CONTEXT_MENU_IDS.PROFILE_PREFIX.length);
-      if (profileId) {
-        await adapter.storage.set({ activeProfileId: profileId });
-      }
-      return;
-    }
-
     if (menuId === CONTEXT_MENU_IDS.OPEN_OPTIONS) {
       await adapter.ui.openOptionsPage();
     }
@@ -181,13 +139,6 @@ export function initBackgroundApp(adapter, deps = {}) {
 
   const offStorageChanged = adapter.storage.onChanged(async (changes) => {
     if (!changes || typeof changes !== "object") return;
-    const hasProfileChange =
-      Object.prototype.hasOwnProperty.call(changes, "profiles") ||
-      Object.prototype.hasOwnProperty.call(changes, "activeProfileId");
-    if (hasProfileChange) {
-      await setupMenus();
-      return;
-    }
     if (Object.prototype.hasOwnProperty.call(changes, "displayMode")) {
       const next = normalizeConfig({
         displayMode: changes.displayMode?.newValue,
@@ -218,21 +169,21 @@ export function initBackgroundApp(adapter, deps = {}) {
           };
         }
         return await getTranslatorService().translateBatch({
-          profile: validation.profile,
+          aiConfig: validation.aiConfig,
           targetLang: validation.config.targetLang,
           texts: message?.texts,
         });
       }
 
-      if (type === MESSAGE_TYPES.TEST_PROFILE) {
+      if (type === MESSAGE_TYPES.TEST_CONNECTION) {
         const raw = await adapter.storage.get(DEFAULT_CONFIG);
         const config = normalizeConfig(raw);
         const targetLang =
           typeof message?.targetLang === "string" && message.targetLang.trim()
             ? message.targetLang
             : config.targetLang;
-        return await getTranslatorService().testProfile({
-          profile: message?.profile,
+        return await getTranslatorService().testConnection({
+          aiConfig: message?.aiConfig,
           targetLang,
         });
       }

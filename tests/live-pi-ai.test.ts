@@ -39,9 +39,7 @@ describe.skipIf(!runLiveTest)("live direct @earendil-works/pi-ai integration", (
       const translator = createPiAiTranslator({ timeoutMs: 60_000 });
       const service = createTranslatorService({ translator });
 
-      const profile = {
-        id: "live-profile-1",
-        name: "Live Verification Profile",
+      const aiConfig = {
         provider: LIVE_PROVIDER,
         model: LIVE_MODEL,
         apiKey,
@@ -49,8 +47,8 @@ describe.skipIf(!runLiveTest)("live direct @earendil-works/pi-ai integration", (
       };
 
       // 1. Live connection test
-      const ping = await service.testProfile({
-        profile,
+      const ping = await service.testConnection({
+        aiConfig,
         targetLang: "Simplified Chinese",
       });
       expect(ping.ok).toBe(true);
@@ -64,7 +62,7 @@ describe.skipIf(!runLiveTest)("live direct @earendil-works/pi-ai integration", (
         "这是一个已经用简体中文编写的技术段落，请保持原意不丢失。",
       ];
       const batch1 = await service.translateBatch({
-        profile,
+        aiConfig,
         targetLang: "Simplified Chinese",
         texts: technicalTexts,
       });
@@ -83,7 +81,7 @@ describe.skipIf(!runLiveTest)("live direct @earendil-works/pi-ai integration", (
         'Escaping test: "quoted value", path C:\\tools\\pi, and\nsecond line text.',
       ];
       const batch2 = await service.translateBatch({
-        profile,
+        aiConfig,
         targetLang: "Simplified Chinese",
         texts: injectionTexts,
       });
@@ -103,9 +101,9 @@ describe.skipIf(!runLiveTest)("live direct @earendil-works/pi-ai integration", (
         "C:\\tools\\pi",
       );
 
-      // 4. Profile-scoped LRU cache hit
+      // 4. Model-scoped LRU cache hit
       const cached = await service.translateBatch({
-        profile,
+        aiConfig,
         targetLang: "Simplified Chinese",
         texts: technicalTexts,
       });
@@ -117,7 +115,7 @@ describe.skipIf(!runLiveTest)("live direct @earendil-works/pi-ai integration", (
       // 5. Invalid key -> AUTH_ERROR with zero silent fallback & redaction
       const badKey = "sk-invalid-live-key-987654321";
       const authFailure = await service.translateBatch({
-        profile: { ...profile, id: "live-bad-auth", apiKey: badKey },
+        aiConfig: { ...aiConfig, apiKey: badKey },
         targetLang: "Simplified Chinese",
         texts: ["Should fail auth"],
       });

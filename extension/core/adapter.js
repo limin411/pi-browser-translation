@@ -1,17 +1,11 @@
 /**
  * Host-agnostic extension adapter contract (no platform global APIs allowed in core).
  *
- * @typedef {Object} TranslationProfile
- * @property {string} id
- * @property {string} name
+ * @typedef {Object} ExtensionConfig
  * @property {string} provider
  * @property {string} model
  * @property {string} apiKey
  * @property {string} baseUrl
- *
- * @typedef {Object} ExtensionConfig
- * @property {string} activeProfileId
- * @property {TranslationProfile[]} profiles
  * @property {string} targetLang
  * @property {"bilingual" | "replace"} displayMode
  *

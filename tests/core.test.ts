@@ -27,7 +27,7 @@ import {
   FATAL_ERROR_CODES,
   MESSAGE_TYPES,
   normalizeConfig,
-  validateProfile,
+  validateAiConfig,
   validateTranslateConfig,
 } from "../extension/core/protocol.js";
 import {
@@ -79,7 +79,6 @@ function createMockAdapter(
 ) {
   const store: Record<string, any> = {
     ...DEFAULT_CONFIG,
-    profiles: [],
     ...initialConfig,
   };
   const calls: Record<string, any[]> & { openOptions: number } = {
@@ -261,50 +260,46 @@ describe("dom-extractor offline tests", () => {
   });
 });
 
-describe("batch queue, renderer, multi-profile background & options offline tests", () => {
-  test("protocol normalizes multi-profile config and rejects invalid profiles", () => {
+describe("batch queue, renderer, single-config background & options offline tests", () => {
+  test("protocol normalizes single AI config and rejects invalid values", () => {
     expect(normalizeConfig({})).toEqual({
-      activeProfileId: "",
-      profiles: [],
+      provider: "",
+      model: "",
+      apiKey: "",
+      baseUrl: "",
       targetLang: "Simplified Chinese",
       displayMode: "bilingual",
     });
 
     const normalized = normalizeConfig({
-      activeProfileId: "missing-id",
-      profiles: [
-        {
-          id: "p1",
-          name: "DeepSeek",
-          provider: "deepseek",
-          model: "deepseek-flash",
-          apiKey: "sk-1",
-          baseUrl: "",
-        },
-      ],
+      provider: " deepseek ",
+      model: " deepseek-flash ",
+      apiKey: " sk-1 ",
+      baseUrl: "",
       displayMode: "replace",
     });
-    expect(normalized.activeProfileId).toBe("");
-    expect(normalized.profiles.length).toBe(1);
-    expect(normalized.displayMode).toBe("replace");
-
-    expect(validateTranslateConfig(normalized)).toMatchObject({
-      ok: false,
-      code: "PROFILE_NOT_CONFIGURED",
+    expect(normalized).toEqual({
+      provider: "deepseek",
+      model: "deepseek-flash",
+      apiKey: "sk-1",
+      baseUrl: "",
+      targetLang: "Simplified Chinese",
+      displayMode: "replace",
     });
+
+    expect(validateTranslateConfig({})).toMatchObject({
+      ok: false,
+      code: "MODEL_NOT_CONFIGURED",
+    });
+    expect(validateTranslateConfig(normalized).ok).toBe(true);
     expect(
-      validateTranslateConfig({ ...normalized, activeProfileId: "p1" }).ok,
-    ).toBe(true);
-    expect(
-      validateProfile({
-        id: "p2",
-        name: "Bad URL",
+      validateAiConfig({
         provider: CUSTOM_PROVIDERS.OPENAI,
         model: "m1",
         apiKey: "",
         baseUrl: "ftp://invalid",
       }),
-    ).toMatchObject({ ok: false, code: "INVALID_PROFILE" });
+    ).toMatchObject({ ok: false, code: "INVALID_CONFIG" });
   });
 
   test("batch queue aggregates 20 items / 3000 chars / 180ms, reassembles >3000-char chunks, and guards stale responses", async () => {
@@ -313,7 +308,7 @@ describe("batch queue, renderer, multi-profile background & options offline test
     expect(BATCH_DELAY_MS).toBe(180);
     expect(INTERSECTION_ROOT_MARGIN).toBe("450px 0px");
     expect(MUTATION_DEBOUNCE_MS).toBe(450);
-    expect(FATAL_ERROR_CODES.has("PROFILE_NOT_CONFIGURED")).toBe(true);
+    expect(FATAL_ERROR_CODES.has("MODEL_NOT_CONFIGURED")).toBe(true);
     expect(FATAL_ERROR_CODES.has("AUTH_ERROR")).toBe(true);
     expect(FATAL_ERROR_CODES.has("TIMEOUT")).toBe(false);
 
@@ -388,17 +383,17 @@ describe("batch queue, renderer, multi-profile background & options offline test
     expect(p.getAttribute("data-pi-trans-has-node")).toBe("1");
 
     const banner = showErrorBanner(doc, {
-      code: "PROFILE_NOT_CONFIGURED",
+      code: "MODEL_NOT_CONFIGURED",
       error: '<img src=x onerror=alert(1)>',
       fatal: true,
     });
-    expect(banner?.textContent).toContain("PROFILE_NOT_CONFIGURED");
+    expect(banner?.textContent).toContain("MODEL_NOT_CONFIGURED");
     expect(doc.querySelectorAll("img").length).toBe(0);
     clearErrorBanner(doc);
     expect(doc.querySelector(`.${ERROR_BANNER_CLASS}`)).toBeNull();
   });
 
-  test("content-app circuit-breaks on fatal PROFILE_NOT_CONFIGURED and preserves translated text", async () => {
+  test("content-app circuit-breaks on fatal MODEL_NOT_CONFIGURED and preserves translated text", async () => {
     const doc = createDomStub();
     for (let i = 0; i < 20; i += 1) {
       makeTextElement(doc, `Paragraph number ${i} long enough to trigger batch.`);
@@ -410,8 +405,8 @@ describe("batch queue, renderer, multi-profile background & options offline test
           if (msg.type === MESSAGE_TYPES.TRANSLATE_BATCH) {
             return {
               ok: false,
-              code: "PROFILE_NOT_CONFIGURED",
-              error: "请先在扩展设置页添加并选择一个翻译配置（Profile）",
+              code: "MODEL_NOT_CONFIGURED",
+              error: "请先在扩展设置页配置 AI 服务商与模型",
             };
           }
           return { ok: true };
@@ -428,41 +423,29 @@ describe("batch queue, renderer, multi-profile background & options offline test
     ctrl.destroy();
   });
 
-  test("background-app builds right-click profile switcher, switches activeProfileId, and reads latest profile per batch", async () => {
-    const profileA = {
-      id: "prof-a",
-      name: "DeepSeek Fast",
+  test("background-app builds streamlined right-click menu, reads latest AI config per batch, and handles TEST_CONNECTION", async () => {
+    const mock = createMockAdapter({
       provider: "deepseek",
       model: "deepseek-flash",
       apiKey: "sk-a",
       baseUrl: "",
-    };
-    const profileB = {
-      id: "prof-b",
-      name: "Custom Local",
-      provider: CUSTOM_PROVIDERS.OPENAI,
-      model: "qwen2.5:14b",
-      apiKey: "",
-      baseUrl: "http://127.0.0.1:11434/v1",
-    };
-
-    const mock = createMockAdapter({
-      activeProfileId: "prof-a",
-      profiles: [profileA, profileB],
       targetLang: "Simplified Chinese",
       displayMode: "bilingual",
     });
 
-    const seenProfiles: string[] = [];
+    const seenConfigs: string[] = [];
     const background = initBackgroundApp(mock.adapter, {
       translator: {
-        async translateItems({ profile, items }) {
-          seenProfiles.push(`${profile.id}:${profile.provider}/${profile.model}`);
+        async translateItems({ aiConfig, items }) {
+          seenConfigs.push(`${aiConfig.provider}/${aiConfig.model}`);
           return {
             ok: true,
             thinkingLevel: "off",
             api: "openai-completions",
-            items: items.map((item) => ({ id: item.id, t: `[${profile.name}] ${item.t}` })),
+            items: items.map((item) => ({
+              id: item.id,
+              t: `[${aiConfig.model}] ${item.t}`,
+            })),
           };
         },
       },
@@ -470,72 +453,92 @@ describe("batch queue, renderer, multi-profile background & options offline test
 
     await mock.listeners.installed[0]();
     const menuIds = mock.calls.menuSetups[0].map((item: any) => item.id);
-    expect(menuIds).toContain(CONTEXT_MENU_IDS.PROFILES_ROOT);
-    expect(menuIds).toContain(`${CONTEXT_MENU_IDS.PROFILE_PREFIX}prof-a`);
-    expect(menuIds).toContain(`${CONTEXT_MENU_IDS.PROFILE_PREFIX}prof-b`);
+    expect(menuIds).toEqual([
+      CONTEXT_MENU_IDS.ROOT,
+      CONTEXT_MENU_IDS.TOGGLE,
+      CONTEXT_MENU_IDS.SEP_1,
+      CONTEXT_MENU_IDS.MODE_BILINGUAL,
+      CONTEXT_MENU_IDS.MODE_REPLACE,
+      CONTEXT_MENU_IDS.SEP_2,
+      CONTEXT_MENU_IDS.OPEN_OPTIONS,
+    ]);
 
-    // Translate with Profile A.
     const msgHandler = mock.listeners.message[0];
     const resA = await msgHandler({
       type: MESSAGE_TYPES.TRANSLATE_BATCH,
       texts: ["Hello world"],
     });
     expect(resA.ok).toBe(true);
-    expect(resA.translations).toEqual(["[DeepSeek Fast] Hello world"]);
+    expect(resA.translations).toEqual(["[deepseek-flash] Hello world"]);
 
-    // Switch profile via right-click context menu!
-    const setupsBefore = mock.calls.menuSetups.length;
-    await mock.listeners.menuClicked[0](
-      { menuItemId: `${CONTEXT_MENU_IDS.PROFILE_PREFIX}prof-b` },
-      { id: 10 },
-    );
-    expect(mock.store.activeProfileId).toBe("prof-b");
-    expect(mock.calls.menuSetups.length).toBeGreaterThan(setupsBefore);
+    // Updating AI config immediately takes effect on the next batch.
+    await mock.adapter.storage.set({
+      provider: CUSTOM_PROVIDERS.OPENAI,
+      model: "qwen2.5:14b",
+      apiKey: "",
+      baseUrl: "http://127.0.0.1:11434/v1",
+    });
 
-    // Next batch immediately picks up Profile B!
     const resB = await msgHandler({
       type: MESSAGE_TYPES.TRANSLATE_BATCH,
       texts: ["Hello world"],
     });
     expect(resB.ok).toBe(true);
-    expect(resB.translations).toEqual(["[Custom Local] Hello world"]);
-    expect(seenProfiles).toEqual([
-      "prof-a:deepseek/deepseek-flash",
-      "prof-b:custom-openai/qwen2.5:14b",
+    expect(resB.translations).toEqual(["[qwen2.5:14b] Hello world"]);
+    expect(seenConfigs).toEqual([
+      "deepseek/deepseek-flash",
+      "custom-openai/qwen2.5:14b",
     ]);
 
-    // TEST_PROFILE runs live connectivity test cleanly.
+    // Updating displayMode updates radio menu checkmarks without rebuilding menu.
+    await mock.adapter.storage.set({ displayMode: DISPLAY_MODES.REPLACE });
+    expect(mock.calls.menuUpdates).toEqual([
+      { id: CONTEXT_MENU_IDS.MODE_BILINGUAL, checked: false },
+      { id: CONTEXT_MENU_IDS.MODE_REPLACE, checked: true },
+    ]);
+
+    // TEST_CONNECTION runs connectivity test cleanly.
     const ping = await msgHandler({
-      type: MESSAGE_TYPES.TEST_PROFILE,
-      profile: profileA,
+      type: MESSAGE_TYPES.TEST_CONNECTION,
+      aiConfig: {
+        provider: "deepseek",
+        model: "deepseek-flash",
+        apiKey: "sk-test",
+        baseUrl: "",
+      },
       targetLang: "Simplified Chinese",
     });
     expect(ping.ok).toBe(true);
-    expect(ping.sample).toBe("[DeepSeek Fast] Hello, world!");
+    expect(ping.sample).toBe("[deepseek-flash] Hello, world!");
 
-    // Clearing active profile blocks translation with PROFILE_NOT_CONFIGURED.
-    mock.store.activeProfileId = "";
+    // Clearing config blocks translation with MODEL_NOT_CONFIGURED.
+    mock.store.provider = "";
+    mock.store.model = "";
+    mock.store.apiKey = "";
+    mock.store.baseUrl = "";
     const blocked = await msgHandler({
       type: MESSAGE_TYPES.TRANSLATE_BATCH,
       texts: ["Blocked"],
     });
-    expect(blocked).toMatchObject({ ok: false, code: "PROFILE_NOT_CONFIGURED" });
+    expect(blocked).toMatchObject({ ok: false, code: "MODEL_NOT_CONFIGURED" });
 
     background.destroy();
   });
 
-  test("options-app manages multi-profile CRUD, activation, testing, and preference sync", async () => {
+  test("options-app manages single AI config, dirty reset, sidebar navigation, testing, and preference sync", async () => {
     const mock = createMockAdapter(
       {
-        activeProfileId: "",
-        profiles: [],
+        provider: "",
+        model: "",
+        apiKey: "",
+        baseUrl: "",
         targetLang: "Simplified Chinese",
         displayMode: "bilingual",
       },
       {
         extensionVersion: "0.1.0",
         sendToBackground: async (msg: any) => {
-          if (msg.type === MESSAGE_TYPES.TEST_PROFILE) {
+          if (msg.type === MESSAGE_TYPES.TEST_CONNECTION) {
             return {
               ok: true,
               latencyMs: 120,
@@ -553,50 +556,64 @@ describe("batch queue, renderer, multi-profile background & options offline test
     await ctrl.ready;
 
     expect(doc.getElementById("ext-version-badge")!.textContent).toBe("v0.1.0");
-    expect(doc.getElementById("active-profile-pill")!.dataset.tone).toBe("warn");
+    expect(doc.getElementById("ai-status-pill")!.dataset.tone).toBe("warn");
+    expect(ctrl.getActiveSection()).toBe("ai");
+    expect(doc.getElementById("ai-section")!.hidden).toBe(false);
+    expect(doc.getElementById("preferences-section")!.hidden).toBe(true);
+    expect(doc.getElementById("guide-section")!.hidden).toBe(true);
+
+    // Sidebar navigation switches visible section cleanly.
+    ctrl.switchSection("preferences");
+    expect(ctrl.getActiveSection()).toBe("preferences");
+    expect(doc.getElementById("ai-section")!.hidden).toBe(true);
+    expect(doc.getElementById("preferences-section")!.hidden).toBe(false);
+
+    ctrl.switchSection("guide");
+    expect(ctrl.getActiveSection()).toBe("guide");
+    expect(doc.getElementById("guide-section")!.hidden).toBe(false);
+
+    ctrl.switchSection("ai");
+    expect(doc.getElementById("ai-section")!.hidden).toBe(false);
 
     // Save blocked when fields missing.
-    const badSave = await ctrl.saveProfile();
+    const badSave = await ctrl.saveConfig();
     expect(badSave.ok).toBe(false);
 
-    // Create Profile 1 (DeepSeek).
-    doc.getElementById("profile-name-input")!.value = "DeepSeek 主力";
-    doc.getElementById("profile-provider-select")!.value = "deepseek";
-    doc.getElementById("profile-provider-select")!.dispatchEvent({ type: "change" });
-    doc.getElementById("profile-model-select")!.value = "deepseek-flash";
-    doc.getElementById("profile-apikey-input")!.value = "sk-deepseek-key";
+    // Configure DeepSeek built-in model.
+    doc.getElementById("provider-select")!.value = "deepseek";
+    doc.getElementById("provider-select")!.dispatchEvent({ type: "change" });
+    doc.getElementById("model-select")!.value = "deepseek-flash";
+    doc.getElementById("apikey-input")!.value = "sk-deepseek-key";
 
-    const testRes = await ctrl.testProfile();
+    const testRes = await ctrl.testConnection();
     expect(testRes.ok).toBe(true);
-    expect(doc.getElementById("test-profile-result")!.textContent).toContain("你好，世界！");
+    expect(doc.getElementById("test-result")!.textContent).toContain("你好，世界！");
 
-    const saved1 = await ctrl.saveProfile();
+    const saved1 = await ctrl.saveConfig();
     expect(saved1.ok).toBe(true);
-    expect(mock.store.profiles.length).toBe(1);
-    expect(mock.store.activeProfileId).toBe(saved1.profile.id);
-    expect(doc.getElementById("active-profile-pill")!.dataset.tone).toBe("ok");
+    expect(mock.store.provider).toBe("deepseek");
+    expect(mock.store.model).toBe("deepseek-flash");
+    expect(doc.getElementById("ai-status-pill")!.dataset.tone).toBe("ok");
 
-    // Create Profile 2 (Custom Ollama, keyless).
-    ctrl.resetEditorToNew();
-    doc.getElementById("profile-name-input")!.value = "Local Ollama";
-    doc.getElementById("profile-provider-select")!.value = CUSTOM_PROVIDERS.OPENAI;
-    doc.getElementById("profile-provider-select")!.dispatchEvent({ type: "change" });
-    doc.getElementById("profile-custom-model-input")!.value = "qwen2.5:14b";
-    doc.getElementById("profile-baseurl-input")!.value = "http://127.0.0.1:11434/v1";
-    const saved2 = await ctrl.saveProfile();
+    // Edit unsaved draft then revert to saved values.
+    doc.getElementById("provider-select")!.value = CUSTOM_PROVIDERS.OPENAI;
+    doc.getElementById("provider-select")!.dispatchEvent({ type: "change" });
+    doc.getElementById("custom-model-input")!.value = "qwen2.5:14b";
+    ctrl.resetAiFormToSaved();
+    expect(doc.getElementById("provider-select")!.value).toBe("deepseek");
+    expect(doc.getElementById("model-select")!.value).toBe("deepseek-flash");
+
+    // Save custom keyless Ollama endpoint.
+    doc.getElementById("provider-select")!.value = CUSTOM_PROVIDERS.OPENAI;
+    doc.getElementById("provider-select")!.dispatchEvent({ type: "change" });
+    doc.getElementById("custom-model-input")!.value = "qwen2.5:14b";
+    doc.getElementById("apikey-input")!.value = "";
+    doc.getElementById("baseurl-input")!.value = "http://127.0.0.1:11434/v1";
+    const saved2 = await ctrl.saveConfig();
     expect(saved2.ok).toBe(true);
-    expect(mock.store.profiles.length).toBe(2);
-    expect(mock.store.activeProfileId).toBe(saved2.profile.id);
-
-    // Switch back to Profile 1.
-    await ctrl.activateProfile(saved1.profile.id);
-    expect(mock.store.activeProfileId).toBe(saved1.profile.id);
-
-    // Deleting active Profile 1 clears activeProfileId (no silent switch to Profile 2!).
-    await ctrl.deleteProfile(saved1.profile.id);
-    expect(mock.store.profiles.length).toBe(1);
-    expect(mock.store.activeProfileId).toBe("");
-    expect(doc.getElementById("active-profile-pill")!.dataset.tone).toBe("warn");
+    expect(mock.store.provider).toBe(CUSTOM_PROVIDERS.OPENAI);
+    expect(mock.store.model).toBe("qwen2.5:14b");
+    expect(mock.store.baseUrl).toBe("http://127.0.0.1:11434/v1");
 
     // Global preferences save.
     doc.getElementById("display-mode-replace")!.checked = true;
