@@ -1,6 +1,7 @@
 import { DEFAULT_UI_LOCALE, formatErrorMessage } from "./i18n-errors.js";
 import { getStudySectionLabels } from "./i18n-study.js";
 import {
+  classifyStudyKind,
   DEFAULT_CACHE_CAPACITY,
   DEFAULT_MAX_CONCURRENCY,
   MAX_BATCH_CHARS,
@@ -19,10 +20,28 @@ export function buildStudyCacheKey(aiConfig, targetLang, text) {
   return `study::${aiConfig.provider}/${aiConfig.model}::${aiConfig.baseUrl || ""}::${targetLang}::${text}`;
 }
 
-export function formatStudyPayload(parsed, locale = DEFAULT_UI_LOCALE) {
+export function formatStudyPayload(
+  parsed,
+  locale = DEFAULT_UI_LOCALE,
+  kind = "word",
+) {
   if (!parsed || typeof parsed !== "object") return null;
   const labels = getStudySectionLabels(locale);
   const sections = [];
+  if (parsed.structure) {
+    sections.push({
+      key: "structure",
+      label: labels.structure,
+      text: parsed.structure,
+    });
+  }
+  if (Array.isArray(parsed.expressions) && parsed.expressions.length > 0) {
+    sections.push({
+      key: "expressions",
+      label: labels.expressions,
+      text: parsed.expressions.join("\n"),
+    });
+  }
   if (parsed.parts) {
     sections.push({ key: "parts", label: labels.parts, text: parsed.parts });
   }
@@ -60,6 +79,7 @@ export function formatStudyPayload(parsed, locale = DEFAULT_UI_LOCALE) {
     return null;
   }
   return {
+    ...(kind === "sentence" ? { hideTerm: true } : {}),
     ...(parsed.p ? { phonetic: parsed.p } : {}),
     ...(parsed.pos ? { pos: parsed.pos } : {}),
     sections,
@@ -774,11 +794,12 @@ export function createTranslatorService(options) {
       };
     }
 
+    const kind = classifyStudyKind(cleanText);
     const key = buildStudyCacheKey(validatedAiConfig, validatedLang, cleanText);
     const makeSuccess = (parsed, { cacheHit, thinkingLevel = "off" }) => ({
       ok: true,
       translation: parsed.t,
-      study: formatStudyPayload(parsed, locale),
+      study: formatStudyPayload(parsed, locale, kind),
       meta: {
         provider: validatedAiConfig.provider,
         model: validatedAiConfig.model,
@@ -858,6 +879,7 @@ export function createTranslatorService(options) {
             aiConfig: validatedAiConfig,
             targetLang: validatedLang,
             text: cleanText,
+            kind,
             timeoutMs,
             locale,
             signal,
@@ -893,6 +915,8 @@ export function createTranslatorService(options) {
                   t: translatedText.trim(),
                   p: "",
                   pos: "",
+                  structure: "",
+                  expressions: [],
                   parts: "",
                   nuance: "",
                   collocations: [],

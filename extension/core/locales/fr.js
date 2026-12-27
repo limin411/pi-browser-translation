@@ -250,7 +250,7 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
     "Affiche uniquement la traduction pour une réponse rapide et un usage minimal de tokens.",
   selectionModeStudyTitle: "Mode étude",
   selectionModeStudyDesc:
-    "Ajoute phonétique, catégorie, formation, usage, collocations et exemple si utile ; les mots simples restent épurés.",
+    "Ajoute phonétique, formation, usage, exemple ou structure et expressions clés si utile ; les mots et phrases simples restent épurés.",
   savePrefsBtn: "Enregistrer les préférences",
   prefsSaveFailed: (err) => `Échec de l’enregistrement : ${err}`,
   prefsSaved: "Préférences enregistrées",

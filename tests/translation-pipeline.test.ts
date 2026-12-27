@@ -19,6 +19,7 @@ import { extractCleanText } from "../extension/core/dom-extractor.js";
 import { createPiAiTranslator } from "../extension/core/pi-ai-client.js";
 import {
   CUSTOM_PROVIDERS,
+  classifyStudyKind,
   DEFAULT_CONTENT_PREFS,
   FATAL_ERROR_CODES,
   isStudySelectionCandidate,
@@ -1215,26 +1216,46 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     expect(isStudySelectionCandidate("ubiquitous")).toBe(true);
     expect(isStudySelectionCandidate("break the ice")).toBe(true);
     expect(isStudySelectionCandidate("一石二鸟")).toBe(true);
+    expect(
+      isStudySelectionCandidate(
+        "Not only did the team ship on time, they also cut latency in half while keeping memory flat.",
+      ),
+    ).toBe(true);
+    expect(
+      isStudySelectionCandidate(
+        "这是一段非常长且超过二十个汉字但仍在一百二十字以内的普通中文句子。",
+      ),
+    ).toBe(true);
     expect(isStudySelectionCandidate("")).toBe(false);
     expect(isStudySelectionCandidate("12345")).toBe(false);
     expect(isStudySelectionCandidate("https://example.com/a")).toBe(false);
     expect(isStudySelectionCandidate("line one\nline two")).toBe(false);
+    expect(isStudySelectionCandidate("word ".repeat(60))).toBe(false);
+    expect(isStudySelectionCandidate("汉".repeat(121))).toBe(false);
+
+    // classifyStudyKind distinguishes words/phrases from single sentences.
+    expect(classifyStudyKind("ubiquitous")).toBe("word");
+    expect(classifyStudyKind("break the ice")).toBe("word");
+    expect(classifyStudyKind("一石二鸟")).toBe("word");
+    expect(classifyStudyKind("Click Save now.")).toBe("word");
+    expect(classifyStudyKind("Click Save to apply.")).toBe("sentence");
     expect(
-      isStudySelectionCandidate(
-        "This sentence clearly has way more than eight separate English words in total.",
+      classifyStudyKind(
+        "Not only did the team ship on time, they also cut latency in half.",
       ),
-    ).toBe(false);
-    expect(
-      isStudySelectionCandidate(
-        "这是一段非常长且超过二十个汉字的普通中文句子用来测试回退逻辑。",
-      ),
-    ).toBe(false);
+    ).toBe("sentence");
+    expect(classifyStudyKind("这个功能虽然简单，但非常实用。")).toBe(
+      "sentence",
+    );
+    expect(classifyStudyKind("e.g. ubiquitous computing")).toBe("word");
 
     // Minimal simple word omits extra fields cleanly.
     expect(parseStudyResult('{"t":"苹果"}')).toEqual({
       t: "苹果",
       p: "",
       pos: "",
+      structure: "",
+      expressions: [],
       parts: "",
       nuance: "",
       collocations: [],
@@ -1252,6 +1273,8 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       t: "无处不在的",
       p: "/juːˈbɪkwɪtəs/",
       pos: "adj.",
+      structure: "",
+      expressions: [],
       parts: "ubique (到处) + -ous",
       nuance: "",
       collocations: ["ubiquitous computing", "ubiquitous presence"],
@@ -1259,6 +1282,35 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       exampleT: "",
       related: ["omnipresent", "pervasive"],
     });
+
+    // Sentence JSON preserves commas inside expressions when passed as array or semicolon-delimited string.
+    expect(
+      parseStudyResult(
+        JSON.stringify({
+          t: "团队不仅按时交付，还将延迟减半。",
+          structure: "Not only 置于句首引起部分倒装，强调“不仅……而且……”。",
+          expressions:
+            "ship on time — 按时交付; cut latency in half — 将延迟减半, 降低一半",
+          nuance: "偏技术团队口语，简洁有力。",
+        }),
+      ),
+    ).toEqual({
+      t: "团队不仅按时交付，还将延迟减半。",
+      p: "",
+      pos: "",
+      structure: "Not only 置于句首引起部分倒装，强调“不仅……而且……”。",
+      expressions: [
+        "ship on time — 按时交付",
+        "cut latency in half — 将延迟减半, 降低一半",
+      ],
+      parts: "",
+      nuance: "偏技术团队口语，简洁有力。",
+      collocations: [],
+      example: "",
+      exampleT: "",
+      related: [],
+    });
+    expect(parseStudyResult('{"t":"点击保存以应用更改。"}').structure).toBe("");
     expect(() => parseStudyResult("not json")).toThrow();
 
     // Service: localized sections, null study for simple word, cache hit skips onUsage, in-flight dedup.
@@ -1294,7 +1346,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
             items: items.map((i: any) => ({ id: i.id, t: i.t })),
           };
         },
-        async translateStudy({ text }: any) {
+        async translateStudy({ text, kind }: any) {
           studyCalls += 1;
           await Bun.sleep(10);
           if (text === "apple") {
@@ -1304,6 +1356,34 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
               api: "openai-completions",
               usage: { input: 20, output: 5, cacheRead: 0, totalTokens: 25 },
               study: parseStudyResult('{"t":"苹果"}'),
+            };
+          }
+          if (kind === "sentence") {
+            if (text === "Click Save to apply your changes.") {
+              return {
+                ok: true,
+                thinkingLevel: "off",
+                api: "openai-completions",
+                usage: { input: 25, output: 10, cacheRead: 0, totalTokens: 35 },
+                study: parseStudyResult('{"t":"点击保存以应用更改。"}'),
+              };
+            }
+            return {
+              ok: true,
+              thinkingLevel: "off",
+              api: "openai-completions",
+              usage: { input: 60, output: 45, cacheRead: 0, totalTokens: 105 },
+              study: parseStudyResult(
+                JSON.stringify({
+                  t: "团队不仅按时交付，还将延迟减半。",
+                  structure: "Not only 句首倒装连接两个并列动作。",
+                  expressions: [
+                    "ship on time — 按时交付",
+                    "cut latency in half — 将延迟减半",
+                  ],
+                  nuance: "工程场景常用表达。",
+                }),
+              ),
             };
           }
           return {
@@ -1382,6 +1462,36 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     expect(simpleRes.translation).toBe("苹果");
     expect(simpleRes.study).toBeNull();
 
+    // Complex sentence returns hideTerm: true with structure, expressions, and nuance sections.
+    const complexSentence =
+      "Not only did the team ship on time, they also cut latency in half.";
+    const sentRes = await service.translateStudy({
+      aiConfig,
+      targetLang: "Simplified Chinese",
+      text: complexSentence,
+      locale: "zh-CN",
+    });
+    expect(sentRes.ok).toBe(true);
+    expect(sentRes.study?.hideTerm).toBe(true);
+    expect(sentRes.study?.sections.map((s: any) => s.label)).toEqual([
+      "结构",
+      "关键词",
+      "用法",
+    ]);
+    expect(sentRes.study?.sections[1].text).toBe(
+      "ship on time — 按时交付\ncut latency in half — 将延迟减半",
+    );
+
+    // Simple sentence yields study: null.
+    const simpleSentRes = await service.translateStudy({
+      aiConfig,
+      targetLang: "Simplified Chinese",
+      text: "Click Save to apply your changes.",
+      locale: "zh-CN",
+    });
+    expect(simpleSentRes.ok).toBe(true);
+    expect(simpleSentRes.study).toBeNull();
+
     // pi-ai client translateStudy handles completeSimple, error redaction, and invalid JSON.
     const mockModels: any = {
       getProvider: () => ({ id: "deepseek" }),
@@ -1447,6 +1557,27 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
           if (msg.type === MESSAGE_TYPES.TRANSLATE_SELECTION_STUDY) {
             if (msg.text === "apple") {
               return { ok: true, translation: "苹果", study: null };
+            }
+            if (msg.text.includes("ship on time")) {
+              return {
+                ok: true,
+                translation: "团队不仅按时交付，还将延迟减半。",
+                study: {
+                  hideTerm: true,
+                  sections: [
+                    {
+                      key: "structure",
+                      label: "结构",
+                      text: "Not only 句首倒装连接两个并列动作。",
+                    },
+                    {
+                      key: "expressions",
+                      label: "关键词",
+                      text: "ship on time — 按时交付",
+                    },
+                  ],
+                },
+              };
             }
             return {
               ok: true,
@@ -1518,7 +1649,29 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     expect(simplePop.querySelector(".pi-sel-meta")).toBeNull();
     expect(simplePop.querySelector(".pi-sel-study")).toBeNull();
 
-    // 3. Long / multi-line selection in study mode -> falls back to TRANSLATE_BATCH.
+    // 3. Complex single-line sentence in study mode -> TRANSLATE_SELECTION_STUDY without echoing term.
+    const complexSent =
+      "Not only did the team ship on time, they also cut latency in half.";
+    await mock.listeners.message[0]({
+      type: MESSAGE_TYPES.TRANSLATE_SELECTION,
+      selectionText: complexSent,
+    });
+    await waitFor(
+      () =>
+        doc
+          .querySelector(".pi-sel-study")
+          ?.textContent?.includes("Not only 句首倒装") ?? false,
+      1000,
+      "sentence study popover rendered",
+    );
+    expect(sent.at(-1).type).toBe(MESSAGE_TYPES.TRANSLATE_SELECTION_STUDY);
+    const sentPop = doc.querySelector(".pi-trans-selection-popover")!;
+    expect(sentPop.querySelector(".pi-sel-meta")).toBeNull();
+    expect(sentPop.querySelector(".pi-sel-body")?.textContent).toBe(
+      "团队不仅按时交付，还将延迟减半。",
+    );
+
+    // 4. Long (>280 chars) or multi-line selection in study mode -> falls back to TRANSLATE_BATCH.
     await mock.listeners.message[0]({
       type: MESSAGE_TYPES.TRANSLATE_SELECTION,
       selectionText: "First line here\nSecond line here",
@@ -1532,7 +1685,21 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     );
     expect(sent.at(-1).type).toBe(MESSAGE_TYPES.TRANSLATE_BATCH);
 
-    // 4. Switching storage to fast mode immediately routes short word to TRANSLATE_BATCH.
+    await mock.listeners.message[0]({
+      type: MESSAGE_TYPES.TRANSLATE_SELECTION,
+      selectionText: "word ".repeat(60).trim(),
+    });
+    await waitFor(
+      () =>
+        doc
+          .querySelector(".pi-sel-body")
+          ?.textContent?.startsWith("FAST:word word") ?? false,
+      1000,
+      "long single-line fallback rendered",
+    );
+    expect(sent.at(-1).type).toBe(MESSAGE_TYPES.TRANSLATE_BATCH);
+
+    // 5. Switching storage to fast mode immediately routes short word to TRANSLATE_BATCH.
     await mock.adapter.storage.set({ selectionMode: "fast" });
     await mock.listeners.message[0]({
       type: MESSAGE_TYPES.TRANSLATE_SELECTION,

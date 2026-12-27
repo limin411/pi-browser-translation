@@ -50,11 +50,13 @@ export const FATAL_ERROR_CODES = Object.freeze(
   ]),
 );
 
+export const MAX_STUDY_SELECTION_CHARS = 280;
+
 export function isStudySelectionCandidate(rawText) {
   const t = typeof rawText === "string" ? rawText.trim() : "";
   if (
     !t ||
-    t.length > 80 ||
+    t.length > MAX_STUDY_SELECTION_CHARS ||
     /[\r\n]/.test(t) ||
     /^https?:\/\//i.test(t) ||
     !/\p{L}/u.test(t)
@@ -62,9 +64,9 @@ export function isStudySelectionCandidate(rawText) {
     return false;
   }
   if (!/\s/.test(t) && /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(t)) {
-    return t.length <= 20;
+    return t.length <= 120;
   }
-  return t.split(/\s+/).length <= 8;
+  return true;
 }
 
 export function normalizeContentPrefs(rawConfig) {

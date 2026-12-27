@@ -228,7 +228,7 @@ export const ZH_CN_OPTIONS_MESSAGES = Object.freeze({
   selectionModeFastDesc: "仅展示译文，响应最快且消耗最少 Token。",
   selectionModeStudyTitle: "学习模式",
   selectionModeStudyDesc:
-    "短词/短语按需补充音标、词性、构词、用法、搭配与例句；简单词不强行堆砌内容。",
+    "词汇、短语与单句按需补充音标、构词、句式结构、关键词或例句；简单词句不强行堆砌内容。",
   savePrefsBtn: "保存偏好",
   prefsSaveFailed: (err) => `保存失败：${err}`,
   prefsSaved: "翻译偏好已保存",

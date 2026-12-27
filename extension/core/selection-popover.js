@@ -92,9 +92,10 @@ export function showSelectionPopover(doc, payload, actions = {}) {
   pop.setAttribute("role", status === "error" ? "alert" : "dialog");
   pop.setAttribute("aria-label", copy.selTitle);
   pop.appendChild(mk("div", "pi-sel-head", copy.selTitle));
-  if (study && (study.phonetic || study.pos || secs.length)) {
+  const showTerm = Boolean(payload.sourceText && !study?.hideTerm);
+  if (study && (study.phonetic || study.pos || (secs.length && showTerm))) {
     const meta = mk("div", "pi-sel-meta");
-    if (payload.sourceText)
+    if (showTerm)
       meta.appendChild(mk("span", "pi-sel-term", payload.sourceText));
     if (study.phonetic)
       meta.appendChild(mk("span", "pi-sel-phon", study.phonetic));

@@ -519,6 +519,27 @@ function chromeMockBootstrap() {
       if (message.text === "apple") {
         return Promise.resolve({ ok: true, translation: "苹果", study: null });
       }
+      if (String(message.text || "").includes("ship on time")) {
+        return Promise.resolve({
+          ok: true,
+          translation: "团队不仅按时交付，还将延迟减半。",
+          study: {
+            hideTerm: true,
+            sections: [
+              {
+                key: "structure",
+                label: "结构",
+                text: 'Not only 句首倒装 <img src=x onerror="window.__xss=1">',
+              },
+              {
+                key: "expressions",
+                label: "关键词",
+                text: "ship on time — 按时交付",
+              },
+            ],
+          },
+        });
+      }
       return Promise.resolve({
         ok: true,
         translation: "无处不在的",
@@ -843,7 +864,17 @@ describe.skipIf(skipBrowserTest)(
                         exampleT: "智能手机无处不在。",
                         related: ["omnipresent"],
                       })
-                    : JSON.stringify({ t: "苹果" });
+                    : promptText.includes("ship on time")
+                      ? JSON.stringify({
+                          t: "团队不仅按时交付，还将延迟减半。",
+                          structure:
+                            "Not only 置于句首引起倒装，强调两项成果。",
+                          expressions: [
+                            "ship on time — 按时交付",
+                            "cut latency in half — 将延迟减半",
+                          ],
+                        })
+                      : JSON.stringify({ t: "苹果" });
                 }
                 const sse = [
                   `data: ${JSON.stringify({
@@ -1378,6 +1409,35 @@ describe.skipIf(skipBrowserTest)(
           ),
         );
         expect(simplePopState).toEqual({ hasMeta: false, hasStudy: false });
+
+        // Complex single-line sentence in Study Mode renders analysis without echoing source sentence in header.
+        await evaluate(
+          client,
+          `window.__triggerMessage({ type: "TRANSLATE_SELECTION", selectionText: "Not only did the team ship on time, they also cut latency in half." })`,
+        );
+        await waitForValue(
+          client,
+          `Boolean(document.querySelector(".pi-trans-selection-popover .pi-sel-study")?.textContent.includes("Not only"))`,
+          5000,
+          "sentence study popover ready",
+        );
+        const sentPopState = JSON.parse(
+          await evaluate(
+            client,
+            `JSON.stringify({
+              hasMeta: Boolean(document.querySelector(".pi-trans-selection-popover .pi-sel-meta")),
+              body: document.querySelector(".pi-trans-selection-popover .pi-sel-body")?.textContent || "",
+              studyText: document.querySelector(".pi-trans-selection-popover .pi-sel-study")?.textContent || "",
+              imgCount: document.querySelectorAll(".pi-trans-selection-popover img").length,
+              xssUndefined: typeof window.__xss === "undefined",
+            })`,
+          ),
+        );
+        expect(sentPopState.hasMeta).toBe(false);
+        expect(sentPopState.body).toBe("团队不仅按时交付，还将延迟减半。");
+        expect(sentPopState.studyText).toContain("<img src=x");
+        expect(sentPopState.imgCount).toBe(0);
+        expect(sentPopState.xssUndefined).toBe(true);
 
         // ===== Test 2: options.html with real built options.js (Centered Single-Column + Custom Searchable Pickers) =====
         await client.send("Emulation.clearDeviceMetricsOverride");
@@ -1940,6 +2000,19 @@ describe.skipIf(skipBrowserTest)(
         expect(bgStudySimple.ok).toBe(true);
         expect(bgStudySimple.translation).toBe("苹果");
         expect(bgStudySimple.study).toBeNull();
+
+        const bgStudySentence = await evaluate(
+          client,
+          `window.__triggerMessage({ type: "TRANSLATE_SELECTION_STUDY", text: "Not only did the team ship on time, they also cut latency in half." })`,
+        );
+        expect(bgStudySentence.ok).toBe(true);
+        expect(bgStudySentence.translation).toBe(
+          "团队不仅按时交付，还将延迟减半。",
+        );
+        expect(bgStudySentence.study?.hideTerm).toBe(true);
+        expect(
+          bgStudySentence.study?.sections.map((s: any) => s.label),
+        ).toEqual(["结构", "关键词"]);
 
         expect(exceptions).toEqual([]);
       } finally {

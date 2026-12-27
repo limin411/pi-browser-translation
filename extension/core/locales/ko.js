@@ -241,7 +241,7 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
     "번역문만 표시하여 가장 빠른 응답과 최소 토큰 사용을 유지합니다.",
   selectionModeStudyTitle: "학습 모드",
   selectionModeStudyDesc:
-    "단어·구문에 필요한 경우에만 발음, 품사, 구성, 쓰임, 연어, 예문을 보여 주며 쉬운 단어는 간결하게 표시합니다.",
+    "단어·구문·단문에 필요한 경우에만 발음, 구성, 문장 구조, 핵심 표현, 예문을 보여 주며 쉬운 표현은 간결하게 표시합니다.",
   savePrefsBtn: "환경설정 저장",
   prefsSaveFailed: (err) => `저장 실패: ${err}`,
   prefsSaved: "환경설정이 저장되었습니다",

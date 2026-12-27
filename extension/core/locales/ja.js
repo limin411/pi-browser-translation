@@ -245,7 +245,7 @@ export const JA_OPTIONS_MESSAGES = Object.freeze({
     "訳文のみを表示し、最速の応答と最小のトークン消費を保ちます。",
   selectionModeStudyTitle: "学習モード",
   selectionModeStudyDesc:
-    "単語や短い語句に必要な場合だけ発音・品詞・語構成・用法・連語・例文を補足します。簡単な語には無理に表示しません。",
+    "単語・語句・単文に必要な場合だけ発音・語構成・構文・重要表現・例文を補足します。簡単な語句や文には無理に表示しません。",
   savePrefsBtn: "設定を保存",
   prefsSaveFailed: (err) => `保存失敗: ${err}`,
   prefsSaved: "翻訳設定を保存しました",

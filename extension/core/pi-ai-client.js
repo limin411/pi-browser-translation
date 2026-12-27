@@ -13,6 +13,7 @@ import {
   buildSystemPrompt,
   CUSTOM_PROVIDERS,
   CUSTOM_THINKING_MODES,
+  classifyStudyKind,
   createIncrementalTranslationParser,
   DEFAULT_TIMEOUT_MS,
   formatSegmentsUserMessage,
@@ -559,6 +560,7 @@ export function createPiAiTranslator(options = {}) {
     aiConfig,
     targetLang,
     text,
+    kind,
     timeoutMs = defaultTimeoutMs,
     locale = DEFAULT_UI_LOCALE,
     signal: externalSignal,
@@ -574,8 +576,10 @@ export function createPiAiTranslator(options = {}) {
       };
     }
     const { model, lowestThinking } = prepared;
+    const studyKind =
+      kind === "sentence" || kind === "word" ? kind : classifyStudyKind(text);
     const context = {
-      systemPrompt: buildStudySystemPrompt(targetLang),
+      systemPrompt: buildStudySystemPrompt(targetLang, studyKind),
       messages: [
         {
           role: "user",

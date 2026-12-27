@@ -244,7 +244,7 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
     "Shows only the translation for the fastest response and lowest token usage.",
   selectionModeStudyTitle: "Study Mode",
   selectionModeStudyDesc:
-    "Adds helpful phonetic, part-of-speech, word-part, usage, collocation, and example notes for words and phrases; simple words stay minimal.",
+    "Adds phonetic, word-part, usage, example, or sentence structure and key-term notes only when helpful; simple words and sentences stay minimal.",
   savePrefsBtn: "Save Preferences",
   prefsSaveFailed: (err) => `Save failed: ${err}`,
   prefsSaved: "Preferences saved",
