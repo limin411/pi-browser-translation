@@ -273,9 +273,12 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
   saveTtsBtn: "पाठ वाचन सहेजें",
   ttsSaveFailed: (err) => `सहेजने में विफल: ${err}`,
   ttsSaved: "पाठ वाचन सेटिंग्स सहेजी गईं",
-  shortcutsCardTitle: "चयन शॉर्टकट",
+  shortcutsCardTitle: "कीबोर्ड शॉर्टकट",
   shortcutsCardDesc:
-    "ब्राउज़र के उप-मेनू के बिना सीधे कीबोर्ड से चयन अनुवाद और पाठ वाचन चलाएँ।",
+    "पूरे पृष्ठ का अनुवाद/मूल टॉगल करें या कीबोर्ड से सीधे चयन अनुवाद और पाठ वाचन चलाएँ।",
+  shortcutTogglePageLabel: "पूरा पृष्ठ अनुवाद / मूल",
+  shortcutTogglePageDesc:
+    "बिना पाठ चुने किसी भी इनपुट के बाहर दबाएँ और पूरे पृष्ठ का अनुवाद करें या 0ms में मूल पाठ वापस लाएँ।",
   shortcutTranslateLabel: "चयनित पाठ का अनुवाद",
   shortcutTranslateDesc: "पाठ चुनने के बाद अनुवाद या अध्ययन पॉपअप खोलने के लिए दबाएँ।",
   shortcutSpeakLabel: "चयनित पाठ सुनें",
@@ -288,7 +291,7 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
     "बॉक्स पर क्लिक कर Ctrl / Alt / Option / Cmd के साथ संयोजन (या F1–F12) दबाएँ। रद्द करने के लिए Esc और हटाने के लिए Backspace दबाएँ। इनपुट बॉक्स में टाइप करते समय यह निष्क्रिय रहता है।",
   shortcutsInvalidKey:
     "कृपया Ctrl / Alt / Cmd वाला संयोजन या F1–F12 कुंजी उपयोग करें।",
-  shortcutsConflict: "अनुवाद और पाठ वाचन के शॉर्टकट समान नहीं हो सकते।",
+  shortcutsConflict: "अलग-अलग क्रियाओं के लिए एक ही शॉर्टकट सेट नहीं किया जा सकता।",
   shortcutsReserved:
     "यह कुंजी संयोजन ब्राउज़र या OS के लिए आरक्षित है। कोई अन्य संयोजन चुनें (जैसे Alt / Option + अक्षर)।",
   resetShortcutsBtn: "डिफ़ॉल्ट करें",
@@ -332,7 +335,7 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
 
   guideCardTitle: "संदर्भ मेनू उपयोग",
   guideCardDesc:
-    "पृष्ठ पर राइट-क्लिक से “अनुवाद / मूल” दिखता है। चयनित पाठ के लिए संदर्भ मेनू या अपने शॉर्टकट उपयोग करें।",
+    "“अनुवाद / मूल” के लिए राइट-क्लिक या शॉर्टकट उपयोग करें; चयनित पाठ के लिए संदर्भ मेनू या अपने शॉर्टकट उपयोग करें।",
   guideStep1Prefix: "किसी भी वेबपेज पर राइट-क्लिक करें और चुनें ",
   guideMenuItem: "अनुवाद / मूल",
   guideStep1Suffix: "।",

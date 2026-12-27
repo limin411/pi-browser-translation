@@ -424,6 +424,26 @@ export function collectOptionsDom(doc) {
       el.textContent = "保存朗读设置";
     },
   );
+  const shortcutPageInput = ensureElement(
+    doc,
+    "shortcut-page-input",
+    "input",
+    shortcutsSection,
+    (el) => {
+      el.setAttribute("type", "text");
+      el.setAttribute("readonly", "");
+    },
+  );
+  const shortcutPageClearBtn = ensureElement(
+    doc,
+    "shortcut-page-clear-btn",
+    "button",
+    shortcutsSection,
+    (el) => {
+      el.setAttribute("type", "button");
+      el.textContent = "清空";
+    },
+  );
   const shortcutTranslateInput = ensureElement(
     doc,
     "shortcut-translate-input",
@@ -576,6 +596,8 @@ export function collectOptionsDom(doc) {
     ttsStatus,
     saveTtsBtn,
     shortcutsSection,
+    shortcutPageInput,
+    shortcutPageClearBtn,
     shortcutTranslateInput,
     shortcutTranslateClearBtn,
     shortcutSpeakInput,

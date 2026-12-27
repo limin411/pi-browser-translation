@@ -276,9 +276,12 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
   saveTtsBtn: "Save Read Aloud Settings",
   ttsSaveFailed: (err) => `Save failed: ${err}`,
   ttsSaved: "Read Aloud settings saved",
-  shortcutsCardTitle: "Selection Shortcuts",
+  shortcutsCardTitle: "Keyboard Shortcuts",
   shortcutsCardDesc:
-    "Trigger selection translation and read aloud directly with custom keys, bypassing Chrome's nested context submenu.",
+    "Toggle whole-page translation or trigger selection translation and read aloud directly with custom keys.",
+  shortcutTogglePageLabel: "Page Translate / Original",
+  shortcutTogglePageDesc:
+    "Press anywhere outside inputs (no selection needed) to translate the whole page or restore the original in 0ms.",
   shortcutTranslateLabel: "Translate Selection",
   shortcutTranslateDesc:
     "Press after selecting text to open the translation or study popup.",
@@ -292,8 +295,7 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
     "Click a box and press a key combination with Ctrl / Alt / Option / Cmd (or F1–F12). Press Esc to cancel or Backspace to clear. Ignored while typing in inputs or editors.",
   shortcutsInvalidKey:
     "Use a combination with Ctrl / Alt / Cmd, or an F1–F12 function key.",
-  shortcutsConflict:
-    "Translate Selection and Read Aloud shortcuts cannot be identical.",
+  shortcutsConflict: "Shortcuts for different actions cannot be identical.",
   shortcutsReserved:
     "This key combination is reserved by the browser or OS. Choose another combo (e.g. Alt / Option + letter).",
   resetShortcutsBtn: "Reset Defaults",
@@ -337,7 +339,7 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
 
   guideCardTitle: "Context Menu Usage",
   guideCardDesc:
-    "Blank/link right-click shows “Translate / Original”. For selected text, use either the context menu or your custom shortcuts.",
+    "Use blank/link right-click or a shortcut for “Translate / Original”; for selected text, use the context menu or custom shortcuts.",
   guideStep1Prefix: "Right-click any webpage and select ",
   guideMenuItem: "Translate / Original",
   guideStep1Suffix: ".",

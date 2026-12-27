@@ -720,7 +720,7 @@
         </div>
       </section>
 
-      <!-- Section 4: Selection Shortcuts -->
+      <!-- Section 4: Keyboard Shortcuts -->
       <section
         id="shortcuts-section"
         class="view-section"
@@ -733,12 +733,43 @@
         <div class="surface-card">
           <div class="card-header">
             <div class="card-header-copy">
-              <h2 class="card-title" data-i18n="shortcutsCardTitle">划词快捷键</h2>
-              <p class="card-desc" data-i18n="shortcutsCardDesc">在页内直接按键触发划词翻译与划词朗读，避开浏览器右键二级菜单</p>
+              <h2 class="card-title" data-i18n="shortcutsCardTitle">快捷键</h2>
+              <p class="card-desc" data-i18n="shortcutsCardDesc">在页内直接按键切换全页面翻译/原文，或触发划词翻译与划词朗读</p>
             </div>
           </div>
 
           <div class="card-body">
+            <div class="shortcut-row">
+              <div class="shortcut-copy">
+                <label
+                  class="field-label"
+                  for="shortcut-page-input"
+                  data-i18n="shortcutTogglePageLabel"
+                >全页面 翻译/原文</label>
+                <p class="field-help" data-i18n="shortcutTogglePageDesc">无需选中文本，在网页任意非输入区按下快捷键即可切换整页翻译或 0ms 还原原文。</p>
+              </div>
+              <div class="shortcut-control">
+                <input
+                  id="shortcut-page-input"
+                  type="text"
+                  class="control mono shortcut-input"
+                  readonly
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+                <button
+                  id="shortcut-page-clear-btn"
+                  type="button"
+                  class="btn btn-ghost shortcut-clear-btn"
+                  data-i18n="shortcutClearBtn"
+                >
+                  清空
+                </button>
+              </div>
+            </div>
+
+            <div class="card-divider"></div>
+
             <div class="shortcut-row">
               <div class="shortcut-copy">
                 <label
@@ -923,7 +954,7 @@
           <div class="card-header">
             <div class="card-header-copy">
               <h2 class="card-title" data-i18n="guideCardTitle">右键菜单操作</h2>
-              <p class="card-desc" data-i18n="guideCardDesc">零全局快捷键占用，右键菜单仅保留「翻译/原文」一键切换</p>
+              <p class="card-desc" data-i18n="guideCardDesc">空白处右键或快捷键可切换「翻译/原文」；划词后可使用右键菜单或自定义快捷键触发「划词翻译」与「划词朗读」</p>
             </div>
           </div>
 

@@ -94,6 +94,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       ttsVoice: "",
       targetLang: "Simplified Chinese",
       selectionMode: "fast",
+      shortcutTogglePage: "Alt+KeyP",
       shortcutTranslateSelection: "Alt+KeyT",
       shortcutSpeakSelection: "Alt+KeyS",
     });
@@ -120,6 +121,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       ttsVoice: "",
       targetLang: "Simplified Chinese",
       selectionMode: "fast",
+      shortcutTogglePage: "Alt+KeyP",
       shortcutTranslateSelection: "Alt+KeyT",
       shortcutSpeakSelection: "Alt+KeyS",
     });
@@ -893,6 +895,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     expect(Object.keys(mock.calls.storageGet[0])).toEqual([
       "targetLang",
       "selectionMode",
+      "shortcutTogglePage",
       "shortcutTranslateSelection",
       "shortcutSpeakSelection",
     ]);
@@ -2554,7 +2557,13 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     ]) {
       expect(isReservedBrowserShortcut(combo, { isMac: true })).toBe(true);
     }
-    for (const combo of ["Alt+KeyT", "Alt+KeyS", "Ctrl+Shift+KeyK", "F9"]) {
+    for (const combo of [
+      "Alt+KeyP",
+      "Alt+KeyT",
+      "Alt+KeyS",
+      "Ctrl+Shift+KeyK",
+      "F9",
+    ]) {
       expect(isReservedBrowserShortcut(combo, { isMac: true })).toBe(false);
     }
     for (const combo of [
@@ -2567,18 +2576,81 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     ]) {
       expect(isReservedBrowserShortcut(combo, { isMac: false })).toBe(true);
     }
-    for (const combo of ["Alt+KeyT", "Alt+KeyS", "Ctrl+Shift+KeyL"]) {
+    for (const combo of [
+      "Alt+KeyP",
+      "Alt+KeyT",
+      "Alt+KeyS",
+      "Ctrl+Shift+KeyL",
+    ]) {
       expect(isReservedBrowserShortcut(combo, { isMac: false })).toBe(false);
     }
     expect(
       validateShortcutsConfig(
         {
+          shortcutTogglePage: "Alt+KeyP",
           shortcutTranslateSelection: "Meta+KeyC",
           shortcutSpeakSelection: "Alt+KeyS",
         },
         { isMac: true },
       ),
     ).toMatchObject({ ok: false, code: "INVALID_CONFIG", reason: "reserved" });
+    expect(
+      validateShortcutsConfig(
+        {
+          shortcutTogglePage: "Meta+KeyT",
+          shortcutTranslateSelection: "Alt+KeyT",
+          shortcutSpeakSelection: "Alt+KeyS",
+        },
+        { isMac: true },
+      ),
+    ).toMatchObject({ ok: false, code: "INVALID_CONFIG", reason: "reserved" });
+    expect(
+      validateShortcutsConfig(
+        {
+          shortcutTogglePage: "KeyP",
+          shortcutTranslateSelection: "Alt+KeyT",
+          shortcutSpeakSelection: "Alt+KeyS",
+        },
+        { isMac: true },
+      ),
+    ).toMatchObject({ ok: false, code: "INVALID_CONFIG", reason: "invalid" });
+    expect(
+      validateShortcutsConfig(
+        {
+          shortcutTogglePage: "Alt+KeyT",
+          shortcutTranslateSelection: "Alt+KeyT",
+          shortcutSpeakSelection: "Alt+KeyS",
+        },
+        { isMac: false },
+      ),
+    ).toMatchObject({ ok: false, code: "INVALID_CONFIG", reason: "conflict" });
+    expect(
+      validateShortcutsConfig(
+        {
+          shortcutTogglePage: "Alt+KeyS",
+          shortcutTranslateSelection: "Alt+KeyT",
+          shortcutSpeakSelection: "Alt+KeyS",
+        },
+        { isMac: false },
+      ),
+    ).toMatchObject({ ok: false, code: "INVALID_CONFIG", reason: "conflict" });
+    expect(
+      validateShortcutsConfig(
+        {
+          shortcutTogglePage: "",
+          shortcutTranslateSelection: "Alt+KeyT",
+          shortcutSpeakSelection: "",
+        },
+        { isMac: false },
+      ),
+    ).toEqual({
+      ok: true,
+      shortcuts: {
+        shortcutTogglePage: "",
+        shortcutTranslateSelection: "Alt+KeyT",
+        shortcutSpeakSelection: "",
+      },
+    });
     expect(
       validateShortcutsConfig(
         {
@@ -2590,6 +2662,10 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     ).toMatchObject({ ok: false, code: "INVALID_CONFIG", reason: "reserved" });
 
     const doc = createDomStub() as any;
+    const pagePara = makeTextElement(
+      doc,
+      "This English paragraph should be translated by the page toggle shortcut.",
+    );
     const listeners = new Map<string, Set<(e: any) => void>>();
     doc.addEventListener = (t: string, fn: (e: any) => void) => {
       if (!listeners.has(t)) listeners.set(t, new Set());
@@ -2647,7 +2723,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     const ctrl = initContentApp(mock.adapter, doc);
     await ctrl.ready;
 
-    // Empty selection does nothing and must not preventDefault.
+    // Empty selection does nothing for selection shortcuts and must not preventDefault.
     let prevented = false;
     doc.dispatchEvent({
       type: "keydown",
@@ -2661,9 +2737,102 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     expect(prevented).toBe(false);
     expect(sent.length).toBe(0);
 
+    // Editable targets and repeat events are ignored for page toggle shortcut too.
+    const inp = doc.createElement("input");
+    doc.dispatchEvent({
+      type: "keydown",
+      code: "KeyP",
+      key: "π",
+      altKey: true,
+      target: inp,
+      preventDefault: () => {
+        prevented = true;
+      },
+    });
+    expect(prevented).toBe(false);
+    expect(ctrl.isEnabled()).toBe(false);
+
+    doc.dispatchEvent({
+      type: "keydown",
+      code: "KeyP",
+      key: "π",
+      altKey: true,
+      repeat: true,
+      preventDefault: () => {
+        prevented = true;
+      },
+    });
+    expect(prevented).toBe(false);
+    expect(ctrl.isEnabled()).toBe(false);
+
+    // Default Alt+KeyP toggles full-page translation ON even with EMPTY selection.
+    doc.dispatchEvent({
+      type: "keydown",
+      code: "KeyP",
+      key: "π",
+      altKey: true,
+      preventDefault: () => {
+        prevented = true;
+      },
+    });
+    expect(prevented).toBe(true);
+    expect(ctrl.isEnabled()).toBe(true);
+    await waitFor(
+      () =>
+        pagePara.getAttribute("data-pi-trans-state") === "done" &&
+        sent.some((m) => m.type === MESSAGE_TYPES.TRANSLATE_BATCH),
+    );
+
+    // Second Alt+KeyP toggles OFF and hides translations cleanly.
+    prevented = false;
+    doc.dispatchEvent({
+      type: "keydown",
+      code: "KeyP",
+      key: "π",
+      altKey: true,
+      preventDefault: () => {
+        prevented = true;
+      },
+    });
+    expect(prevented).toBe(true);
+    expect(ctrl.isEnabled()).toBe(false);
+    expect(doc.documentElement.classList.contains("pi-trans-hidden")).toBe(
+      true,
+    );
+
+    // Live rebinding of shortcutTogglePage via storage works, and "" disables it.
+    await mock.adapter.storage.set({ shortcutTogglePage: "Ctrl+Shift+KeyM" });
+    doc.dispatchEvent({
+      type: "keydown",
+      code: "KeyP",
+      key: "π",
+      altKey: true,
+    });
+    expect(ctrl.isEnabled()).toBe(false);
+    doc.dispatchEvent({
+      type: "keydown",
+      code: "KeyM",
+      key: "M",
+      ctrlKey: true,
+      shiftKey: true,
+    });
+    expect(ctrl.isEnabled()).toBe(true);
+    await mock.adapter.storage.set({ shortcutTogglePage: "" });
+    doc.dispatchEvent({
+      type: "keydown",
+      code: "KeyM",
+      key: "M",
+      ctrlKey: true,
+      shiftKey: true,
+    });
+    expect(ctrl.isEnabled()).toBe(true);
+    ctrl.toggle();
+    expect(ctrl.isEnabled()).toBe(false);
+    sent.length = 0;
+
     // Editable targets are ignored even with selected text.
     selected = "hello";
-    const inp = doc.createElement("input");
+    prevented = false;
     doc.dispatchEvent({
       type: "keydown",
       code: "KeyT",

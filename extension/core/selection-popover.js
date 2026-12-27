@@ -15,7 +15,7 @@ const CLOSE_Q_RE = /["'”’)\]]/;
 
 const cleanupByDoc = new WeakMap();
 const speechCleanupByDoc = new WeakMap();
-const removeEl = (n) =>
+export const removeEl = (n) =>
   n?.remove ? n.remove() : n?.parentNode?.removeChild?.(n);
 export const makeEl = (doc, tag, cls, txt) => {
   const n = doc.createElement(tag);

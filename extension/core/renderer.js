@@ -13,6 +13,7 @@ import {
   appendErrActs,
   makeEl,
   removeByClass,
+  removeEl,
   SELECTION_POPOVER_STYLES,
 } from "./selection-popover.js";
 
@@ -28,22 +29,23 @@ const CJK_NODE_STYLES = ".pi-trans-node{letter-spacing:normal}";
 const ACTIVE_HIDE_ORIG_STYLES = `[data-pi-trans-has-node="1"]>:not(.pi-trans-node),[data-pi-trans-orig="1"]{display:none!important}`;
 const SHADOW_HIDDEN_STYLES = ".pi-trans-node{display:none!important}";
 const STYLES = `${BASE_NODE_STYLES}html[data-pi-target-script="cjk"] ${CJK_NODE_STYLES}html:not(.pi-trans-hidden) [data-pi-trans-has-node="1"]>:not(.pi-trans-node),html:not(.pi-trans-hidden) [data-pi-trans-orig="1"]{display:none!important}.pi-trans-hidden .pi-trans-node{display:none!important}.pi-trans-error-banner{position:fixed;top:16px;right:16px;z-index:2147483647;max-width:360px;padding:12px 14px;border-radius:8px;border:1px solid #b91c1c59;background:#fef2f2;color:#7f1d1d;box-shadow:0 8px 24px #0f172a33;font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;& .pi-trans-error-title{margin:0 0 4px;font-size:13px;font-weight:700}& .pi-trans-error-message{margin:0 0 8px;word-break:break-word}& .pi-trans-error-code{display:inline-block;margin-bottom:8px;padding:1px 6px;border-radius:4px;background:#b91c1c1f;font:11px ui-monospace,SFMono-Regular,Menlo,monospace}& .pi-trans-error-actions{display:flex;gap:8px}& button{padding:4px 10px;border-radius:5px;border:1px solid #b91c1c59;background:#fff;color:#7f1d1d;font:inherit;cursor:pointer}}${SELECTION_POPOVER_STYLES}`;
-void STYLES;
+
+const toArr = (v) => Array.from(v ?? []);
+const findStyle = (root, id) =>
+  root.getElementById?.(id) ?? root.querySelector?.(`#${id}`) ?? null;
+function upsertStyle(doc, root, id, css, overwrite = true) {
+  let st = findStyle(root, id);
+  if (!st && typeof doc.createElement === "function") {
+    st = doc.createElement("style");
+    st.setAttribute("id", id);
+    st.textContent = css;
+    (root.head || root.documentElement || root).appendChild?.(st);
+  } else if (st && overwrite) st.textContent = css;
+  return st;
+}
 
 export function injectStyles(doc) {
-  if (!doc) return null;
-  const existing =
-    typeof doc.getElementById === "function"
-      ? doc.getElementById(STYLE_ELEMENT_ID)
-      : doc.querySelector?.(`#${STYLE_ELEMENT_ID}`);
-  if (existing) return existing;
-
-  const style = doc.createElement("style");
-  style.setAttribute("id", STYLE_ELEMENT_ID);
-  style.textContent = STYLES;
-  const parent = doc.head || doc.documentElement;
-  if (parent) parent.appendChild(style);
-  return style;
+  return doc ? upsertStyle(doc, doc, STYLE_ELEMENT_ID, STYLES, false) : null;
 }
 
 const shadowDocs = new WeakMap();
@@ -66,7 +68,7 @@ function stashText(host) {
   if (!host?.childNodes || typeof host.childNodes.length !== "number") return;
   const bound = boundByHost.get(host);
   let list = stashByHost.get(host);
-  for (const n of Array.from(host.childNodes)) {
+  for (const n of toArr(host.childNodes)) {
     if (bound && n === bound) break;
     const val = n?.nodeType === 3 ? n.nodeValue : "";
     if (typeof val !== "string" || !val) continue;
@@ -114,9 +116,6 @@ const addHost = (doc, host) => {
   if (isActive(doc)) stashText(host);
 };
 
-const findStyle = (root, id) =>
-  root.getElementById?.(id) ?? root.querySelector?.(`#${id}`) ?? null;
-
 function shadowCss(doc) {
   const root = doc?.documentElement;
   if (root?.classList?.contains?.(HIDDEN_CLASS)) return SHADOW_HIDDEN_STYLES;
@@ -130,18 +129,12 @@ export function syncShadowStyles(doc) {
   const set = shadowDocs.get(doc);
   if (!set?.size) return;
   const css = shadowCss(doc);
-  for (const sr of Array.from(set)) {
+  for (const sr of toArr(set)) {
     if (sr.host?.isConnected === false) {
       set.delete(sr);
       continue;
     }
-    let st = findStyle(sr, SHADOW_STATE_STYLE_ID);
-    if (!st && typeof doc.createElement === "function") {
-      st = doc.createElement("style");
-      st.setAttribute("id", SHADOW_STATE_STYLE_ID);
-      sr.appendChild?.(st);
-    }
-    if (st) st.textContent = css;
+    upsertStyle(doc, sr, SHADOW_STATE_STYLE_ID, css);
   }
 }
 
@@ -151,7 +144,7 @@ export function syncDisplayState(doc) {
   const hosts = replaceDocs.get(doc);
   if (!hosts?.size) return;
   const on = isActive(doc);
-  for (const h of Array.from(hosts)) {
+  for (const h of toArr(hosts)) {
     if (h.isConnected === false) {
       hosts.delete(h);
       restoreHostDirectText(h);
@@ -180,21 +173,12 @@ export function registerShadowRoot(doc, shadowRoot) {
     shadowDocs.set(doc, set);
   }
   set.add(shadowRoot);
-  if (
-    !findStyle(shadowRoot, STYLE_ELEMENT_ID) &&
-    typeof doc.createElement === "function"
-  ) {
-    const style = doc.createElement("style");
-    style.setAttribute("id", STYLE_ELEMENT_ID);
-    style.textContent = BASE_NODE_STYLES;
-    shadowRoot.appendChild?.(style);
-  }
+  upsertStyle(doc, shadowRoot, STYLE_ELEMENT_ID, BASE_NODE_STYLES, false);
   syncShadowStyles(doc);
 }
 
 const stripNodes = (el) => {
-  for (const c of Array.from(el?.children ?? []))
-    if (isTransNode(c)) removeNode(c);
+  for (const c of toArr(el?.children)) if (isTransNode(c)) removeEl(c);
 };
 const clearAttrs = (el) => {
   stripNodes(el);
@@ -202,7 +186,7 @@ const clearAttrs = (el) => {
   el.style?.removeProperty?.("--pi-orig-lh");
 };
 const clearOrig = (el) => {
-  for (const c of Array.from(el?.children ?? []))
+  for (const c of toArr(el?.children))
     c?.removeAttribute?.("data-pi-trans-orig");
 };
 
@@ -219,9 +203,6 @@ export function clearElementTranslation(element) {
   element.removeAttribute?.("data-pi-trans-state");
   element.removeAttribute?.("data-pi-trans-src");
 }
-
-const removeNode = (n) =>
-  n?.remove ? n.remove() : n?.parentNode?.removeChild?.(n);
 
 const readStyle = (fn, view, el) => {
   try {
@@ -249,12 +230,12 @@ function findWrap(el, getCS, view) {
   for (let d = 0; d < 4; d += 1) {
     if (
       !cur?.childNodes?.length ||
-      Array.from(cur.childNodes).some(
+      toArr(cur.childNodes).some(
         (n) => n?.nodeType === 3 && String(n.nodeValue ?? "").trim(),
       )
     )
       break;
-    const kids = Array.from(cur.children ?? []).filter((c) => !isTransNode(c));
+    const kids = toArr(cur.children).filter((c) => !isTransNode(c));
     const cand = kids.length === 1 ? kids[0] : null;
     if (
       !cand ||
@@ -339,7 +320,7 @@ function fillSpan(doc, span, tr, slots) {
     used.size &&
     slots.every((s, i) => !s?.emitted || s.kind === "i" || used.has(i))
   ) {
-    for (const c of Array.from(root.childNodes ?? [])) span.appendChild(c);
+    for (const c of toArr(root.childNodes)) span.appendChild(c);
   } else span.textContent = stripTags(tr);
 }
 
@@ -413,7 +394,7 @@ export function renderTranslation(
   if (bound && typeof element.insertBefore === "function") {
     hostByEl.delete(element);
     clearOrig(element);
-    for (const c of Array.from(element.childNodes ?? [])) {
+    for (const c of toArr(element.childNodes)) {
       if (c === bound) break;
       if (c?.nodeType === 1 && !isTransNode(c))
         c.setAttribute?.("data-pi-trans-orig", "1");

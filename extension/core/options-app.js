@@ -40,6 +40,7 @@ import {
   CUSTOM_THINKING_MODES,
   DEFAULT_CONFIG,
   DEFAULT_SHORTCUT_SPEAK_SELECTION,
+  DEFAULT_SHORTCUT_TOGGLE_PAGE,
   DEFAULT_SHORTCUT_TRANSLATE_SELECTION,
   eventToShortcut,
   FETCHED_MODELS_STORAGE_KEY,
@@ -100,6 +101,7 @@ export function initOptionsApp(adapter, rootDocument) {
     lastTtsTestResult: null,
     lastTtsStatus: null,
     shortcutDraft: {
+      shortcutTogglePage: initialConfig.shortcutTogglePage,
       shortcutTranslateSelection: initialConfig.shortcutTranslateSelection,
       shortcutSpeakSelection: initialConfig.shortcutSpeakSelection,
     },
@@ -668,6 +670,7 @@ export function initOptionsApp(adapter, rootDocument) {
     const dict = t();
     const isMac = isMacPlatform();
     const pairs = [
+      ["shortcutTogglePage", dom.shortcutPageInput],
       ["shortcutTranslateSelection", dom.shortcutTranslateInput],
       ["shortcutSpeakSelection", dom.shortcutSpeakInput],
     ];
@@ -687,6 +690,7 @@ export function initOptionsApp(adapter, rootDocument) {
 
   function populateShortcuts() {
     state.shortcutDraft = {
+      shortcutTogglePage: state.config.shortcutTogglePage,
       shortcutTranslateSelection: state.config.shortcutTranslateSelection,
       shortcutSpeakSelection: state.config.shortcutSpeakSelection,
     };
@@ -697,6 +701,7 @@ export function initOptionsApp(adapter, rootDocument) {
 
   function readShortcutsDraft() {
     return {
+      shortcutTogglePage: state.shortcutDraft.shortcutTogglePage,
       shortcutTranslateSelection:
         state.shortcutDraft.shortcutTranslateSelection,
       shortcutSpeakSelection: state.shortcutDraft.shortcutSpeakSelection,
@@ -962,6 +967,7 @@ export function initOptionsApp(adapter, rootDocument) {
   });
   dom.resetShortcutsBtn?.addEventListener("click", () => {
     state.shortcutDraft = {
+      shortcutTogglePage: DEFAULT_SHORTCUT_TOGGLE_PAGE,
       shortcutTranslateSelection: DEFAULT_SHORTCUT_TRANSLATE_SELECTION,
       shortcutSpeakSelection: DEFAULT_SHORTCUT_SPEAK_SELECTION,
     };
@@ -1049,6 +1055,11 @@ export function initOptionsApp(adapter, rootDocument) {
       renderFeedbackStates();
     });
   };
+  bindShortcutRecorder(
+    "shortcutTogglePage",
+    dom.shortcutPageInput,
+    dom.shortcutPageClearBtn,
+  );
   bindShortcutRecorder(
     "shortcutTranslateSelection",
     dom.shortcutTranslateInput,
@@ -1163,6 +1174,7 @@ export function initOptionsApp(adapter, rootDocument) {
             }
           }
           for (const key of [
+            "shortcutTogglePage",
             "shortcutTranslateSelection",
             "shortcutSpeakSelection",
           ]) {

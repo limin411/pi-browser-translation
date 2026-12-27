@@ -282,9 +282,12 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
   saveTtsBtn: "Enregistrer la lecture",
   ttsSaveFailed: (err) => `Échec de l’enregistrement : ${err}`,
   ttsSaved: "Paramètres de lecture enregistrés",
-  shortcutsCardTitle: "Raccourcis de sélection",
+  shortcutsCardTitle: "Raccourcis clavier",
   shortcutsCardDesc:
-    "Déclenchez la traduction et la lecture audio directement au clavier, sans passer par le sous-menu contextuel.",
+    "Basculez la traduction de la page entière ou déclenchez la traduction et la lecture de la sélection au clavier.",
+  shortcutTogglePageLabel: "Page entière : Traduire / Original",
+  shortcutTogglePageDesc:
+    "Sans sélection de texte, appuyez hors d’un champ de saisie pour traduire toute la page ou restaurer l’original en 0ms.",
   shortcutTranslateLabel: "Traduire la sélection",
   shortcutTranslateDesc:
     "Appuyez après avoir sélectionné du texte pour ouvrir la fenêtre de traduction ou d’étude.",
@@ -299,7 +302,7 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
   shortcutsInvalidKey:
     "Utilisez une combinaison avec Ctrl / Alt / Cmd ou une touche F1–F12.",
   shortcutsConflict:
-    "Les raccourcis de traduction et de lecture ne peuvent pas être identiques.",
+    "Deux actions différentes ne peuvent pas partager le même raccourci.",
   shortcutsReserved:
     "Ce raccourci est réservé par le navigateur ou le système. Choisissez une autre combinaison (ex. Alt / Option + lettre).",
   resetShortcutsBtn: "Réinitialiser",
@@ -344,7 +347,7 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
 
   guideCardTitle: "Menu contextuel",
   guideCardDesc:
-    "Clic droit sur la page : « Traduire / Original ». Pour une sélection, utilisez le menu contextuel ou vos raccourcis personnalisés.",
+    "Utilisez le clic droit ou un raccourci pour « Traduire / Original », et le menu contextuel ou vos raccourcis pour une sélection.",
   guideStep1Prefix:
     "Faites un clic droit sur n’importe quelle page et sélectionnez ",
   guideMenuItem: "Traduire / Original",

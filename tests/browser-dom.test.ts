@@ -1740,8 +1740,8 @@ describe.skipIf(skipBrowserTest)(
         expect(ctxTtsState.emptyBarRole).toBe("alert");
         expect(ctxTtsState.xssUndefined).toBe(true);
 
-        // Verify in-page keyboard shortcuts trigger TRANSLATE_SELECTION and rebound SPEAK_SELECTION,
-        // and are ignored inside focused <input> elements.
+        // Verify in-page keyboard shortcuts toggle full-page translation (even with empty selection),
+        // trigger TRANSLATE_SELECTION and rebound SPEAK_SELECTION, and are ignored inside focused <input> elements.
         const shortcutState = await evaluate(
           client,
           `(async () => {
@@ -1752,12 +1752,26 @@ describe.skipIf(skipBrowserTest)(
             range.setStart(tn, start);
             range.setEnd(tn, start + 7);
             const sel = window.getSelection();
-            sel.removeAllRanges();
-            sel.addRange(range);
             const inp = document.createElement("input");
             inp.id = "shortcut-ignore-input";
             document.body.appendChild(inp);
             try {
+              // Empty selection: Alt+KeyP toggles full-page translation ON then OFF.
+              sel.removeAllRanges();
+              const hiddenBeforePageKey = document.documentElement.classList.contains("pi-trans-hidden");
+              document.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyP", key: "π", altKey: true, bubbles: true, cancelable: true }));
+              await new Promise((r) => setTimeout(r, 40));
+              const hiddenAfterPageOn = document.documentElement.classList.contains("pi-trans-hidden");
+              document.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyP", key: "π", altKey: true, bubbles: true, cancelable: true }));
+              await new Promise((r) => setTimeout(r, 40));
+              const hiddenAfterPageOff = document.documentElement.classList.contains("pi-trans-hidden");
+              // Inside <input>, Alt+KeyP must NOT toggle page state.
+              inp.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyP", key: "π", altKey: true, bubbles: true, cancelable: true }));
+              await new Promise((r) => setTimeout(r, 40));
+              const pageBlockedInInput = document.documentElement.classList.contains("pi-trans-hidden") === hiddenAfterPageOff;
+
+              sel.removeAllRanges();
+              sel.addRange(range);
               // Default Alt+KeyT opens selection popover.
               document.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyT", key: "†", altKey: true, bubbles: true, cancelable: true }));
               let deadline = Date.now() + 4000;
@@ -1784,7 +1798,7 @@ describe.skipIf(skipBrowserTest)(
               inp.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyT", key: "†", altKey: true, bubbles: true, cancelable: true }));
               await new Promise((r) => setTimeout(r, 40));
               const blockedInInput = document.querySelector(".pi-trans-selection-popover") === null;
-              return { transOpened, speakOpened, blockedInInput };
+              return { hiddenBeforePageKey, hiddenAfterPageOn, hiddenAfterPageOff, pageBlockedInInput, transOpened, speakOpened, blockedInInput };
             } finally {
               sel.removeAllRanges();
               inp.remove();
@@ -1792,6 +1806,10 @@ describe.skipIf(skipBrowserTest)(
           })()`,
         );
         expect(shortcutState).toEqual({
+          hiddenBeforePageKey: true,
+          hiddenAfterPageOn: false,
+          hiddenAfterPageOff: true,
+          pageBlockedInInput: true,
           transOpened: true,
           speakOpened: true,
           blockedInInput: true,
@@ -2032,9 +2050,15 @@ describe.skipIf(skipBrowserTest)(
               ttsToggle.dispatchEvent(new Event("change", { bubbles: true }));
               const ttsHiddenAgain = Boolean(ttsPanel?.hidden);
               document.querySelector('[data-nav-target="shortcuts"]').click();
+              const pageInput = document.getElementById("shortcut-page-input");
               const transInput = document.getElementById("shortcut-translate-input");
               const speakInput = document.getElementById("shortcut-speak-input");
+              const initialPageLabel = pageInput.value;
               const isMac = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || "");
+              // Record valid non-reserved combo for page toggle shortcut.
+              pageInput.click();
+              pageInput.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyM", key: "m", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+              const recordedPageLabel = pageInput.value;
               // Reserved browser shortcut (Cmd/Ctrl+C) is rejected without overwriting previous draft.
               transInput.click();
               transInput.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyC", key: "c", metaKey: isMac, ctrlKey: !isMac, bubbles: true, cancelable: true }));
@@ -2049,11 +2073,14 @@ describe.skipIf(skipBrowserTest)(
               speakInput.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyK", key: "k", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
               document.getElementById("save-shortcuts-btn").click();
               const conflictErr = document.getElementById("shortcuts-error").textContent;
-              // Clear speak, save valid shortcuts, then reset defaults
+              // Clear page & speak, save valid shortcuts, then reset defaults
+              document.getElementById("shortcut-page-clear-btn").click();
+              const clearedPageLabel = pageInput.value;
               document.getElementById("shortcut-speak-clear-btn").click();
               document.getElementById("save-shortcuts-btn").click();
               const savedAfterClear = speakInput.value;
               document.getElementById("reset-shortcuts-btn").click();
+              const resetPageLabel = pageInput.value;
               const resetTransLabel = transInput.value;
               document.querySelector('[data-nav-target="preferences"]').click();
               const hasTargetLangInput = Boolean(document.getElementById("target-lang-input"));
@@ -2065,7 +2092,7 @@ describe.skipIf(skipBrowserTest)(
               document.querySelector('#target-lang-picker [data-option-value="English"]').click();
               const langBeforeSave = document.documentElement.lang;
               document.getElementById("save-prefs-btn").click();
-              return { initialLang, initialTitle, hasDisplayModeRadios, selectionFastChecked, ttsInsidePrefs, ttsInitiallyHidden, ttsVisibleWhenChecked, ttsFilledKey, ttsFilledUrl, ttsHiddenAgain, reservedErr, keptAfterReserved, recordedLabel, conflictErr, savedAfterClear, resetTransLabel, hasTargetLangInput, hasTargetLangSearch, targetLangValues, langBeforeSave };
+              return { initialLang, initialTitle, hasDisplayModeRadios, selectionFastChecked, ttsInsidePrefs, ttsInitiallyHidden, ttsVisibleWhenChecked, ttsFilledKey, ttsFilledUrl, ttsHiddenAgain, initialPageLabel, recordedPageLabel, reservedErr, keptAfterReserved, recordedLabel, conflictErr, clearedPageLabel, savedAfterClear, resetPageLabel, resetTransLabel, hasTargetLangInput, hasTargetLangSearch, targetLangValues, langBeforeSave };
             })())`,
           ),
         );
@@ -2079,11 +2106,15 @@ describe.skipIf(skipBrowserTest)(
         expect(i18nState.ttsFilledKey).toBe("sk-test-minimax");
         expect(i18nState.ttsFilledUrl).toContain("http");
         expect(i18nState.ttsHiddenAgain).toBe(true);
+        expect(i18nState.initialPageLabel).toMatch(/^(Option|Alt) \+ P$/);
+        expect(i18nState.recordedPageLabel).toBe("Ctrl + Shift + M");
         expect(i18nState.reservedErr).toContain("保留");
         expect(i18nState.keptAfterReserved).toMatch(/^(Option|Alt) \+ T$/);
         expect(i18nState.recordedLabel).toBe("Ctrl + Shift + K");
         expect(i18nState.conflictErr).toContain("不能相同");
+        expect(i18nState.clearedPageLabel).toBe("未设置");
         expect(i18nState.savedAfterClear).toBe("未设置");
+        expect(i18nState.resetPageLabel).toMatch(/^(Option|Alt) \+ P$/);
         expect(i18nState.resetTransLabel).toMatch(/^(Option|Alt) \+ T$/);
         expect(i18nState.hasTargetLangInput).toBe(false);
         expect(i18nState.hasTargetLangSearch).toBe(false);

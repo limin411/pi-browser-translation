@@ -1551,6 +1551,7 @@ describe("background-app & options-app offline tests", () => {
   test("options-app manages #shortcuts tab key recording, validation, conflict check, persistence, and live storage sync", async () => {
     const optMock = createMockAdapter({
       targetLang: "Simplified Chinese",
+      shortcutTogglePage: "Alt+KeyP",
       shortcutTranslateSelection: "Alt+KeyT",
       shortcutSpeakSelection: "Alt+KeyS",
     });
@@ -1564,6 +1565,8 @@ describe("background-app & options-app offline tests", () => {
     expect(doc.getElementById("shortcuts-section")?.hidden).toBe(false);
     expect(doc.getElementById("tts-section")?.hidden).toBe(true);
 
+    const pageIn = doc.getElementById("shortcut-page-input") as any;
+    const pageClear = doc.getElementById("shortcut-page-clear-btn") as any;
     const transIn = doc.getElementById("shortcut-translate-input") as any;
     const speakIn = doc.getElementById("shortcut-speak-input") as any;
     const transClear = doc.getElementById(
@@ -1573,6 +1576,7 @@ describe("background-app & options-app offline tests", () => {
     const errEl = doc.getElementById("shortcuts-error") as any;
     const statusEl = doc.getElementById("shortcuts-status") as any;
 
+    expect(pageIn.value).toBe("Option + P");
     expect(transIn.value).toBe("Option + T");
     expect(speakIn.value).toBe("Option + S");
 
@@ -1618,6 +1622,43 @@ describe("background-app & options-app offline tests", () => {
     expect(transIn.classList.contains("is-recording")).toBe(false);
     expect(transIn.value).toBe("Option + Shift + K");
 
+    // 3-way conflict check blocks saving page shortcut identical to translate shortcut.
+    pageIn.dispatchEvent({ type: "focus" });
+    pageIn.dispatchEvent({
+      type: "keydown",
+      code: "KeyK",
+      key: "˚",
+      altKey: true,
+      shiftKey: true,
+    });
+    const pageConflictRes = await ctrl.saveShortcuts();
+    expect(pageConflictRes.ok).toBe(false);
+    expect(errEl.textContent).toContain("不能相同");
+    expect(statusEl.textContent).toContain("保存失败");
+
+    // Reserved browser shortcut (Cmd+C on Mac) is rejected on page shortcut too.
+    pageIn.dispatchEvent({ type: "focus" });
+    pageIn.dispatchEvent({
+      type: "keydown",
+      code: "KeyC",
+      key: "c",
+      metaKey: true,
+    });
+    expect(errEl.textContent).toContain("保留");
+    pageIn.dispatchEvent({ type: "keydown", code: "Escape", key: "Escape" });
+    expect(pageIn.value).toBe("Option + Shift + K");
+
+    // Record valid page shortcut and conflict-check speak vs translate.
+    pageIn.dispatchEvent({ type: "click" });
+    pageIn.dispatchEvent({
+      type: "keydown",
+      code: "KeyM",
+      key: "M",
+      ctrlKey: true,
+      shiftKey: true,
+    });
+    expect(pageIn.value).toBe("Ctrl + Shift + M");
+
     // Conflict check blocks saving identical shortcuts.
     speakIn.dispatchEvent({ type: "focus" });
     speakIn.dispatchEvent({
@@ -1632,7 +1673,7 @@ describe("background-app & options-app offline tests", () => {
     expect(errEl.textContent).toContain("不能相同");
     expect(statusEl.textContent).toContain("保存失败");
 
-    // Backspace clears speak shortcut cleanly, Clear button clears translate shortcut.
+    // Backspace clears speak shortcut cleanly, Clear button clears translate and page shortcuts.
     speakIn.dispatchEvent({ type: "focus" });
     speakIn.dispatchEvent({
       type: "keydown",
@@ -1644,23 +1685,29 @@ describe("background-app & options-app offline tests", () => {
 
     const okEmptySpeak = await ctrl.saveShortcuts();
     expect(okEmptySpeak.ok).toBe(true);
+    expect(optMock.store.shortcutTogglePage).toBe("Ctrl+Shift+KeyM");
     expect(optMock.store.shortcutTranslateSelection).toBe("Alt+Shift+KeyK");
     expect(optMock.store.shortcutSpeakSelection).toBe("");
     expect(statusEl.textContent).toBe("快捷键已保存");
 
+    pageClear.click();
+    expect(pageIn.value).toBe("未设置");
     transClear.click();
     expect(transIn.value).toBe("未设置");
 
     resetBtn.click();
+    expect(pageIn.value).toBe("Option + P");
     expect(transIn.value).toBe("Option + T");
     expect(speakIn.value).toBe("Option + S");
 
     // Live storage.onChanged syncs inputs cleanly.
     await optMock.adapter.storage.set({
+      shortcutTogglePage: "F8",
       shortcutTranslateSelection: "Ctrl+KeyJ",
       shortcutSpeakSelection: "F9",
     });
     await waitFor(() => transIn.value === "Ctrl + J");
+    expect(pageIn.value).toBe("F8");
     expect(speakIn.value).toBe("F9");
 
     ctrl.destroy();

@@ -16,25 +16,10 @@ export {
   UI_LOCALES,
 };
 
-const CONTENT_MSG_KEYS = [
-  "errorBannerTitleFatal",
-  "errorBannerTitleTransient",
-  "errorBannerOpenSettings",
-  "errorBannerClose",
-  "errorDefaultMessage",
-  "streamDisconnected",
-  "streamDisconnectedRetry",
-  "selTitle",
-  "selLoading",
-  "selCopy",
-  "selCopied",
-  "selEmpty",
-  "selSpeakTitle",
-  "selSpeakLoading",
-  "selSpeakPlaying",
-  "selStop",
-  "selSpeakEmpty",
-];
+const CONTENT_MSG_KEYS =
+  "errorBannerTitleFatal errorBannerTitleTransient errorBannerOpenSettings errorBannerClose errorDefaultMessage streamDisconnected streamDisconnectedRetry selTitle selLoading selCopy selCopied selEmpty selSpeakTitle selSpeakLoading selSpeakPlaying selStop selSpeakEmpty".split(
+    " ",
+  );
 
 const CONTENT_MSG_ROWS = {
   [UI_LOCALES.ZH_CN]: [

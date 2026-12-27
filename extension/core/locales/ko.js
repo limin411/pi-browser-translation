@@ -273,9 +273,12 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
   saveTtsBtn: "읽기 설정 저장",
   ttsSaveFailed: (err) => `저장 실패: ${err}`,
   ttsSaved: "읽기 설정이 저장되었습니다",
-  shortcutsCardTitle: "선택 단축키",
+  shortcutsCardTitle: "단축키",
   shortcutsCardDesc:
-    "하위 우클릭 메뉴를 거치지 않고 단축키로 선택 번역과 읽기를 바로 실행합니다.",
+    "페이지 전체 번역/원문 전환과 선택 번역·읽기를 단축키로 바로 실행합니다.",
+  shortcutTogglePageLabel: "전체 페이지 번역 / 원문",
+  shortcutTogglePageDesc:
+    "텍스트를 선택하지 않아도 입력란 밖에서 누르면 전체 페이지 번역과 0ms 원문 복원을 전환합니다.",
   shortcutTranslateLabel: "선택한 텍스트 번역",
   shortcutTranslateDesc:
     "텍스트를 선택한 뒤 단축키를 누르면 번역 또는 학습 팝업을 엽니다.",
@@ -289,7 +292,7 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
     "입력란을 클릭하고 Ctrl / Alt / Option / Cmd 조합(또는 F1–F12)을 누르세요. Esc로 취소, Backspace로 지웁니다. 입력창이나 편집기에서는 동작하지 않습니다.",
   shortcutsInvalidKey:
     "Ctrl / Alt / Cmd를 포함한 조합이나 F1–F12 키를 사용해 주세요.",
-  shortcutsConflict: "선택 번역과 선택 읽기의 단축키는 같을 수 없습니다.",
+  shortcutsConflict: "서로 다른 기능의 단축키는 같을 수 없습니다.",
   shortcutsReserved:
     "브라우저 또는 OS에서 예약된 단축키입니다. 다른 조합(예: Alt / Option + 문자)을 선택해 주세요.",
   resetShortcutsBtn: "기본값 복원",
@@ -333,7 +336,7 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
 
   guideCardTitle: "우클릭 메뉴 사용법",
   guideCardDesc:
-    "빈 공간 우클릭 시 ‘번역 / 원문’이 표시됩니다. 선택한 텍스트는 우클릭 메뉴 또는 사용자 지정 단축키로 번역·읽기를 실행할 수 있습니다.",
+    "빈 공간 우클릭 또는 단축키로 ‘번역 / 원문’을 전환하고, 선택한 텍스트는 우클릭 메뉴나 단축키로 번역·읽기를 실행합니다.",
   guideStep1Prefix: "아무 웹페이지에서 마우스 오른쪽 버튼을 클릭하고 ",
   guideMenuItem: "번역 / 원문",
   guideStep1Suffix: "을 선택하세요.",

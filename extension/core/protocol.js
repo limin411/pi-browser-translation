@@ -7,6 +7,7 @@ import {
   DEFAULT_CONTENT_PREFS,
   DEFAULT_SELECTION_MODE,
   DEFAULT_SHORTCUT_SPEAK_SELECTION,
+  DEFAULT_SHORTCUT_TOGGLE_PAGE,
   DEFAULT_SHORTCUT_TRANSLATE_SELECTION,
   DEFAULT_TARGET_LANG,
   eventToShortcut,
@@ -42,6 +43,7 @@ export {
   DEFAULT_CONTENT_PREFS,
   DEFAULT_SELECTION_MODE,
   DEFAULT_SHORTCUT_SPEAK_SELECTION,
+  DEFAULT_SHORTCUT_TOGGLE_PAGE,
   DEFAULT_SHORTCUT_TRANSLATE_SELECTION,
   DEFAULT_TARGET_LANG,
   eventToShortcut,
@@ -147,23 +149,31 @@ export function isReservedBrowserShortcut(rawCombo, { isMac = false } = {}) {
 export function validateShortcutsConfig(raw, options = {}) {
   const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   const isMac = Boolean(options?.isMac);
+  const p =
+    src.shortcutTogglePage === undefined
+      ? DEFAULT_SHORTCUT_TOGGLE_PAGE
+      : normalizeShortcut(src.shortcutTogglePage, null);
   const t = normalizeShortcut(src.shortcutTranslateSelection, null);
   const s = normalizeShortcut(src.shortcutSpeakSelection, null);
-  if (t === null || s === null) {
+  if (p === null || t === null || s === null) {
     return { ok: false, code: "INVALID_CONFIG", reason: "invalid" };
   }
-  if (
-    isReservedBrowserShortcut(t, { isMac }) ||
-    isReservedBrowserShortcut(s, { isMac })
-  ) {
+  const list = [p, t, s];
+  if (list.some((c) => isReservedBrowserShortcut(c, { isMac }))) {
     return { ok: false, code: "INVALID_CONFIG", reason: "reserved" };
   }
-  if (t && s && t === s) {
-    return { ok: false, code: "INVALID_CONFIG", reason: "conflict" };
+  const seen = new Set();
+  for (const c of list) {
+    if (!c) continue;
+    if (seen.has(c)) {
+      return { ok: false, code: "INVALID_CONFIG", reason: "conflict" };
+    }
+    seen.add(c);
   }
   return {
     ok: true,
     shortcuts: {
+      shortcutTogglePage: p,
       shortcutTranslateSelection: t,
       shortcutSpeakSelection: s,
     },

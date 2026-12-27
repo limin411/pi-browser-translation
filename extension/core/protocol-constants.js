@@ -6,6 +6,7 @@ export const SELECTION_MODES = Object.freeze({
 });
 
 export const DEFAULT_SELECTION_MODE = SELECTION_MODES.FAST;
+export const DEFAULT_SHORTCUT_TOGGLE_PAGE = "Alt+KeyP";
 export const DEFAULT_SHORTCUT_TRANSLATE_SELECTION = "Alt+KeyT";
 export const DEFAULT_SHORTCUT_SPEAK_SELECTION = "Alt+KeyS";
 const CODE_RE =
@@ -70,6 +71,7 @@ export function normalizeSelectionMode(raw) {
 export const DEFAULT_CONTENT_PREFS = Object.freeze({
   targetLang: DEFAULT_TARGET_LANG,
   selectionMode: DEFAULT_SELECTION_MODE,
+  shortcutTogglePage: DEFAULT_SHORTCUT_TOGGLE_PAGE,
   shortcutTranslateSelection: DEFAULT_SHORTCUT_TRANSLATE_SELECTION,
   shortcutSpeakSelection: DEFAULT_SHORTCUT_SPEAK_SELECTION,
 });
@@ -135,6 +137,10 @@ export function normalizeContentPrefs(raw) {
   return {
     targetLang: t || DEFAULT_TARGET_LANG,
     selectionMode: normalizeSelectionMode(r.selectionMode),
+    shortcutTogglePage: normalizeShortcut(
+      r.shortcutTogglePage,
+      DEFAULT_SHORTCUT_TOGGLE_PAGE,
+    ),
     shortcutTranslateSelection: normalizeShortcut(
       r.shortcutTranslateSelection,
       DEFAULT_SHORTCUT_TRANSLATE_SELECTION,

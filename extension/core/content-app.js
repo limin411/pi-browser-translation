@@ -83,6 +83,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   const initialPrefs = normalizeContentPrefs(DEFAULT_CONTENT_PREFS);
   let targetLang = initialPrefs.targetLang;
   let selMode = initialPrefs.selectionMode;
+  let keyPage = initialPrefs.shortcutTogglePage;
   let keyTrans = initialPrefs.shortcutTranslateSelection;
   let keySpeak = initialPrefs.shortcutSpeakSelection;
   const loc = () => resolveUiLocale(targetLang);
@@ -629,6 +630,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   const applyPrefs = (c) => {
     targetLang = c.targetLang;
     selMode = c.selectionMode;
+    keyPage = c.shortcutTogglePage;
     keyTrans = c.shortcutTranslateSelection;
     keySpeak = c.shortcutSpeakSelection;
     applyTargetScript(doc, targetLang);
@@ -654,6 +656,11 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     );
   const onKey = (e) => {
     if (!e || e.repeat || e.isComposing || isEditable(e.target)) return;
+    if (keyPage && matchesShortcut(e, keyPage)) {
+      e.preventDefault?.();
+      toggle();
+      return;
+    }
     const hT = keyTrans && matchesShortcut(e, keyTrans);
     const hS = !hT && keySpeak && matchesShortcut(e, keySpeak);
     if (!hT && !hS) return;
@@ -673,6 +680,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       applyTargetScript(doc, targetLang);
     }
     if (has(ch, "selectionMode")) selMode = g("selectionMode");
+    if (has(ch, "shortcutTogglePage")) keyPage = g("shortcutTogglePage");
     if (has(ch, "shortcutTranslateSelection"))
       keyTrans = g("shortcutTranslateSelection");
     if (has(ch, "shortcutSpeakSelection"))

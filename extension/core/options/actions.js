@@ -556,6 +556,7 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
       ...check.shortcuts,
     });
     await adapter.storage.set({
+      shortcutTogglePage: state.config.shortcutTogglePage,
       shortcutTranslateSelection: state.config.shortcutTranslateSelection,
       shortcutSpeakSelection: state.config.shortcutSpeakSelection,
     });
