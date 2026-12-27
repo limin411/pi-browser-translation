@@ -1,3 +1,5 @@
+import { findLeadingBlockBoundary } from "./dom-extractor.js";
+
 export const STYLE_ELEMENT_ID = "pi-pure-trans-style";
 export const TRANS_NODE_CLASS = "pi-trans-node";
 export const ERROR_BANNER_CLASS = "pi-trans-error-banner";
@@ -243,6 +245,17 @@ export function renderTranslation(
   const children = Array.from(element.children ?? []);
   for (const child of children) {
     if (isTransNode(child)) removeNode(child);
+  }
+
+  // Mixed containers (e.g. HN div.commtext or li with leading bare text before
+  // child <p>/<ul>) insert the translation right before the first block child
+  // and omit data-pi-trans-has-node so replace mode never hides child blocks.
+  const boundary = findLeadingBlockBoundary(element);
+  if (boundary && typeof element.insertBefore === "function") {
+    element.insertBefore(span, boundary);
+    element.setAttribute("data-pi-trans-state", "done");
+    element.removeAttribute?.("data-pi-trans-has-node");
+    return span;
   }
 
   element.appendChild(span);

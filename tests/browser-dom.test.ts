@@ -418,6 +418,18 @@ function chromeMockBootstrap() {
       if (text.indexOf("Tight Heading Line Height") !== -1) {
         return "紧凑行高标题译文";
       }
+      if (text.indexOf("Object-oriented comparison") !== -1) {
+        return "表格正文单元格译文";
+      }
+      if (text.indexOf("qualms with this app") !== -1) {
+        return "评论首段裸文本译文";
+      }
+      if (text.indexOf("Second comment paragraph") !== -1) {
+        return "评论第二段译文";
+      }
+      if (text.indexOf("Frontier AI arrives") !== -1) {
+        return "HN 首页标题译文";
+      }
       if (text.indexOf("Untranslated paragraph") !== -1) {
         return "";
       }
@@ -613,6 +625,17 @@ const ARTICLE_HTML = `<!doctype html>
     </ul>
     <pre><code id="code-block">const shouldSkipThisCodeBlock = true;</code></pre>
     <p id="untranslated" style="font-size: 16px;">Untranslated paragraph stays visible always.</p>
+    <article>
+      <table>
+        <thead><tr><th id="tbl-short-th">JavaScript</th></tr></thead>
+        <tbody><tr><td id="tbl-prose-td">Object-oriented comparison sentence inside main article table.</td></tr></tbody>
+      </table>
+      <table aria-labelledby="folders-and-files">
+        <tbody><tr><td id="tbl-dir-td">Clarify when requests are retried in the repository documentation.</td></tr></tbody>
+      </table>
+      <div id="hn-comment" class="commtext c00">I have a few qualms with this app:<p id="hn-comment-p2">Second comment paragraph stays visible under replace mode.</p></div>
+    </article>
+    <table><tr><td class="title"><span id="hn-titleline" class="titleline"><a href="https://example.com/post">Frontier AI arrives in laptop-sized open models</a></span></td></tr></table>
     <script src="/content.js"></script>
   </body>
 </html>
@@ -795,7 +818,11 @@ describe.skipIf(skipBrowserTest)(
             document.querySelector("#para .pi-trans-node") &&
             document.querySelector("#item .pi-trans-node") &&
             document.querySelector("#flex-item .pi-trans-node") &&
-            document.querySelector("#tight-lh .pi-trans-node")
+            document.querySelector("#tight-lh .pi-trans-node") &&
+            document.querySelector("#tbl-prose-td .pi-trans-node") &&
+            document.querySelector("#hn-comment > .pi-trans-node") &&
+            document.querySelector("#hn-comment-p2 .pi-trans-node") &&
+            document.querySelector("#hn-titleline .pi-trans-node")
           )`,
           8000,
           "bilingual translations",
@@ -810,6 +837,9 @@ describe.skipIf(skipBrowserTest)(
               const flexItem = document.getElementById("flex-item");
               const flexTrans = document.querySelector("#flex-item .pi-trans-node");
               const tightLh = document.getElementById("tight-lh");
+              const hnComment = document.getElementById("hn-comment");
+              const hnTrans = document.querySelector("#hn-comment > .pi-trans-node");
+              const hnP2 = document.getElementById("hn-comment-p2");
               const untranslated = document.getElementById("untranslated");
               const sent = Array.isArray(window.__sentTexts) ? window.__sentTexts.join(" | ") : "";
               return {
@@ -828,6 +858,13 @@ describe.skipIf(skipBrowserTest)(
                 prevHasNode: Boolean(document.querySelector("#prev-item .pi-trans-node")),
                 actionHasNode: Boolean(document.querySelector("#action-item .pi-trans-node")),
                 sentIncludesHidden: /Hidden Navigation|Clipped Repository|JavaScript Guide|Previous Chapter|Notifications/.test(sent),
+                tblShortThHasNode: Boolean(document.querySelector("#tbl-short-th .pi-trans-node")),
+                tblProseTdText: document.querySelector("#tbl-prose-td .pi-trans-node")?.textContent || "",
+                tblDirTdHasNode: Boolean(document.querySelector("#tbl-dir-td .pi-trans-node")),
+                hnTransBeforeP2: Boolean(hnTrans && hnP2 && hnTrans.nextElementSibling === hnP2),
+                hnCommentHasNodeAttr: hnComment ? hnComment.hasAttribute("data-pi-trans-has-node") : true,
+                hnTransText: hnTrans ? hnTrans.textContent : "",
+                hnTitlelineText: document.querySelector("#hn-titleline .pi-trans-node")?.textContent || "",
                 codeHasNode: Boolean(document.querySelector("#code-block .pi-trans-node")),
                 preHasNode: Boolean(document.querySelector("pre .pi-trans-node")),
                 untranslatedHasNode: Boolean(document.querySelector("#untranslated .pi-trans-node")),
@@ -850,6 +887,13 @@ describe.skipIf(skipBrowserTest)(
         expect(bilingualState.prevHasNode).toBe(false);
         expect(bilingualState.actionHasNode).toBe(false);
         expect(bilingualState.sentIncludesHidden).toBe(false);
+        expect(bilingualState.tblShortThHasNode).toBe(false);
+        expect(bilingualState.tblProseTdText).toBe("表格正文单元格译文");
+        expect(bilingualState.tblDirTdHasNode).toBe(false);
+        expect(bilingualState.hnTransBeforeP2).toBe(true);
+        expect(bilingualState.hnCommentHasNodeAttr).toBe(false);
+        expect(bilingualState.hnTransText).toBe("评论首段裸文本译文");
+        expect(bilingualState.hnTitlelineText).toBe("HN 首页标题译文");
         expect(bilingualState.codeHasNode).toBe(false);
         expect(bilingualState.preHasNode).toBe(false);
         expect(bilingualState.untranslatedHasNode).toBe(false);

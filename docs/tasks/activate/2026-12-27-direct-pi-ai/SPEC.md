@@ -18,7 +18,7 @@
    - `extension/core/**` 严禁直接引用 `chrome.*` 或 `browser.*` 全局对象；
    - `content.js` 保持纯轻量 IIFE（不引入 `@earendil-works/pi-ai`）；
    - `options.js` 仅依赖静态模型目录数据（不打包重型上游 SDK）；
-   - 保留 `dom-extractor.js`（纯中文跳过、`>3000` 字符无损拆块）、`batch-queue.js`（`20` 段/`3000` 字/`180ms` + 代际令牌 + 致命错误熔断）、`renderer.js`（非破坏性 `bilingual`/`replace` 0ms CSS 切换 + `textContent` 防 XSS）、纯右键菜单（零 `commands` 全局快捷键）；
+   - 保留并增强 `dom-extractor.js`（视觉隐藏/导航/纯按钮列表过滤、隐藏子节点去噪、正文表格与混合容器首段裸文本提取、纯中文跳过、`>3000` 字符无损拆块）、`batch-queue.js`（`20` 段/`3000` 字/`180ms` + 代际令牌 + 致命错误熔断）、`renderer.js`（非破坏性 `bilingual`/`replace` 0ms CSS 切换、`flex` 横排换行、标题字号收敛、紧凑行高兜底、混合容器就地 `insertBefore` 渲染 + `textContent` 防 XSS）、纯右键菜单（零 `commands` 全局快捷键）；
    - Service Worker 内置按模型隔离 `LRUCache(2000)` + `Semaphore(2)` + 英文 Prompt Injection 防护 + `<segments_json>` 围栏转义 + API Key 脱敏。
 6. **权限与隐私边界**：
    - Chrome MV3 `manifest.json` 权限：`permissions: ["storage", "activeTab", "contextMenus"]`，`host_permissions: ["https://*/*", "http://127.0.0.1/*", "http://localhost/*"]`；

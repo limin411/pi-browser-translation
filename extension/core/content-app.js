@@ -5,9 +5,9 @@ import {
   MUTATION_DEBOUNCE_MS,
 } from "./batch-queue.js";
 import {
-  BLOCK_SELECTOR,
-  extractCleanText,
+  extractBlockText,
   shouldTranslateElement,
+  TRANSLATE_SELECTOR,
 } from "./dom-extractor.js";
 import {
   DEFAULT_CONFIG,
@@ -83,14 +83,14 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     ) {
       return false;
     }
-    const text = extractCleanText(element);
+    const text = extractBlockText(element);
     if (!text) return false;
     return batchQueue.enqueueElement(element, text);
   }
 
   function scanDocument() {
     if (!enabled || !doc || typeof doc.querySelectorAll !== "function") return;
-    const elements = doc.querySelectorAll(BLOCK_SELECTOR);
+    const elements = doc.querySelectorAll(TRANSLATE_SELECTOR);
     for (const element of elements) {
       if (!element) continue;
       if (
@@ -107,11 +107,11 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
             intersectionObserver.observe?.(element);
           } catch {
             // Fall back to immediate enqueue if observing fails.
-            batchQueue.enqueueElement(element, extractCleanText(element));
+            batchQueue.enqueueElement(element, extractBlockText(element));
           }
         }
       } else {
-        batchQueue.enqueueElement(element, extractCleanText(element));
+        batchQueue.enqueueElement(element, extractBlockText(element));
       }
     }
   }

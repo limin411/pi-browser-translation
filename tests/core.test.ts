@@ -355,6 +355,63 @@ describe("dom-extractor offline tests", () => {
     headingWithHidden.appendChild(counterSpan);
     headingWithHidden.appendChild(srCounter);
     expect(extractCleanText(headingWithHidden)).toBe("Releases");
+
+    // Table cells: prose cells inside article/main qualify; short headers, filenames, relative times, and grid/file-list tables skip.
+    const article = doc.createElement("article");
+    const proseTable = doc.createElement("table");
+    const proseRow = doc.createElement("tr");
+    const proseTh = makeTextElement(doc, "JavaScript", "th", proseRow);
+    const proseTd = makeTextElement(
+      doc,
+      "Object-oriented with dynamic properties added at runtime.",
+      "td",
+      proseRow,
+    );
+    const fileTd = makeTextElement(doc, "tsconfig.build.json", "td", proseRow);
+    proseTable.appendChild(proseRow);
+    article.appendChild(proseTable);
+
+    const gridTable = doc.createElement("table");
+    gridTable.setAttribute("role", "grid");
+    const gridRow = doc.createElement("tr");
+    const gridTd = makeTextElement(
+      doc,
+      "Clarify when requests are retried in the docs.",
+      "td",
+      gridRow,
+    );
+    gridTable.appendChild(gridRow);
+    article.appendChild(gridTable);
+
+    const dirTable = doc.createElement("table");
+    const dirRow = doc.createElement("tr");
+    const dirTd = makeTextElement(
+      doc,
+      "Clarify when requests are retried in the docs.",
+      "td",
+      dirRow,
+    );
+    const relTime = doc.createElement("relative-time");
+    relTime.textContent = "2 weeks ago";
+    dirRow.appendChild(relTime);
+    dirTable.appendChild(dirRow);
+    article.appendChild(dirTable);
+
+    doc.body.appendChild(article);
+    expect(shouldTranslateElement(proseTh)).toBe(false);
+    expect(shouldTranslateElement(proseTd)).toBe(true);
+    expect(shouldTranslateElement(fileTd)).toBe(false);
+    expect(shouldTranslateElement(gridTd)).toBe(false);
+    expect(shouldTranslateElement(dirTd)).toBe(false);
+
+    // HN titleline outside <main> still qualifies.
+    const titleLine = makeTextElement(
+      doc,
+      "Frontier AI arrives in laptop-sized open models",
+      "span",
+    );
+    titleLine.className = "titleline";
+    expect(shouldTranslateElement(titleLine)).toBe(true);
   });
 
   test("splitLongSegment splits >3000-char paragraphs losslessly at sentence boundaries", () => {
