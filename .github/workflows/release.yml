@@ -145,5 +145,7 @@ jobs:
             FLAGS+=(--prerelease)
           fi
           gh release create "${TAG}" "${ZIP_PATH}" "${SUM_PATH}" \
+            --repo "${{ github.repository }}" \
+            --verify-tag \
             --title "Pi Browser Translation ${TAG}" \
             "${FLAGS[@]}"
