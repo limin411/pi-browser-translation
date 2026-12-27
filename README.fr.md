@@ -5,14 +5,14 @@
 <h1 align="center">Pi Browser Translation</h1>
 
 <p align="center">
-  <strong>Extension de traduction web (traduction seule) Chrome MV3 sans démon local, axée sur la confidentialité</strong><br />
+  <strong>Extension de traduction web (traduction seule) MV3 pour Chrome, Edge, Firefox et Safari (macOS) sans démon local, axée sur la confidentialité</strong><br />
   Propulsée directement par <code>@earendil-works/pi-ai</code> · 39+ fournisseurs officiels · niveau de réflexion minimal forcé · restauration en 0ms
 </p>
 
 <p align="center">
   <a href="https://github.com/limin411/pi-browser-translation/actions/workflows/ci.yml"><img src="https://github.com/limin411/pi-browser-translation/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT" /></a>
-  <img src="https://img.shields.io/badge/Chrome-MV3-4285F4.svg" alt="Chrome MV3" />
+  <img src="https://img.shields.io/badge/Chrome%20%7C%20Edge%20%7C%20Firefox%20%7C%20Safari%20%28macOS%29-MV3-4285F4.svg" alt="Chrome, Edge, Firefox et Safari (macOS) MV3" />
   <img src="https://img.shields.io/badge/i18n-8%20languages-0EA5E9.svg" alt="8 langues" />
 </p>
 
@@ -43,15 +43,15 @@
 
 ## Fonctionnalités clés
 
-- **Zéro démon local** : aucun pont HTTP local, CLI `pi` ni service d’arrière-plan. Le Service Worker Chrome MV3 embarque directement les sous-paquets compatibles navigateur de `@earendil-works/pi-ai`.
+- **Zéro démon local** : aucun pont HTTP local, CLI `pi` ni service d’arrière-plan. Le contexte d’arrière-plan MV3 de l’extension (Service Worker sur Chrome, Edge et Safari ; script d’arrière-plan modulaire sur Firefox) embarque directement les sous-paquets compatibles navigateur de `@earendil-works/pi-ai`.
 - **Catalogue officiel `@earendil-works/pi-ai` complet + découverte à la demande** : synchronise **39 fournisseurs intégrés / 1 400+ modèles de chat** plus `custom-openai`, `custom-anthropic` et `custom-google` (Ollama, LM Studio, passerelles auto-hébergées). Le bouton **Actualiser les modèles** interroge `/models` à la demande, met en avant les nouveaux modèles et met en cache localement.
 - **Interface minimaliste à 6 onglets et menus personnalisés** : `Modèle` / `Préférences` / `Lecture audio` / `Raccourcis` / `Utilisation` / `Guide & vie privée`. Sélecteurs personnalisés sans `<select>` natif pour le fournisseur, le modèle et la langue cible, avec test de connexion, badge de modifications non enregistrées et sélection explicite du modèle (zéro repli silencieux).
 - **Niveau de réflexion minimal forcé** : les modèles intégrés utilisent `clampThinkingLevel(model, "off")` ; les modèles personnalisés/non listés proposent un sélecteur de protocole pour désactiver la réflexion.
 - **Mode traduction seule non destructif + styles en ligne préservés** : remplace le texte visible sur le DOM principal et les Shadow DOM ouverts sans supprimer les nœuds d’origine, tout en conservant les marges `em`, le remplissage des tableaux, la typographie CJK et les balises en ligne (`<a>`, `<strong>`, `<code>`, `<br>`, `<svg>`), avec restauration instantanée en 0ms.
 - **Traduction de sélection (modes Rapide/Étude, fenêtre déplaçable)** : clic droit sur page/lien affiche **Traduire / Original**, et sur une sélection **Traduire la sélection** (plus **Lire la sélection** si la lecture audio est activée). Basculez entre **Traduction rapide** et **Mode étude** (notes adaptatives selon le contexte : phonétique, catégorie grammaticale/lemme, formation, usage, collocations, exemple ou structure et expressions clés). La fenêtre en texte brut est **déplaçable par son en-tête** (limitée à la fenêtre, position conservée de `loading` à `ready`), reste ouverte lors d’un clic extérieur et se ferme via **Fermer** ou `Échap` (avec Copier, découpage des longs passages, indépendante du bouton de page entière).
 - **Lecture audio autonome (TTS)** : l’onglet **Lecture audio** est compatible avec tout serveur cloud ou local OpenAI `/v1/audio/speech` (aucune voix système/`speechSynthesis`), avec copie de l’URL/clé IA actuelle, **Tester la voix**, lecture Web Audio en mémoire (`AudioContext`), cache IndexedDB de 150 extraits, action **Lire la sélection** (2 000 caractères max.) et barre d’arrêt en bas à droite.
-- **Raccourcis clavier personnalisés** : l’onglet **Raccourcis** permet d’enregistrer directement vos touches pour **Page entière : Traduire / Original** (`Alt+P` / macOS `Option+P` par défaut, sans sélection), **Traduire la sélection** (`Alt+T` / macOS `Option+T` par défaut) et **Lire la sélection** (`Alt+S` / macOS `Option+S` par défaut) afin de contourner le sous-menu contextuel Chrome lorsque la lecture audio est active. Correspondance par `e.code` physique (compatible `Option` sur macOS), ignoré dans les champs de saisie ou sans sélection (pour les actions de sélection), détection des doublons sur les 3 touches et blocage par plateforme des raccourcis réservés (`Cmd/Ctrl + C/V/X/A/Z/T/W/N/Q/R/L/F/P/S`, `F5/F11/F12`, `Alt+F4`).
-- **Statistiques de tokens sur 7 jours (locales)** : l’onglet **Utilisation** suit de manière glissante sur 7 jours la consommation réelle (total, entrée, sortie, requêtes, note de cache prompt, graphique quotidien) uniquement dans `chrome.storage.local`, avec réinitialisation en un clic (hits de cache = 0, tests de connexion exclus).
+- **Raccourcis clavier personnalisés** : l’onglet **Raccourcis** permet d’enregistrer directement vos touches pour **Page entière : Traduire / Original** (`Alt+P` / macOS `Option+P` par défaut, sans sélection), **Traduire la sélection** (`Alt+T` / macOS `Option+T` par défaut) et **Lire la sélection** (`Alt+S` / macOS `Option+S` par défaut) afin de contourner le sous-menu contextuel du navigateur lorsque la lecture audio est active. Correspondance par `e.code` physique (compatible `Option` sur macOS), ignoré dans les champs de saisie ou sans sélection (pour les actions de sélection), détection des doublons sur les 3 touches et blocage par plateforme des raccourcis réservés (`Cmd/Ctrl + C/V/X/A/Z/T/W/N/Q/R/L/F/P/S`, `F5/F11/F12`, `Alt+F4`).
+- **Statistiques de tokens sur 7 jours (locales)** : l’onglet **Utilisation** suit de manière glissante sur 7 jours la consommation réelle (total, entrée, sortie, requêtes, note de cache prompt, graphique quotidien) uniquement dans le stockage local de l’extension (`storage.local`), avec réinitialisation en un clic (hits de cache = 0, tests de connexion exclus).
 - **Streaming concurrent, cache persistant et bundle allégé** : `LRUCache(2000)` en mémoire + cache IndexedDB de 5 000 entrées (isolé par `fournisseur + modèle + URL + langue + texte`), déduplication en vol, `Semaphore(4)`, priorisation du viewport, streaming JSONL, scan Mutation incrémental, cache de configuration en mémoire et plafonds de bundle stricts (`content.js < 100 Ko` IIFE minifié en syntaxe ; `options.js < 260 Ko` catalogue allégé avec chargement différé des locales, contre 1,24 Mo auparavant).
 - **Internationalisation complète en 8 langues & confidentialité** : `zh-CN`, `zh-TW`, `en`, `ja`, `ko`, `fr`, `ru`, `hi`. Les clés API restent locales et sont masquées dans les erreurs ; tout rendu utilise exclusivement `textContent` (zéro `innerHTML`). Voir [PRIVACY.md](PRIVACY.md).
 
@@ -59,28 +59,34 @@
 
 ### Option A : Installer depuis GitHub Releases
 
-1. Téléchargez le dernier `pi-browser-translation-chrome-v*.zip` sur [GitHub Releases](https://github.com/limin411/pi-browser-translation/releases) et décompressez-le.
-2. Ouvrez `chrome://extensions/` et activez le **Mode développeur**.
-3. Cliquez sur **Charger l’extension non empaquetée** et sélectionnez le dossier extrait.
+1. Téléchargez le paquet correspondant à votre navigateur depuis [GitHub Releases](https://github.com/limin411/pi-browser-translation/releases) :
+   - **Chrome / Edge** (et navigateurs Chromium tels que Brave, Arc et Vivaldi) : `pi-browser-translation-{chrome,edge}-v*.zip`
+   - **Firefox (`>= 140`)** : `pi-browser-translation-firefox-v*.zip`
+   - **Safari (macOS)** : `pi-browser-translation-safari-v*.zip` (source Web Extension pour App Store Connect ou `safari-web-extension-converter`)
+2. **Chrome / Edge** : Ouvrez `chrome://extensions/` ou `edge://extensions/`, activez le **Mode développeur**, cliquez sur **Charger l’extension non empaquetée** et sélectionnez le dossier extrait.
+3. **Firefox** : Ouvrez `about:debugging#/runtime/this-firefox`, cliquez sur **Charger un module temporaire…** et sélectionnez `manifest.json` dans le dossier extrait. Mozilla AMO exige des builds signés pour une installation permanente ; si les autorisations d’hôte manquent, cliquez sur **Autoriser l’accès aux sites** dans la bannière des paramètres.
+4. **Safari (macOS)** : Compilez ou convertissez l’extension Safari avec Xcode (voir Option B), activez **Développement → Autoriser les extensions non signées** dans Safari, lancez l’application générée et autorisez l’accès aux sites dans **Réglages Safari → Extensions**.
 
 ### Option B : Compiler depuis les sources
 
-Prérequis : [Bun](https://bun.sh/) `>= 1.2.0`
+Prérequis : [Bun](https://bun.sh/) `>= 1.2.0` (macOS avec Xcode pour le paquetage de l’application Safari)
 
 ```bash
 git clone https://github.com/limin411/pi-browser-translation.git
 cd pi-browser-translation
 bun install
-bun run build:chrome
+bun run build:all              # ou build:chrome / build:edge / build:firefox / build:safari
+bun run build:safari:app -- --build   # macOS + Xcode uniquement
 ```
 
-1. Ouvrez `chrome://extensions/` et activez le **Mode développeur**.
-2. Cliquez sur **Charger l’extension non empaquetée** et sélectionnez `dist/chrome/`.
-3. Après une recompilation, actualisez l’extension et **rechargez les onglets ouverts**.
+1. **Chrome / Edge** : Ouvrez `chrome://extensions/` ou `edge://extensions/`, activez le **Mode développeur**, cliquez sur **Charger l’extension non empaquetée** et sélectionnez `dist/chrome/` ou `dist/edge/`.
+2. **Firefox (`>= 140`)** : Ouvrez `about:debugging#/runtime/this-firefox`, cliquez sur **Charger un module temporaire…** et sélectionnez `dist/firefox/manifest.json`. Si les autorisations d’hôte manquent, ouvrez les paramètres de l’extension et cliquez sur **Autoriser l’accès aux sites**.
+3. **Safari (macOS)** : Exécutez `bun run build:safari && bun run build:safari:app -- --build`, activez **Développement → Autoriser les extensions non signées** dans Safari, ouvrez l’application générée sous `dist/safari-app/` et autorisez l’accès aux sites dans **Réglages Safari → Extensions**.
+4. Après une recompilation, actualisez l’extension et **rechargez les onglets ouverts**.
 
 ### Configurer votre modèle IA
 
-1. Cliquez sur l’icône **Pi Browser Translation** dans la barre d’outils Chrome pour ouvrir les paramètres (`Modèle` / `Préférences` / `Lecture audio` / `Raccourcis` / `Utilisation` / `Guide & vie privée`).
+1. Cliquez sur l’icône **Pi Browser Translation** dans la barre d’outils du navigateur pour ouvrir les paramètres (`Modèle` / `Préférences` / `Lecture audio` / `Raccourcis` / `Utilisation` / `Guide & vie privée`).
 2. Choisissez un fournisseur et un modèle (**Actualiser les modèles** pour découvrir les modèles récents ou locaux), puis saisissez votre clé API (facultative pour les points de terminaison locaux ou la liste publique OpenRouter).
 3. Cliquez sur **Tester la connexion** pour vérifier la latence et le niveau de réflexion minimal, puis sur **Enregistrer**.
 
@@ -94,7 +100,7 @@ bun run build:chrome
 
 - **Paramètres et suivi** : cliquez sur l’icône de la barre d’outils pour choisir la langue cible, basculer entre Rapide/Étude, personnaliser les raccourcis de page et de sélection, vider le cache ou consulter/réinitialiser l’utilisation sur 7 jours.
 
-Protections intégrées : couvre les blocs éditoriaux, `dt`/`summary`/`caption`/`legend`, les titres et en-têtes courts (`>= 2` caractères avec lettres), les tableaux courants (hors grilles/arborescences/dates relatives), les feuilles SPA `div`/`span`/`article`/`section` (`>= 12` caractères), les titres Hacker News, les conteneurs mixtes, les Shadow DOM ouverts et les mises à jour de texte sur place (`characterData`). Ignore volontairement les barres de navigation (`<nav>`), pieds de page (`<footer>`), fils d’Ariane/pagination, boutons/contrôles, le code, les SVG, les nœuds masqués et les paragraphes de même langue afin de préserver la mise en page et d’économiser des tokens ; découpe sans perte au-delà de `3000` caractères.
+Protections intégrées : couvre les blocs éditoriaux, `dt`/`summary`/`caption`/`legend`, les titres et en-têtes courts (`>= 2` caractères avec lettres), les tableaux courants (hors grilles/arborescences/dates relatives), les feuilles SPA `div`/`span`/`article`/`section` (`>= 12` caractères), les titres Hacker News, les conteneurs mixtes, les Shadow DOM ouverts et les mises à jour de texte sur place (`characterData`). Ignore volontairement les barres de navigation (`<nav>`), pieds de page (`<footer>`), fils d’Ariane/pagination, boutons/contrôles, le code, les SVG, les nœuds masqués et les paragraphes de même langue afin de préserver la mise en page et d’économiser des tokens ; découpe sans perte au-delà de `3000` caractères. Les erreurs fatales (`MODEL_NOT_CONFIGURED`, `AUTH_ERROR`, `MODEL_UNAVAILABLE`, `PERMISSION_REQUIRED`) affichent une bannière en texte brut et interrompent immédiatement la file ; les erreurs transitoires (`TIMEOUT`, `RATE_LIMITED`) s’affichent sans perturber les paragraphes déjà traduits.
 
 ## Audit du catalogue & automatisation
 
@@ -108,11 +114,18 @@ Automatisations : [`.github/dependabot.yml`](.github/dependabot.yml), [`.github/
 ## Packaging, lint et tests
 
 ```bash
-bun run check
-bun test
+bun run check                         # Vérification Biome lint & format
+bun run check:models -- --offline     # Vérifier la parité du catalogue avec @earendil-works/pi-ai
+bun test                              # Suite hors ligne complète + vérification Headless Chrome CDP
 PI_SKIP_BROWSER_TEST=1 bun test
-bun run test:live
-bun run release:chrome
+bun run test:live                     # Test optionnel sur fournisseur réel (PI_LIVE_API_KEY requis)
+bun run build:all                     # Compiler dist/{chrome,edge,firefox,safari}/
+bun run build:safari:app -- --build   # macOS + Xcode uniquement : générer et compiler l’application Safari macOS
+bun run release:all                   # Empaqueter les 4 ZIP cibles (release:chrome|edge|firefox|safari)
+bun run qa:firefox                    # QA Docker jetable : Headless Firefox E2E
+bun run qa:edge                       # QA Docker jetable : Headless Edge CDP
+# Optionnel : déport vers un hôte Docker distant
+DOCKER_HOST=ssh://<user>@<remote-host> bun run qa:firefox
 ```
 
 ## Documentation

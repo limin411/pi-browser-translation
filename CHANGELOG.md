@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Multi-browser WebExtension support (Chrome, Edge, Firefox, and Safari on macOS)**: extracted a shared adapter layer in `extension/adapters/shared/` (`background-adapter.js`, `content-adapter.js`, `options-adapter.js`, `permissions-helper.js`, shared `options.html`/`options.css`/`_locales/`) with thin per-browser entrypoints and manifests for Chrome, Edge, Firefox (`>= 140`, `background.scripts` module event page, `browser_specific_settings.gecko.id: pi-browser-translation@limin411.github.io`, `strict_min_version: "140.0"`, `data_collection_permissions: { required: ["none"] }`), and Safari (macOS), supporting both callback-based `chrome.*` and Promise-native `browser.*` runtimes.
+- **Four-target build, packaging & Safari app pipeline**: added `--target chrome|edge|firefox|safari|all` support to `scripts/build-extension.ts`, `bun run build:all`, `bun run release:all`, per-target release ZIPs + SHA-256 checksums, prerelease `version_name` injection scoped to Chrome/Edge, and `scripts/build-safari-app.ts` (`bun run build:safari:app -- --build`) for macOS-only `safari-web-extension-converter` + unsigned `xcodebuild` packaging with Bundle ID `io.github.limin411.pi-browser-translation` (generated `.xcodeproj` stays under `dist/safari-app/` and is never committed).
+- **Cross-browser host-permission fallback UX**: added an optional `permissions` adapter domain (`requiredOrigins`, `permissions.contains`, `permissions.request`, `onChanged`), a Settings banner with one-click **Grant Website Access** for Firefox/Safari where host access may be withheld, the fatal `PERMISSION_REQUIRED` error code, and localized runtime/settings copy across all 8 locales.
+- **Multi-browser tests, CI & disposable Docker QA**: added `tests/webextension-adapter.test.ts`, Headless Firefox geckodriver E2E (`tests/browser-firefox.test.ts`), an Edge CDP switch (`PI_BROWSER_TARGET=edge` in `tests/browser-dom.test.ts`), four-target build/manifest/Safari/QA assertions in `tests/build.test.ts`, and disposable Docker QA (`scripts/qa-docker.ts`, `bun run qa:firefox` / `bun run qa:edge`, optional `DOCKER_HOST` remote offload, headless + VNC) with `docker/Dockerfile.{firefox,edge}` and `docker/entrypoint.sh`; CI now runs Edge CDP + Firefox E2E + AMO `addons-linter` in `verify-linux` and builds the Safari extension + macOS app in `verify-safari` on `macos-latest`, while releases publish 4 target ZIPs + 4 `.sha256` checksums.
+- **Multi-browser documentation sync**: updated all 8 root READMEs, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `AGENTS.md`, `CONTRIBUTING.md`, `PRIVACY.md`, and `package.json` metadata for Chrome, Edge, Firefox, and Safari (macOS).
+
+### Changed
+
+- **Shared adapter & asset layout**: moved the WebExtension adapter implementations, `options.html`, `options.css`, and `_locales/*/messages.json` under `extension/adapters/shared/`; Chrome adapter modules now wrap the shared implementation while preserving their existing exports.
+- **Target-specific manifests & build scripts**: manifests now use `background.service_worker` for Chrome/Edge/Safari and a module `background.scripts` event page for Firefox, emit prerelease `version_name` only for Chrome/Edge, and add `build:{edge,firefox,safari,safari:app,all}`, `release:{edge,firefox,safari,all}`, and `qa:{firefox,edge}{,:vnc}` commands plus `edge-extension`, `firefox-addon`, and `safari-extension` package keywords.
+- **Privacy & verification documentation**: documented `storage.local` across browsers, Firefox `data_collection_permissions: { required: ["none"] }`, the optional `permissions.contains` / `permissions.request` flow, and four-target build/CI/release verification across all governance docs.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added

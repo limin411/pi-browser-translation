@@ -5,14 +5,14 @@
 <h1 align="center">Pi Browser Translation</h1>
 
 <p align="center">
-  <strong>零本地常驻服务、隐私优先的 Chrome MV3 网页仅译文翻译扩展</strong><br />
+  <strong>零本地常驻服务、隐私优先的 Chrome / Edge / Firefox / Safari（macOS）MV3 网页仅译文翻译扩展</strong><br />
   扩展内直连 <code>@earendil-works/pi-ai</code> · 39+ 官方服务商 · 最低强制思考档位 · 保留原排版与行内样式 · 0ms 无损还原原文
 </p>
 
 <p align="center">
   <a href="https://github.com/limin411/pi-browser-translation/actions/workflows/ci.yml"><img src="https://github.com/limin411/pi-browser-translation/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT" /></a>
-  <img src="https://img.shields.io/badge/Chrome-MV3-4285F4.svg" alt="Chrome MV3" />
+  <img src="https://img.shields.io/badge/Chrome%20%7C%20Edge%20%7C%20Firefox%20%7C%20Safari%20%28macOS%29-MV3-4285F4.svg" alt="Chrome、Edge、Firefox 与 Safari（macOS）MV3" />
   <img src="https://img.shields.io/badge/i18n-8%20languages-0EA5E9.svg" alt="8 种语言" />
 </p>
 
@@ -43,15 +43,15 @@
 
 ## 核心特性
 
-- **彻底零本地常驻服务**：无需本机 HTTP 桥接端口、`pi` CLI 或后台守护进程；Chrome MV3 Service Worker 直接打包 `@earendil-works/pi-ai` 浏览器子包，安装即用。
+- **彻底零本地常驻服务**：无需本机 HTTP 桥接端口、`pi` CLI 或后台守护进程；扩展的 MV3 后台环境（Chrome / Edge / Safari 使用 Service Worker，Firefox 使用模块化后台脚本）直接打包 `@earendil-works/pi-ai` 浏览器子包，安装即用。
 - **完整同步官方 `@earendil-works/pi-ai` 目录 + 按需拉取最新模型**：动态加载全部浏览器可用的 API Key 对话服务商（**39 个内置服务商 / 1,400+ 模型**），并支持 `custom-openai` / `custom-anthropic` / `custom-google` 自定义端点（Ollama / LM Studio / 自建网关）。点击「拉取最新模型」即可按需请求 `/models`，置顶高亮新模型并缓存至本地（零后台轮询）。
 - **精简单套设置与自定义下拉框**：居中单栏 6 页签（`模型配置` / `翻译偏好` / `划词朗读` / `快捷键` / `用量统计` / `使用与隐私`），服务商与模型采用可搜索下拉选择器，目标语言采用无原生 `<select>` 的自定义下拉框，支持可折叠 Base URL、连接测试与未保存提醒，坚持显式选模、零静默回退。
 - **最低强制思考强度**：内置模型通过 `clampThinkingLevel(model, "off")` 自动收敛至最低思考档位；自定义/未收录端点提供显式的禁用思考兼容协议选择器。
 - **非破坏性仅译文模式 + 行内样式保真**：覆盖主文档与开放 Shadow DOM，不移动或删除原始 DOM 节点，保留原站 `em` 间距、表格内边距、CJK 排版护栏及行内富文本样式（`<a>`、`<strong>`、`<code>`、`<br>`、`<svg>`），随时 0ms 无损还原原文。
 - **划词翻译（快速/学习模式、可拖拽手动关闭浮层）**：空白/链接处右键显示 **翻译/原文**，划词后提供 **翻译选中文本**（启用朗读后同时显示 **朗读选中文本**）。可在 **快速翻译**（仅译文、最快最省）与 **学习模式**（对词/短语/单句按需补充语境义、音标、词性与原型提示、构词、用法、搭配、例句或句式结构与关键词，简单词句不强行堆砌）间切换。纯文本浮层支持**标题栏拖拽**（视口内钳制，`loading` → `ready` 保持位置），点击页面其它位置不会关闭，点击 **关闭** 或按 `Esc` 才关闭（含复制、长文拆块，独立于整页开关）。
 - **独立划词朗读（TTS）**：独立 **划词朗读** 页签兼容任意 OpenAI `/v1/audio/speech` 云端或本地/自建服务（绝不使用浏览器/系统 `speechSynthesis`），支持一键填入当前模型地址与 Key、**试听语音**、Web Audio 内存解码播放（`AudioContext`）、150 条本地 IndexedDB 音频缓存、独立右键项 **朗读选中文本**（上限 2,000 字符）及右下角状态/停止条。
-- **自定义快捷键**：独立 **快捷键** 页签支持设置页内直接录键，分别绑定 **全页面 翻译/原文**（默认 `Alt+P` / macOS `Option+P`，无需选中文本）、**划词翻译**（默认 `Alt+T` / macOS `Option+T`）与 **划词朗读**（默认 `Alt+S` / macOS `Option+S`），避开启用朗读后 Chrome 强制折叠的右键二级菜单。基于物理 `e.code` 匹配（兼容 macOS `Option`），输入框/编辑区与（针对划词项）无选区时自动放行，内置三项互斥校验与按平台区分的浏览器/系统常用保留键拦截（如 `Cmd/Ctrl + C/V/X/A/Z/T/W/N/Q/R/L/F/P/S`、`F5/F11/F12`、`Alt+F4`）。
-- **本地近 7 天 Token 用量统计**：独立的「用量统计」页签按自然日滚动统计最近 7 天实际翻译消耗（总 Token、输入、输出、调用次数、缓存读取提示与每日趋势条），仅存 `chrome.storage.local` 并支持一键清零（缓存命中计 0，不含测试连接）。
+- **自定义快捷键**：独立 **快捷键** 页签支持设置页内直接录键，分别绑定 **全页面 翻译/原文**（默认 `Alt+P` / macOS `Option+P`，无需选中文本）、**划词翻译**（默认 `Alt+T` / macOS `Option+T`）与 **划词朗读**（默认 `Alt+S` / macOS `Option+S`），避开启用朗读后浏览器强制折叠的右键二级菜单。基于物理 `e.code` 匹配（兼容 macOS `Option`），输入框/编辑区与（针对划词项）无选区时自动放行，内置三项互斥校验与按平台区分的浏览器/系统常用保留键拦截（如 `Cmd/Ctrl + C/V/X/A/Z/T/W/N/Q/R/L/F/P/S`、`F5/F11/F12`、`Alt+F4`）。
+- **本地近 7 天 Token 用量统计**：独立的「用量统计」页签按自然日滚动统计最近 7 天实际翻译消耗（总 Token、输入、输出、调用次数、缓存读取提示与每日趋势条），仅存扩展本地存储（`storage.local`）并支持一键清零（缓存命中计 0，不含测试连接）。
 - **并发流式、持久化缓存与精简构建**：结合内存 `LRUCache(2000)` 与 5,000 条 IndexedDB 持久化缓存（按 `provider + model + baseUrl + targetLang + text` 隔离）、在途去重、`Semaphore(4)` 并发上限、视口优先分批、JSONL 流式逐段渲染、增量 Mutation 扫描、后台配置内存缓存，并强制约束轻量化构建体积上限（`content.js < 100 KB` 语法压缩 IIFE；`options.js < 260 KB` 目录瘦身快照与按需语言分块，原 1.24 MB）。
 - **8 语言全链路国际化与隐私安全**：完整本地化设置页、右键菜单、工具栏提示、划词浮层、网页报错条与后台错误（`zh-CN`、`zh-TW`、`en`、`ja`、`ko`、`fr`、`ru`、`hi`）；API Key 仅保存在本机并自动脱敏，全程通过 `textContent` 安全渲染（零 `innerHTML`）。详见 [PRIVACY.md](PRIVACY.md)。
 
@@ -59,28 +59,34 @@
 
 ### 方式一：下载 GitHub Releases 发行包
 
-1. 前往 [GitHub Releases](https://github.com/limin411/pi-browser-translation/releases) 下载最新 `pi-browser-translation-chrome-v*.zip` 并解压；
-2. 打开 `chrome://extensions/` 并开启「开发者模式」；
-3. 点击「加载已解压的扩展程序」，选择解压后的目录。
+1. 前往 [GitHub Releases](https://github.com/limin411/pi-browser-translation/releases) 下载对应浏览器的发行包：
+   - **Chrome / Edge**（以及 Brave、Arc、Vivaldi 等 Chromium 浏览器）：`pi-browser-translation-{chrome,edge}-v*.zip`
+   - **Firefox（`>= 140`）**：`pi-browser-translation-firefox-v*.zip`
+   - **Safari（macOS）**：`pi-browser-translation-safari-v*.zip`（供 App Store Connect 或 `safari-web-extension-converter` 使用的 Web Extension 源包）
+2. **Chrome / Edge**：打开 `chrome://extensions/` 或 `edge://extensions/`，开启「开发者模式」，点击「加载已解压的扩展程序」，选择解压后的目录。
+3. **Firefox**：打开 `about:debugging#/runtime/this-firefox`，点击「临时载入附加组件…」，选择解压目录中的 `manifest.json`。Mozilla AMO 要求使用已签名版本才能永久安装；若未授予网站访问权限，可在设置页顶部提示条中一键点击「授权网站访问权限」。
+4. **Safari（macOS）**：使用 Xcode 构建或转换 Safari Web Extension（见方式二），在 Safari 中启用「开发 → 允许未签名扩展」，运行生成的 App，并在「Safari 设置 → 扩展」中允许网站访问。
 
 ### 方式二：从源码构建
 
-前置依赖：[Bun](https://bun.sh/) `>= 1.2.0`
+前置依赖：[Bun](https://bun.sh/) `>= 1.2.0`（Safari App 打包需 macOS 与 Xcode）
 
 ```bash
 git clone https://github.com/limin411/pi-browser-translation.git
 cd pi-browser-translation
 bun install
-bun run build:chrome
+bun run build:all              # 或 build:chrome / build:edge / build:firefox / build:safari
+bun run build:safari:app -- --build   # 仅 macOS + Xcode
 ```
 
-1. 打开 `chrome://extensions/` 并开启「开发者模式」；
-2. 点击「加载已解压的扩展程序」，选择仓库的 `dist/chrome/` 目录；
-3. 重新构建或重载扩展后，请刷新扩展并**刷新已打开的目标网页标签页**。
+1. **Chrome / Edge**：打开 `chrome://extensions/` 或 `edge://extensions/`，开启「开发者模式」，点击「加载已解压的扩展程序」，选择 `dist/chrome/` 或 `dist/edge/`。
+2. **Firefox（`>= 140`）**：打开 `about:debugging#/runtime/this-firefox`，点击「临时载入附加组件…」，选择 `dist/firefox/manifest.json`；若缺少网站访问权限，请在设置页点击「授权网站访问权限」。
+3. **Safari（macOS）**：运行 `bun run build:safari && bun run build:safari:app -- --build`，在 Safari 中启用「开发 → 允许未签名扩展」，打开 `dist/safari-app/` 下生成的 App，并在「Safari 设置 → 扩展」中允许网站访问。
+4. 重新构建或重载扩展后，请刷新扩展并**刷新已打开的目标网页标签页**。
 
 ### 配置并测试 AI 模型
 
-1. 点击 Chrome 工具栏中的 **Pi Browser Translation** 图标进入设置页（`模型配置` / `翻译偏好` / `划词朗读` / `快捷键` / `用量统计` / `使用与隐私`）；
+1. 点击浏览器工具栏中的 **Pi Browser Translation** 图标进入设置页（`模型配置` / `翻译偏好` / `划词朗读` / `快捷键` / `用量统计` / `使用与隐私`）；
 2. 选择服务商与模型（可点击「拉取最新模型」获取最新上线或本地模型），填写 API Key（本机 Ollama 及 OpenRouter 公开模型拉取可留空）；
 3. 点击「测试连接」验证延迟与最低思考档位，再点击「保存设置」。
 
@@ -96,7 +102,7 @@ bun run build:chrome
 
 内置保护机制：
 - **精准 DOM 提取与动态更新**：覆盖常规正文（`p`/`li`/`h1`–`h6`/`blockquote`/`dd`/`dt`/`summary`/`figcaption`/`caption`/`legend`）、短标题与表头（含字母且 `>= 2` 字符）、普通表格（排除文件树/网格/文件名/相对时间）、SPA 正文叶子 `div`/`span`/`article`/`section`（`>= 12` 字符，排除工具栏与导航）、Hacker News 标题、`div.commtext` 混合容器、开放 Shadow DOM 及原地文本变更（`characterData`）。为保护原站排版并节省 Token，刻意跳过导航栏（`<nav>`）、页脚（`<footer>`）、面包屑/分页栏、按钮与纯控件项、代码块/SVG、视觉隐藏节点及同语种段落（不阻碍简繁互译），超 `3000` 字符按句末无损拆块（含中文与印地语 `।`）。
-- **报错条与熔断**：致命错误（`MODEL_NOT_CONFIGURED`、`AUTH_ERROR`、`MODEL_UNAVAILABLE`）在右上角弹出纯文本报错条并立即熔断后续队列；瞬态错误（`TIMEOUT`、`RATE_LIMITED`）提示用户而不破坏已译段落。
+- **报错条与熔断**：致命错误（`MODEL_NOT_CONFIGURED`、`AUTH_ERROR`、`MODEL_UNAVAILABLE`、`PERMISSION_REQUIRED`）在右上角弹出纯文本报错条并立即熔断后续队列；瞬态错误（`TIMEOUT`、`RATE_LIMITED`）提示用户而不破坏已译段落。
 
 ## 模型目录与更新追踪
 
@@ -110,11 +116,18 @@ bun run check:models -- --offline
 ## 打包、代码检查与测试
 
 ```bash
-bun run check                 # Biome Lint 与格式检查
-bun test                      # 全量离线单测 + Headless Chrome 原生 CDP 验证
+bun run check                         # Biome Lint 与格式检查
+bun run check:models -- --offline     # 校验目录与 @earendil-works/pi-ai 同步
+bun test                              # 全量离线单测 + Headless Chrome 原生 CDP 验证
 PI_SKIP_BROWSER_TEST=1 bun test
-bun run test:live             # 按需联调真实上游模型（需 PI_LIVE_API_KEY）
-bun run release:chrome        # 打包 dist/pi-browser-translation-chrome-v<version>.zip
+bun run test:live                     # 按需联调真实上游模型（需 PI_LIVE_API_KEY）
+bun run build:all                     # 构建 dist/{chrome,edge,firefox,safari}/
+bun run build:safari:app -- --build   # 仅 macOS + Xcode：生成并构建 Safari macOS App
+bun run release:all                   # 打包全部 4 个目标 ZIP（或 release:chrome|edge|firefox|safari）
+bun run qa:firefox                    # 一次性 Docker QA：Headless Firefox E2E
+bun run qa:edge                       # 一次性 Docker QA：Headless Edge CDP
+# 可选：将 Docker QA 卸载到远程 Docker 主机
+DOCKER_HOST=ssh://<user>@<remote-host> bun run qa:firefox
 ```
 
 ## 相关文档与社区
