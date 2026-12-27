@@ -218,13 +218,21 @@ export const ZH_TW_OPTIONS_MESSAGES = Object.freeze({
 
   prefsCardTitle: "翻譯偏好",
   prefsCardDesc:
-    "選擇預設目標語言與管理本機快取，儲存後自動同步介面與右鍵選單語言",
+    "選擇預設目標語言、劃詞模式與管理本機快取，儲存後自動同步介面與右鍵選單語言",
   targetLangLabel: "目標語言",
   targetLangAside: "自動略過同語種段落",
   targetLangPickerAriaLabel: "選擇目標語言",
   targetLangPickerPlaceholder: "選擇目標語言…",
   targetLangHelp:
     "支援简体中文、繁體中文、English、日本語、한국어、Français、Русский 與 हिन्दी；儲存後同步更新介面、右鍵選單與錯誤提示語言，並對新掃描段落生效。",
+  selectionModeLabel: "劃詞模式",
+  selectionModeAside: "僅用於劃詞翻譯彈窗",
+  selectionModeAriaLabel: "劃詞翻譯模式",
+  selectionModeFastTitle: "快速翻譯",
+  selectionModeFastDesc: "僅顯示譯文，回應最快且消耗最少 Token。",
+  selectionModeStudyTitle: "學習模式",
+  selectionModeStudyDesc:
+    "短詞/片語依需求補充音標、詞性、構詞、用法、搭配與例句；簡單詞不強行堆砌內容。",
   savePrefsBtn: "儲存偏好",
   prefsSaveFailed: (err) => `儲存失敗：${err}`,
   prefsSaved: "翻譯偏好已儲存",

@@ -46,6 +46,7 @@ extension/
 │   ├── i18n-runtime.js           # Lightweight runtime/content localization & locale matching (8 locales)
 │   ├── i18n-browser-ui.js        # Chrome context-menu & action tooltip localization (8 locales)
 │   ├── i18n-errors.js            # Localized validation & API error templates (8 locales)
+│   ├── i18n-study.js             # Localized study-card section labels (background/options only, 8 locales)
 │   ├── i18n.js                   # Aggregated options + runtime i18n facade
 │   └── locales/*.js              # Modular settings UI dictionaries (en, zh-cn, zh-tw, ja, ko, fr, ru, hi)
 └── adapters/
@@ -73,7 +74,7 @@ assets/
 
 ### 3.1 Page Translation & Progressive Streaming
 
-1. Right-click menus stay mutually exclusive with zero submenus: blank/link areas show **Translate / Original** (`contexts: ["page", "link"]`), while selected text shows **Translate Selection** (`contexts: ["selection"]`), opening a lightweight plain-text popover positioned near the selection independently of the whole-page toggle.
+1. Right-click menus stay mutually exclusive with zero submenus: blank/link areas show **Translate / Original** (`contexts: ["page", "link"]`), while selected text shows **Translate Selection** (`contexts: ["selection"]`), opening a lightweight plain-text popover positioned near the selection independently of the whole-page toggle. Under **Preferences → Selection Mode**, **Fast Translate** (default) uses `TRANSLATE_BATCH`, while **Study Mode** routes short words/phrases (`isStudySelectionCandidate`) to `TRANSLATE_SELECTION_STUDY`, rendering optional phonetic/POS/word-part/usage/collocation/example/related notes localized via `i18n-study.js` (and staying minimal when the word is simple). Long or multi-line selections always fall back to the chunked fast path.
 2. `content-app.js` toggles page state:
    - If translations already exist, pure CSS toggles visibility in `0ms` without re-requesting the model (including synced styles in open Shadow DOM roots).
    - Otherwise, `dom-extractor.js` collects translatable blocks (`p`, `li`, `h1`–`h6`, `blockquote`, `dd`, `dt`, `summary`, `figcaption`, `caption`, `legend`), short headings/table headers (`>= 2` chars with letters), ordinary tables (skipping file-tree/grid tables, filenames, and relative times), SPA leaf `div`/`span`/`article`/`section` blocks (`>= 12` chars), Hacker News headlines, mixed containers with leading bare text, and open Shadow DOM trees. `MutationObserver` ignores extension-owned nodes, scans dirty subtrees incrementally, and re-translates `done` elements on in-place `characterData`/text changes via `data-pi-trans-src` signatures. Segments `> 3000` characters split losslessly at sentence boundaries (including CJK and Devanagari `।`).

@@ -229,13 +229,22 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
 
   prefsCardTitle: "Translation Preferences",
   prefsCardDesc:
-    "Choose the default target language and manage the local cache. Saving syncs the UI and context menu language.",
+    "Choose the default target language, selection mode, and manage the local cache. Saving syncs the UI and context menu language.",
   targetLangLabel: "Target Language",
   targetLangAside: "Auto-skips same-language paragraphs",
   targetLangPickerAriaLabel: "Select target language",
   targetLangPickerPlaceholder: "Select target language…",
   targetLangHelp:
     "Supports Simplified Chinese, Traditional Chinese, English, Japanese, Korean, French, Russian, and Hindi. Saving updates the interface, context menu, and error language, and applies to newly scanned paragraphs.",
+  selectionModeLabel: "Selection Mode",
+  selectionModeAside: "Applies only to selection popup",
+  selectionModeAriaLabel: "Selection translation mode",
+  selectionModeFastTitle: "Fast Translate",
+  selectionModeFastDesc:
+    "Shows only the translation for the fastest response and lowest token usage.",
+  selectionModeStudyTitle: "Study Mode",
+  selectionModeStudyDesc:
+    "Adds helpful phonetic, part-of-speech, word-part, usage, collocation, and example notes for words and phrases; simple words stay minimal.",
   savePrefsBtn: "Save Preferences",
   prefsSaveFailed: (err) => `Save failed: ${err}`,
   prefsSaved: "Preferences saved",

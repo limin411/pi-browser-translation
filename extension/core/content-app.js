@@ -17,9 +17,11 @@ import {
 import { getContentMessages, resolveUiLocale } from "./i18n-runtime.js";
 import {
   DEFAULT_CONTENT_PREFS,
+  isStudySelectionCandidate,
   MESSAGE_TYPES,
   normalizeContentPrefs,
   PORT_NAMES,
+  SELECTION_MODES,
   STREAM_EVENT_TYPES,
 } from "./protocol-constants.js";
 import {
@@ -45,24 +47,13 @@ import {
 const EXTENSION_OWNED_SELECTOR =
   ".pi-trans-node, .pi-trans-error-banner, .pi-trans-selection-popover, #pi-pure-trans-style";
 
-function isExtensionOwnedNode(node) {
-  if (!node) return false;
-  const el = node.nodeType === 3 ? node.parentElement : node;
-  if (!el) return false;
-  if (
-    typeof el.matches === "function" &&
-    el.matches(EXTENSION_OWNED_SELECTOR)
-  ) {
-    return true;
-  }
-  if (
-    typeof el.closest === "function" &&
-    el.closest(EXTENSION_OWNED_SELECTOR)
-  ) {
-    return true;
-  }
-  return false;
-}
+const isExtensionOwnedNode = (node) => {
+  const el = node?.nodeType === 3 ? node.parentElement : node;
+  return Boolean(
+    el?.matches?.(EXTENSION_OWNED_SELECTOR) ||
+      el?.closest?.(EXTENSION_OWNED_SELECTOR),
+  );
+};
 
 function isElementInViewport(element, doc) {
   if (!element || typeof element.getBoundingClientRect !== "function") {
@@ -83,8 +74,9 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   assertContentAdapter(adapter);
   const doc = rootDocument;
 
-  let currentConfig = normalizeContentPrefs(DEFAULT_CONTENT_PREFS);
-  let currentTargetLang = currentConfig.targetLang;
+  const initialPrefs = normalizeContentPrefs(DEFAULT_CONTENT_PREFS);
+  let currentTargetLang = initialPrefs.targetLang;
+  let currentSelectionMode = initialPrefs.selectionMode;
   const getCurrentLocale = () => resolveUiLocale(currentTargetLang);
   const getCopy = () => getContentMessages(getCurrentLocale());
   let enabled = false;
@@ -575,13 +567,24 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       );
       return { ok: false, code: "EMPTY_SELECTION" };
     }
+    if (!initSettled) {
+      await ready;
+      if (reqId !== selectionReqSeq) return { ok: false, code: "STALE" };
+    }
     showPop({ status: "loading" });
+    const useStudy =
+      currentSelectionMode === SELECTION_MODES.STUDY &&
+      isStudySelectionCandidate(text);
     let res;
     try {
-      res = await adapter.messaging.sendToBackground({
-        type: MESSAGE_TYPES.TRANSLATE_BATCH,
-        texts: splitLongSegment(text, MAX_SEGMENT_CHARS),
-      });
+      res = await adapter.messaging.sendToBackground(
+        useStudy
+          ? { type: MESSAGE_TYPES.TRANSLATE_SELECTION_STUDY, text }
+          : {
+              type: MESSAGE_TYPES.TRANSLATE_BATCH,
+              texts: splitLongSegment(text, MAX_SEGMENT_CHARS),
+            },
+      );
     } catch (err) {
       res = {
         ok: false,
@@ -601,6 +604,12 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
         { onOpenOptions: openOptions },
       );
       return res || { ok: false, code: "UPSTREAM_ERROR" };
+    }
+    if (useStudy) {
+      const translated = String(res.translation ?? "").trim() || text;
+      const study = res.study ?? null;
+      showPop({ status: "ready", text: translated, sourceText: text, study });
+      return { ok: true, translation: translated, study };
     }
     const translated =
       combineChunkResults(
@@ -681,8 +690,8 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     try {
       const raw = await adapter.storage.get(DEFAULT_CONTENT_PREFS);
       const config = normalizeContentPrefs(raw);
-      currentConfig = config;
       currentTargetLang = config.targetLang;
+      currentSelectionMode = config.selectionMode;
       applyTargetScript(doc, currentTargetLang);
     } catch {
       // Keep defaults if storage initialization fails.
@@ -701,6 +710,11 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
               targetLang: changes.targetLang?.newValue,
             }).targetLang;
             applyTargetScript(doc, currentTargetLang);
+          }
+          if (Object.hasOwn(changes, "selectionMode")) {
+            currentSelectionMode = normalizeContentPrefs({
+              selectionMode: changes.selectionMode?.newValue,
+            }).selectionMode;
           }
         })
       : null;

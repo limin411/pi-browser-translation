@@ -44,6 +44,7 @@ import {
   normalizeConfig,
   normalizeCustomThinkingMode,
   normalizeFetchedModelsCache,
+  SELECTION_MODES,
   TOKEN_USAGE_STORAGE_KEY,
 } from "./protocol.js";
 import {
@@ -569,10 +570,19 @@ export function initOptionsApp(adapter, rootDocument) {
     );
   }
 
+  function readSelectedSelectionMode() {
+    return dom.selectionModeStudy?.checked
+      ? SELECTION_MODES.STUDY
+      : SELECTION_MODES.FAST;
+  }
+
   function populatePreferences() {
     const selectedLang = resolveSelectableTargetLang(state.config.targetLang);
     state.selectedTargetLang = selectedLang;
     targetLangPicker.setValue(selectedLang, { silent: true });
+    const isStudy = state.config.selectionMode === SELECTION_MODES.STUDY;
+    if (dom.selectionModeFast) dom.selectionModeFast.checked = !isStudy;
+    if (dom.selectionModeStudy) dom.selectionModeStudy.checked = isStudy;
     state.lastTargetLangError = null;
     dom.targetLangError.textContent = "";
   }
@@ -678,6 +688,7 @@ export function initOptionsApp(adapter, rootDocument) {
       populateModelForProvider,
       readAiDraft,
       readSelectedTargetLang,
+      readSelectedSelectionMode,
       applyConfigToForm,
       updateDirtyState,
       updateStatusViews,
@@ -840,6 +851,10 @@ export function initOptionsApp(adapter, rootDocument) {
             next.targetLang = changes.targetLang?.newValue;
             prefsChanged = true;
             targetLangChanged = true;
+          }
+          if (Object.hasOwn(changes, "selectionMode")) {
+            next.selectionMode = changes.selectionMode?.newValue;
+            prefsChanged = true;
           }
           if (Object.hasOwn(changes, FETCHED_MODELS_STORAGE_KEY)) {
             state.fetchedModelsCache = normalizeFetchedModelsCache(

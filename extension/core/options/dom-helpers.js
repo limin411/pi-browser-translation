@@ -291,6 +291,30 @@ export function collectOptionsDom(doc) {
     "div",
     prefsSection,
   );
+  const selectionModeFast = ensureElement(
+    doc,
+    "selection-mode-fast",
+    "input",
+    prefsSection,
+    (el) => {
+      el.setAttribute("type", "radio");
+      el.setAttribute("name", "selectionMode");
+      el.setAttribute("value", "fast");
+      el.checked = true;
+    },
+  );
+  const selectionModeStudy = ensureElement(
+    doc,
+    "selection-mode-study",
+    "input",
+    prefsSection,
+    (el) => {
+      el.setAttribute("type", "radio");
+      el.setAttribute("name", "selectionMode");
+      el.setAttribute("value", "study");
+      el.checked = false;
+    },
+  );
   const savePrefsBtn = ensureElement(
     doc,
     "save-prefs-btn",
@@ -355,6 +379,8 @@ export function collectOptionsDom(doc) {
     saveConfigBtn,
     targetLangPickerRoot,
     targetLangError,
+    selectionModeFast,
+    selectionModeStudy,
     savePrefsBtn,
     prefsStatus,
     cacheStatsMeta,

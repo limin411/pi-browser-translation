@@ -8,6 +8,7 @@
  * @property {string} baseUrl
  * @property {string} customThinkingMode
  * @property {string} targetLang
+ * @property {string} selectionMode
  *
  * @typedef {Object} MessagePort
  * @property {string} [name]

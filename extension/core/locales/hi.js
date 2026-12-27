@@ -226,13 +226,22 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
 
   prefsCardTitle: "अनुवाद प्राथमिकताएँ",
   prefsCardDesc:
-    "डिफ़ॉल्ट लक्ष्य भाषा चुनें और स्थानीय कैश प्रबंधित करें। सहेजने पर इंटरफ़ेस और संदर्भ मेनू की भाषा समन्वयित होती है।",
+    "डिफ़ॉल्ट लक्ष्य भाषा, चयन मोड चुनें और स्थानीय कैश प्रबंधित करें। सहेजने पर इंटरफ़ेस और संदर्भ मेनू की भाषा समन्वयित होती है।",
   targetLangLabel: "लक्ष्य भाषा",
   targetLangAside: "समान भाषा के पैराग्राफ़ स्वतः छोड़े जाते हैं",
   targetLangPickerAriaLabel: "लक्ष्य भाषा चुनें",
   targetLangPickerPlaceholder: "लक्ष्य भाषा चुनें…",
   targetLangHelp:
     "简体中文, 繁體中文, English, 日本語, 한국어, Français, Русский और हिन्दी समर्थित हैं। सहेजने पर इंटरफ़ेस, संदर्भ मेनू और त्रुटि भाषा अपडेट हो जाती है तथा नए स्कैन किए गए पैराग्राफ़ पर लागू होती है।",
+  selectionModeLabel: "चयन मोड",
+  selectionModeAside: "केवल चयन अनुवाद पॉपअप के लिए",
+  selectionModeAriaLabel: "चयन अनुवाद मोड",
+  selectionModeFastTitle: "त्वरित अनुवाद",
+  selectionModeFastDesc:
+    "सबसे तेज़ उत्तर और सबसे कम टोकन उपयोग के लिए केवल अनुवाद दिखाता है।",
+  selectionModeStudyTitle: "अध्ययन मोड",
+  selectionModeStudyDesc:
+    "आवश्यक होने पर शब्दों/वाक्यांशों के लिए उच्चारण, शब्द-भेद, शब्द-रचना, प्रयोग, शब्द-युग्म और उदाहरण जोड़ता है; सरल शब्द संक्षिप्त रहते हैं।",
   savePrefsBtn: "प्राथमिकताएँ सहेजें",
   prefsSaveFailed: (err) => `सहेजने में विफल: ${err}`,
   prefsSaved: "प्राथमिकताएँ सहेजी गईं",

@@ -1206,4 +1206,123 @@ describe("background-app & options-app offline tests", () => {
     ctrl.destroy();
     bg.destroy();
   });
+
+  test("background-app routes TRANSLATE_SELECTION_STUDY and options-app persists selectionMode across reload and storage updates", async () => {
+    const fixedNow = new Date(2026, 11, 27, 16, 0, 0).getTime();
+    const bgMock = createMockAdapter({
+      provider: "",
+      model: "",
+      apiKey: "",
+      baseUrl: "",
+      targetLang: "Simplified Chinese",
+      selectionMode: "fast",
+    });
+    const bgTracker = createUsageTracker({
+      storage: bgMock.adapter.storage,
+      now: () => fixedNow,
+    });
+    const bg = initBackgroundApp(bgMock.adapter, {
+      usageTracker: bgTracker,
+      persistentCache: null,
+      translator: {
+        async translateItems({ items }) {
+          return {
+            ok: true,
+            items: items.map((i) => ({ id: i.id, t: `ZH:${i.t}` })),
+          };
+        },
+        async translateStudy({ text }) {
+          return {
+            ok: true,
+            thinkingLevel: "off",
+            api: "openai-completions",
+            usage: { input: 30, output: 20, cacheRead: 0, totalTokens: 50 },
+            study: {
+              t: text === "apple" ? "苹果" : "无处不在的",
+              p: text === "apple" ? "" : "/juːˈbɪkwɪtəs/",
+              pos: text === "apple" ? "" : "adj.",
+              parts: "",
+              nuance: text === "apple" ? "" : "常见于正式写作",
+              collocations: [],
+              example: "",
+              exampleT: "",
+              related: [],
+            },
+          };
+        },
+      },
+    });
+    const handler = bgMock.listeners.message[0];
+
+    const unconfigured = await handler({
+      type: MESSAGE_TYPES.TRANSLATE_SELECTION_STUDY,
+      text: "ubiquitous",
+    });
+    expect(unconfigured).toMatchObject({
+      ok: false,
+      code: "MODEL_NOT_CONFIGURED",
+    });
+
+    await bgMock.adapter.storage.set({
+      provider: "deepseek",
+      model: "deepseek-flash",
+      apiKey: "sk-study",
+      baseUrl: "",
+    });
+    const studyRes = await handler({
+      type: MESSAGE_TYPES.TRANSLATE_SELECTION_STUDY,
+      text: "ubiquitous",
+    });
+    expect(studyRes.ok).toBe(true);
+    expect(studyRes.translation).toBe("无处不在的");
+    expect(studyRes.study?.sections).toEqual([
+      { key: "nuance", label: "用法", text: "常见于正式写作" },
+    ]);
+    const stats = await handler({ type: MESSAGE_TYPES.GET_USAGE_STATS });
+    expect(stats.totals.totalTokens).toBe(50);
+    expect(stats.totals.requests).toBe(1);
+    bg.destroy();
+
+    // options-app persists selectionMode across reload and reflects external storage changes.
+    const optMock = createMockAdapter({
+      provider: "deepseek",
+      model: "deepseek-flash",
+      apiKey: "sk-study",
+      baseUrl: "",
+      targetLang: "Simplified Chinese",
+    });
+    const doc1 = createDomStub();
+    const ctrl1 = initOptionsApp(optMock.adapter, doc1);
+    await ctrl1.ready;
+    const fast1 = doc1.getElementById("selection-mode-fast") as any;
+    const study1 = doc1.getElementById("selection-mode-study") as any;
+    expect(fast1.checked).toBe(true);
+    expect(study1.checked).toBe(false);
+
+    fast1.checked = false;
+    study1.checked = true;
+    const saved = await ctrl1.savePreferences();
+    expect(saved.ok).toBe(true);
+    expect(optMock.store.selectionMode).toBe("study");
+    ctrl1.destroy();
+
+    const doc2 = createDomStub();
+    const ctrl2 = initOptionsApp(optMock.adapter, doc2);
+    await ctrl2.ready;
+    expect((doc2.getElementById("selection-mode-fast") as any).checked).toBe(
+      false,
+    );
+    expect((doc2.getElementById("selection-mode-study") as any).checked).toBe(
+      true,
+    );
+
+    await optMock.adapter.storage.set({ selectionMode: "fast" });
+    expect((doc2.getElementById("selection-mode-fast") as any).checked).toBe(
+      true,
+    );
+    expect((doc2.getElementById("selection-mode-study") as any).checked).toBe(
+      false,
+    );
+    ctrl2.destroy();
+  });
 });

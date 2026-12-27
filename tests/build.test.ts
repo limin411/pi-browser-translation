@@ -225,6 +225,7 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
       expect(/^\s*(import|export)\b/m.test(contentJs)).toBe(false);
       expect(Buffer.byteLength(contentJs, "utf8")).toBeLessThan(100_000);
       expect(contentJs).not.toContain("OPTIONS_MESSAGES");
+      expect(contentJs).not.toContain("STUDY_SECTION_LABELS");
       expect(contentJs).not.toContain("ERROR_TEMPLATES");
       expect(contentJs).not.toContain("CHROME_UI_MESSAGES");
       expect(contentJs).not.toContain("TARGET_LANGUAGE_ENTRIES");

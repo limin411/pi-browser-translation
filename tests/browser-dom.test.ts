@@ -515,6 +515,26 @@ function chromeMockBootstrap() {
     if (type === "TRANSLATE_BATCH") {
       return Promise.resolve(buildTranslateResponse(message.texts));
     }
+    if (type === "TRANSLATE_SELECTION_STUDY") {
+      if (message.text === "apple") {
+        return Promise.resolve({ ok: true, translation: "苹果", study: null });
+      }
+      return Promise.resolve({
+        ok: true,
+        translation: "无处不在的",
+        study: {
+          phonetic: "/juːˈbɪkwɪtəs/",
+          pos: "adj.",
+          sections: [
+            {
+              key: "parts",
+              label: "构词",
+              text: 'ubique + -ous <img src=x onerror="window.__xss=1">',
+            },
+          ],
+        },
+      });
+    }
     return Promise.resolve({ ok: true });
   }
 
@@ -804,7 +824,27 @@ describe.skipIf(skipBrowserTest)(
                 return new Response(null, { status: 204 });
               }
               return (async () => {
-                const body = (await request.json()) as { model?: string };
+                const body = (await request.json()) as {
+                  model?: string;
+                  messages?: Array<{ content?: unknown }>;
+                };
+                const promptText = JSON.stringify(body.messages || []);
+                let contentText = '[{"id":0,"t":"你好，世界！"}]';
+                if (promptText.includes("<selection_text>")) {
+                  contentText = promptText.includes("ubiquitous")
+                    ? JSON.stringify({
+                        t: "无处不在的",
+                        p: "/juːˈbɪkwɪtəs/",
+                        pos: "adj.",
+                        parts: "ubique (到处) + -ous",
+                        nuance: "多用于正式或科技语境",
+                        collocations: ["ubiquitous presence"],
+                        example: "Smartphones are ubiquitous.",
+                        exampleT: "智能手机无处不在。",
+                        related: ["omnipresent"],
+                      })
+                    : JSON.stringify({ t: "苹果" });
+                }
                 const sse = [
                   `data: ${JSON.stringify({
                     id: "chatcmpl-cdp",
@@ -816,7 +856,7 @@ describe.skipIf(skipBrowserTest)(
                         index: 0,
                         delta: {
                           role: "assistant",
-                          content: '[{"id":0,"t":"你好，世界！"}]',
+                          content: contentText,
                         },
                         finish_reason: null,
                       },
@@ -1282,6 +1322,63 @@ describe.skipIf(skipBrowserTest)(
         expect(selState.xssUndefined).toBe(true);
         expect(selState.closedAfterEsc).toBe(true);
 
+        // Verify Study Mode selection popover shows optional study notes safely and stays minimal for simple words.
+        await evaluate(
+          client,
+          `chrome.storage.local.set({ selectionMode: "study" }).then(() => window.__triggerMessage({ type: "TRANSLATE_SELECTION", selectionText: "ubiquitous" }))`,
+        );
+        await waitForValue(
+          client,
+          `Boolean(document.querySelector(".pi-trans-selection-popover .pi-sel-study"))`,
+          5000,
+          "study popover ready",
+        );
+        const studyPopState = JSON.parse(
+          await evaluate(
+            client,
+            `JSON.stringify((() => {
+              const pop = document.querySelector(".pi-trans-selection-popover");
+              return {
+                term: pop?.querySelector(".pi-sel-term")?.textContent || "",
+                phon: pop?.querySelector(".pi-sel-phon")?.textContent || "",
+                pos: pop?.querySelector(".pi-sel-pos")?.textContent || "",
+                body: pop?.querySelector(".pi-sel-body")?.textContent || "",
+                studyText: pop?.querySelector(".pi-sel-study")?.textContent || "",
+                imgCount: pop ? pop.querySelectorAll("img").length : -1,
+                xssUndefined: typeof window.__xss === "undefined",
+              };
+            })())`,
+          ),
+        );
+        expect(studyPopState.term).toBe("ubiquitous");
+        expect(studyPopState.phon).toBe("/juːˈbɪkwɪtəs/");
+        expect(studyPopState.pos).toBe("adj.");
+        expect(studyPopState.body).toBe("无处不在的");
+        expect(studyPopState.studyText).toContain("<img src=x");
+        expect(studyPopState.imgCount).toBe(0);
+        expect(studyPopState.xssUndefined).toBe(true);
+
+        await evaluate(
+          client,
+          `window.__triggerMessage({ type: "TRANSLATE_SELECTION", selectionText: "apple" })`,
+        );
+        await waitForValue(
+          client,
+          `document.querySelector(".pi-trans-selection-popover .pi-sel-body")?.textContent === "苹果"`,
+          5000,
+          "simple study popover ready",
+        );
+        const simplePopState = JSON.parse(
+          await evaluate(
+            client,
+            `JSON.stringify({
+              hasMeta: Boolean(document.querySelector(".pi-trans-selection-popover .pi-sel-meta")),
+              hasStudy: Boolean(document.querySelector(".pi-trans-selection-popover .pi-sel-study")),
+            })`,
+          ),
+        );
+        expect(simplePopState).toEqual({ hasMeta: false, hasStudy: false });
+
         // ===== Test 2: options.html with real built options.js (Centered Single-Column + Custom Searchable Pickers) =====
         await client.send("Emulation.clearDeviceMetricsOverride");
         await client.navigate(`${baseUrl}/options.html`);
@@ -1485,6 +1582,11 @@ describe.skipIf(skipBrowserTest)(
                 document.getElementById("display-mode-bilingual") ||
                   document.getElementById("display-mode-replace"),
               );
+              const selectionFastChecked = Boolean(
+                document.getElementById("selection-mode-fast")?.checked,
+              );
+              const selectionStudyRadio = document.getElementById("selection-mode-study");
+              if (selectionStudyRadio) selectionStudyRadio.click();
               const hasTargetLangInput = Boolean(document.getElementById("target-lang-input"));
               const hasTargetLangSearch = Boolean(document.getElementById("target-lang-picker-search"));
               document.getElementById("target-lang-picker-trigger").click();
@@ -1494,13 +1596,14 @@ describe.skipIf(skipBrowserTest)(
               document.querySelector('#target-lang-picker [data-option-value="English"]').click();
               const langBeforeSave = document.documentElement.lang;
               document.getElementById("save-prefs-btn").click();
-              return { initialLang, initialTitle, hasDisplayModeRadios, hasTargetLangInput, hasTargetLangSearch, targetLangValues, langBeforeSave };
+              return { initialLang, initialTitle, hasDisplayModeRadios, selectionFastChecked, hasTargetLangInput, hasTargetLangSearch, targetLangValues, langBeforeSave };
             })())`,
           ),
         );
         expect(i18nState.initialLang).toBe("zh-CN");
         expect(i18nState.initialTitle).toBe("Pi Browser Translation — 设置");
         expect(i18nState.hasDisplayModeRadios).toBe(false);
+        expect(i18nState.selectionFastChecked).toBe(true);
         expect(i18nState.hasTargetLangInput).toBe(false);
         expect(i18nState.hasTargetLangSearch).toBe(false);
         expect(i18nState.targetLangValues).toEqual([
@@ -1521,6 +1624,11 @@ describe.skipIf(skipBrowserTest)(
           5000,
           "options page switched to English",
         );
+        const savedSelectionMode = await evaluate(
+          client,
+          `chrome.storage.local.get({ selectionMode: "fast" }).then((r) => r.selectionMode)`,
+        );
+        expect(savedSelectionMode).toBe("study");
 
         const englishState = JSON.parse(
           await evaluate(
@@ -1813,6 +1921,25 @@ describe.skipIf(skipBrowserTest)(
           `window.__triggerMessage({ type: "GET_CACHE_STATS" })`,
         );
         expect(statsAfterClear.persistentCount).toBe(0);
+
+        // Verify real built background.js runs TRANSLATE_SELECTION_STUDY for rich and simple words.
+        const bgStudyRich = await evaluate(
+          client,
+          `window.__triggerMessage({ type: "TRANSLATE_SELECTION_STUDY", text: "ubiquitous" })`,
+        );
+        expect(bgStudyRich.ok).toBe(true);
+        expect(bgStudyRich.translation).toBe("无处不在的");
+        expect(bgStudyRich.study?.phonetic).toBe("/juːˈbɪkwɪtəs/");
+        expect(bgStudyRich.study?.sections.length).toBe(5);
+        expect(bgStudyRich.study?.sections[0].label).toBe("构词");
+
+        const bgStudySimple = await evaluate(
+          client,
+          `window.__triggerMessage({ type: "TRANSLATE_SELECTION_STUDY", text: "apple" })`,
+        );
+        expect(bgStudySimple.ok).toBe(true);
+        expect(bgStudySimple.translation).toBe("苹果");
+        expect(bgStudySimple.study).toBeNull();
 
         expect(exceptions).toEqual([]);
       } finally {

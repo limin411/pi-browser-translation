@@ -453,12 +453,15 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
       return langCheck;
     }
 
+    const selectionMode = callbacks.readSelectedSelectionMode();
     state.config = normalizeConfig({
       ...state.config,
       targetLang: langCheck.targetLang,
+      selectionMode,
     });
     await adapter.storage.set({
       targetLang: langCheck.targetLang,
+      selectionMode: state.config.selectionMode,
     });
     callbacks.applyLocale(state.config.targetLang);
     state.lastPrefsStatus = { kind: "saved" };

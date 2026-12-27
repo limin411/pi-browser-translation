@@ -230,13 +230,22 @@ export const JA_OPTIONS_MESSAGES = Object.freeze({
 
   prefsCardTitle: "翻訳設定",
   prefsCardDesc:
-    "翻訳先言語とローカルキャッシュを管理します。保存すると画面と右クリックメニューの言語も同期されます",
+    "翻訳先言語・選択翻訳モード・ローカルキャッシュを管理します。保存すると画面と右クリックメニューの言語も同期されます",
   targetLangLabel: "翻訳先言語",
   targetLangAside: "同じ言語の段落は自動スキップ",
   targetLangPickerAriaLabel: "翻訳先言語を選択",
   targetLangPickerPlaceholder: "翻訳先言語を選択…",
   targetLangHelp:
     "简体中文・繁體中文・English・日本語・한국어・Français・Русский・हिन्दी に対応。保存すると画面・右クリックメニュー・エラー表示の言語が同期され、新しくスキャンされる段落に適用されます。",
+  selectionModeLabel: "選択翻訳モード",
+  selectionModeAside: "選択ポップアップのみに適用",
+  selectionModeAriaLabel: "選択翻訳モード",
+  selectionModeFastTitle: "クイック翻訳",
+  selectionModeFastDesc:
+    "訳文のみを表示し、最速の応答と最小のトークン消費を保ちます。",
+  selectionModeStudyTitle: "学習モード",
+  selectionModeStudyDesc:
+    "単語や短い語句に必要な場合だけ発音・品詞・語構成・用法・連語・例文を補足します。簡単な語には無理に表示しません。",
   savePrefsBtn: "設定を保存",
   prefsSaveFailed: (err) => `保存失敗: ${err}`,
   prefsSaved: "翻訳設定を保存しました",

@@ -235,13 +235,22 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
 
   prefsCardTitle: "Préférences de traduction",
   prefsCardDesc:
-    "Choisissez la langue cible par défaut et gérez le cache local. L’enregistrement synchronise l’interface et le menu contextuel.",
+    "Choisissez la langue cible par défaut, le mode de sélection et gérez le cache local. L’enregistrement synchronise l’interface et le menu contextuel.",
   targetLangLabel: "Langue cible",
   targetLangAside: "Ignore automatiquement les paragraphes de même langue",
   targetLangPickerAriaLabel: "Sélectionner la langue cible",
   targetLangPickerPlaceholder: "Choisir une langue cible…",
   targetLangHelp:
     "Prend en charge 简体中文, 繁體中文, English, 日本語, 한국어, Français, Русский et हिन्दी. L’enregistrement met à jour la langue de l’interface, du menu contextuel et des erreurs, et s’applique aux nouveaux paragraphes.",
+  selectionModeLabel: "Mode de sélection",
+  selectionModeAside: "S’applique uniquement à la fenêtre de sélection",
+  selectionModeAriaLabel: "Mode de traduction de sélection",
+  selectionModeFastTitle: "Traduction rapide",
+  selectionModeFastDesc:
+    "Affiche uniquement la traduction pour une réponse rapide et un usage minimal de tokens.",
+  selectionModeStudyTitle: "Mode étude",
+  selectionModeStudyDesc:
+    "Ajoute phonétique, catégorie, formation, usage, collocations et exemple si utile ; les mots simples restent épurés.",
   savePrefsBtn: "Enregistrer les préférences",
   prefsSaveFailed: (err) => `Échec de l’enregistrement : ${err}`,
   prefsSaved: "Préférences enregistrées",

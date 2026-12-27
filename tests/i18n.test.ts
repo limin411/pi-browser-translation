@@ -15,6 +15,7 @@ import {
   OPTIONS_MESSAGES,
   resolveSelectableTargetLang,
   resolveUiLocale,
+  STUDY_SECTION_LABELS,
   SUPPORTED_UI_LOCALES,
   TARGET_LANGUAGE_ENTRIES,
 } from "../extension/core/i18n.js";
@@ -58,6 +59,9 @@ describe("8-language full-stack i18n offline tests", () => {
 
     const baseErrorKeys = Object.keys(ERROR_TEMPLATES["zh-CN"]).sort();
     const baseContentKeys = Object.keys(CONTENT_MESSAGES["zh-CN"]).sort();
+    const baseStudyLabelKeys = Object.keys(
+      STUDY_SECTION_LABELS["zh-CN"],
+    ).sort();
     const baseChromeUiKeys = Object.keys(CHROME_UI_MESSAGES["zh-CN"]).sort();
     const baseOptionsKeys = Object.keys(OPTIONS_MESSAGES["zh-CN"]).sort();
     const baseThinkingModeKeys = Object.keys(
@@ -96,6 +100,16 @@ describe("8-language full-stack i18n offline tests", () => {
         expect(val.trim().length).toBeGreaterThan(0);
       }
 
+      const studyLabels = STUDY_SECTION_LABELS[locale];
+      expect(Object.keys(studyLabels).sort()).toEqual(baseStudyLabelKeys);
+      for (const val of Object.values(studyLabels)) {
+        expect(typeof val).toBe("string");
+        expect(val.trim().length).toBeGreaterThan(0);
+        if (["en", "ko", "fr", "ru", "hi"].includes(locale)) {
+          expect(/[\u4e00-\u9fff]/.test(val)).toBe(false);
+        }
+      }
+
       expect(Object.keys(chromeUi).sort()).toEqual(baseChromeUiKeys);
       expect(opts.guideMenuItem).toBe(chromeUi.contextMenuToggle);
       expect(opts.guideMockItem).toBe(chromeUi.contextMenuToggle);
@@ -114,10 +128,10 @@ describe("8-language full-stack i18n offline tests", () => {
         baseUrlOverrideKeys,
       );
 
-      // Non-CJK locales must not leak Han characters in settings copy (except the English demo source and native language list).
+      // Non-CJK locales must not leak Han characters in settings copy (except the native language list).
       if (["en", "ko", "fr", "ru", "hi"].includes(locale)) {
         for (const [key, value] of Object.entries(opts)) {
-          if (key === "modeBilingualDemoOrig" || key === "targetLangHelp") {
+          if (key === "targetLangHelp") {
             continue;
           }
           if (typeof value === "string") {

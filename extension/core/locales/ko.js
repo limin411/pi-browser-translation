@@ -226,13 +226,22 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
 
   prefsCardTitle: "번역 환경설정",
   prefsCardDesc:
-    "기본 대상 언어와 로컬 캐시를 관리합니다. 저장하면 인터페이스와 우클릭 메뉴 언어도 동기화됩니다",
+    "기본 대상 언어, 선택 번역 모드 및 로컬 캐시를 관리합니다. 저장하면 인터페이스와 우클릭 메뉴 언어도 동기화됩니다",
   targetLangLabel: "대상 언어",
   targetLangAside: "동일 언어 문단 자동 건너뛰기",
   targetLangPickerAriaLabel: "대상 언어 선택",
   targetLangPickerPlaceholder: "대상 언어 선택…",
   targetLangHelp:
     "简体中文, 繁體中文, English, 日本語, 한국어, Français, Русский, हिन्दी를 지원합니다. 저장 시 설정 화면·우클릭 메뉴·오류 메시지 언어가 함께 변경되며 새로 스캔되는 문단에 적용됩니다.",
+  selectionModeLabel: "선택 번역 모드",
+  selectionModeAside: "선택 번역 팝업에만 적용",
+  selectionModeAriaLabel: "선택 번역 모드",
+  selectionModeFastTitle: "빠른 번역",
+  selectionModeFastDesc:
+    "번역문만 표시하여 가장 빠른 응답과 최소 토큰 사용을 유지합니다.",
+  selectionModeStudyTitle: "학습 모드",
+  selectionModeStudyDesc:
+    "단어·구문에 필요한 경우에만 발음, 품사, 구성, 쓰임, 연어, 예문을 보여 주며 쉬운 단어는 간결하게 표시합니다.",
   savePrefsBtn: "환경설정 저장",
   prefsSaveFailed: (err) => `저장 실패: ${err}`,
   prefsSaved: "환경설정이 저장되었습니다",

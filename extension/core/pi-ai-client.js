@@ -9,13 +9,16 @@ import {
 import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
 import { DEFAULT_UI_LOCALE, formatErrorMessage } from "./i18n-errors.js";
 import {
+  buildStudySystemPrompt,
   buildSystemPrompt,
   CUSTOM_PROVIDERS,
   CUSTOM_THINKING_MODES,
   createIncrementalTranslationParser,
   DEFAULT_TIMEOUT_MS,
   formatSegmentsUserMessage,
+  formatStudyUserMessage,
   normalizeCustomThinkingMode,
+  parseStudyResult,
   parseTranslationArray,
   redactErrorText,
 } from "./protocol.js";
@@ -314,31 +317,13 @@ export function createPiAiTranslator(options = {}) {
       ? options.timeoutMs
       : DEFAULT_TIMEOUT_MS;
 
-  async function translateItems({
-    aiConfig,
-    targetLang,
-    items,
-    timeoutMs = defaultTimeoutMs,
-    locale = DEFAULT_UI_LOCALE,
-    signal: externalSignal,
-    onItem,
-  }) {
+  function prepareCall(aiConfig) {
     const model = resolveModelForConfig(models, aiConfig);
-    if (!model) {
-      return {
-        ok: false,
-        code: "MODEL_UNAVAILABLE",
-        error: formatErrorMessage(locale, "modelUnresolved", {
-          label: `${aiConfig.provider}/${aiConfig.model}`,
-        }),
-      };
-    }
-
+    if (!model) return null;
     const customMode = normalizeCustomThinkingMode(aiConfig.customThinkingMode);
     const isCustomDisabled =
       customMode !== CUSTOM_THINKING_MODES.AUTO &&
       !models.getModel(aiConfig.provider, aiConfig.model);
-
     let lowestThinking = "off";
     if (model.reasoning && !isCustomDisabled) {
       try {
@@ -347,18 +332,20 @@ export function createPiAiTranslator(options = {}) {
         lowestThinking = "off";
       }
     }
+    return { model, isCustomDisabled, lowestThinking };
+  }
 
-    const context = {
-      systemPrompt: buildSystemPrompt(targetLang),
-      messages: [
-        {
-          role: "user",
-          content: formatSegmentsUserMessage(items),
-          timestamp: Date.now(),
-        },
-      ],
-    };
-
+  async function executeCompletion({
+    aiConfig,
+    prepared,
+    context,
+    sourceTexts,
+    timeoutMs,
+    locale,
+    externalSignal,
+    onDelta,
+  }) {
+    const { model, isCustomDisabled, lowestThinking } = prepared;
     const { signal, timeoutSignal } = combineAbortSignals(
       timeoutMs,
       externalSignal,
@@ -379,29 +366,16 @@ export function createPiAiTranslator(options = {}) {
       requestOptions.reasoning = lowestThinking;
     }
 
-    const sourceTexts = items.map((item) => item.t);
-    const emittedIds = new Set();
-    const emittedItems = [];
-    const emit = (row) => {
-      if (!row || emittedIds.has(row.id)) return;
-      emittedIds.add(row.id);
-      emittedItems.push(row);
-      if (typeof onItem === "function") {
-        onItem(row);
-      }
-    };
-
     let response;
     let rawStreamText = "";
     try {
       if (typeof models.streamSimple === "function") {
         const eventStream = models.streamSimple(model, context, requestOptions);
-        const parser = createIncrementalTranslationParser(emit);
         for await (const event of eventStream) {
           if (!event) continue;
           if (event.type === "text_delta" && typeof event.delta === "string") {
             rawStreamText += event.delta;
-            parser.push(event.delta);
+            onDelta?.(event.delta);
           } else if (event.type === "done" && event.message) {
             response = event.message;
           } else if (event.type === "error" && event.error) {
@@ -478,6 +452,67 @@ export function createPiAiTranslator(options = {}) {
       );
     }
 
+    return { ok: true, response, rawStreamText };
+  }
+
+  async function translateItems({
+    aiConfig,
+    targetLang,
+    items,
+    timeoutMs = defaultTimeoutMs,
+    locale = DEFAULT_UI_LOCALE,
+    signal: externalSignal,
+    onItem,
+  }) {
+    const prepared = prepareCall(aiConfig);
+    if (!prepared) {
+      return {
+        ok: false,
+        code: "MODEL_UNAVAILABLE",
+        error: formatErrorMessage(locale, "modelUnresolved", {
+          label: `${aiConfig.provider}/${aiConfig.model}`,
+        }),
+      };
+    }
+    const { model, lowestThinking } = prepared;
+
+    const context = {
+      systemPrompt: buildSystemPrompt(targetLang),
+      messages: [
+        {
+          role: "user",
+          content: formatSegmentsUserMessage(items),
+          timestamp: Date.now(),
+        },
+      ],
+    };
+
+    const sourceTexts = items.map((item) => item.t);
+    const emittedIds = new Set();
+    const emittedItems = [];
+    const emit = (row) => {
+      if (!row || emittedIds.has(row.id)) return;
+      emittedIds.add(row.id);
+      emittedItems.push(row);
+      if (typeof onItem === "function") {
+        onItem(row);
+      }
+    };
+    const parser = createIncrementalTranslationParser(emit);
+
+    const exec = await executeCompletion({
+      aiConfig,
+      prepared,
+      context,
+      sourceTexts,
+      timeoutMs,
+      locale,
+      externalSignal,
+      onDelta: (delta) => parser.push(delta),
+    });
+    if (!exec.ok) return exec;
+    const { response, rawStreamText } = exec;
+
     let parsed = emittedItems;
     if (parsed.length === 0) {
       const rawText =
@@ -520,8 +555,72 @@ export function createPiAiTranslator(options = {}) {
     };
   }
 
+  async function translateStudy({
+    aiConfig,
+    targetLang,
+    text,
+    timeoutMs = defaultTimeoutMs,
+    locale = DEFAULT_UI_LOCALE,
+    signal: externalSignal,
+  }) {
+    const prepared = prepareCall(aiConfig);
+    if (!prepared) {
+      return {
+        ok: false,
+        code: "MODEL_UNAVAILABLE",
+        error: formatErrorMessage(locale, "modelUnresolved", {
+          label: `${aiConfig.provider}/${aiConfig.model}`,
+        }),
+      };
+    }
+    const { model, lowestThinking } = prepared;
+    const context = {
+      systemPrompt: buildStudySystemPrompt(targetLang),
+      messages: [
+        {
+          role: "user",
+          content: formatStudyUserMessage(text),
+          timestamp: Date.now(),
+        },
+      ],
+    };
+
+    const exec = await executeCompletion({
+      aiConfig,
+      prepared,
+      context,
+      sourceTexts: [text],
+      timeoutMs,
+      locale,
+      externalSignal,
+    });
+    if (!exec.ok) return exec;
+    const { response, rawStreamText } = exec;
+
+    const rawText = rawStreamText || extractTextFromAssistantMessage(response);
+    let parsed;
+    try {
+      parsed = parseStudyResult(rawText);
+    } catch {
+      return {
+        ok: false,
+        code: "UPSTREAM_ERROR",
+        error: formatErrorMessage(locale, "invalidJsonOutput"),
+      };
+    }
+
+    return {
+      ok: true,
+      study: parsed,
+      thinkingLevel: lowestThinking,
+      api: model.api,
+      usage: normalizeResponseUsage(response.usage),
+    };
+  }
+
   return {
     models,
     translateItems,
+    translateStudy,
   };
 }

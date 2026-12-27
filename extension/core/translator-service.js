@@ -1,9 +1,11 @@
 import { DEFAULT_UI_LOCALE, formatErrorMessage } from "./i18n-errors.js";
+import { getStudySectionLabels } from "./i18n-study.js";
 import {
   DEFAULT_CACHE_CAPACITY,
   DEFAULT_MAX_CONCURRENCY,
   MAX_BATCH_CHARS,
   MAX_SEGMENT_CHARS,
+  MAX_STUDY_SELECTION_CHARS,
   MAX_TEXTS_PER_BATCH,
   validateAiConfig,
   validateTargetLang,
@@ -11,6 +13,76 @@ import {
 
 export function buildCacheKey(aiConfig, targetLang, text) {
   return `${aiConfig.provider}/${aiConfig.model}::${aiConfig.baseUrl || ""}::${targetLang}::${text}`;
+}
+
+export function buildStudyCacheKey(aiConfig, targetLang, text) {
+  return `study::${aiConfig.provider}/${aiConfig.model}::${aiConfig.baseUrl || ""}::${targetLang}::${text}`;
+}
+
+export function formatStudyPayload(parsed, locale = DEFAULT_UI_LOCALE) {
+  if (!parsed || typeof parsed !== "object") return null;
+  const labels = getStudySectionLabels(locale);
+  const sections = [];
+  if (parsed.parts) {
+    sections.push({ key: "parts", label: labels.parts, text: parsed.parts });
+  }
+  if (parsed.nuance) {
+    sections.push({
+      key: "nuance",
+      label: labels.nuance,
+      text: parsed.nuance,
+    });
+  }
+  if (Array.isArray(parsed.collocations) && parsed.collocations.length > 0) {
+    sections.push({
+      key: "collocations",
+      label: labels.collocations,
+      text: parsed.collocations.join(" · "),
+    });
+  }
+  if (parsed.example) {
+    sections.push({
+      key: "example",
+      label: labels.example,
+      text: parsed.exampleT
+        ? `${parsed.example}\n${parsed.exampleT}`
+        : parsed.example,
+    });
+  }
+  if (Array.isArray(parsed.related) && parsed.related.length > 0) {
+    sections.push({
+      key: "related",
+      label: labels.related,
+      text: parsed.related.join(" · "),
+    });
+  }
+  if (!parsed.p && !parsed.pos && sections.length === 0) {
+    return null;
+  }
+  return {
+    ...(parsed.p ? { phonetic: parsed.p } : {}),
+    ...(parsed.pos ? { pos: parsed.pos } : {}),
+    sections,
+  };
+}
+
+function parseCachedStudyEntry(raw) {
+  if (typeof raw !== "string" || !raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      !Array.isArray(parsed) &&
+      typeof parsed.t === "string" &&
+      parsed.t.trim()
+    ) {
+      return parsed;
+    }
+  } catch {
+    return null;
+  }
+  return null;
 }
 
 export class LRUCache {
@@ -107,6 +179,7 @@ export function createTranslatorService(options) {
   const onUsage =
     typeof options.onUsage === "function" ? options.onUsage : null;
   const inFlight = new Map();
+  const studyInFlight = new Map();
 
   async function resolveCachedValues(
     validatedAiConfig,
@@ -667,6 +740,216 @@ export function createTranslatorService(options) {
     };
   }
 
+  async function translateStudy({
+    aiConfig,
+    targetLang,
+    text,
+    timeoutMs,
+    locale = DEFAULT_UI_LOCALE,
+    signal,
+  }) {
+    const startedAt = Date.now();
+    const aiCheck = validateAiConfig(aiConfig, { locale });
+    if (!aiCheck.ok) return aiCheck;
+    const validatedAiConfig = aiCheck.aiConfig;
+
+    const langCheck = validateTargetLang(targetLang, { locale });
+    if (!langCheck.ok) return langCheck;
+    const validatedLang = langCheck.targetLang;
+
+    const cleanText = typeof text === "string" ? text.trim() : "";
+    if (!cleanText || cleanText.length > MAX_STUDY_SELECTION_CHARS) {
+      return {
+        ok: false,
+        code: "BAD_REQUEST",
+        error: `Study selection text must be between 1 and ${MAX_STUDY_SELECTION_CHARS} characters`,
+      };
+    }
+
+    if (signal?.aborted) {
+      return {
+        ok: false,
+        code: "ABORTED",
+        error: formatErrorMessage(locale, "aborted"),
+      };
+    }
+
+    const key = buildStudyCacheKey(validatedAiConfig, validatedLang, cleanText);
+    const makeSuccess = (parsed, { cacheHit, thinkingLevel = "off" }) => ({
+      ok: true,
+      translation: parsed.t,
+      study: formatStudyPayload(parsed, locale),
+      meta: {
+        provider: validatedAiConfig.provider,
+        model: validatedAiConfig.model,
+        thinkingPolicy: "lowest-forced",
+        thinkingLevel,
+        cacheHit,
+        durationMs: Date.now() - startedAt,
+      },
+    });
+
+    const memHit = parseCachedStudyEntry(cache.get(key));
+    if (memHit) {
+      return makeSuccess(memHit, { cacheHit: true });
+    }
+
+    if (persistentCache) {
+      try {
+        const persisted = await persistentCache.getMany([key]);
+        const rawPersisted = persisted?.get?.(key);
+        const persistedHit = parseCachedStudyEntry(rawPersisted);
+        if (persistedHit) {
+          cache.set(key, rawPersisted);
+          return makeSuccess(persistedHit, { cacheHit: true });
+        }
+      } catch {
+        // Ignore persistent cache lookup failures.
+      }
+    }
+
+    if (signal?.aborted) {
+      return {
+        ok: false,
+        code: "ABORTED",
+        error: formatErrorMessage(locale, "aborted"),
+      };
+    }
+
+    const existing = studyInFlight.get(key);
+    if (existing) {
+      const settled = await existing.promise;
+      if (signal?.aborted) {
+        return {
+          ok: false,
+          code: "ABORTED",
+          error: formatErrorMessage(locale, "aborted"),
+        };
+      }
+      if (!settled?.ok) {
+        return {
+          ok: false,
+          code: settled?.code || "UPSTREAM_ERROR",
+          error:
+            settled?.error || formatErrorMessage(locale, "translateFailed"),
+        };
+      }
+      return makeSuccess(settled.study, {
+        cacheHit: true,
+        thinkingLevel: settled.thinkingLevel,
+      });
+    }
+
+    const deferred = createDeferred();
+    studyInFlight.set(key, deferred);
+
+    let settled;
+    try {
+      await semaphore.acquire();
+      try {
+        if (signal?.aborted) {
+          settled = {
+            ok: false,
+            code: "ABORTED",
+            error: formatErrorMessage(locale, "aborted"),
+          };
+        } else if (typeof translator.translateStudy === "function") {
+          settled = await translator.translateStudy({
+            aiConfig: validatedAiConfig,
+            targetLang: validatedLang,
+            text: cleanText,
+            timeoutMs,
+            locale,
+            signal,
+          });
+        } else {
+          const fallback = await translator.translateItems({
+            aiConfig: validatedAiConfig,
+            targetLang: validatedLang,
+            items: [{ id: 0, t: cleanText }],
+            timeoutMs,
+            locale,
+            signal,
+          });
+          if (!fallback?.ok) {
+            settled = fallback;
+          } else {
+            const translatedText =
+              fallback.items?.find((row) => row.id === 0)?.t ??
+              fallback.items?.[0]?.t ??
+              "";
+            if (!translatedText.trim()) {
+              settled = {
+                ok: false,
+                code: "UPSTREAM_ERROR",
+                error: formatErrorMessage(locale, "emptyResponse"),
+              };
+            } else {
+              settled = {
+                ok: true,
+                thinkingLevel: fallback.thinkingLevel || "off",
+                usage: fallback.usage ?? null,
+                study: {
+                  t: translatedText.trim(),
+                  p: "",
+                  pos: "",
+                  parts: "",
+                  nuance: "",
+                  collocations: [],
+                  example: "",
+                  exampleT: "",
+                  related: [],
+                },
+              };
+            }
+          }
+        }
+      } catch (err) {
+        settled = {
+          ok: false,
+          code: "UPSTREAM_ERROR",
+          error:
+            err instanceof Error
+              ? err.message
+              : formatErrorMessage(locale, "translateFailed"),
+        };
+      } finally {
+        semaphore.release();
+      }
+
+      if (settled?.ok && settled.study) {
+        if (onUsage) {
+          try {
+            onUsage(settled.usage ?? null);
+          } catch {
+            // Ignore usage recording failures.
+          }
+        }
+        const serialized = JSON.stringify(settled.study);
+        cache.set(key, serialized);
+        if (persistentCache) {
+          void persistentCache.setMany([{ key, value: serialized }]);
+        }
+      }
+    } finally {
+      studyInFlight.delete(key);
+      deferred.resolve(settled);
+    }
+
+    if (!settled?.ok || !settled.study) {
+      return {
+        ok: false,
+        code: settled?.code || "UPSTREAM_ERROR",
+        error: settled?.error || formatErrorMessage(locale, "translateFailed"),
+      };
+    }
+
+    return makeSuccess(settled.study, {
+      cacheHit: false,
+      thinkingLevel: settled.thinkingLevel || "off",
+    });
+  }
+
   return {
     cache,
     persistentCache,
@@ -675,6 +958,7 @@ export function createTranslatorService(options) {
     getCacheStats,
     clearCache,
     translateBatch,
+    translateStudy,
     testConnection,
   };
 }

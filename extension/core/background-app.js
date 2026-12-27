@@ -211,6 +211,25 @@ export function initBackgroundApp(adapter, deps = {}) {
         });
       }
 
+      if (type === MESSAGE_TYPES.TRANSLATE_SELECTION_STUDY) {
+        const { locale: resolvedLocale, validation } =
+          await resolveValidatedTranslateContext();
+        errorLocale = resolvedLocale;
+        if (!validation.ok) {
+          return {
+            ok: false,
+            code: validation.code,
+            error: validation.error,
+          };
+        }
+        return await getTranslatorService().translateStudy({
+          aiConfig: validation.aiConfig,
+          targetLang: validation.config.targetLang,
+          text: message?.text,
+          locale: resolvedLocale,
+        });
+      }
+
       if (type === MESSAGE_TYPES.CACHE_LOOKUP) {
         const { locale: resolvedLocale, validation } =
           await resolveValidatedTranslateContext();

@@ -370,7 +370,7 @@
           <div class="card-header">
             <div class="card-header-copy">
               <h2 class="card-title" data-i18n="prefsCardTitle">翻译偏好</h2>
-              <p class="card-desc" data-i18n="prefsCardDesc">选择默认目标语言与管理本地缓存，保存后自动同步界面与右键菜单语言</p>
+              <p class="card-desc" data-i18n="prefsCardDesc">选择默认目标语言、划词模式与管理本地缓存，保存后自动同步界面与右键菜单语言</p>
             </div>
           </div>
 
@@ -391,6 +391,56 @@
                 支持简体中文、繁體中文、English、日本語、한국어、Français、Русский 与 हिन्दी；保存后同步更新界面、右键菜单及报错提示语言，并对新扫描段落生效。
               </p>
               <div id="target-lang-error" class="field-error" role="alert"></div>
+            </div>
+
+            <div class="card-divider"></div>
+
+            <div class="field">
+              <div class="field-head">
+                <span class="field-label" data-i18n="selectionModeLabel">划词模式</span>
+                <span class="field-aside-hint" data-i18n="selectionModeAside">仅用于划词翻译弹窗</span>
+              </div>
+              <div
+                class="mode-grid"
+                role="radiogroup"
+                aria-label="划词翻译模式"
+                data-i18n-aria-label="selectionModeAriaLabel"
+              >
+                <label class="mode-card" for="selection-mode-fast">
+                  <input
+                    id="selection-mode-fast"
+                    class="sr-only"
+                    type="radio"
+                    name="selectionMode"
+                    value="fast"
+                    checked
+                  />
+                  <div class="mode-head">
+                    <span class="mode-title" data-i18n="selectionModeFastTitle">快速翻译</span>
+                    <span class="radio-dot" aria-hidden="true"></span>
+                  </div>
+                  <p class="mode-desc" data-i18n="selectionModeFastDesc">
+                    仅展示译文，响应最快且消耗最少 Token。
+                  </p>
+                </label>
+
+                <label class="mode-card" for="selection-mode-study">
+                  <input
+                    id="selection-mode-study"
+                    class="sr-only"
+                    type="radio"
+                    name="selectionMode"
+                    value="study"
+                  />
+                  <div class="mode-head">
+                    <span class="mode-title" data-i18n="selectionModeStudyTitle">学习模式</span>
+                    <span class="radio-dot" aria-hidden="true"></span>
+                  </div>
+                  <p class="mode-desc" data-i18n="selectionModeStudyDesc">
+                    短词/短语按需补充音标、词性、构词、用法、搭配与例句；简单词不强行堆砌内容。
+                  </p>
+                </label>
+              </div>
             </div>
 
             <div class="card-divider"></div>

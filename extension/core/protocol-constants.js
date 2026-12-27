@@ -1,12 +1,27 @@
 export const DEFAULT_TARGET_LANG = "Simplified Chinese";
 
+export const SELECTION_MODES = Object.freeze({
+  FAST: "fast",
+  STUDY: "study",
+});
+
+export const DEFAULT_SELECTION_MODE = SELECTION_MODES.FAST;
+
+export function normalizeSelectionMode(raw) {
+  return typeof raw === "string" && raw.trim() === SELECTION_MODES.STUDY
+    ? SELECTION_MODES.STUDY
+    : DEFAULT_SELECTION_MODE;
+}
+
 export const DEFAULT_CONTENT_PREFS = Object.freeze({
   targetLang: DEFAULT_TARGET_LANG,
+  selectionMode: DEFAULT_SELECTION_MODE,
 });
 
 export const CONTENT_MESSAGE_TYPES = Object.freeze({
   TOGGLE_TRANSLATE: "TOGGLE_TRANSLATE",
   TRANSLATE_SELECTION: "TRANSLATE_SELECTION",
+  TRANSLATE_SELECTION_STUDY: "TRANSLATE_SELECTION_STUDY",
   TRANSLATE_BATCH: "TRANSLATE_BATCH",
   CACHE_LOOKUP: "CACHE_LOOKUP",
   OPEN_OPTIONS: "OPEN_OPTIONS",
@@ -35,6 +50,23 @@ export const FATAL_ERROR_CODES = Object.freeze(
   ]),
 );
 
+export function isStudySelectionCandidate(rawText) {
+  const t = typeof rawText === "string" ? rawText.trim() : "";
+  if (
+    !t ||
+    t.length > 80 ||
+    /[\r\n]/.test(t) ||
+    /^https?:\/\//i.test(t) ||
+    !/\p{L}/u.test(t)
+  ) {
+    return false;
+  }
+  if (!/\s/.test(t) && /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(t)) {
+    return t.length <= 20;
+  }
+  return t.split(/\s+/).length <= 8;
+}
+
 export function normalizeContentPrefs(rawConfig) {
   const raw =
     rawConfig && typeof rawConfig === "object" && !Array.isArray(rawConfig)
@@ -47,5 +79,8 @@ export function normalizeContentPrefs(rawConfig) {
     if (trimmed.length > 0) targetLang = trimmed;
   }
 
-  return { targetLang };
+  return {
+    targetLang,
+    selectionMode: normalizeSelectionMode(raw.selectionMode),
+  };
 }

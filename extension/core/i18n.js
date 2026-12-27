@@ -28,6 +28,10 @@ export {
   SUPPORTED_UI_LOCALES,
   UI_LOCALES,
 } from "./i18n-runtime.js";
+export {
+  getStudySectionLabels,
+  STUDY_SECTION_LABELS,
+} from "./i18n-study.js";
 
 export const TARGET_LANGUAGE_ENTRIES = Object.freeze([
   Object.freeze({

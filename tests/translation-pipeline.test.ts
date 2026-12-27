@@ -16,12 +16,17 @@ import {
 } from "../extension/core/batch-queue.js";
 import { initContentApp } from "../extension/core/content-app.js";
 import { extractCleanText } from "../extension/core/dom-extractor.js";
+import { createPiAiTranslator } from "../extension/core/pi-ai-client.js";
 import {
   CUSTOM_PROVIDERS,
   DEFAULT_CONTENT_PREFS,
   FATAL_ERROR_CODES,
+  isStudySelectionCandidate,
   MESSAGE_TYPES,
   normalizeConfig,
+  normalizeSelectionMode,
+  parseStudyResult,
+  SELECTION_MODES,
   validateAiConfig,
   validateTranslateConfig,
 } from "../extension/core/protocol.js";
@@ -39,6 +44,7 @@ import {
   showErrorBanner,
   TRANS_NODE_CLASS,
 } from "../extension/core/renderer.js";
+import { createTranslatorService } from "../extension/core/translator-service.js";
 import { createDomStub } from "./fixtures/dom-stub.ts";
 import {
   createMockAdapter,
@@ -55,7 +61,10 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       baseUrl: "",
       customThinkingMode: "auto",
       targetLang: "Simplified Chinese",
+      selectionMode: "fast",
     });
+    expect(normalizeSelectionMode("study")).toBe(SELECTION_MODES.STUDY);
+    expect(normalizeSelectionMode("unknown")).toBe(SELECTION_MODES.FAST);
 
     const normalized = normalizeConfig({
       provider: " deepseek ",
@@ -71,6 +80,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       baseUrl: "",
       customThinkingMode: "auto",
       targetLang: "Simplified Chinese",
+      selectionMode: "fast",
     });
 
     expect(validateTranslateConfig({})).toMatchObject({
@@ -839,7 +849,10 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     const ctrl = initContentApp(mock.adapter, doc);
     await ctrl.ready;
     expect(mock.calls.storageGet).toEqual([DEFAULT_CONTENT_PREFS]);
-    expect(Object.keys(mock.calls.storageGet[0])).toEqual(["targetLang"]);
+    expect(Object.keys(mock.calls.storageGet[0])).toEqual([
+      "targetLang",
+      "selectionMode",
+    ]);
     expect("apiKey" in mock.calls.storageGet[0]).toBe(false);
     ctrl.destroy();
   });
@@ -1196,5 +1209,342 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     );
     expect(fallbackSpan?.children.length).toBe(0);
     expect(fallbackSpan?.textContent).toBe("查看 文档 配合 pebbles");
+  });
+
+  test("study mode eligibility, prompt JSON parsing, service caching/usage, and pi-ai translateStudy work cleanly", async () => {
+    expect(isStudySelectionCandidate("ubiquitous")).toBe(true);
+    expect(isStudySelectionCandidate("break the ice")).toBe(true);
+    expect(isStudySelectionCandidate("一石二鸟")).toBe(true);
+    expect(isStudySelectionCandidate("")).toBe(false);
+    expect(isStudySelectionCandidate("12345")).toBe(false);
+    expect(isStudySelectionCandidate("https://example.com/a")).toBe(false);
+    expect(isStudySelectionCandidate("line one\nline two")).toBe(false);
+    expect(
+      isStudySelectionCandidate(
+        "This sentence clearly has way more than eight separate English words in total.",
+      ),
+    ).toBe(false);
+    expect(
+      isStudySelectionCandidate(
+        "这是一段非常长且超过二十个汉字的普通中文句子用来测试回退逻辑。",
+      ),
+    ).toBe(false);
+
+    // Minimal simple word omits extra fields cleanly.
+    expect(parseStudyResult('{"t":"苹果"}')).toEqual({
+      t: "苹果",
+      p: "",
+      pos: "",
+      parts: "",
+      nuance: "",
+      collocations: [],
+      example: "",
+      exampleT: "",
+      related: [],
+    });
+
+    // Fenced JSON with wrapper prose, placeholders, string lists, and duplicate exampleT.
+    expect(
+      parseStudyResult(
+        'Here you go:\n```json\n{"t":"无处不在的","p":"/juːˈbɪkwɪtəs/","pos":"adj.","parts":"ubique (到处) + -ous","nuance":"N/A","collocations":"ubiquitous computing, ubiquitous presence, ubiquitous presence","example":"Smartphones are ubiquitous.","exampleT":"Smartphones are ubiquitous.","related":["omnipresent","无","-","pervasive"]}\n```',
+      ),
+    ).toEqual({
+      t: "无处不在的",
+      p: "/juːˈbɪkwɪtəs/",
+      pos: "adj.",
+      parts: "ubique (到处) + -ous",
+      nuance: "",
+      collocations: ["ubiquitous computing", "ubiquitous presence"],
+      example: "Smartphones are ubiquitous.",
+      exampleT: "",
+      related: ["omnipresent", "pervasive"],
+    });
+    expect(() => parseStudyResult("not json")).toThrow();
+
+    // Service: localized sections, null study for simple word, cache hit skips onUsage, in-flight dedup.
+    let studyCalls = 0;
+    const usages: any[] = [];
+    const memStore = new Map<string, string>();
+    const service = createTranslatorService({
+      persistentCache: {
+        available: true,
+        capacity: 100,
+        async getMany(keys: string[]) {
+          const map = new Map<string, string>();
+          for (const k of keys) {
+            if (memStore.has(k)) map.set(k, memStore.get(k)!);
+          }
+          return map;
+        },
+        async setMany(entries: Array<{ key: string; value: string }>) {
+          for (const e of entries) memStore.set(e.key, e.value);
+        },
+        async count() {
+          return memStore.size;
+        },
+        async clear() {
+          memStore.clear();
+        },
+      },
+      onUsage: (u: any) => usages.push(u),
+      translator: {
+        async translateItems({ items }: any) {
+          return {
+            ok: true,
+            items: items.map((i: any) => ({ id: i.id, t: i.t })),
+          };
+        },
+        async translateStudy({ text }: any) {
+          studyCalls += 1;
+          await Bun.sleep(10);
+          if (text === "apple") {
+            return {
+              ok: true,
+              thinkingLevel: "off",
+              api: "openai-completions",
+              usage: { input: 20, output: 5, cacheRead: 0, totalTokens: 25 },
+              study: parseStudyResult('{"t":"苹果"}'),
+            };
+          }
+          return {
+            ok: true,
+            thinkingLevel: "off",
+            api: "openai-completions",
+            usage: { input: 50, output: 30, cacheRead: 0, totalTokens: 80 },
+            study: parseStudyResult(
+              '{"t":"无处不在的","p":"/juːˈbɪkwɪtəs/","pos":"adj.","parts":"ubique + -ous","nuance":"正式书面语常见","collocations":["ubiquitous presence"],"example":"Wi-Fi is ubiquitous now.","exampleT":"如今 Wi-Fi 无处不在。","related":["omnipresent"]}',
+            ),
+          };
+        },
+      },
+    });
+    const aiConfig = {
+      provider: "deepseek",
+      model: "deepseek-flash",
+      apiKey: "sk-study-test",
+      baseUrl: "",
+    };
+
+    const [r1, r2] = await Promise.all([
+      service.translateStudy({
+        aiConfig,
+        targetLang: "Simplified Chinese",
+        text: "ubiquitous",
+        locale: "zh-CN",
+      }),
+      service.translateStudy({
+        aiConfig,
+        targetLang: "Simplified Chinese",
+        text: "ubiquitous",
+        locale: "zh-CN",
+      }),
+    ]);
+    expect(studyCalls).toBe(1);
+    expect(usages.length).toBe(1);
+    expect(r1.ok).toBe(true);
+    expect(r1.meta.cacheHit).toBe(false);
+    expect(r2.meta.cacheHit).toBe(true);
+    expect(r1.study?.phonetic).toBe("/juːˈbɪkwɪtəs/");
+    expect(r1.study?.pos).toBe("adj.");
+    expect(r1.study?.sections.map((s: any) => s.label)).toEqual([
+      "构词",
+      "用法",
+      "搭配",
+      "例句",
+      "相关词",
+    ]);
+
+    // Same cache key rendered in English locale returns localized labels with zero extra upstream call.
+    const rEn = await service.translateStudy({
+      aiConfig,
+      targetLang: "Simplified Chinese",
+      text: "ubiquitous",
+      locale: "en",
+    });
+    expect(studyCalls).toBe(1);
+    expect(usages.length).toBe(1);
+    expect(rEn.study?.sections.map((s: any) => s.label)).toEqual([
+      "Word Parts",
+      "Usage",
+      "Collocations",
+      "Example",
+      "Related",
+    ]);
+
+    // Simple word yields study: null.
+    const simpleRes = await service.translateStudy({
+      aiConfig,
+      targetLang: "Simplified Chinese",
+      text: "apple",
+      locale: "zh-CN",
+    });
+    expect(simpleRes.ok).toBe(true);
+    expect(simpleRes.translation).toBe("苹果");
+    expect(simpleRes.study).toBeNull();
+
+    // pi-ai client translateStudy handles completeSimple, error redaction, and invalid JSON.
+    const mockModels: any = {
+      getProvider: () => ({ id: "deepseek" }),
+      getModel: () => ({
+        id: "deepseek-flash",
+        api: "openai-completions",
+        reasoning: false,
+      }),
+      completeSimple: async () => ({
+        stopReason: "stop",
+        usage: { input: 10, output: 8, totalTokens: 18 },
+        content: [{ type: "text", text: '{"t":"苹果"}' }],
+      }),
+    };
+    const piClient = createPiAiTranslator({ models: mockModels });
+    const piOk = await piClient.translateStudy({
+      aiConfig,
+      targetLang: "Simplified Chinese",
+      text: "apple",
+      locale: "zh-CN",
+    });
+    expect(piOk.ok).toBe(true);
+    expect(piOk.study?.t).toBe("苹果");
+    expect(piOk.usage?.totalTokens).toBe(18);
+
+    mockModels.completeSimple = async () => ({
+      stopReason: "error",
+      errorMessage: "Unauthorized sk-study-test on secretword",
+    });
+    const piErr = await piClient.translateStudy({
+      aiConfig,
+      targetLang: "Simplified Chinese",
+      text: "secretword",
+      locale: "en",
+    });
+    expect(piErr.ok).toBe(false);
+    expect(piErr.code).toBe("AUTH_ERROR");
+    expect(piErr.error).not.toContain("sk-study-test");
+    expect(piErr.error).not.toContain("secretword");
+
+    mockModels.completeSimple = async () => ({
+      stopReason: "stop",
+      content: [{ type: "text", text: "plain non-json text" }],
+    });
+    const piBadJson = await piClient.translateStudy({
+      aiConfig,
+      targetLang: "Simplified Chinese",
+      text: "apple",
+      locale: "en",
+    });
+    expect(piBadJson.ok).toBe(false);
+    expect(piBadJson.code).toBe("UPSTREAM_ERROR");
+  });
+
+  test("content-app routes selection between study and fast modes, stays minimal for simple words, and updates dynamically", async () => {
+    const doc = createDomStub();
+    const sent: any[] = [];
+    const mock = createMockAdapter(
+      { targetLang: "Simplified Chinese", selectionMode: "study" },
+      {
+        sendToBackground: async (msg: any) => {
+          sent.push(msg);
+          if (msg.type === MESSAGE_TYPES.TRANSLATE_SELECTION_STUDY) {
+            if (msg.text === "apple") {
+              return { ok: true, translation: "苹果", study: null };
+            }
+            return {
+              ok: true,
+              translation: "无处不在的",
+              study: {
+                phonetic: "/juːˈbɪkwɪtəs/",
+                pos: "adj.",
+                sections: [
+                  {
+                    key: "parts",
+                    label: "构词",
+                    text: "ubique + -ous <img src=x>",
+                  },
+                ],
+              },
+            };
+          }
+          if (msg.type === MESSAGE_TYPES.TRANSLATE_BATCH) {
+            return {
+              ok: true,
+              translations: msg.texts.map((t: string) => `FAST:${t}`),
+            };
+          }
+          return { ok: true };
+        },
+      },
+    );
+
+    const ctrl = initContentApp(mock.adapter, doc);
+    await ctrl.ready;
+
+    // 1. Rich study word -> TRANSLATE_SELECTION_STUDY with meta + sections + XSS escaped.
+    await mock.listeners.message[0]({
+      type: MESSAGE_TYPES.TRANSLATE_SELECTION,
+      selectionText: "ubiquitous",
+    });
+    await waitFor(
+      () => doc.querySelector(".pi-sel-study") !== null,
+      1000,
+      "study popover rendered",
+    );
+    const richPop = doc.querySelector(".pi-trans-selection-popover")!;
+    expect(richPop.querySelector(".pi-sel-term")?.textContent).toBe(
+      "ubiquitous",
+    );
+    expect(richPop.querySelector(".pi-sel-phon")?.textContent).toBe(
+      "/juːˈbɪkwɪtəs/",
+    );
+    expect(richPop.querySelector(".pi-sel-pos")?.textContent).toBe("adj.");
+    expect(richPop.querySelector(".pi-sel-body")?.textContent).toBe(
+      "无处不在的",
+    );
+    expect(richPop.querySelectorAll("img").length).toBe(0);
+    expect(richPop.querySelector(".pi-sel-study")?.textContent).toContain(
+      "<img src=x>",
+    );
+
+    // 2. Simple word (study: null) -> minimal popover with zero meta or study divider.
+    await mock.listeners.message[0]({
+      type: MESSAGE_TYPES.TRANSLATE_SELECTION,
+      selectionText: "apple",
+    });
+    await waitFor(
+      () => doc.querySelector(".pi-sel-body")?.textContent === "苹果",
+      1000,
+      "simple study popover rendered",
+    );
+    const simplePop = doc.querySelector(".pi-trans-selection-popover")!;
+    expect(simplePop.querySelector(".pi-sel-meta")).toBeNull();
+    expect(simplePop.querySelector(".pi-sel-study")).toBeNull();
+
+    // 3. Long / multi-line selection in study mode -> falls back to TRANSLATE_BATCH.
+    await mock.listeners.message[0]({
+      type: MESSAGE_TYPES.TRANSLATE_SELECTION,
+      selectionText: "First line here\nSecond line here",
+    });
+    await waitFor(
+      () =>
+        doc.querySelector(".pi-sel-body")?.textContent?.startsWith("FAST:") ??
+        false,
+      1000,
+      "multi-line fallback rendered",
+    );
+    expect(sent.at(-1).type).toBe(MESSAGE_TYPES.TRANSLATE_BATCH);
+
+    // 4. Switching storage to fast mode immediately routes short word to TRANSLATE_BATCH.
+    await mock.adapter.storage.set({ selectionMode: "fast" });
+    await mock.listeners.message[0]({
+      type: MESSAGE_TYPES.TRANSLATE_SELECTION,
+      selectionText: "ubiquitous",
+    });
+    await waitFor(
+      () =>
+        doc.querySelector(".pi-sel-body")?.textContent === "FAST:ubiquitous",
+      1000,
+      "fast mode switch applied",
+    );
+    expect(sent.at(-1).type).toBe(MESSAGE_TYPES.TRANSLATE_BATCH);
+    ctrl.destroy();
   });
 });
