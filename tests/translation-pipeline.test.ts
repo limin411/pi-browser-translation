@@ -2275,4 +2275,232 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     await tts.clearCache();
     expect(l2.size).toBe(0);
   });
+
+  test("selection popover is draggable by its header, clamps to viewport, ignores body/right-click, and preserves position only within the same request", async () => {
+    const mkEmitter = () => {
+      const map = new Map<string, Set<(e: any) => void>>();
+      return {
+        map,
+        addEventListener: (t: string, fn: (e: any) => void) => {
+          if (!map.has(t)) map.set(t, new Set());
+          map.get(t)!.add(fn);
+        },
+        removeEventListener: (t: string, fn: (e: any) => void) => {
+          map.get(t)?.delete(fn);
+        },
+        dispatchEvent: (e: any) => {
+          for (const fn of Array.from(map.get(e?.type) ?? [])) fn(e);
+          return true;
+        },
+      };
+    };
+    const doc = createDomStub() as any;
+    const docEm = mkEmitter();
+    const winEm = mkEmitter();
+    doc.addEventListener = docEm.addEventListener;
+    doc.removeEventListener = docEm.removeEventListener;
+    doc.dispatchEvent = docEm.dispatchEvent;
+    doc.defaultView = {
+      innerWidth: 1000,
+      innerHeight: 700,
+      addEventListener: winEm.addEventListener,
+      removeEventListener: winEm.removeEventListener,
+      dispatchEvent: winEm.dispatchEvent,
+    };
+    const origCreate = doc.createElement.bind(doc);
+    let nextPopHeight = 140;
+    doc.createElement = (tag: string) => {
+      const el = origCreate(tag) as any;
+      el.offsetWidth = 380;
+      el.offsetHeight = nextPopHeight;
+      el.getBoundingClientRect = () => {
+        const l = el.style.getPropertyValue("left");
+        const r = el.style.getPropertyValue("right");
+        const t = el.style.getPropertyValue("top");
+        const left = l
+          ? parseFloat(l)
+          : r
+            ? 1000 - parseFloat(r) - el.offsetWidth
+            : 0;
+        const top = t ? parseFloat(t) : 0;
+        return { left, top, width: el.offsetWidth, height: el.offsetHeight };
+      };
+      return el;
+    };
+
+    const pop = showSelectionPopover(
+      doc,
+      { status: "ready", text: "译文" },
+      { locale: "zh-CN" },
+    )!;
+    const head = pop.querySelector(".pi-sel-head")!;
+    const body = pop.querySelector(".pi-sel-body")!;
+    expect(pop.style.getPropertyValue("top")).toBe("16px");
+    expect(pop.style.getPropertyValue("right")).toBe("16px");
+
+    // Pointerdown on body or non-primary button on header must not start dragging.
+    body.dispatchEvent({
+      type: "pointerdown",
+      button: 0,
+      pointerId: 1,
+      clientX: 700,
+      clientY: 60,
+    });
+    expect(pop.classList.contains("is-dragging")).toBe(false);
+    expect(docEm.map.get("pointermove")?.size ?? 0).toBe(0);
+
+    head.dispatchEvent({
+      type: "pointerdown",
+      button: 2,
+      pointerId: 1,
+      clientX: 700,
+      clientY: 30,
+    });
+    expect(pop.classList.contains("is-dragging")).toBe(false);
+    expect(docEm.map.get("pointermove")?.size ?? 0).toBe(0);
+
+    // Drag from fallback top/right position -> removes right, updates left/top, clamps to viewport.
+    head.dispatchEvent({
+      type: "pointerdown",
+      button: 0,
+      pointerId: 1,
+      clientX: 700,
+      clientY: 30,
+    });
+    expect(pop.classList.contains("is-dragging")).toBe(true);
+    expect(docEm.map.get("pointermove")?.size).toBe(1);
+    expect(winEm.map.get("blur")?.size).toBe(1);
+
+    doc.dispatchEvent({
+      type: "pointermove",
+      pointerId: 1,
+      clientX: 500,
+      clientY: 130,
+    });
+    expect(pop.style.getPropertyValue("right")).toBe("");
+    expect(pop.style.getPropertyValue("left")).toBe("404px");
+    expect(pop.style.getPropertyValue("top")).toBe("116px");
+
+    doc.dispatchEvent({
+      type: "pointermove",
+      pointerId: 1,
+      clientX: -500,
+      clientY: -500,
+    });
+    expect(pop.style.getPropertyValue("left")).toBe("8px");
+    expect(pop.style.getPropertyValue("top")).toBe("8px");
+
+    doc.dispatchEvent({
+      type: "pointermove",
+      pointerId: 1,
+      clientX: 2000,
+      clientY: 2000,
+    });
+    expect(pop.style.getPropertyValue("left")).toBe("612px");
+    expect(pop.style.getPropertyValue("top")).toBe("552px");
+
+    doc.dispatchEvent({ type: "pointerup", pointerId: 1 });
+    expect(pop.classList.contains("is-dragging")).toBe(false);
+    expect(docEm.map.get("pointermove")?.size ?? 0).toBe(0);
+    expect(docEm.map.get("pointerup")?.size ?? 0).toBe(0);
+    expect(docEm.map.get("pointercancel")?.size ?? 0).toBe(0);
+    expect(winEm.map.get("blur")?.size ?? 0).toBe(0);
+
+    // Clicking outside the popover must NOT close it.
+    doc.dispatchEvent({ type: "mousedown", target: doc.body });
+    expect(docEm.map.get("mousedown")?.size ?? 0).toBe(0);
+    expect(doc.querySelector(".pi-trans-selection-popover")).not.toBeNull();
+
+    // Pressing Escape mid-drag closes popover and cleans up drag listeners.
+    head.dispatchEvent({
+      type: "pointerdown",
+      button: 0,
+      pointerId: 2,
+      clientX: 700,
+      clientY: 570,
+    });
+    expect(docEm.map.get("pointermove")?.size).toBe(1);
+    doc.dispatchEvent({ type: "keydown", key: "Escape" });
+    expect(doc.querySelector(".pi-trans-selection-popover")).toBeNull();
+    expect(docEm.map.get("pointermove")?.size ?? 0).toBe(0);
+    expect(winEm.map.get("blur")?.size ?? 0).toBe(0);
+
+    // Inside content-app: dragging during loading keeps position on ready (re-clamped if taller);
+    // the next selection request resets to fresh placement.
+    const resolvers: Array<(v: any) => void> = [];
+    const mock = createMockAdapter(
+      { targetLang: "Simplified Chinese", selectionMode: "fast" },
+      {
+        sendToBackground: async (msg: any) => {
+          if (msg.type === MESSAGE_TYPES.TRANSLATE_BATCH) {
+            return await new Promise((resolve) => {
+              resolvers.push(resolve);
+            });
+          }
+          return { ok: true };
+        },
+      },
+    );
+    const ctrl = initContentApp(mock.adapter, doc);
+    await ctrl.ready;
+
+    await mock.listeners.message[0]({
+      type: MESSAGE_TYPES.TRANSLATE_SELECTION,
+      selectionText: "drag me",
+    });
+    const loadPop = doc.querySelector(".pi-trans-selection-popover")!;
+    const loadHead = loadPop.querySelector(".pi-sel-head")!;
+    loadHead.dispatchEvent({
+      type: "pointerdown",
+      button: 0,
+      pointerId: 3,
+      clientX: 700,
+      clientY: 30,
+    });
+    doc.dispatchEvent({
+      type: "pointermove",
+      pointerId: 3,
+      clientX: 500,
+      clientY: 630,
+    });
+    doc.dispatchEvent({ type: "pointerup", pointerId: 3 });
+    expect(loadPop.style.getPropertyValue("left")).toBe("404px");
+    expect(loadPop.style.getPropertyValue("top")).toBe("552px");
+
+    // Ready popover is taller -> keeps left and clamps top inside viewport.
+    nextPopHeight = 260;
+    resolvers[0]({ ok: true, translations: ["拖拽后的译文"] });
+    await waitFor(
+      () =>
+        doc
+          .querySelector(".pi-trans-selection-popover .pi-sel-body")
+          ?.textContent.includes("拖拽后的译文") ?? false,
+      1000,
+      "dragged ready popover",
+    );
+    const readyPop = doc.querySelector(".pi-trans-selection-popover")!;
+    expect(readyPop.style.getPropertyValue("right")).toBe("");
+    expect(readyPop.style.getPropertyValue("left")).toBe("404px");
+    expect(readyPop.style.getPropertyValue("top")).toBe("432px");
+
+    // New selection request opens fresh at default fallback position.
+    nextPopHeight = 140;
+    await mock.listeners.message[0]({
+      type: MESSAGE_TYPES.TRANSLATE_SELECTION,
+      selectionText: "fresh request",
+    });
+    const freshPop = doc.querySelector(".pi-trans-selection-popover")!;
+    expect(freshPop.style.getPropertyValue("left")).toBe("");
+    expect(freshPop.style.getPropertyValue("top")).toBe("16px");
+    expect(freshPop.style.getPropertyValue("right")).toBe("16px");
+
+    // Clicking Close removes popover, detaches keydown listener, and cancels late loading response.
+    freshPop.querySelectorAll("button").at(-1)?.click();
+    expect(doc.querySelector(".pi-trans-selection-popover")).toBeNull();
+    expect(docEm.map.get("keydown")?.size ?? 0).toBe(0);
+    resolvers[1]({ ok: true, translations: ["不应重新弹出"] });
+    await Bun.sleep(20);
+    expect(doc.querySelector(".pi-trans-selection-popover")).toBeNull();
+    ctrl.destroy();
+  });
 });

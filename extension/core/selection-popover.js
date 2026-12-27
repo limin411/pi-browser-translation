@@ -4,7 +4,7 @@ import { MAX_STUDY_CONTEXT_CHARS } from "./protocol-constants.js";
 
 export const SELECTION_POPOVER_CLASS = "pi-trans-selection-popover";
 export const SPEECH_BAR_CLASS = "pi-trans-speech-bar";
-export const SELECTION_POPOVER_STYLES = `.pi-trans-selection-popover,.pi-trans-speech-bar{position:fixed;z-index:2147483647;padding:12px 14px;border-radius:10px;border:1px solid #0f172a24;background:#fff;color:#0f172a;box-shadow:0 12px 32px #0f172a2e;font:13px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-align:left;letter-spacing:normal;box-sizing:border-box;& .pi-sel-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font:700 12px/1.4 inherit;color:#334155}& .pi-sel-body{max-height:240px;overflow-y:auto;white-space:pre-wrap;word-break:break-word;margin:0 0 8px;&.is-muted{color:#64748b}&.is-error{color:#7f1d1d}}& .pi-sel-code{display:inline-block;margin-bottom:8px;padding:1px 6px;border-radius:4px;background:#b91c1c1f;color:#7f1d1d;font:11px ui-monospace,SFMono-Regular,Menlo,monospace}& .pi-sel-actions{display:flex;gap:8px;justify-content:flex-end}& button{padding:4px 10px;border-radius:6px;border:1px solid #0f172a29;background:#f8fafc;color:#0f172a;font:12px inherit;cursor:pointer}}.pi-trans-selection-popover{width:min(380px,calc(100vw - 24px));& .pi-sel-meta{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;margin:0 0 4px}& .pi-sel-term{font-size:13.5px;font-weight:700}& .pi-sel-phon{font-size:12px;color:#64748b}& .pi-sel-pos,.pi-sel-k{padding:0 6px;border-radius:4px;font-size:11px;font-weight:600}& .pi-sel-pos{background:#eff6ff;color:#1d4ed8}& .pi-sel-study{max-height:220px;overflow-y:auto;margin:0 0 8px;padding-top:8px;border-top:1px solid #0f172a14;display:flex;flex-direction:column;gap:6px}& .pi-sel-sec{display:flex;gap:8px;align-items:baseline;font-size:12.5px;line-height:1.5}& .pi-sel-k{flex-shrink:0;padding:1px 6px;background:#f1f5f9;color:#475569}& .pi-sel-v{flex:1;min-width:0;color:#334155;white-space:pre-wrap;word-break:break-word}}.pi-trans-speech-bar{bottom:16px;right:16px;max-width:min(360px,calc(100vw - 24px));&.is-row{display:flex;align-items:center;gap:10px;padding:8px 12px}&.is-error{border-color:#b91c1c59;background:#fef2f2;color:#7f1d1d}& .pi-tts-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;background:#94a3b8;&.is-playing{background:#2563eb}}& .pi-tts-msg{font-weight:500;white-space:nowrap}}`;
+export const SELECTION_POPOVER_STYLES = `.pi-trans-selection-popover,.pi-trans-speech-bar{position:fixed;z-index:2147483647;padding:12px 14px;border-radius:10px;border:1px solid #0f172a24;background:#fff;color:#0f172a;box-shadow:0 12px 32px #0f172a2e;font:13px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-align:left;letter-spacing:normal;box-sizing:border-box;& .pi-sel-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font:700 12px/1.4 inherit;color:#334155}& .pi-sel-body{max-height:240px;overflow-y:auto;white-space:pre-wrap;word-break:break-word;margin:0 0 8px;&.is-muted{color:#64748b}&.is-error{color:#7f1d1d}}& .pi-sel-code{display:inline-block;margin-bottom:8px;padding:1px 6px;border-radius:4px;background:#b91c1c1f;color:#7f1d1d;font:11px ui-monospace,SFMono-Regular,Menlo,monospace}& .pi-sel-actions{display:flex;gap:8px;justify-content:flex-end}& button{padding:4px 10px;border-radius:6px;border:1px solid #0f172a29;background:#f8fafc;color:#0f172a;font:12px inherit;cursor:pointer}}.pi-trans-selection-popover{width:min(380px,calc(100vw - 24px));& .pi-sel-head{margin:-12px -14px 6px;padding:10px 14px 4px;cursor:grab;user-select:none;touch-action:none;&::after{content:"⋮⋮";color:#94a3b8;font-weight:400;letter-spacing:1px}}&.is-dragging{user-select:none;& .pi-sel-head{cursor:grabbing}}& .pi-sel-meta{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;margin:0 0 4px}& .pi-sel-term{font-size:13.5px;font-weight:700}& .pi-sel-phon{font-size:12px;color:#64748b}& .pi-sel-pos,.pi-sel-k{padding:0 6px;border-radius:4px;font-size:11px;font-weight:600}& .pi-sel-pos{background:#eff6ff;color:#1d4ed8}& .pi-sel-study{max-height:220px;overflow-y:auto;margin:0 0 8px;padding-top:8px;border-top:1px solid #0f172a14;display:flex;flex-direction:column;gap:6px}& .pi-sel-sec{display:flex;gap:8px;align-items:baseline;font-size:12.5px;line-height:1.5}& .pi-sel-k{flex-shrink:0;padding:1px 6px;background:#f1f5f9;color:#475569}& .pi-sel-v{flex:1;min-width:0;color:#334155;white-space:pre-wrap;word-break:break-word}}.pi-trans-speech-bar{bottom:16px;right:16px;max-width:min(360px,calc(100vw - 24px));&.is-row{display:flex;align-items:center;gap:10px;padding:8px 12px}&.is-error{border-color:#b91c1c59;background:#fef2f2;color:#7f1d1d}& .pi-tts-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;background:#94a3b8;&.is-playing{background:#2563eb}}& .pi-tts-msg{font-weight:500;white-space:nowrap}}`;
 
 const OWN_SEL =
   ".pi-trans-node,.pi-trans-error-banner,.pi-trans-selection-popover,.pi-trans-speech-bar,#pi-pure-trans-style";
@@ -169,29 +169,115 @@ export function captureSelectionContext(doc, selectedText) {
   }
 }
 
-function positionPopover(doc, el, rect) {
+const getViewSize = (doc) => {
+  const v = doc?.defaultView;
+  return [
+    v?.innerWidth ?? doc?.documentElement?.clientWidth ?? 0,
+    v?.innerHeight ?? doc?.documentElement?.clientHeight ?? 0,
+  ];
+};
+
+const clamp = (v, max, p) =>
+  max === null
+    ? Math.round(v)
+    : Math.max(p, Math.min(Math.round(v), Math.floor(max - p)));
+
+const setPopPos = (doc, el, left, top, pad = 8) => {
+  const st = el.style;
+  if (!st?.setProperty) return null;
+  const [vw, vh] = getViewSize(doc);
+  const r = el.getBoundingClientRect?.();
+  const w = r?.width || el.offsetWidth || Math.min(380, Math.max(180, vw - 24));
+  const h = r?.height || el.offsetHeight || 160;
+  const x = clamp(left, vw > 0 ? vw - w : null, pad);
+  const y = clamp(top, vh > 0 ? vh - h : null, pad);
+  st.removeProperty?.("right");
+  st.setProperty("left", `${x}px`);
+  st.setProperty("top", `${y}px`);
+  return { left: x, top: y };
+};
+
+function positionPopover(doc, el, rect, pos) {
   const st = el.style;
   if (!st?.setProperty) return;
-  const v = doc?.defaultView;
-  const vw = v?.innerWidth ?? doc?.documentElement?.clientWidth ?? 0;
-  const vh = v?.innerHeight ?? doc?.documentElement?.clientHeight ?? 0;
+  if (typeof pos?.left === "number" && typeof pos?.top === "number") {
+    const p = setPopPos(doc, el, pos.left, pos.top);
+    if (p) Object.assign(pos, p);
+    return;
+  }
+  const [vw, vh] = getViewSize(doc);
   if (!rect || (!rect.width && !rect.height) || vw <= 0 || vh <= 0) {
     st.setProperty("top", "16px");
     return st.setProperty("right", "16px");
   }
-  const w = Math.min(380, Math.max(180, vw - 24));
   const h = el.offsetHeight || 160;
   const below = rect.bottom + 8;
   const above = rect.top - h - 8;
-  const top =
-    below + h <= vh - 12
-      ? below
-      : above >= 12
-        ? above
-        : Math.max(12, Math.min(below, vh - h - 12));
-  const left = Math.max(12, Math.min(rect.left, vw - w - 12));
-  st.setProperty("left", `${Math.round(left)}px`);
-  st.setProperty("top", `${Math.round(top)}px`);
+  const top = below + h <= vh - 12 ? below : above >= 12 ? above : below;
+  setPopPos(doc, el, rect.left, top, 12);
+}
+
+function bindDrag(doc, pop, head, pos) {
+  const win = doc?.defaultView;
+  let drag = null;
+  const cap = (m, id) => {
+    try {
+      if (id != null) head[m]?.(id);
+    } catch {}
+  };
+  const wrongId = (e) =>
+    e?.pointerId != null && drag.id != null && e.pointerId !== drag.id;
+  const okXY = (e) =>
+    Number.isFinite(e?.clientX) && Number.isFinite(e?.clientY);
+  const coord = (r, st, k) =>
+    Number.isFinite(r?.[k]) ? r[k] : parseFloat(st?.getPropertyValue?.(k)) || 0;
+  const toggle = (on) => {
+    const m = on ? "addEventListener" : "removeEventListener";
+    for (const [ev, fn] of [
+      ["pointermove", move],
+      ["pointerup", end],
+      ["pointercancel", end],
+    ])
+      doc[m]?.(ev, fn);
+    win?.[m]?.("blur", end);
+  };
+  const end = (e) => {
+    if (!drag || wrongId(e)) return;
+    const { id } = drag;
+    drag = null;
+    pop.classList?.remove?.("is-dragging");
+    cap("releasePointerCapture", id);
+    toggle(false);
+  };
+  const move = (e) => {
+    if (!drag || wrongId(e) || !okXY(e)) return;
+    const p = setPopPos(doc, pop, e.clientX + drag.ox, e.clientY + drag.oy);
+    if (p && pos) Object.assign(pos, p);
+  };
+  const onDown = (e) => {
+    if (
+      (e?.button !== undefined && e.button !== 0) ||
+      e?.isPrimary === false ||
+      !okXY(e)
+    )
+      return;
+    e.preventDefault?.();
+    end();
+    const r = pop.getBoundingClientRect?.();
+    drag = {
+      id: e.pointerId,
+      ox: coord(r, pop.style, "left") - e.clientX,
+      oy: coord(r, pop.style, "top") - e.clientY,
+    };
+    pop.classList?.add?.("is-dragging");
+    cap("setPointerCapture", e.pointerId);
+    toggle(true);
+  };
+  head.addEventListener?.("pointerdown", onDown);
+  return () => {
+    end();
+    head.removeEventListener?.("pointerdown", onDown);
+  };
 }
 
 export const clearSelectionPopover = (doc) =>
@@ -301,7 +387,8 @@ export function showSelectionPopover(doc, payload, actions = {}) {
     status === "error" ? "alert" : "dialog",
     copy.selTitle,
   );
-  pop.appendChild(mk("div", "pi-sel-head", copy.selTitle));
+  const head = mk("div", "pi-sel-head", copy.selTitle);
+  pop.appendChild(head);
   const showTerm = Boolean(payload.sourceText && !study?.hideTerm);
   if (study && (study.phonetic || study.pos || (secs.length && showTerm))) {
     const meta = mk("div", "pi-sel-meta");
@@ -367,24 +454,15 @@ export function showSelectionPopover(doc, payload, actions = {}) {
   addBtn(doc, acts, copy.errorBannerClose, dismiss);
   pop.appendChild(acts);
   (doc.body || doc.documentElement)?.appendChild(pop);
-  positionPopover(doc, pop, actions.anchorRect ?? null);
+  positionPopover(doc, pop, actions.anchorRect ?? null, actions.pos);
+  const endDrag = bindDrag(doc, pop, head, actions.pos);
 
   const onKey = (e) => e?.key === "Escape" && dismiss();
-  const onDown = (e) => {
-    let cur = e?.target;
-    if (!cur || pop.contains?.(cur)) return;
-    while (cur) {
-      if (cur === pop) return;
-      cur = cur.parentNode;
-    }
-    dismiss();
-  };
   doc.addEventListener?.("keydown", onKey);
-  doc.addEventListener?.("mousedown", onDown);
   cleanupByDoc.set(doc, () => {
+    endDrag();
     if (timer !== null) clearTimeout(timer);
     doc.removeEventListener?.("keydown", onKey);
-    doc.removeEventListener?.("mousedown", onDown);
   });
   return pop;
 }

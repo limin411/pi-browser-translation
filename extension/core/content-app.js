@@ -548,10 +548,15 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   async function translateSelection(rawText) {
     const reqId = ++selSeq;
     const anchorRect = captureSelectionRect(doc);
+    const pos = {};
     const showPop = (payload, extra) =>
       showSelectionPopover(doc, payload, {
         locale: loc(),
         anchorRect,
+        pos,
+        onDismiss: () => {
+          if (reqId === selSeq) selSeq += 1;
+        },
         ...extra,
       });
     const text = readSelText(rawText);

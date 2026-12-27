@@ -14,10 +14,10 @@ export const NESTED_BOUNDARY_SELECTOR = `${BLOCK_SELECTOR}, ul, ol, pre, table, 
 
 export const SKIP_ANCESTOR_SELECTOR = `pre, code, script, style, noscript, svg, math, textarea, input, select, button, nav, footer, [role='navigation'], [role='menu'], [role='toolbar'], [role='tablist'], [role='tab'], [role='menubar'], [role='listbox'], [contenteditable='true'], [translate='no'], .notranslate, ${SR_SEL}, .pi-trans-node, .pi-trans-error-banner, .pi-trans-selection-popover`;
 
-const SKIP_TABLE_ANCESTOR_SELECTOR =
+const SKIP_TBL_SEL =
   "[role='grid'], [role='treegrid'], [role='presentation'], [role='none'], [aria-labelledby='folders-and-files']";
 
-const SPA_FORBIDDEN_CHILD_SELECTOR = `${BLOCK_SELECTOR}, table, ul, ol, pre, form, nav, footer, hr`;
+const SPA_FORBID_SEL = `${BLOCK_SELECTOR}, table, ul, ol, pre, form, nav, footer, hr`;
 
 const HEADING_LABEL_RE = /^(?:H[1-6]|TH|DT|SUMMARY|FIGCAPTION|CAPTION|LEGEND)$/;
 const PHRASING_TAG_RE =
@@ -60,7 +60,7 @@ export function computeTextSignature(text) {
   return `${src.length}:${(hash >>> 0).toString(16)}`;
 }
 
-function isNonTranslatableToken(text) {
+function isNonTrans(text) {
   return (
     /^[\d\s\p{P}\p{S}]+$/u.test(text) ||
     !LETTER_RE.test(text) ||
@@ -73,7 +73,7 @@ function isNonTranslatableToken(text) {
   );
 }
 
-function minCharsForElement(el) {
+function minChars(el) {
   const tag = el?.tagName;
   if (tag && HEADING_LABEL_RE.test(tag)) return MIN_HEADING_CHARS;
   return tag && SPA_TAG_RE.test(tag) && !el.matches?.(TRANSLATE_SELECTOR)
@@ -85,7 +85,7 @@ const removeAll = (nodes) => {
   for (const n of nodes) n.remove ? n.remove() : n.parentNode?.removeChild?.(n);
 };
 
-function isVisuallyHiddenStyle(c) {
+function isVisHidden(c) {
   if (!c) return false;
   if (c.display === "none" || c.visibility === "hidden") return true;
   if (
@@ -109,7 +109,7 @@ function isVisuallyHiddenStyle(c) {
   );
 }
 
-function hasNavListAncestor(el) {
+function inNavList(el) {
   for (
     let cur = el?.parentElement, d = 0;
     cur && d < 6;
@@ -136,10 +136,10 @@ function hasNavListAncestor(el) {
   return false;
 }
 
-const CONTROL_ITEM_SELECTOR =
+const CTRL_SEL =
   "button, [role='button'], a[role='button'], a[type='button'], a[data-component='Button'], summary, input, select";
 
-function isControlOnlyElement(el, minChars = MIN_PROSE_CHARS) {
+function isCtrlOnly(el, min = MIN_PROSE_CHARS) {
   const tag = el?.tagName;
   const isLi = tag === "LI";
   if (!isLi && !SPA_TAG_RE.test(tag || "")) return false;
@@ -150,28 +150,28 @@ function isControlOnlyElement(el, minChars = MIN_PROSE_CHARS) {
   ) {
     return true;
   }
-  if (!el.querySelector?.(CONTROL_ITEM_SELECTOR) || !el.cloneNode) return false;
+  if (!el.querySelector?.(CTRL_SEL) || !el.cloneNode) return false;
   const clone = el.cloneNode(true);
   removeAll(
     clone.querySelectorAll?.(
-      `${CONTROL_ITEM_SELECTOR}, [aria-hidden='true'], [role='tooltip'], ${SR_SEL}`,
+      `${CTRL_SEL}, [aria-hidden='true'], [role='tooltip'], ${SR_SEL}`,
     ) ?? [],
   );
   return (
     String(clone.textContent ?? "")
       .replace(/\s+/g, " ")
-      .trim().length < minChars
+      .trim().length < min
   );
 }
 
-const HIDDEN_CHILD_SELECTOR = `.pi-trans-node, [aria-hidden='true'], [role='tooltip'], ${SR_SEL}`;
+const HIDE_CHILD_SEL = `.pi-trans-node, [aria-hidden='true'], [role='tooltip'], ${SR_SEL}`;
 
 export function extractCleanText(el) {
   if (!el) return "";
   let raw = el.textContent ?? "";
-  if (el.querySelector?.(HIDDEN_CHILD_SELECTOR) && el.cloneNode) {
+  if (el.querySelector?.(HIDE_CHILD_SEL) && el.cloneNode) {
     const clone = el.cloneNode(true);
-    removeAll(clone.querySelectorAll?.(HIDDEN_CHILD_SELECTOR) ?? []);
+    removeAll(clone.querySelectorAll?.(HIDE_CHILD_SEL) ?? []);
     raw = clone.textContent ?? "";
   }
   return String(raw).replace(/\s+/g, " ").trim();
@@ -201,7 +201,7 @@ export function extractLeadingText(el) {
     if (c.nodeType === 3) buf += c.nodeValue ?? "";
     else if (c.nodeType === 1) {
       if (c.matches?.(NESTED_BOUNDARY_SELECTOR)) break;
-      if (!c.matches?.(HIDDEN_CHILD_SELECTOR)) buf += extractCleanText(c);
+      if (!c.matches?.(HIDE_CHILD_SEL)) buf += extractCleanText(c);
     }
   }
   return buf.replace(/\s+/g, " ").trim();
@@ -298,10 +298,10 @@ export function extractTaggedBlock(element) {
     : { plainText, sendText: "", slots: null, skip: true };
 }
 
-function isTranslatableTableCell(el, text) {
+function isTransCell(el, text) {
   if (el?.tagName !== "TD" && el?.tagName !== "TH") return true;
   if (
-    el.closest?.(SKIP_TABLE_ANCESTOR_SELECTOR) ||
+    el.closest?.(SKIP_TBL_SEL) ||
     el.closest?.("tr")?.querySelector?.("relative-time")
   ) {
     return false;
@@ -309,11 +309,11 @@ function isTranslatableTableCell(el, text) {
   return (
     text.length >=
       (el.tagName === "TH" ? MIN_HEADING_CHARS : MIN_PROSE_CHARS) &&
-    !isNonTranslatableToken(text)
+    !isNonTrans(text)
   );
 }
 
-function isShortHeaderLinkBar(el, text) {
+function isShortLinkBar(el, text) {
   if (text.length >= 25 || !el.closest?.("header, aside") || !el.cloneNode)
     return false;
   const clone = el.cloneNode(true);
@@ -323,12 +323,12 @@ function isShortHeaderLinkBar(el, text) {
   return !String(clone.textContent ?? "").trim();
 }
 
-const hasTextDescendantContainer = (el) =>
+const hasTextBox = (el) =>
   Array.from(el.querySelectorAll?.("div, article, section") ?? []).some(
     (c) => extractCleanText(c).length > 0,
   );
 
-function isInlineOnlyOrDirectText(el) {
+function isInlineLeaf(el) {
   const ch = Array.from(el.children ?? []);
   return (
     !ch.length ||
@@ -339,7 +339,7 @@ function isInlineOnlyOrDirectText(el) {
   );
 }
 
-function hasSelectedAncestor(el, set) {
+function hasSelAnc(el, set) {
   for (let cur = el?.parentElement; cur; cur = cur.parentElement)
     if (set.has(cur)) return true;
   return false;
@@ -351,18 +351,18 @@ export function isSpaLeafCandidate(el) {
     el.closest?.(SKIP_ANCESTOR_SELECTOR) ||
     el.parentElement?.closest?.(TRANSLATE_SELECTOR) ||
     el.querySelector?.(TRANSLATE_SELECTOR) ||
-    el.querySelector?.(SPA_FORBIDDEN_CHILD_SELECTOR) ||
-    hasTextDescendantContainer(el) ||
-    !isInlineOnlyOrDirectText(el)
+    el.querySelector?.(SPA_FORBID_SEL) ||
+    hasTextBox(el) ||
+    !isInlineLeaf(el)
   ) {
     return false;
   }
   const text = extractCleanText(el);
   return (
     text.length >= MIN_SPA_LEAF_CHARS &&
-    !isNonTranslatableToken(text) &&
+    !isNonTrans(text) &&
     !CODE_IDENT_RE.test(text) &&
-    !isShortHeaderLinkBar(el, text)
+    !isShortLinkBar(el, text)
   );
 }
 
@@ -380,7 +380,7 @@ export function collectTranslatableElements(root) {
     if (el.matches?.(TRANSLATE_SELECTOR)) {
       seen.add(el);
       out.push(el);
-    } else if (!hasSelectedAncestor(el, seen) && isSpaLeafCandidate(el)) {
+    } else if (!hasSelAnc(el, seen) && isSpaLeafCandidate(el)) {
       seen.add(el);
       out.push(el);
     }
@@ -388,15 +388,15 @@ export function collectTranslatableElements(root) {
   return out;
 }
 
-const SIMPLIFIED_ONLY_HAN_RE =
+const SIMP_HAN_RE =
   /[这们为国说时会发对经过体动业产来点实进应当开关现与从将还让给无机问题电话语译设显标页测试规则简汉选择编码链错误缓隐换确认检验验证联网络务资档统计仅处运维护权钥凭响节构览键签栏组织终议历记录评论观报独专继续败质软变态优环适稳极轻净断触频长东车书买卖见贝风飞马鸟鱼龙华学爱乐听读写请谢欢难虽离总觉称种单双两万亿张条带帮广层属岁师币吗边达远连逻辑数库图线级细约纯绝绿红蓝个启]/;
 
-const TRADITIONAL_ONLY_HAN_RE =
+const TRAD_HAN_RE =
   /[這們為國說時會發對經過體動業產來點實進應當開關現與從將還讓給無機問題電話語譯設顯標頁測試規則簡漢選擇編碼鏈錯誤緩隱換確認檢驗驗證聯網絡務資檔統計僅處運維護權鑰憑響節構覽鍵簽欄組織終議歷記錄評論觀報獨專繼續敗質軟變態優環適穩極輕淨斷觸頻長東車書買賣見貝風飛馬鳥魚龍華學愛樂聽讀寫請謝歡難雖離總覺稱種單雙兩萬億張條帶幫廣層屬歲師幣嗎邊達遠連邏輯數庫圖線級細約純絕綠紅藍個啟]/;
 
-const NON_RUSSIAN_CYRILLIC_RE = /[іїєґђјљњћџўқғңұүһәө]/i;
+const NON_RU_RE = /[іїєґђјљњћџўқғңұүһәө]/i;
 
-function isAlreadyInTargetLanguage(text, targetLang) {
+function isTargetLang(text, targetLang) {
   const loc = matchTargetLangLocale(targetLang);
   const s = loc ? text.replace(/\s+/g, "") : "";
   if (!s) return false;
@@ -409,11 +409,7 @@ function isAlreadyInTargetLanguage(text, targetLang) {
       !cnt(kana) &&
       rat(/\p{Script=Han}/gu) >= 0.6 &&
       lat < 0.2 &&
-      !(
-        loc === UI_LOCALES.ZH_CN
-          ? TRADITIONAL_ONLY_HAN_RE
-          : SIMPLIFIED_ONLY_HAN_RE
-      ).test(s)
+      !(loc === UI_LOCALES.ZH_CN ? TRAD_HAN_RE : SIMP_HAN_RE).test(s)
     );
   if (loc === UI_LOCALES.JA)
     return (
@@ -425,9 +421,7 @@ function isAlreadyInTargetLanguage(text, targetLang) {
     return rat(/\p{Script=Hangul}/gu) >= 0.5 && lat < 0.25;
   if (loc === UI_LOCALES.RU)
     return (
-      !NON_RUSSIAN_CYRILLIC_RE.test(s) &&
-      rat(/\p{Script=Cyrillic}/gu) >= 0.6 &&
-      lat < 0.2
+      !NON_RU_RE.test(s) && rat(/\p{Script=Cyrillic}/gu) >= 0.6 && lat < 0.2
     );
   return (
     loc === UI_LOCALES.HI && rat(/\p{Script=Devanagari}/gu) >= 0.6 && lat < 0.2
@@ -452,11 +446,10 @@ export function shouldTranslateElement(el, options = {}) {
     return false;
   }
   const hasBlk = Boolean(el.querySelector?.(BLOCK_SELECTOR));
-  if ((hasBlk && !findLeadingBlockBoundary(el)) || hasNavListAncestor(el))
-    return false;
-  const min = minCharsForElement(el);
+  if ((hasBlk && !findLeadingBlockBoundary(el)) || inNavList(el)) return false;
+  const min = minChars(el);
   if (
-    isControlOnlyElement(el, min) ||
+    isCtrlOnly(el, min) ||
     el.hidden ||
     el.hasAttribute?.("hidden") ||
     el.getAttribute?.("aria-hidden") === "true" ||
@@ -466,18 +459,17 @@ export function shouldTranslateElement(el, options = {}) {
   }
   if (typeof getCS === "function") {
     try {
-      if (isVisuallyHiddenStyle(getCS.call(view ?? globalThis, el)))
-        return false;
+      if (isVisHidden(getCS.call(view ?? globalThis, el))) return false;
     } catch {}
   }
   const text = hasBlk ? extractLeadingText(el) : extractBlockText(el);
   if (
     text.length < min ||
-    isNonTranslatableToken(text) ||
+    isNonTrans(text) ||
     (min === MIN_SPA_LEAF_CHARS &&
-      (CODE_IDENT_RE.test(text) || isShortHeaderLinkBar(el, text))) ||
-    !isTranslatableTableCell(el, text) ||
-    isAlreadyInTargetLanguage(text, targetLang)
+      (CODE_IDENT_RE.test(text) || isShortLinkBar(el, text))) ||
+    !isTransCell(el, text) ||
+    isTargetLang(text, targetLang)
   ) {
     return false;
   }

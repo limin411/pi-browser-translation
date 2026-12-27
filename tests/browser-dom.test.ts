@@ -1418,23 +1418,166 @@ describe.skipIf(skipBrowserTest)(
             client,
             `JSON.stringify((() => {
               const pop = document.querySelector(".pi-trans-selection-popover");
-              const res = {
+              const head = pop?.querySelector(".pi-sel-head");
+              const body = pop?.querySelector(".pi-sel-body");
+              const pr = pop?.getBoundingClientRect();
+              const hr = head?.getBoundingClientRect();
+              const br = body?.getBoundingClientRect();
+              return {
                 display: pop ? getComputedStyle(pop).display : "",
+                headCursor: head ? getComputedStyle(head).cursor : "",
                 text: pop ? pop.textContent : "",
                 imgCount: pop ? pop.querySelectorAll("img").length : -1,
                 xssUndefined: typeof window.__xss === "undefined",
+                vw: window.innerWidth,
+                vh: window.innerHeight,
+                popRect: pr ? { left: pr.left, top: pr.top, right: pr.right, bottom: pr.bottom } : null,
+                headCenter: hr ? { x: hr.left + hr.width / 2, y: hr.top + hr.height / 2 } : null,
+                bodyCenter: br ? { x: br.left + br.width / 2, y: br.top + br.height / 2 } : null,
               };
-              document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-              res.closedAfterEsc = document.querySelector(".pi-trans-selection-popover") === null;
-              return res;
             })())`,
           ),
         );
         expect(selState.display).not.toBe("none");
+        expect(selState.headCursor).toBe("grab");
         expect(selState.text).toContain("译文内容");
         expect(selState.imgCount).toBe(0);
         expect(selState.xssUndefined).toBe(true);
-        expect(selState.closedAfterEsc).toBe(true);
+
+        const mouseDrag = async (
+          sx: number,
+          sy: number,
+          ex: number,
+          ey: number,
+        ) => {
+          await client.send("Input.dispatchMouseEvent", {
+            type: "mousePressed",
+            x: sx,
+            y: sy,
+            button: "left",
+            clickCount: 1,
+          });
+          await client.send("Input.dispatchMouseEvent", {
+            type: "mouseMoved",
+            x: ex,
+            y: ey,
+            button: "left",
+            buttons: 1,
+          });
+          await client.send("Input.dispatchMouseEvent", {
+            type: "mouseReleased",
+            x: ex,
+            y: ey,
+            button: "left",
+            clickCount: 1,
+          });
+          return JSON.parse(
+            await evaluate(
+              client,
+              `JSON.stringify((() => {
+                const pop = document.querySelector(".pi-trans-selection-popover");
+                const head = pop?.querySelector(".pi-sel-head");
+                const pr = pop?.getBoundingClientRect();
+                const hr = head?.getBoundingClientRect();
+                return {
+                  stillOpen: Boolean(pop),
+                  isDragging: Boolean(pop?.classList.contains("is-dragging")),
+                  rightProp: pop?.style.getPropertyValue("right") || "",
+                  rect: pr ? { left: pr.left, top: pr.top, right: pr.right, bottom: pr.bottom } : null,
+                  headCenter: hr ? { x: hr.left + hr.width / 2, y: hr.top + hr.height / 2 } : null,
+                };
+              })())`,
+            ),
+          );
+        };
+
+        // Drag header inward by (-140, +90).
+        const moved = await mouseDrag(
+          selState.headCenter.x,
+          selState.headCenter.y,
+          selState.headCenter.x - 140,
+          selState.headCenter.y + 90,
+        );
+        expect(moved.stillOpen).toBe(true);
+        expect(moved.isDragging).toBe(false);
+        expect(moved.rightProp).toBe("");
+        expect(
+          Math.abs(moved.rect.left - (selState.popRect.left - 140)),
+        ).toBeLessThanOrEqual(2);
+        expect(
+          Math.abs(moved.rect.top - (selState.popRect.top + 90)),
+        ).toBeLessThanOrEqual(2);
+
+        // Drag past top-left viewport edge -> clamped within 8px.
+        const clampedTL = await mouseDrag(
+          moved.headCenter.x,
+          moved.headCenter.y,
+          -200,
+          -200,
+        );
+        expect(clampedTL.rect.left).toBeGreaterThanOrEqual(8);
+        expect(clampedTL.rect.top).toBeGreaterThanOrEqual(8);
+
+        // Drag past bottom-right viewport edge -> clamped within 8px.
+        const clampedBR = await mouseDrag(
+          clampedTL.headCenter.x,
+          clampedTL.headCenter.y,
+          selState.vw + 300,
+          selState.vh + 300,
+        );
+        expect(clampedBR.rect.right).toBeLessThanOrEqual(selState.vw - 8);
+        expect(clampedBR.rect.bottom).toBeLessThanOrEqual(selState.vh - 8);
+
+        // Drag starting inside .pi-sel-body must NOT move the popover.
+        const bodyCenter = JSON.parse(
+          await evaluate(
+            client,
+            `JSON.stringify((() => {
+              const br = document.querySelector(".pi-trans-selection-popover .pi-sel-body").getBoundingClientRect();
+              return { x: br.left + br.width / 2, y: br.top + br.height / 2 };
+            })())`,
+          ),
+        );
+        const afterBodyDrag = await mouseDrag(
+          bodyCenter.x,
+          bodyCenter.y,
+          bodyCenter.x - 80,
+          bodyCenter.y - 60,
+        );
+        expect(afterBodyDrag.rect.left).toBe(clampedBR.rect.left);
+        expect(afterBodyDrag.rect.top).toBe(clampedBR.rect.top);
+
+        // Clicking outside the popover must keep it open; clicking Close removes it.
+        await client.send("Input.dispatchMouseEvent", {
+          type: "mousePressed",
+          x: 12,
+          y: 12,
+          button: "left",
+          clickCount: 1,
+        });
+        await client.send("Input.dispatchMouseEvent", {
+          type: "mouseReleased",
+          x: 12,
+          y: 12,
+          button: "left",
+          clickCount: 1,
+        });
+        const dismissState = JSON.parse(
+          await evaluate(
+            client,
+            `JSON.stringify((() => {
+              const openAfterOutsideClick = Boolean(document.querySelector(".pi-trans-selection-popover"));
+              const closeBtn = document.querySelector(".pi-trans-selection-popover .pi-sel-actions button:last-child");
+              closeBtn?.click();
+              const closedAfterBtn = document.querySelector(".pi-trans-selection-popover") === null;
+              return { openAfterOutsideClick, closedAfterBtn };
+            })())`,
+          ),
+        );
+        expect(dismissState).toEqual({
+          openAfterOutsideClick: true,
+          closedAfterBtn: true,
+        });
 
         // Verify Study Mode selection popover shows optional study notes safely and stays minimal for simple words.
         await evaluate(
