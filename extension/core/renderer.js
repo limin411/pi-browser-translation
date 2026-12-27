@@ -1,154 +1,423 @@
-import { findLeadingBlockBoundary } from "./dom-extractor.js";
-import { DEFAULT_UI_LOCALE, getContentMessages } from "./i18n-runtime.js";
+import {
+  computeTextSignature,
+  extractBlockText,
+  extractCleanText,
+  findLeadingBlockBoundary,
+  TRANSLATE_SELECTOR,
+} from "./dom-extractor.js";
+import {
+  DEFAULT_UI_LOCALE,
+  getContentMessages,
+  matchTargetLangLocale,
+} from "./i18n-runtime.js";
+import {
+  appendErrActs,
+  makeEl,
+  removeByClass,
+  removeEl,
+  SELECTION_POPOVER_STYLES,
+} from "./selection-popover.js";
 
 export const STYLE_ELEMENT_ID = "pi-pure-trans-style";
+const SHADOW_STATE_STYLE_ID = "pi-pure-trans-shadow-state";
 export const TRANS_NODE_CLASS = "pi-trans-node";
 export const ERROR_BANNER_CLASS = "pi-trans-error-banner";
 export const HIDDEN_CLASS = "pi-trans-hidden";
+const SINGLE_WRAPPER_RE = /^(?:A|STRONG|B|EM|I|U|S|MARK|SMALL|SPAN)$/;
 
-const STYLES = `
-.pi-trans-node {
-  display: block;
-  margin-top: 4px;
-  margin-bottom: 6px;
-  opacity: 0.86;
-  font-size: 0.95em;
-  line-height: 1.6;
-  border-left: 2px solid rgba(100, 149, 237, 0.6);
-  padding-left: 8px;
-  font-weight: normal;
+const BASE_NODE_STYLES = `.pi-trans-node{display:inline;font-size:inherit;line-height:var(--pi-orig-lh,inherit);font-weight:inherit;font-style:inherit;text-decoration:inherit;color:inherit;overflow-wrap:break-word}`;
+const CJK_NODE_STYLES = ".pi-trans-node{letter-spacing:normal}";
+const ACTIVE_HIDE_ORIG_STYLES = `[data-pi-trans-has-node="1"]>:not(.pi-trans-node),[data-pi-trans-orig="1"]{display:none!important}`;
+const SHADOW_HIDDEN_STYLES = ".pi-trans-node{display:none!important}";
+const STYLES = `${BASE_NODE_STYLES}html[data-pi-target-script="cjk"] ${CJK_NODE_STYLES}html:not(.pi-trans-hidden) [data-pi-trans-has-node="1"]>:not(.pi-trans-node),html:not(.pi-trans-hidden) [data-pi-trans-orig="1"]{display:none!important}.pi-trans-hidden .pi-trans-node{display:none!important}.pi-trans-error-banner{position:fixed;top:16px;right:16px;z-index:2147483647;max-width:360px;padding:12px 14px;border-radius:8px;border:1px solid #b91c1c59;background:#fef2f2;color:#7f1d1d;box-shadow:0 8px 24px #0f172a33;font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;direction:ltr;text-transform:none;font-style:normal;font-weight:400;text-shadow:none;& .pi-trans-error-title{margin:0 0 4px;font-size:13px;font-weight:700}& .pi-trans-error-message{margin:0 0 8px;word-break:break-word}& .pi-trans-error-code{display:inline-block;margin-bottom:8px;padding:1px 6px;border-radius:4px;background:#b91c1c1f;font:11px ui-monospace,SFMono-Regular,Menlo,monospace}& .pi-trans-error-actions{display:flex;gap:8px}& button{padding:4px 10px;border-radius:5px;border:1px solid #b91c1c59;background:#fff;color:#7f1d1d;font:inherit;cursor:pointer}}${SELECTION_POPOVER_STYLES}`;
+
+const toArr = (v) => Array.from(v ?? []);
+const findStyle = (root, id) =>
+  root.getElementById?.(id) ?? root.querySelector?.(`#${id}`) ?? null;
+function upsertStyle(doc, root, id, css, overwrite = true) {
+  let st = findStyle(root, id);
+  if (!st && typeof doc.createElement === "function") {
+    st = doc.createElement("style");
+    st.setAttribute("id", id);
+    st.textContent = css;
+    (root.head || root.documentElement || root).appendChild?.(st);
+  } else if (st && overwrite) st.textContent = css;
+  return st;
 }
-:is(h1, h2, h3, h4, h5, h6) > .pi-trans-node {
-  font-size: clamp(13px, 0.72em, 20px);
-  font-weight: 400;
-  line-height: 1.45;
-}
-html:not([data-pi-display-mode="replace"]):not(.pi-trans-hidden) [data-pi-trans-flex-row="1"] {
-  flex-wrap: wrap !important;
-}
-html:not([data-pi-display-mode="replace"]):not(.pi-trans-hidden) [data-pi-trans-flex-row="1"] > .pi-trans-node {
-  flex: 0 0 100%;
-  width: 100%;
-  box-sizing: border-box;
-}
-html[data-pi-display-mode="replace"]:not(.pi-trans-hidden) [data-pi-trans-has-node="1"] {
-  font-size: 0 !important;
-  line-height: 0 !important;
-}
-html[data-pi-display-mode="replace"]:not(.pi-trans-hidden) [data-pi-trans-has-node="1"] > :not(.pi-trans-node) {
-  display: none !important;
-}
-html[data-pi-display-mode="replace"]:not(.pi-trans-hidden) [data-pi-trans-has-node="1"] > .pi-trans-node {
-  display: inline !important;
-  font-size: var(--pi-orig-fs, 1rem) !important;
-  line-height: var(--pi-orig-lh, 1.6) !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  border: none !important;
-  opacity: 1 !important;
-  font-weight: inherit;
-}
-html[data-pi-display-mode="replace"]:not(.pi-trans-hidden) li[data-pi-trans-has-node="1"]::marker {
-  font-size: var(--pi-orig-fs, 1rem);
-}
-.pi-trans-hidden .pi-trans-node {
-  display: none !important;
-}
-.pi-trans-error-banner {
-  position: fixed;
-  top: 16px;
-  right: 16px;
-  z-index: 2147483647;
-  max-width: 360px;
-  padding: 12px 14px;
-  border-radius: 8px;
-  border: 1px solid rgba(185, 28, 28, 0.35);
-  background: #fef2f2;
-  color: #7f1d1d;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.2);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-size: 13px;
-  line-height: 1.5;
-}
-.pi-trans-error-banner .pi-trans-error-title {
-  margin: 0 0 4px;
-  font-size: 13px;
-  font-weight: 700;
-}
-.pi-trans-error-banner .pi-trans-error-message {
-  margin: 0 0 8px;
-  word-break: break-word;
-}
-.pi-trans-error-banner .pi-trans-error-code {
-  display: inline-block;
-  margin-bottom: 8px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: rgba(185, 28, 28, 0.12);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
-}
-.pi-trans-error-banner .pi-trans-error-actions {
-  display: flex;
-  gap: 8px;
-}
-.pi-trans-error-banner button {
-  padding: 4px 10px;
-  border-radius: 5px;
-  border: 1px solid rgba(185, 28, 28, 0.35);
-  background: #ffffff;
-  color: #7f1d1d;
-  font: inherit;
-  cursor: pointer;
-}
-`;
-void STYLES;
 
 export function injectStyles(doc) {
-  if (!doc) return null;
-  const existing =
-    typeof doc.getElementById === "function"
-      ? doc.getElementById(STYLE_ELEMENT_ID)
-      : doc.querySelector?.(`#${STYLE_ELEMENT_ID}`);
-  if (existing) return existing;
-
-  const style = doc.createElement("style");
-  style.setAttribute("id", STYLE_ELEMENT_ID);
-  style.textContent = STYLES;
-  const parent = doc.head || doc.documentElement;
-  if (parent) parent.appendChild(style);
-  return style;
+  return doc ? upsertStyle(doc, doc, STYLE_ELEMENT_ID, STYLES, false) : null;
 }
 
-export function applyDisplayMode(doc, displayMode) {
-  if (!doc?.documentElement) return "bilingual";
-  const mode = displayMode === "replace" ? "replace" : "bilingual";
-  const root = doc.documentElement;
-  if (root.dataset) root.dataset.piDisplayMode = mode;
-  root.setAttribute("data-pi-display-mode", mode);
-  return mode;
+const shadowDocs = new WeakMap();
+const replaceDocs = new WeakMap();
+const hostByEl = new WeakMap();
+const stashByHost = new WeakMap();
+const stashedSet = new WeakSet();
+const boundByHost = new WeakMap();
+
+export const isCjkTargetLang = (targetLang) =>
+  /^(?:zh-|ja|ko)/.test(matchTargetLangLocale(targetLang) || "");
+
+const isActive = (doc) =>
+  Boolean(
+    doc?.documentElement &&
+      !doc.documentElement.classList?.contains?.(HIDDEN_CLASS),
+  );
+
+function stashText(host) {
+  if (!host?.childNodes || typeof host.childNodes.length !== "number") return;
+  let bound = boundByHost.get(host);
+  if (bound && bound.parentNode !== host) {
+    boundByHost.delete(host);
+    bound = findLeadingBlockBoundary(host);
+    if (bound) boundByHost.set(host, bound);
+    else return;
+  }
+  let list = stashByHost.get(host);
+  for (const n of toArr(host.childNodes)) {
+    if (bound && n === bound) break;
+    const val = n?.nodeType === 3 ? n.nodeValue : "";
+    if (typeof val !== "string" || !val) continue;
+    if (!list) {
+      list = [];
+      stashByHost.set(host, list);
+    }
+    const ex = list.find((it) => it.node === n);
+    if (ex) ex.text = val;
+    else list.push({ node: n, text: val });
+    stashedSet.add(n);
+    n.nodeValue = "";
+  }
 }
 
-function removeNode(node) {
-  if (typeof node.remove === "function") {
-    node.remove();
-  } else if (
-    node.parentNode &&
-    typeof node.parentNode.removeChild === "function"
+export function restoreHostDirectText(element) {
+  if (!element) return false;
+  const host = hostByEl.get(element) ?? element;
+  const list = stashByHost.get(host);
+  if (!list?.length) return false;
+  stashByHost.delete(host);
+  for (const { node, text } of list) {
+    stashedSet.delete(node);
+    if (node.parentNode === host && node.nodeValue === "")
+      node.nodeValue = text;
+  }
+  return true;
+}
+
+const applyStash = (h, on) => (on ? stashText(h) : restoreHostDirectText(h));
+
+export const syncHostReplaceText = (doc, el) =>
+  el && applyStash(hostByEl.get(el) ?? el, isActive(doc));
+
+export const isStashedTextMutation = (n) =>
+  Boolean(n && stashedSet.has(n) && n.nodeValue === "");
+
+const addHost = (doc, host) => {
+  let hosts = replaceDocs.get(doc);
+  if (!hosts) {
+    hosts = new Set();
+    replaceDocs.set(doc, hosts);
+  }
+  hosts.add(host);
+  if (isActive(doc)) stashText(host);
+};
+
+function shadowCss(doc) {
+  const root = doc?.documentElement;
+  if (root?.classList?.contains?.(HIDDEN_CLASS)) return SHADOW_HIDDEN_STYLES;
+  return root?.getAttribute?.("data-pi-target-script") === "cjk"
+    ? `${ACTIVE_HIDE_ORIG_STYLES}${CJK_NODE_STYLES}`
+    : ACTIVE_HIDE_ORIG_STYLES;
+}
+
+export function syncShadowStyles(doc) {
+  if (!doc) return;
+  const set = shadowDocs.get(doc);
+  if (!set?.size) return;
+  const css = shadowCss(doc);
+  for (const sr of toArr(set)) {
+    if (sr.host?.isConnected === false) {
+      set.delete(sr);
+      continue;
+    }
+    upsertStyle(doc, sr, SHADOW_STATE_STYLE_ID, css);
+  }
+}
+
+export function syncDisplayState(doc) {
+  if (!doc) return;
+  syncShadowStyles(doc);
+  const hosts = replaceDocs.get(doc);
+  if (!hosts?.size) return;
+  const on = isActive(doc);
+  for (const h of toArr(hosts)) {
+    if (h.isConnected === false) {
+      hosts.delete(h);
+      restoreHostDirectText(h);
+      continue;
+    }
+    applyStash(h, on);
+  }
+}
+
+export function applyTargetScript(doc, targetLang) {
+  const root = doc?.documentElement;
+  if (!root) return;
+  if (isCjkTargetLang(targetLang)) {
+    root.setAttribute("data-pi-target-script", "cjk");
+  } else {
+    root.removeAttribute?.("data-pi-target-script");
+  }
+  syncShadowStyles(doc);
+}
+
+export function pruneDisconnectedHosts(doc) {
+  if (!doc) return;
+  const srSet = shadowDocs.get(doc);
+  if (srSet?.size) {
+    for (const sr of toArr(srSet)) {
+      if (sr.host?.isConnected === false) srSet.delete(sr);
+    }
+  }
+  const hosts = replaceDocs.get(doc);
+  if (hosts?.size) {
+    for (const h of toArr(hosts)) {
+      if (h.isConnected === false) {
+        hosts.delete(h);
+        restoreHostDirectText(h);
+      }
+    }
+  }
+}
+
+export function registerShadowRoot(doc, shadowRoot) {
+  if (!doc || !shadowRoot) return;
+  let set = shadowDocs.get(doc);
+  if (!set) {
+    set = new Set();
+    shadowDocs.set(doc, set);
+  }
+  set.add(shadowRoot);
+  upsertStyle(doc, shadowRoot, STYLE_ELEMENT_ID, BASE_NODE_STYLES, false);
+  // Update only the newly registered shadow root to avoid O(N^2) style invalidations.
+  upsertStyle(doc, shadowRoot, SHADOW_STATE_STYLE_ID, shadowCss(doc));
+}
+
+const stripNodes = (el) => {
+  for (const c of toArr(el?.children)) if (isTransNode(c)) removeEl(c);
+};
+const clearAttrs = (el) => {
+  stripNodes(el);
+  el.removeAttribute?.("data-pi-trans-has-node");
+  el.style?.removeProperty?.("--pi-orig-lh");
+};
+const clearOrig = (el) => {
+  for (const c of toArr(el?.children))
+    c?.removeAttribute?.("data-pi-trans-orig");
+};
+
+export function clearElementTranslation(element) {
+  if (!element) return;
+  restoreHostDirectText(element);
+  const host = hostByEl.get(element) ?? element;
+  replaceDocs.get(element.ownerDocument)?.delete(host);
+  hostByEl.delete(element);
+  boundByHost.delete(element);
+  clearOrig(element);
+  clearAttrs(host);
+  if (host !== element) clearAttrs(element);
+  element.removeAttribute?.("data-pi-trans-state");
+  element.removeAttribute?.("data-pi-trans-src");
+}
+
+const readStyle = (fn, view, el) => {
+  try {
+    return typeof fn === "function" ? fn.call(view ?? globalThis, el) : null;
+  } catch {
+    return null;
+  }
+};
+
+const readCssProp = (s, k, fb) =>
+  typeof s?.[k] === "string" && s[k] && s[k] !== "0px" && s[k] !== "0"
+    ? s[k]
+    : fb;
+
+const isTransNode = (c) =>
+  Boolean(
+    c?.classList?.contains?.(TRANS_NODE_CLASS) ||
+      String(c?.getAttribute?.("class") || "")
+        .split(/\s+/)
+        .includes(TRANS_NODE_CLASS),
+  );
+
+function findWrap(el, getCS, view, elSt) {
+  let cur = el;
+  let curStyle = elSt;
+  for (let d = 0; d < 4; d += 1) {
+    if (
+      !cur?.childNodes?.length ||
+      toArr(cur.childNodes).some(
+        (n) => n?.nodeType === 3 && String(n.nodeValue ?? "").trim(),
+      )
+    )
+      break;
+    const kids = toArr(cur.children).filter((c) => !isTransNode(c));
+    const cand = kids.length === 1 ? kids[0] : null;
+    if (
+      !cand ||
+      !SINGLE_WRAPPER_RE.test(cand.tagName) ||
+      cand.hidden ||
+      cand.hasAttribute?.("hidden") ||
+      cand.getAttribute?.("aria-hidden") === "true" ||
+      cand.getAttribute?.("translate") === "no" ||
+      cand.classList?.contains?.("notranslate") ||
+      cand.matches?.(TRANSLATE_SELECTOR) ||
+      findLeadingBlockBoundary(cand) ||
+      extractCleanText(cand) !== extractCleanText(cur)
+    )
+      break;
+    const c = readStyle(getCS, view, cand);
+    if (c && (c.display === "none" || c.visibility === "hidden")) break;
+    cur = cand;
+    curStyle = c ?? curStyle;
+  }
+  return [cur, curStyle];
+}
+
+const INLINE_TAG_RE = /<\/?[icv]\d+\s*\/?>/g;
+const INLINE_TOKEN_RE = /<(i|c)(\d+)>|<\/(i|c)(\d+)>|<v(\d+)\s*\/?>/g;
+const UNSAFE_CLONE_ATTR_RE =
+  /^(?:on|autofocus$|autoplay$|accesskey$|name$|form$)/i;
+let svgIdSeq = 0;
+
+const stripTags = (s) => String(s).replace(INLINE_TAG_RE, "");
+
+function stripUnsafeAttrs(el) {
+  const attrs = el?.attributes;
+  if (!attrs) return;
+  const list = Array.from(attrs);
+  for (const attr of list) {
+    const attrName = attr?.name;
+    if (attrName && UNSAFE_CLONE_ATTR_RE.test(attrName)) {
+      el.removeAttribute?.(attrName);
+    }
+  }
+}
+
+function remapSvgIds(svgEl) {
+  if (typeof svgEl?.querySelectorAll !== "function") return;
+  const prefix = `pi-svg-${++svgIdSeq}-`;
+  const idMap = new Map();
+  const idEls = Array.from(svgEl.querySelectorAll("[id]"));
+  if (svgEl.getAttribute?.("id")) idEls.unshift(svgEl);
+  for (const el of idEls) {
+    const oldId = el.getAttribute?.("id");
+    if (!oldId) continue;
+    const nextId = `${prefix}${oldId}`;
+    idMap.set(oldId, nextId);
+    el.setAttribute?.("id", nextId);
+  }
+  if (!idMap.size) return;
+  const all = [svgEl, ...Array.from(svgEl.querySelectorAll("*"))];
+  for (const el of all) {
+    if (!el?.attributes) continue;
+    for (const attr of Array.from(el.attributes)) {
+      const name = attr?.name;
+      const val = attr?.value;
+      if (!name || typeof val !== "string") continue;
+      let next = val;
+      if ((name === "href" || name === "xlink:href") && val.startsWith("#")) {
+        const mapped = idMap.get(val.slice(1));
+        if (mapped) next = `#${mapped}`;
+      } else if (val.includes("url(#")) {
+        next = val.replace(/url\(#([^)\s]+)\)/g, (full, ref) =>
+          idMap.has(ref) ? `url(#${idMap.get(ref)})` : full,
+        );
+      }
+      if (next !== val) el.setAttribute?.(name, next);
+    }
+  }
+}
+
+function cloneInl(n, deep) {
+  const c = n.cloneNode(deep);
+  const tag = String(c.tagName || "").toUpperCase();
+  const isSvg = tag === "SVG";
+  stripUnsafeAttrs(c);
+  if (!isSvg) c.removeAttribute?.("id");
+  if (deep && typeof c.querySelectorAll === "function") {
+    const nestedSvgs = isSvg ? [c] : Array.from(c.querySelectorAll("svg"));
+    for (const svg of nestedSvgs) remapSvgIds(svg);
+    for (const el of c.querySelectorAll("*")) {
+      stripUnsafeAttrs(el);
+      if (el.getAttribute?.("id") && !el.closest?.("svg")) {
+        el.removeAttribute?.("id");
+      }
+    }
+    if (!isSvg) {
+      for (const el of c.querySelectorAll("[id]")) {
+        if (!el.closest?.("svg")) el.removeAttribute?.("id");
+      }
+    }
+  }
+  return c;
+}
+
+function fillSpan(doc, span, tr, slots) {
+  if (!slots?.length || typeof doc.createTextNode !== "function") {
+    span.textContent = stripTags(tr);
+    return;
+  }
+  const root = doc.createElement("span");
+  const st = [{ el: root, kind: "", id: -1 }];
+  const used = new Set();
+  let skip = 0;
+  let bad = false;
+  let last = 0;
+  INLINE_TOKEN_RE.lastIndex = 0;
+  for (let m = INLINE_TOKEN_RE.exec(tr); m; m = INLINE_TOKEN_RE.exec(tr)) {
+    const top = st[st.length - 1];
+    if (!skip && m.index > last)
+      top.el.appendChild(doc.createTextNode(tr.slice(last, m.index)));
+    last = m.index + m[0].length;
+    if (m[3]) {
+      if (st.length <= 1 || top.kind !== m[3] || top.id !== Number(m[4])) {
+        bad = true;
+        break;
+      }
+      st.pop();
+      if (m[3] === "c") skip -= 1;
+      continue;
+    }
+    const kind = m[1] || "v";
+    const id = Number(m[2] ?? m[5]);
+    const slot = slots[id];
+    if (skip || !slot?.emitted || slot.kind !== kind || used.has(id)) {
+      bad = true;
+      break;
+    }
+    used.add(id);
+    const el = cloneInl(slot.node, kind !== "i");
+    top.el.appendChild(el);
+    if (kind === "i") st.push({ el, kind, id });
+    else if (kind === "c") {
+      st.push({ el: null, kind, id });
+      skip += 1;
+    }
+  }
+  if (!bad && !skip && st.length === 1 && last < tr.length)
+    root.appendChild(doc.createTextNode(tr.slice(last)));
+  if (
+    !bad &&
+    !skip &&
+    st.length === 1 &&
+    used.size &&
+    slots.every((s, i) => !s?.emitted || s.kind === "i" || used.has(i))
   ) {
-    node.parentNode.removeChild(node);
-  }
-}
-
-function isTransNode(child) {
-  if (!child) return false;
-  if (child.classList?.contains?.(TRANS_NODE_CLASS)) return true;
-  if (child.getAttribute?.("class")) {
-    return String(child.getAttribute("class"))
-      .split(/\s+/)
-      .includes(TRANS_NODE_CLASS);
-  }
-  return false;
+    for (const c of toArr(root.childNodes)) span.appendChild(c);
+  } else span.textContent = stripTags(tr);
 }
 
 export function renderTranslation(
@@ -157,208 +426,147 @@ export function renderTranslation(
   translatedText,
   options = {},
 ) {
-  if (!element) return null;
-
-  const original = String(originalText ?? "").trim();
-  const translated = String(translatedText ?? "").trim();
-
-  if (!translated || translated === original) {
+  if (!element || element.isConnected === false) return null;
+  const orig = String(originalText ?? "").trim();
+  const tr = String(translatedText ?? "").trim();
+  const slots = options?.slots?.length ? options.slots : null;
+  const plain = stripTags(tr).trim();
+  const origSig = computeTextSignature(orig);
+  const markDone = () => {
     element.setAttribute("data-pi-trans-state", "done");
+    element.setAttribute("data-pi-trans-src", origSig);
+  };
+  if (
+    options?.verifyLiveText === true &&
+    element.getAttribute?.("data-pi-trans-state") === "pending" &&
+    computeTextSignature(extractBlockText(element)) !== origSig
+  ) {
+    element.removeAttribute?.("data-pi-trans-state");
+    return null;
+  }
+  if (!plain || plain === orig) {
+    markDone();
     return null;
   }
 
-  // CRITICAL: measure computed typography BEFORE setting
-  // data-pi-trans-has-node="1" (replace mode would otherwise measure 0px).
   const doc = element.ownerDocument;
-  const defaultView = doc?.defaultView;
-  const getComputedStyleFn =
+  const view = doc?.defaultView;
+  const getCS =
     options.getComputedStyle ??
-    defaultView?.getComputedStyle ??
+    view?.getComputedStyle ??
     globalThis.getComputedStyle;
+  const prevHost = hostByEl.get(element);
+  restoreHostDirectText(element);
+  if (prevHost && prevHost !== element) stripNodes(prevHost);
+  stripNodes(element);
 
-  let fontSize = "1rem";
-  let lineHeight = "1.6";
-  let isFlexRow = false;
-  if (typeof getComputedStyleFn === "function") {
-    try {
-      const computed = getComputedStyleFn.call(
-        defaultView ?? globalThis,
-        element,
-      );
-      if (
-        computed &&
-        typeof computed.fontSize === "string" &&
-        computed.fontSize &&
-        computed.fontSize !== "0px" &&
-        computed.fontSize !== "0"
-      ) {
-        fontSize = computed.fontSize;
-      }
-      if (
-        computed &&
-        typeof computed.lineHeight === "string" &&
-        computed.lineHeight &&
-        computed.lineHeight !== "0px" &&
-        computed.lineHeight !== "0"
-      ) {
-        lineHeight = computed.lineHeight;
-      }
-      if (
-        computed &&
-        (computed.display === "flex" || computed.display === "inline-flex") &&
-        (!computed.flexDirection ||
-          String(computed.flexDirection).startsWith("row"))
-      ) {
-        isFlexRow = true;
-      }
-    } catch {
-      // Keep safe fallbacks in minimal/offline environments.
-    }
+  const elSt = readStyle(getCS, view, element);
+  const bound = findLeadingBlockBoundary(element);
+  const [host, hs] =
+    !bound && !slots ? findWrap(element, getCS, view, elSt) : [element, elSt];
+
+  if (prevHost && prevHost !== host) {
+    clearAttrs(prevHost);
+    replaceDocs.get(doc)?.delete(prevHost);
   }
-
-  const fsNum = parseFloat(fontSize);
-  const lhNum = parseFloat(lineHeight);
-  if (
-    Number.isFinite(fsNum) &&
-    fsNum > 0 &&
-    Number.isFinite(lhNum) &&
-    lhNum > 0 &&
-    /px$/i.test(fontSize.trim()) &&
-    /px$/i.test(lineHeight.trim()) &&
-    lhNum < fsNum * 1.15
-  ) {
-    lineHeight = `${Math.round(fsNum * 1.3 * 100) / 100}px`;
-  }
-
-  element.style?.setProperty?.("--pi-orig-fs", fontSize);
-  element.style?.setProperty?.("--pi-orig-lh", lineHeight);
-  if (isFlexRow) {
-    element.setAttribute("data-pi-trans-flex-row", "1");
-  } else {
-    element.removeAttribute?.("data-pi-trans-flex-row");
-  }
-
-  if (!doc || typeof doc.createElement !== "function") return null;
+  const fontSize = readCssProp(hs, "fontSize", "1rem");
+  const lineHeight = readCssProp(hs, "lineHeight", "normal");
+  const isCjk =
+    doc?.documentElement?.getAttribute?.("data-pi-target-script") === "cjk";
+  const isH = /^H[1-6]$/.test(element.tagName ?? "");
+  const minR = isCjk ? (isH ? 1.35 : 1.48) : 1.15;
+  const tgtR = isCjk ? (isH ? 1.42 : 1.6) : 1.3;
+  const fs = parseFloat(fontSize);
+  const lh = parseFloat(lineHeight);
+  const guardedLh =
+    isCjk && lineHeight === "normal"
+      ? String(tgtR)
+      : fs > 0 &&
+          lh > 0 &&
+          /px$/i.test(fontSize.trim()) &&
+          /px$/i.test(lineHeight.trim()) &&
+          lh < fs * minR
+        ? `${Math.round(fs * tgtR * 100) / 100}px`
+        : "";
+  if (guardedLh) host.style?.setProperty?.("--pi-orig-lh", guardedLh);
+  else host.style?.removeProperty?.("--pi-orig-lh");
+  if (!doc?.createElement) return null;
   const span = doc.createElement("span");
   span.className = TRANS_NODE_CLASS;
-  span.setAttribute("class", TRANS_NODE_CLASS);
   span.setAttribute("translate", "no");
-  span.textContent = translated;
+  fillSpan(doc, span, tr, slots);
 
-  // Remove only stale translation nodes owned directly by this element.
-  const children = Array.from(element.children ?? []);
-  for (const child of children) {
-    if (isTransNode(child)) removeNode(child);
-  }
-
-  // Mixed containers (e.g. HN div.commtext or li with leading bare text before
-  // child <p>/<ul>) insert the translation right before the first block child
-  // and omit data-pi-trans-has-node so replace mode never hides child blocks.
-  const boundary = findLeadingBlockBoundary(element);
-  if (boundary && typeof element.insertBefore === "function") {
-    element.insertBefore(span, boundary);
-    element.setAttribute("data-pi-trans-state", "done");
+  if (bound && typeof element.insertBefore === "function") {
+    hostByEl.delete(element);
+    clearOrig(element);
+    for (const c of toArr(element.childNodes)) {
+      if (c === bound) break;
+      if (c?.nodeType === 1 && !isTransNode(c))
+        c.setAttribute?.("data-pi-trans-orig", "1");
+    }
+    element.insertBefore(span, bound);
+    markDone();
     element.removeAttribute?.("data-pi-trans-has-node");
+    boundByHost.set(element, bound);
+    addHost(doc, element);
     return span;
   }
-
-  element.appendChild(span);
-  element.setAttribute("data-pi-trans-state", "done");
-  element.setAttribute("data-pi-trans-has-node", "1");
+  boundByHost.delete(element);
+  clearOrig(element);
+  host.appendChild(span);
+  markDone();
+  host.setAttribute("data-pi-trans-has-node", "1");
+  hostByEl.set(element, host);
+  addHost(doc, host);
   return span;
 }
 
-export function clearErrorBanner(doc) {
-  if (!doc) return;
-  if (typeof doc.querySelectorAll === "function") {
-    const banners = doc.querySelectorAll(`.${ERROR_BANNER_CLASS}`);
-    for (const banner of Array.from(banners)) {
-      removeNode(banner);
-    }
-    return;
-  }
-  if (typeof doc.querySelector === "function") {
-    let banner = doc.querySelector(`.${ERROR_BANNER_CLASS}`);
-    while (banner) {
-      removeNode(banner);
-      banner = doc.querySelector(`.${ERROR_BANNER_CLASS}`);
-    }
-  }
-}
+export const clearErrorBanner = (doc) =>
+  doc && removeByClass(doc, ERROR_BANNER_CLASS);
 
 export function showErrorBanner(doc, payload, actions = {}) {
   if (!doc) return null;
   clearErrorBanner(doc);
-
-  const isStringPayload = typeof payload === "string";
-  const locale =
+  const isStr = typeof payload === "string";
+  const copy = getContentMessages(
     actions?.locale ??
-    (!isStringPayload ? payload?.locale : undefined) ??
-    DEFAULT_UI_LOCALE;
-  const copy = getContentMessages(locale);
-  const code =
-    !isStringPayload && typeof payload?.code === "string" ? payload.code : "";
-  const message = isStringPayload
+      (!isStr ? payload?.locale : undefined) ??
+      DEFAULT_UI_LOCALE,
+  );
+  const code = !isStr && typeof payload?.code === "string" ? payload.code : "";
+  const msg = isStr
     ? payload
     : String(payload?.error ?? payload?.message ?? copy.errorDefaultMessage);
-  const fatal = !isStringPayload && payload?.fatal === true;
-
-  const banner = doc.createElement("div");
-  banner.className = ERROR_BANNER_CLASS;
-  banner.setAttribute("class", ERROR_BANNER_CLASS);
+  const banner = makeEl(doc, "div", ERROR_BANNER_CLASS);
   banner.setAttribute("translate", "no");
   banner.setAttribute("role", "alert");
-
-  const title = doc.createElement("p");
-  title.className = "pi-trans-error-title";
-  title.textContent = fatal
-    ? copy.errorBannerTitleFatal
-    : copy.errorBannerTitleTransient;
-  banner.appendChild(title);
-
-  const messageEl = doc.createElement("p");
-  messageEl.className = "pi-trans-error-message";
-  messageEl.textContent = message;
-  banner.appendChild(messageEl);
-
-  if (code) {
-    const codeEl = doc.createElement("span");
-    codeEl.className = "pi-trans-error-code";
-    codeEl.textContent = code;
-    banner.appendChild(codeEl);
-  }
-
-  const actionsEl = doc.createElement("div");
-  actionsEl.className = "pi-trans-error-actions";
-
-  const openBtn = doc.createElement("button");
-  openBtn.setAttribute("type", "button");
-  openBtn.textContent = copy.errorBannerOpenSettings;
-  openBtn.addEventListener("click", () => {
-    try {
-      const result = actions.onOpenOptions?.();
-      if (result && typeof result.catch === "function") result.catch(() => {});
-    } catch {
-      // Ignore host UI failures.
-    }
-  });
-  actionsEl.appendChild(openBtn);
-
-  const closeBtn = doc.createElement("button");
-  closeBtn.setAttribute("type", "button");
-  closeBtn.textContent = copy.errorBannerClose;
-  closeBtn.addEventListener("click", () => {
-    clearErrorBanner(doc);
-    try {
-      actions.onDismiss?.();
-    } catch {
-      // Ignore dismiss callback failures.
-    }
-  });
-  actionsEl.appendChild(closeBtn);
-
-  banner.appendChild(actionsEl);
-  const parent = doc.body || doc.documentElement;
-  if (parent) parent.appendChild(banner);
+  banner.appendChild(
+    makeEl(
+      doc,
+      "p",
+      "pi-trans-error-title",
+      !isStr && payload?.fatal === true
+        ? copy.errorBannerTitleFatal
+        : copy.errorBannerTitleTransient,
+    ),
+  );
+  banner.appendChild(makeEl(doc, "p", "pi-trans-error-message", msg));
+  if (code)
+    banner.appendChild(makeEl(doc, "span", "pi-trans-error-code", code));
+  appendErrActs(
+    doc,
+    banner,
+    copy,
+    actions,
+    () => {
+      clearErrorBanner(doc);
+      try {
+        actions.onDismiss?.();
+      } catch {}
+    },
+    "pi-trans-error-actions",
+    true,
+  );
+  (doc.body || doc.documentElement)?.appendChild(banner);
   return banner;
 }

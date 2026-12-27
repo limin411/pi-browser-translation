@@ -9,6 +9,9 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
   navAriaLabel: "설정 분류",
   navAi: "모델 설정",
   navPreferences: "번역 환경",
+  navTts: "음성 읽기",
+  navShortcuts: "단축키",
+  navUsage: "사용량",
   navGuide: "사용 및 개인정보",
 
   aiCardTitle: "AI 모델 연결",
@@ -225,28 +228,99 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
 
   prefsCardTitle: "번역 환경설정",
   prefsCardDesc:
-    "전역 기본 표시 스타일 및 대상 언어. 저장하면 열려 있는 페이지에도 자동 동기화됩니다",
-  displayModeLabel: "표시 모드",
-  displayModeAside: "순수 CSS · 0ms 무손실 전환",
-  displayModeAriaLabel: "표시 모드",
-  modeBilingualDemoOrig: "Good design is as little design as possible.",
-  modeBilingualDemoTrans: "좋은 디자인은 가능한 한 최소한의 디자인이다.",
-  modeBilingualTitle: "이중 언어 비교 (기본값)",
-  modeBilingualDesc:
-    "원문 아래에 번역을 표시해 대조 확인 및 원본 링크 클릭을 유지합니다.",
-  modeReplaceDemoMain: "좋은 디자인은 가능한 한 최소한의 디자인이다.",
-  modeReplaceDemoSub:
-    "순수 CSS 무손실 교체로 언제든 원문을 즉시 복원할 수 있습니다.",
-  modeReplaceTitle: "번역만 표시 (원문 대체)",
-  modeReplaceDesc:
-    "원문을 삭제하지 않고 숨기며 원래 타이포그래피를 복원합니다. 활성 중에는 문단 내 링크도 함께 숨겨집니다.",
+    "기본 대상 언어, 선택 번역 모드 및 로컬 캐시를 관리합니다. 저장하면 인터페이스와 우클릭 메뉴 언어도 동기화됩니다",
   targetLangLabel: "대상 언어",
   targetLangAside: "동일 언어 문단 자동 건너뛰기",
+  targetLangPickerAriaLabel: "대상 언어 선택",
+  targetLangPickerPlaceholder: "대상 언어 선택…",
   targetLangHelp:
     "简体中文, 繁體中文, English, 日本語, 한국어, Français, Русский, हिन्दी를 지원합니다. 저장 시 설정 화면·우클릭 메뉴·오류 메시지 언어가 함께 변경되며 새로 스캔되는 문단에 적용됩니다.",
+  selectionModeLabel: "선택 번역 모드",
+  selectionModeAside: "선택 번역 팝업에만 적용",
+  selectionModeAriaLabel: "선택 번역 모드",
+  selectionModeFastTitle: "빠른 번역",
+  selectionModeFastDesc:
+    "번역문만 표시하여 가장 빠른 응답과 최소 토큰 사용을 유지합니다.",
+  selectionModeStudyTitle: "학습 모드",
+  selectionModeStudyDesc:
+    "단어·구문·단문에 필요한 경우에만 발음, 구성, 문장 구조, 핵심 표현, 예문을 보여 주며 쉬운 표현은 간결하게 표시합니다.",
+  ttsCardTitle: "선택 읽기(TTS)",
+  ttsCardDesc:
+    "우클릭 메뉴에 독립 기능 ‘선택한 텍스트 읽기’를 추가합니다(OpenAI /v1/audio/speech 호환).",
+  ttsEnableLabel: "우클릭 읽기 활성화",
+  ttsEnableDesc:
+    "활성화하면 텍스트 선택 우클릭 메뉴에 ‘선택한 텍스트 읽기’가 추가되며 OpenAI /v1/audio/speech 호환 서버를 사용합니다(OS·브라우저 음성 미사용).",
+  ttsFillFromAiBtn: "현재 모델 설정 가져오기",
+  ttsBaseUrlLabel: "TTS Base URL",
+  ttsBaseUrlPlaceholder:
+    "https://api.openai.com/v1 또는 http://127.0.0.1:8880/v1",
+  ttsApiKeyLabel: "TTS API Key (로컬 서버는 비워 둘 수 있음)",
+  ttsApiKeyPlaceholder: "sk-...",
+  ttsModelLabel: "음성 모델",
+  ttsModelPlaceholder: "gpt-4o-mini-tts",
+  ttsVoiceLabel: "음성",
+  ttsVoicePlaceholder: "alloy",
+  ttsHelp:
+    "오디오는 Web Audio로 메모리에서 디코딩·재생되며 최근 150개를 로컬에 캐시합니다. OS 음성 팩에 의존하지 않습니다.",
+  ttsTestBtn: "음성 테스트",
+  ttsTestLoading: "샘플 합성 중…",
+  ttsTestSuccess: (latencyMs) => `테스트 성공 · ${latencyMs}ms`,
+  ttsTestFailed: (code, msg) => `테스트 실패 (${code}): ${msg}`,
+  ttsTestBlocked: (err) => `테스트할 수 없음: ${err}`,
+  ttsPlaybackFailed: (err) => `재생 실패: ${err}`,
+  ttsApiKeyShowLabel: "TTS API Key 표시",
+  ttsApiKeyHideLabel: "TTS API Key 숨기기",
+  saveTtsBtn: "읽기 설정 저장",
+  ttsSaveFailed: (err) => `저장 실패: ${err}`,
+  ttsSaved: "읽기 설정이 저장되었습니다",
+  shortcutsCardTitle: "단축키",
+  shortcutsCardDesc:
+    "페이지 전체 번역/원문 전환과 선택 번역·읽기를 단축키로 바로 실행합니다.",
+  shortcutTogglePageLabel: "전체 페이지 번역 / 원문",
+  shortcutTogglePageDesc:
+    "텍스트를 선택하지 않아도 입력란 밖에서 누르면 전체 페이지 번역과 0ms 원문 복원을 전환합니다.",
+  shortcutTranslateLabel: "선택한 텍스트 번역",
+  shortcutTranslateDesc:
+    "텍스트를 선택한 뒤 단축키를 누르면 번역 또는 학습 팝업을 엽니다.",
+  shortcutSpeakLabel: "선택한 텍스트 읽기",
+  shortcutSpeakDesc:
+    "텍스트를 선택한 뒤 단축키를 누르면 바로 읽습니다(‘음성 읽기’에서 TTS 활성화 필요).",
+  shortcutRecording: "단축키를 누르세요…",
+  shortcutUnset: "미설정",
+  shortcutClearBtn: "지우기",
+  shortcutsHelp:
+    "입력란을 클릭하고 Ctrl / Alt / Option / Cmd 조합(또는 F1–F12)을 누르세요. Esc로 취소, Backspace로 지웁니다. 입력창이나 편집기에서는 동작하지 않습니다.",
+  shortcutsInvalidKey:
+    "Ctrl / Alt / Cmd를 포함한 조합이나 F1–F12 키를 사용해 주세요.",
+  shortcutsConflict: "서로 다른 기능의 단축키는 같을 수 없습니다.",
+  shortcutsReserved:
+    "브라우저 또는 OS에서 예약된 단축키입니다. 다른 조합(예: Alt / Option + 문자)을 선택해 주세요.",
+  resetShortcutsBtn: "기본값 복원",
+  saveShortcutsBtn: "단축키 저장",
+  shortcutsSaved: "단축키가 저장되었습니다",
+  shortcutsSaveFailed: (err) => `저장 실패: ${err}`,
   savePrefsBtn: "환경설정 저장",
   prefsSaveFailed: (err) => `저장 실패: ${err}`,
   prefsSaved: "환경설정이 저장되었습니다",
+
+  usageCardTitle: "최근 7일 사용량",
+  usageCardDesc:
+    "브라우저 로컬에만 저장되며 최근 7일간의 실제 번역 토큰 소비량을 집계합니다.",
+  usageTotalLabel: "총 토큰",
+  usageInputLabel: "입력",
+  usageOutputLabel: "출력",
+  usageRequestsLabel: "번역 요청",
+  usageCacheReadNote: (count) => `프롬프트 캐시 읽기 포함: ${count} 토큰`,
+  usageMissingNote: (count) =>
+    `${count}건의 요청이 토큰 사용량을 반환하지 않았습니다 (일부 사용자 지정/프록시 엔드포인트에서 생략될 수 있음).`,
+  usageDailyTitle: "일별 추이",
+  usageEmptyText: "최근 7일간 기록된 번역 사용량이 없습니다.",
+  usageFootnote:
+    "실제 번역 요청만 집계합니다(선택 번역 포함, 연결 테스트 제외, 캐시 적중은 0 토큰). 일부 사용자 지정 또는 프록시 엔드포인트는 토큰 사용량을 반환하지 않을 수 있습니다.",
+  clearUsageBtn: "통계 초기화",
+  usageClearing: "초기화 중…",
+  usageCleared: "통계가 초기화되었습니다",
+  usageClearFailed: (err) => `초기화 실패: ${err}`,
 
   cacheSectionLabel: "로컬 번역 캐시",
   cacheSectionHelp:
@@ -262,14 +336,14 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
 
   guideCardTitle: "우클릭 메뉴 사용법",
   guideCardDesc:
-    "전역 단축키 점유 없음 · 우클릭 메뉴에 ‘번역 / 원문’ 토글 하나만 유지",
+    "빈 공간 우클릭 또는 단축키로 ‘번역 / 원문’을 전환하고, 선택한 텍스트는 우클릭 메뉴나 단축키로 번역·읽기를 실행합니다.",
   guideStep1Prefix: "아무 웹페이지에서 마우스 오른쪽 버튼을 클릭하고 ",
   guideMenuItem: "번역 / 원문",
   guideStep1Suffix: "을 선택하세요.",
   guideStep2:
     "다시 클릭하면 번역 캐시를 유지한 채 0ms 만에 원문으로 복원됩니다.",
   guideStep3:
-    "표시 모드, 대상 언어, 모델 설정은 모두 이 설정 페이지에서 관리합니다(툴바 아이콘 클릭).",
+    "대상 언어와 모델 설정은 모두 이 설정 페이지에서 관리합니다(툴바 아이콘 클릭).",
   guideMockItem: "번역 / 원문",
 
   capsCardTitle: "핵심 메커니즘 및 개인정보 보호",
@@ -289,4 +363,12 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
   metaVersionLabel: "버전",
   metaCatalogLabel: (date) => `내장 카탈로그 ${date}`,
   metaRuntime: "Chrome MV3 · 로컬 데몬 불필요",
+  apiKeyLabel: "API Key",
+  shortcutClearPageAria: "전체 페이지 번역/원문 단축키 지우기",
+  shortcutClearTranslateAria: "선택한 텍스트 번역 단축키 지우기",
+  shortcutClearSpeakAria: "선택한 텍스트 읽기 단축키 지우기",
+  storageSaveError: (detail) => `저장 실패: ${detail}`,
+  usageLoadError:
+    "사용량 통계를 불러올 수 없습니다. 잠시 후 다시 시도해 주세요.",
+  cacheLoadError: "캐시 상태를 불러올 수 없습니다. 잠시 후 다시 시도해 주세요.",
 });

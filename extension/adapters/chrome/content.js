@@ -1,4 +1,9 @@
 import { initContentApp } from "../../core/content-app.js";
 import { createChromeContentAdapter } from "./content-adapter.js";
 
-initContentApp(createChromeContentAdapter(), document);
+if (!globalThis.__piBrowserTranslationContent) {
+  globalThis.__piBrowserTranslationContent = initContentApp(
+    createChromeContentAdapter(),
+    document,
+  );
+}

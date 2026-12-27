@@ -1,4 +1,4 @@
-import { formatErrorMessage } from "../i18n.js";
+import { formatValidationError as formatErrorMessage } from "../i18n-validation-errors.js";
 import {
   CUSTOM_THINKING_MODES,
   isCustomProvider,
@@ -6,6 +6,7 @@ import {
   validateAiConfig,
   validateModelListRequest,
   validateTargetLang,
+  validateTtsConfig,
 } from "../protocol.js";
 import {
   getCatalogModel,
@@ -18,6 +19,98 @@ import {
   setTone,
 } from "./dom-helpers.js";
 import { countNewModelsInScope } from "./option-builders.js";
+
+function formatCount(value, locale) {
+  const num =
+    typeof value === "number" && Number.isFinite(value) ? Math.floor(value) : 0;
+  try {
+    return new Intl.NumberFormat(locale).format(num);
+  } catch {
+    return String(num);
+  }
+}
+
+export function renderUsageStatsView(doc, dom, dict, locale, stats) {
+  const totals = stats?.totals ?? {
+    input: 0,
+    output: 0,
+    cacheRead: 0,
+    totalTokens: 0,
+    requests: 0,
+    missingUsageRequests: 0,
+  };
+  if (dom.usageTotalTokens) {
+    dom.usageTotalTokens.textContent = formatCount(totals.totalTokens, locale);
+  }
+  if (dom.usageInputTokens) {
+    dom.usageInputTokens.textContent = formatCount(totals.input, locale);
+  }
+  if (dom.usageOutputTokens) {
+    dom.usageOutputTokens.textContent = formatCount(totals.output, locale);
+  }
+  if (dom.usageRequestsCount) {
+    dom.usageRequestsCount.textContent = formatCount(totals.requests, locale);
+  }
+  if (dom.usageCacheReadNote) {
+    const cacheRead = totals.cacheRead ?? 0;
+    setHidden(dom.usageCacheReadNote, cacheRead <= 0);
+    dom.usageCacheReadNote.textContent =
+      cacheRead > 0
+        ? dict.usageCacheReadNote(formatCount(cacheRead, locale))
+        : "";
+  }
+  if (dom.usageMissingNote) {
+    const missing = totals.missingUsageRequests ?? 0;
+    setHidden(dom.usageMissingNote, missing <= 0);
+    dom.usageMissingNote.textContent =
+      missing > 0 ? dict.usageMissingNote(formatCount(missing, locale)) : "";
+  }
+  if (!dom.usageDailyBars) return;
+  while (dom.usageDailyBars.children?.length > 0) {
+    dom.usageDailyBars.removeChild(
+      dom.usageDailyBars.children[dom.usageDailyBars.children.length - 1],
+    );
+  }
+  const days = Array.isArray(stats?.days) ? stats.days : [];
+  const maxTotal = days.reduce(
+    (max, item) => Math.max(max, item?.totalTokens ?? 0),
+    0,
+  );
+  const hasAny = maxTotal > 0 || totals.requests > 0;
+  if (dom.usageEmptyState) {
+    setHidden(dom.usageEmptyState, hasAny);
+  }
+  setHidden(dom.usageDailyBars, !hasAny);
+  if (!hasAny || !doc || typeof doc.createElement !== "function") return;
+  for (const day of days) {
+    const row = doc.createElement("div");
+    row.className = "usage-bar-row";
+
+    const label = doc.createElement("span");
+    label.className = "usage-bar-date mono";
+    label.textContent = String(day.date ?? "").slice(5);
+
+    const track = doc.createElement("div");
+    track.className = "usage-bar-track";
+    const fill = doc.createElement("div");
+    fill.className = "usage-bar-fill";
+    const pct =
+      maxTotal > 0 && (day.totalTokens ?? 0) > 0
+        ? Math.max(2, Math.round(((day.totalTokens ?? 0) / maxTotal) * 100))
+        : 0;
+    fill.style?.setProperty?.("width", `${pct}%`);
+    track.appendChild(fill);
+
+    const val = doc.createElement("span");
+    val.className = "usage-bar-value mono";
+    val.textContent = formatCount(day.totalTokens ?? 0, locale);
+
+    row.appendChild(label);
+    row.appendChild(track);
+    row.appendChild(val);
+    dom.usageDailyBars.appendChild(row);
+  }
+}
 
 export function renderCacheStatsView(dom, dict, lastCacheStats) {
   if (!dom.cacheStatsMeta) return;
@@ -130,8 +223,14 @@ export function renderFeedbackStatesView({
   lastConfigError,
   lastTestResult,
   lastTargetLangError,
+  lastTtsError,
+  lastTtsTestResult,
+  lastTtsStatus,
+  lastShortcutsError,
+  lastShortcutsStatus,
   lastPrefsStatus,
   lastCacheStatus,
+  lastUsageStatus,
 }) {
   if (!lastConfigError) {
     dom.configError.textContent = "";
@@ -142,6 +241,8 @@ export function renderFeedbackStatesView({
       requiresBaseUrl: entry ? Boolean(entry.requiresBaseUrl) : undefined,
     });
     dom.configError.textContent = check.ok ? "" : check.error;
+  } else if (lastConfigError.kind === "storageError") {
+    dom.configError.textContent = dict.storageSaveError(lastConfigError.error);
   }
 
   if (!lastTestResult) {
@@ -200,12 +301,129 @@ export function renderFeedbackStatesView({
     dom.targetLangError.textContent = check.ok ? "" : check.error;
   }
 
+  if (dom.ttsError) {
+    if (!lastTtsError) {
+      dom.ttsError.textContent = "";
+    } else if (lastTtsError.kind === "storageError") {
+      dom.ttsError.textContent = dict.storageSaveError(lastTtsError.error);
+    } else {
+      const check = validateTtsConfig(lastTtsError.draft, {
+        locale,
+        requireEnabled: lastTtsError.requireEnabled !== false,
+      });
+      dom.ttsError.textContent = check.ok ? "" : check.error;
+    }
+  }
+
+  if (dom.ttsTestResult) {
+    if (!lastTtsTestResult) {
+      dom.ttsTestResult.textContent = "";
+      setTone(dom.ttsTestResult, "");
+    } else if (lastTtsTestResult.kind === "loading") {
+      setTone(dom.ttsTestResult, "loading");
+      dom.ttsTestResult.textContent = dict.ttsTestLoading;
+    } else if (lastTtsTestResult.kind === "blocked") {
+      const check = validateTtsConfig(lastTtsTestResult.draft, {
+        locale,
+        requireEnabled: false,
+      });
+      setTone(dom.ttsTestResult, "error");
+      dom.ttsTestResult.textContent = dict.ttsTestBlocked(
+        check.ok ? "" : check.error,
+      );
+    } else if (lastTtsTestResult.kind === "fail") {
+      const msg = lastTtsTestResult.useDefaultError
+        ? formatErrorMessage(locale, "ttsFailed", { detail: "" })
+        : lastTtsTestResult.error;
+      setTone(dom.ttsTestResult, "error");
+      dom.ttsTestResult.textContent = dict.ttsTestFailed(
+        lastTtsTestResult.code,
+        msg,
+      );
+    } else if (lastTtsTestResult.kind === "playFail") {
+      setTone(dom.ttsTestResult, "error");
+      dom.ttsTestResult.textContent = dict.ttsPlaybackFailed(
+        lastTtsTestResult.error,
+      );
+    } else if (lastTtsTestResult.kind === "success") {
+      setTone(dom.ttsTestResult, "ok");
+      dom.ttsTestResult.textContent = dict.ttsTestSuccess(
+        lastTtsTestResult.latencyMs,
+      );
+    }
+  }
+
+  if (dom.ttsStatus) {
+    if (!lastTtsStatus) {
+      dom.ttsStatus.textContent = "";
+      setTone(dom.ttsStatus, "");
+    } else if (lastTtsStatus.kind === "saved") {
+      setTone(dom.ttsStatus, "ok");
+      dom.ttsStatus.textContent = dict.ttsSaved;
+    } else if (lastTtsStatus.kind === "storageError") {
+      setTone(dom.ttsStatus, "error");
+      dom.ttsStatus.textContent = dict.storageSaveError(lastTtsStatus.error);
+    } else if (lastTtsStatus.kind === "invalid") {
+      const check = validateTtsConfig(lastTtsStatus.draft, {
+        locale,
+        requireEnabled: true,
+      });
+      setTone(dom.ttsStatus, "error");
+      dom.ttsStatus.textContent = dict.ttsSaveFailed(
+        check.ok ? "" : check.error,
+      );
+    }
+  }
+
+  if (dom.shortcutsError) {
+    if (!lastShortcutsError) {
+      dom.shortcutsError.textContent = "";
+    } else if (lastShortcutsError.kind === "conflict") {
+      dom.shortcutsError.textContent = dict.shortcutsConflict;
+    } else if (lastShortcutsError.kind === "reserved") {
+      dom.shortcutsError.textContent = dict.shortcutsReserved;
+    } else if (lastShortcutsError.kind === "storageError") {
+      dom.shortcutsError.textContent = dict.storageSaveError(
+        lastShortcutsError.error,
+      );
+    } else {
+      dom.shortcutsError.textContent = dict.shortcutsInvalidKey;
+    }
+  }
+
+  if (dom.shortcutsStatus) {
+    if (!lastShortcutsStatus) {
+      dom.shortcutsStatus.textContent = "";
+      setTone(dom.shortcutsStatus, "");
+    } else if (lastShortcutsStatus.kind === "saved") {
+      setTone(dom.shortcutsStatus, "ok");
+      dom.shortcutsStatus.textContent = dict.shortcutsSaved;
+    } else if (lastShortcutsStatus.kind === "storageError") {
+      setTone(dom.shortcutsStatus, "error");
+      dom.shortcutsStatus.textContent = dict.storageSaveError(
+        lastShortcutsStatus.error,
+      );
+    } else if (lastShortcutsStatus.kind === "failed") {
+      const reasonText =
+        lastShortcutsStatus.reason === "conflict"
+          ? dict.shortcutsConflict
+          : lastShortcutsStatus.reason === "reserved"
+            ? dict.shortcutsReserved
+            : dict.shortcutsInvalidKey;
+      setTone(dom.shortcutsStatus, "error");
+      dom.shortcutsStatus.textContent = dict.shortcutsSaveFailed(reasonText);
+    }
+  }
+
   if (!lastPrefsStatus) {
     dom.prefsStatus.textContent = "";
     setTone(dom.prefsStatus, "");
   } else if (lastPrefsStatus.kind === "saved") {
     setTone(dom.prefsStatus, "ok");
     dom.prefsStatus.textContent = dict.prefsSaved;
+  } else if (lastPrefsStatus.kind === "storageError") {
+    setTone(dom.prefsStatus, "error");
+    dom.prefsStatus.textContent = dict.storageSaveError(lastPrefsStatus.error);
   } else if (lastPrefsStatus.kind === "failed") {
     const check = validateTargetLang(lastPrefsStatus.rawValue, {
       locale,
@@ -226,10 +444,34 @@ export function renderFeedbackStatesView({
     } else if (lastCacheStatus.kind === "cleared") {
       setTone(dom.cacheStatus, "ok");
       dom.cacheStatus.textContent = dict.cacheCleared;
+    } else if (lastCacheStatus.kind === "loadError") {
+      setTone(dom.cacheStatus, "error");
+      dom.cacheStatus.textContent = dict.cacheLoadError;
     } else if (lastCacheStatus.kind === "failed") {
       setTone(dom.cacheStatus, "error");
       dom.cacheStatus.textContent = dict.cacheClearFailed(
         lastCacheStatus.error,
+      );
+    }
+  }
+
+  if (dom.usageStatus) {
+    if (!lastUsageStatus) {
+      dom.usageStatus.textContent = "";
+      setTone(dom.usageStatus, "");
+    } else if (lastUsageStatus.kind === "clearing") {
+      setTone(dom.usageStatus, "muted");
+      dom.usageStatus.textContent = dict.usageClearing;
+    } else if (lastUsageStatus.kind === "cleared") {
+      setTone(dom.usageStatus, "ok");
+      dom.usageStatus.textContent = dict.usageCleared;
+    } else if (lastUsageStatus.kind === "loadError") {
+      setTone(dom.usageStatus, "error");
+      dom.usageStatus.textContent = dict.usageLoadError;
+    } else if (lastUsageStatus.kind === "failed") {
+      setTone(dom.usageStatus, "error");
+      dom.usageStatus.textContent = dict.usageClearFailed(
+        lastUsageStatus.error,
       );
     }
   }

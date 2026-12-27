@@ -10,6 +10,9 @@ export const JA_OPTIONS_MESSAGES = Object.freeze({
   navAriaLabel: "設定カテゴリ",
   navAi: "モデル設定",
   navPreferences: "翻訳設定",
+  navTts: "読み上げ",
+  navShortcuts: "ショートカット",
+  navUsage: "使用量",
   navGuide: "使い方とプライバシー",
 
   aiCardTitle: "AI モデル接続",
@@ -229,28 +232,100 @@ export const JA_OPTIONS_MESSAGES = Object.freeze({
 
   prefsCardTitle: "翻訳設定",
   prefsCardDesc:
-    "全体の表示スタイルと翻訳先言語。保存すると開いているページにも同期されます",
-  displayModeLabel: "表示モード",
-  displayModeAside: "純 CSS 駆動 · 0ms 無損失切替",
-  displayModeAriaLabel: "表示モード",
-  modeBilingualDemoOrig: "Good design is as little design as possible.",
-  modeBilingualDemoTrans: "良いデザインは、できるかぎり少ないデザインである。",
-  modeBilingualTitle: "対訳表示（既定）",
-  modeBilingualDesc:
-    "原文の下に訳文を表示し、比較確認や元リンクのクリックを維持します。",
-  modeReplaceDemoMain: "良いデザインは、できるかぎり少ないデザインである。",
-  modeReplaceDemoSub:
-    "純 CSS で無損失置換。いつでもワンクリックで原文へ復元できます。",
-  modeReplaceTitle: "訳文のみ（原文を置換）",
-  modeReplaceDesc:
-    "原文を削除せず非表示にして元の組版を再現します。有効中は段落内リンクも非表示になります。",
+    "翻訳先言語・選択翻訳モード・ローカルキャッシュを管理します。保存すると画面と右クリックメニューの言語も同期されます",
   targetLangLabel: "翻訳先言語",
   targetLangAside: "同じ言語の段落は自動スキップ",
+  targetLangPickerAriaLabel: "翻訳先言語を選択",
+  targetLangPickerPlaceholder: "翻訳先言語を選択…",
   targetLangHelp:
     "简体中文・繁體中文・English・日本語・한국어・Français・Русский・हिन्दी に対応。保存すると画面・右クリックメニュー・エラー表示の言語が同期され、新しくスキャンされる段落に適用されます。",
+  selectionModeLabel: "選択翻訳モード",
+  selectionModeAside: "選択ポップアップのみに適用",
+  selectionModeAriaLabel: "選択翻訳モード",
+  selectionModeFastTitle: "クイック翻訳",
+  selectionModeFastDesc:
+    "訳文のみを表示し、最速の応答と最小のトークン消費を保ちます。",
+  selectionModeStudyTitle: "学習モード",
+  selectionModeStudyDesc:
+    "単語・語句・単文に必要な場合だけ発音・語構成・構文・重要表現・例文を補足します。簡単な語句や文には無理に表示しません。",
+  ttsCardTitle: "選択読み上げ（TTS）",
+  ttsCardDesc:
+    "右クリックメニューに独立した「選択テキストを読み上げ」を追加します（OpenAI /v1/audio/speech 互換）。",
+  ttsEnableLabel: "右クリック読み上げを有効化",
+  ttsEnableDesc:
+    "有効にすると、選択テキストの右クリックメニューに「選択テキストを読み上げ」が追加され、OpenAI /v1/audio/speech 互換サーバーで再生します（OS・ブラウザ音声は不使用）。",
+  ttsFillFromAiBtn: "現在のモデル設定を反映",
+  ttsBaseUrlLabel: "TTS Base URL",
+  ttsBaseUrlPlaceholder:
+    "https://api.openai.com/v1 または http://127.0.0.1:8880/v1",
+  ttsApiKeyLabel: "TTS API Key（ローカルは空欄可）",
+  ttsApiKeyPlaceholder: "sk-...",
+  ttsModelLabel: "音声モデル",
+  ttsModelPlaceholder: "gpt-4o-mini-tts",
+  ttsVoiceLabel: "ボイス",
+  ttsVoicePlaceholder: "alloy",
+  ttsHelp:
+    "音声は Web Audio でメモリ内デコード・再生し、直近 150 件をローカルキャッシュします。OS 音声パックに依存しません。",
+  ttsTestBtn: "音声を試聴",
+  ttsTestLoading: "音声を合成中…",
+  ttsTestSuccess: (latencyMs) => `試聴成功 · ${latencyMs}ms`,
+  ttsTestFailed: (code, msg) => `試聴失敗 (${code}): ${msg}`,
+  ttsTestBlocked: (err) => `試聴できません: ${err}`,
+  ttsPlaybackFailed: (err) => `再生失敗: ${err}`,
+  ttsApiKeyShowLabel: "TTS API Key を表示",
+  ttsApiKeyHideLabel: "TTS API Key を非表示",
+  saveTtsBtn: "読み上げ設定を保存",
+  ttsSaveFailed: (err) => `保存失敗: ${err}`,
+  ttsSaved: "読み上げ設定を保存しました",
+  shortcutsCardTitle: "ショートカット",
+  shortcutsCardDesc:
+    "ページ全体の翻訳/原文切替や、選択テキストの翻訳・読み上げをキー操作だけで直接実行します。",
+  shortcutTogglePageLabel: "ページ全体 翻訳 / 原文",
+  shortcutTogglePageDesc:
+    "テキスト選択は不要です。入力欄以外で押すとページ全体の翻訳と 0ms 原文復元を切り替えます。",
+  shortcutTranslateLabel: "選択テキストを翻訳",
+  shortcutTranslateDesc:
+    "テキストを選択して押すと、翻訳・学習ポップアップを開きます。",
+  shortcutSpeakLabel: "選択テキストを読み上げ",
+  shortcutSpeakDesc:
+    "テキストを選択して押すと読み上げます（「読み上げ」で TTS の有効化・設定が必要）。",
+  shortcutRecording: "キーを入力…",
+  shortcutUnset: "未設定",
+  shortcutClearBtn: "クリア",
+  shortcutsHelp:
+    "入力欄をクリックして Ctrl / Alt / Option / Cmd を含む組み合わせ（または F1〜F12）を押してください。Esc でキャンセル、Backspace でクリア。入力欄やエディタ内では無効です。",
+  shortcutsInvalidKey:
+    "Ctrl / Alt / Cmd を含む組み合わせ、または F1〜F12 キーを使用してください。",
+  shortcutsConflict: "異なる機能に同じショートカットは設定できません。",
+  shortcutsReserved:
+    "この組み合わせはブラウザまたは OS の予約ショートカットです。別の組み合わせ（Alt / Option + 文字など）を指定してください。",
+  resetShortcutsBtn: "初期値に戻す",
+  saveShortcutsBtn: "ショートカットを保存",
+  shortcutsSaved: "ショートカットを保存しました",
+  shortcutsSaveFailed: (err) => `保存失敗: ${err}`,
   savePrefsBtn: "設定を保存",
   prefsSaveFailed: (err) => `保存失敗: ${err}`,
   prefsSaved: "翻訳設定を保存しました",
+
+  usageCardTitle: "直近 7 日間の使用量",
+  usageCardDesc:
+    "ブラウザ内にのみ保存し、直近 7 日間の実際の翻訳リクエストの消費量を集計します",
+  usageTotalLabel: "合計トークン",
+  usageInputLabel: "入力",
+  usageOutputLabel: "出力",
+  usageRequestsLabel: "翻訳呼び出し",
+  usageCacheReadNote: (count) =>
+    `うちプロンプトキャッシュ読取: ${count} トークン`,
+  usageMissingNote: (count) =>
+    `${count} 件のリクエストはトークン数を返しませんでした（一部カスタム／プロキシ端点では省略されます）。`,
+  usageDailyTitle: "日別推移",
+  usageEmptyText: "直近 7 日間の翻訳使用量はありません",
+  usageFootnote:
+    "実際の翻訳リクエストのみ集計（選択翻訳を含む、接続テスト除外、キャッシュヒットは 0 トークン）。一部のカスタムまたはプロキシ端点ではトークン使用量が返されない場合があります。",
+  clearUsageBtn: "統計をクリア",
+  usageClearing: "クリア中…",
+  usageCleared: "統計をクリアしました",
+  usageClearFailed: (err) => `クリア失敗: ${err}`,
 
   cacheSectionLabel: "ローカル翻訳キャッシュ",
   cacheSectionHelp:
@@ -266,14 +341,14 @@ export const JA_OPTIONS_MESSAGES = Object.freeze({
 
   guideCardTitle: "右クリックメニューの使い方",
   guideCardDesc:
-    "グローバルショートカット不使用。右クリックメニューに「翻訳 / 原文」のみを配置",
+    "空白時の右クリックやショートカットで「翻訳 / 原文」を切替。選択テキストは右クリックメニューやショートカットから翻訳・読み上げできます。",
   guideStep1Prefix: "任意のウェブページで右クリックし、",
   guideMenuItem: "翻訳 / 原文",
   guideStep1Suffix: " を選択します。",
   guideStep2:
     "もう一度クリックするとキャッシュを保持したまま 0ms で原文に戻ります。",
   guideStep3:
-    "表示モード・翻訳先言語・モデル設定はすべてこの設定ページで管理します（ツールバーアイコンから開きます）。",
+    "翻訳先言語・モデル設定はすべてこの設定ページで管理します（ツールバーアイコンから開きます）。",
   guideMockItem: "翻訳 / 原文",
 
   capsCardTitle: "仕組みとプライバシー",
@@ -293,4 +368,13 @@ export const JA_OPTIONS_MESSAGES = Object.freeze({
   metaVersionLabel: "バージョン",
   metaCatalogLabel: (date) => `内蔵カタログ ${date}`,
   metaRuntime: "Chrome MV3 · ローカル常駐サービス不要",
+  apiKeyLabel: "API Key",
+  shortcutClearPageAria: "ページ全体 翻訳/原文ショートカットをクリア",
+  shortcutClearTranslateAria: "選択テキスト翻訳ショートカットをクリア",
+  shortcutClearSpeakAria: "選択テキスト読み上げショートカットをクリア",
+  storageSaveError: (detail) => `保存に失敗しました: ${detail}`,
+  usageLoadError:
+    "使用量統計を読み込めません。しばらくしてから再試行してください",
+  cacheLoadError:
+    "キャッシュ状態を読み込めません。しばらくしてから再試行してください",
 });

@@ -1,6 +1,6 @@
 {
   "extDescription": {
-    "message": "Extension légère de traduction web bilingue en texte brut alimentée directement par @earendil-works/pi-ai (zéro démon local)."
+    "message": "Extension légère de traduction web (traduction seule) alimentée directement par @earendil-works/pi-ai (zéro démon local)."
   },
   "actionTitle": {
     "message": "Pi Browser Translation — Ouvrir les paramètres"

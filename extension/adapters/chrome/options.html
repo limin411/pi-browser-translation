@@ -40,11 +40,12 @@
         data-i18n-aria-label="navAriaLabel"
       >
         <button
+          id="tab-ai"
           type="button"
           class="seg-tab is-active"
           role="tab"
           aria-selected="true"
-          aria-current="page"
+          aria-controls="ai-section"
           data-nav-target="ai"
         >
           <svg
@@ -63,10 +64,13 @@
         </button>
 
         <button
+          id="tab-preferences"
           type="button"
           class="seg-tab"
           role="tab"
           aria-selected="false"
+          tabindex="-1"
+          aria-controls="preferences-section"
           data-nav-target="preferences"
         >
           <svg
@@ -85,10 +89,88 @@
         </button>
 
         <button
+          id="tab-tts"
           type="button"
           class="seg-tab"
           role="tab"
           aria-selected="false"
+          tabindex="-1"
+          aria-controls="tts-section"
+          data-nav-target="tts"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M11 5 6 9H3v6h3l5 4V5z" />
+            <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+            <path d="M18.5 5.5a9 9 0 0 1 0 13" />
+          </svg>
+          <span data-i18n="navTts">划词朗读</span>
+        </button>
+
+        <button
+          id="tab-shortcuts"
+          type="button"
+          class="seg-tab"
+          role="tab"
+          aria-selected="false"
+          tabindex="-1"
+          aria-controls="shortcuts-section"
+          data-nav-target="shortcuts"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="2" y="5" width="20" height="14" rx="2.5" />
+            <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8" />
+          </svg>
+          <span data-i18n="navShortcuts">快捷键</span>
+        </button>
+
+        <button
+          id="tab-usage"
+          type="button"
+          class="seg-tab"
+          role="tab"
+          aria-selected="false"
+          tabindex="-1"
+          aria-controls="usage-section"
+          data-nav-target="usage"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M5 20V11M12 20V5M19 20v-7" />
+          </svg>
+          <span data-i18n="navUsage">用量统计</span>
+        </button>
+
+        <button
+          id="tab-guide"
+          type="button"
+          class="seg-tab"
+          role="tab"
+          aria-selected="false"
+          tabindex="-1"
+          aria-controls="guide-section"
           data-nav-target="guide"
         >
           <svg
@@ -167,6 +249,7 @@
                 id="custom-model-input"
                 class="control mono custom-model-input"
                 type="text"
+                aria-labelledby="model-field-label"
                 placeholder="输入模型 ID，例如 qwen2.5:14b 或 claude-sonnet-4-5"
                 data-i18n-placeholder="customModelPlaceholder"
                 autocomplete="off"
@@ -198,7 +281,7 @@
 
             <div class="field">
               <label class="field-label" for="apikey-input">
-                API Key
+                <span data-i18n="apiKeyLabel">API Key</span>
                 <span id="apikey-req-mark" class="req">*</span>
                 <span id="apikey-optional-tag" class="optional-tag" data-i18n="apiKeyOptionalTag" hidden>可选</span>
               </label>
@@ -208,7 +291,9 @@
                   class="control mono"
                   type="password"
                   placeholder="sk-..."
-                  autocomplete="off"
+                  autocomplete="new-password"
+                  data-1p-ignore="true"
+                  data-lpignore="true"
                   spellcheck="false"
                 />
                 <button
@@ -349,181 +434,77 @@
           <div class="card-header">
             <div class="card-header-copy">
               <h2 class="card-title" data-i18n="prefsCardTitle">翻译偏好</h2>
-              <p class="card-desc" data-i18n="prefsCardDesc">全局默认显示样式与目标语言，保存后自动同步至已打开页面</p>
+              <p class="card-desc" data-i18n="prefsCardDesc">选择默认目标语言、划词模式与管理本地缓存，保存后自动同步界面与右键菜单语言</p>
             </div>
           </div>
 
           <div class="card-body">
             <div class="field">
               <div class="field-head">
-                <span class="field-label" data-i18n="displayModeLabel">显示模式</span>
-                <span class="field-aside-hint" data-i18n="displayModeAside">纯 CSS 驱动 · 0ms 无损切换</span>
-              </div>
-
-              <div class="mode-grid" role="radiogroup" aria-label="显示模式" data-i18n-aria-label="displayModeAriaLabel">
-                <label class="mode-card" for="display-mode-bilingual">
-                  <input
-                    id="display-mode-bilingual"
-                    class="sr-only"
-                    type="radio"
-                    name="displayMode"
-                    value="bilingual"
-                    checked
-                  />
-                  <div class="mode-demo" aria-hidden="true">
-                    <div class="demo-orig" data-i18n="modeBilingualDemoOrig">
-                      Good design is as little design as possible.
-                    </div>
-                    <div class="demo-trans" data-i18n="modeBilingualDemoTrans">好的设计是尽可能少的设计。</div>
-                  </div>
-                  <div class="mode-head">
-                    <span class="mode-title" data-i18n="modeBilingualTitle">双语对照（默认）</span>
-                    <span class="radio-dot" aria-hidden="true"></span>
-                  </div>
-                  <p class="mode-desc" data-i18n="modeBilingualDesc">
-                    原文下方展示译文，便于对照核验与直接点击原链接。
-                  </p>
+                <label
+                  id="target-lang-field-label"
+                  class="field-label"
+                  for="target-lang-picker-trigger"
+                >
+                  <span data-i18n="targetLangLabel">目标语言</span>
                 </label>
-
-                <label class="mode-card" for="display-mode-replace">
-                  <input
-                    id="display-mode-replace"
-                    class="sr-only"
-                    type="radio"
-                    name="displayMode"
-                    value="replace"
-                  />
-                  <div class="mode-demo" aria-hidden="true">
-                    <div class="demo-replace-main" data-i18n="modeReplaceDemoMain">好的设计是尽可能少的设计。</div>
-                    <div class="demo-replace-sub" data-i18n="modeReplaceDemoSub">
-                      纯 CSS 无损替换，随时一键还原原文。
-                    </div>
-                  </div>
-                  <div class="mode-head">
-                    <span class="mode-title" data-i18n="modeReplaceTitle">仅译文（覆盖原文）</span>
-                    <span class="radio-dot" aria-hidden="true"></span>
-                  </div>
-                  <p class="mode-desc" data-i18n="modeReplaceDesc">
-                    无损隐藏原文并还原原排版；启用期间段内链接随原文隐藏。
-                  </p>
-                </label>
+                <span class="field-aside-hint" data-i18n="targetLangAside">自动跳过同语种段落</span>
               </div>
+              <div id="target-lang-picker" class="cselect"></div>
+              <p class="field-help" data-i18n="targetLangHelp">
+                支持简体中文、繁體中文、English、日本語、한국어、Français、Русский 与 हिन्दी；保存后同步更新界面、右键菜单及报错提示语言，并对新扫描段落生效。
+              </p>
+              <div id="target-lang-error" class="field-error" role="alert"></div>
             </div>
 
             <div class="card-divider"></div>
 
             <div class="field">
               <div class="field-head">
-                <span class="field-label" data-i18n="targetLangLabel">目标语言</span>
-                <span class="field-aside-hint" data-i18n="targetLangAside">自动跳过同语种段落</span>
+                <span class="field-label" data-i18n="selectionModeLabel">划词模式</span>
+                <span class="field-aside-hint" data-i18n="selectionModeAside">仅用于划词翻译弹窗</span>
               </div>
               <div
-                class="lang-grid"
+                class="mode-grid"
                 role="radiogroup"
-                aria-label="目标语言"
-                data-i18n-aria-label="targetLangLabel"
+                aria-label="划词翻译模式"
+                data-i18n-aria-label="selectionModeAriaLabel"
               >
-                <label class="lang-option" for="target-lang-zh-cn">
+                <label class="mode-card" for="selection-mode-fast">
                   <input
-                    id="target-lang-zh-cn"
+                    id="selection-mode-fast"
                     class="sr-only"
                     type="radio"
-                    name="targetLang"
-                    value="Simplified Chinese"
+                    name="selectionMode"
+                    value="fast"
                     checked
                   />
-                  <span class="lang-option-title">简体中文</span>
-                  <span class="radio-dot" aria-hidden="true"></span>
+                  <div class="mode-head">
+                    <span class="mode-title" data-i18n="selectionModeFastTitle">快速翻译</span>
+                    <span class="radio-dot" aria-hidden="true"></span>
+                  </div>
+                  <p class="mode-desc" data-i18n="selectionModeFastDesc">
+                    仅展示译文，响应最快且消耗最少 Token。
+                  </p>
                 </label>
 
-                <label class="lang-option" for="target-lang-zh-tw">
+                <label class="mode-card" for="selection-mode-study">
                   <input
-                    id="target-lang-zh-tw"
+                    id="selection-mode-study"
                     class="sr-only"
                     type="radio"
-                    name="targetLang"
-                    value="Traditional Chinese"
+                    name="selectionMode"
+                    value="study"
                   />
-                  <span class="lang-option-title">繁體中文</span>
-                  <span class="radio-dot" aria-hidden="true"></span>
-                </label>
-
-                <label class="lang-option" for="target-lang-en">
-                  <input
-                    id="target-lang-en"
-                    class="sr-only"
-                    type="radio"
-                    name="targetLang"
-                    value="English"
-                  />
-                  <span class="lang-option-title">English</span>
-                  <span class="radio-dot" aria-hidden="true"></span>
-                </label>
-
-                <label class="lang-option" for="target-lang-ja">
-                  <input
-                    id="target-lang-ja"
-                    class="sr-only"
-                    type="radio"
-                    name="targetLang"
-                    value="Japanese"
-                  />
-                  <span class="lang-option-title">日本語</span>
-                  <span class="radio-dot" aria-hidden="true"></span>
-                </label>
-
-                <label class="lang-option" for="target-lang-ko">
-                  <input
-                    id="target-lang-ko"
-                    class="sr-only"
-                    type="radio"
-                    name="targetLang"
-                    value="Korean"
-                  />
-                  <span class="lang-option-title">한국어</span>
-                  <span class="radio-dot" aria-hidden="true"></span>
-                </label>
-
-                <label class="lang-option" for="target-lang-fr">
-                  <input
-                    id="target-lang-fr"
-                    class="sr-only"
-                    type="radio"
-                    name="targetLang"
-                    value="French"
-                  />
-                  <span class="lang-option-title">Français</span>
-                  <span class="radio-dot" aria-hidden="true"></span>
-                </label>
-
-                <label class="lang-option" for="target-lang-ru">
-                  <input
-                    id="target-lang-ru"
-                    class="sr-only"
-                    type="radio"
-                    name="targetLang"
-                    value="Russian"
-                  />
-                  <span class="lang-option-title">Русский</span>
-                  <span class="radio-dot" aria-hidden="true"></span>
-                </label>
-
-                <label class="lang-option" for="target-lang-hi">
-                  <input
-                    id="target-lang-hi"
-                    class="sr-only"
-                    type="radio"
-                    name="targetLang"
-                    value="Hindi"
-                  />
-                  <span class="lang-option-title">हिन्दी</span>
-                  <span class="radio-dot" aria-hidden="true"></span>
+                  <div class="mode-head">
+                    <span class="mode-title" data-i18n="selectionModeStudyTitle">学习模式</span>
+                    <span class="radio-dot" aria-hidden="true"></span>
+                  </div>
+                  <p class="mode-desc" data-i18n="selectionModeStudyDesc">
+                    词汇、短语与单句按需补充音标、构词、句式结构、关键词或例句；简单词句不强行堆砌内容。
+                  </p>
                 </label>
               </div>
-              <p class="field-help" data-i18n="targetLangHelp">
-                支持简体中文、繁體中文、English、日本語、한국어、Français、Русский 与 हिन्दी；保存后同步更新界面、右键菜单及报错提示语言，并对新扫描段落生效。
-              </p>
-              <div id="target-lang-error" class="field-error" role="alert"></div>
             </div>
 
             <div class="card-divider"></div>
@@ -576,7 +557,414 @@
         </div>
       </section>
 
-      <!-- Section 3: Guide & Privacy -->
+      <!-- Section 3: Read Aloud (TTS) -->
+      <section
+        id="tts-section"
+        class="view-section"
+        data-section="tts"
+        role="tabpanel"
+        aria-label="划词朗读"
+        data-i18n-aria-label="navTts"
+        hidden
+      >
+        <div class="surface-card">
+          <div class="card-header">
+            <div class="card-header-copy">
+              <h2 class="card-title" data-i18n="ttsCardTitle">划词朗读（TTS）</h2>
+              <p class="card-desc" data-i18n="ttsCardDesc">独立右键菜单「朗读选中文本」，兼容任意 OpenAI /v1/audio/speech 服务</p>
+            </div>
+          </div>
+
+          <div class="card-body">
+            <div class="field">
+              <label class="switch-row" for="tts-enabled-input">
+                <div class="switch-copy">
+                  <span class="switch-title" data-i18n="ttsEnableLabel">启用右键划词朗读</span>
+                  <span class="field-help" data-i18n="ttsEnableDesc">
+                    开启后，选中文本右键菜单会新增「朗读选中文本」，调用任意兼容 OpenAI /v1/audio/speech 的云端或本地服务。
+                  </span>
+                </div>
+                <span class="switch">
+                  <input id="tts-enabled-input" type="checkbox" />
+                  <span class="switch-track" aria-hidden="true"></span>
+                </span>
+              </label>
+
+              <div id="tts-panel" class="tts-panel" hidden>
+                <div class="tts-panel-top">
+                  <button
+                    id="tts-fill-from-ai-btn"
+                    type="button"
+                    class="btn-inline"
+                    data-i18n="ttsFillFromAiBtn"
+                  >
+                    填入当前模型地址与 Key
+                  </button>
+                </div>
+
+                <div class="field">
+                  <label class="field-label" for="tts-baseurl-input" data-i18n="ttsBaseUrlLabel">TTS Base URL</label>
+                  <input
+                    id="tts-baseurl-input"
+                    type="url"
+                    class="control mono"
+                    autocomplete="off"
+                    spellcheck="false"
+                    placeholder="https://api.openai.com/v1 或 http://127.0.0.1:8880/v1"
+                    data-i18n-placeholder="ttsBaseUrlPlaceholder"
+                  />
+                </div>
+
+                <div class="field">
+                  <label class="field-label" for="tts-apikey-input" data-i18n="ttsApiKeyLabel">TTS API Key（本地服务可留空）</label>
+                  <div class="input-wrap">
+                    <input
+                      id="tts-apikey-input"
+                      type="password"
+                      class="control mono"
+                      autocomplete="new-password"
+                      data-1p-ignore="true"
+                      data-lpignore="true"
+                      spellcheck="false"
+                      placeholder="sk-..."
+                      data-i18n-placeholder="ttsApiKeyPlaceholder"
+                    />
+                    <button
+                      id="toggle-tts-apikey-btn"
+                      type="button"
+                      class="input-icon-btn"
+                      aria-label="显示 TTS API Key"
+                      aria-pressed="false"
+                      data-visible="false"
+                    >
+                      <svg
+                        class="icon-eye"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.9"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" />
+                        <circle cx="12" cy="12" r="3" />
+                      </svg>
+                      <svg
+                        class="icon-eye-off"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.9"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M9.9 4.2A10.7 10.7 0 0 1 12 4c6.5 0 10 8 10 8a18.5 18.5 0 0 1-2.2 3.2" />
+                        <path d="M6.6 6.6A18.3 18.3 0 0 0 2 12s3.5 8 10 8a10 10 0 0 0 5.4-1.6" />
+                        <path d="M14.1 14.1a3 3 0 1 1-4.2-4.2" />
+                        <path d="M2 2l20 20" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="tts-grid">
+                  <div class="field">
+                    <label class="field-label" for="tts-model-input" data-i18n="ttsModelLabel">语音模型</label>
+                    <input
+                      id="tts-model-input"
+                      type="text"
+                      class="control mono"
+                      autocomplete="off"
+                      spellcheck="false"
+                      placeholder="gpt-4o-mini-tts"
+                      data-i18n-placeholder="ttsModelPlaceholder"
+                    />
+                  </div>
+                  <div class="field">
+                    <label class="field-label" for="tts-voice-input" data-i18n="ttsVoiceLabel">音色</label>
+                    <input
+                      id="tts-voice-input"
+                      type="text"
+                      class="control mono"
+                      autocomplete="off"
+                      spellcheck="false"
+                      placeholder="alloy"
+                      data-i18n-placeholder="ttsVoicePlaceholder"
+                    />
+                  </div>
+                </div>
+
+                <p class="field-help" data-i18n="ttsHelp">
+                  音频通过 Web Audio 在内存中解码播放并本地缓存最近 150 条；完全不依赖操作系统语音包。
+                </p>
+                <div id="tts-error" class="field-error" role="alert"></div>
+                <div class="tts-test-row">
+                  <button
+                    id="tts-test-btn"
+                    type="button"
+                    class="btn"
+                    data-i18n="ttsTestBtn"
+                  >
+                    试听语音
+                  </button>
+                  <div
+                    id="tts-test-result"
+                    class="footer-status"
+                    role="status"
+                    aria-live="polite"
+                  ></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card-footer">
+            <div
+              id="tts-status"
+              class="footer-status"
+              role="status"
+              aria-live="polite"
+            ></div>
+            <div class="footer-right">
+              <button
+                id="save-tts-btn"
+                type="button"
+                class="btn btn-primary"
+                data-i18n="saveTtsBtn"
+              >
+                保存朗读设置
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 4: Keyboard Shortcuts -->
+      <section
+        id="shortcuts-section"
+        class="view-section"
+        data-section="shortcuts"
+        role="tabpanel"
+        aria-label="快捷键"
+        data-i18n-aria-label="navShortcuts"
+        hidden
+      >
+        <div class="surface-card">
+          <div class="card-header">
+            <div class="card-header-copy">
+              <h2 class="card-title" data-i18n="shortcutsCardTitle">快捷键</h2>
+              <p class="card-desc" data-i18n="shortcutsCardDesc">在页内直接按键切换全页面翻译/原文，或触发划词翻译与划词朗读</p>
+            </div>
+          </div>
+
+          <div class="card-body">
+            <div class="shortcut-row">
+              <div class="shortcut-copy">
+                <label
+                  class="field-label"
+                  for="shortcut-page-input"
+                  data-i18n="shortcutTogglePageLabel"
+                >全页面 翻译/原文</label>
+                <p class="field-help" data-i18n="shortcutTogglePageDesc">无需选中文本，在网页任意非输入区按下快捷键即可切换整页翻译或 0ms 还原原文。</p>
+              </div>
+              <div class="shortcut-control">
+                <input
+                  id="shortcut-page-input"
+                  type="text"
+                  class="control mono shortcut-input"
+                  readonly
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+                <button
+                  id="shortcut-page-clear-btn"
+                  type="button"
+                  class="btn btn-ghost shortcut-clear-btn"
+                  data-i18n="shortcutClearBtn"
+                  data-i18n-aria-label="shortcutClearPageAria"
+                >
+                  清空
+                </button>
+              </div>
+            </div>
+
+            <div class="card-divider"></div>
+
+            <div class="shortcut-row">
+              <div class="shortcut-copy">
+                <label
+                  class="field-label"
+                  for="shortcut-translate-input"
+                  data-i18n="shortcutTranslateLabel"
+                >划词翻译</label>
+                <p class="field-help" data-i18n="shortcutTranslateDesc">选中文本后按下快捷键，直接弹出翻译/学习弹窗。</p>
+              </div>
+              <div class="shortcut-control">
+                <input
+                  id="shortcut-translate-input"
+                  type="text"
+                  class="control mono shortcut-input"
+                  readonly
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+                <button
+                  id="shortcut-translate-clear-btn"
+                  type="button"
+                  class="btn btn-ghost shortcut-clear-btn"
+                  data-i18n="shortcutClearBtn"
+                  data-i18n-aria-label="shortcutClearTranslateAria"
+                >
+                  清空
+                </button>
+              </div>
+            </div>
+
+            <div class="card-divider"></div>
+
+            <div class="shortcut-row">
+              <div class="shortcut-copy">
+                <label
+                  class="field-label"
+                  for="shortcut-speak-input"
+                  data-i18n="shortcutSpeakLabel"
+                >划词朗读</label>
+                <p class="field-help" data-i18n="shortcutSpeakDesc">选中文本后按下快捷键，直接朗读（需先在「划词朗读」启用并配置 TTS）。</p>
+              </div>
+              <div class="shortcut-control">
+                <input
+                  id="shortcut-speak-input"
+                  type="text"
+                  class="control mono shortcut-input"
+                  readonly
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+                <button
+                  id="shortcut-speak-clear-btn"
+                  type="button"
+                  class="btn btn-ghost shortcut-clear-btn"
+                  data-i18n="shortcutClearBtn"
+                  data-i18n-aria-label="shortcutClearSpeakAria"
+                >
+                  清空
+                </button>
+              </div>
+            </div>
+
+            <p class="field-help" data-i18n="shortcutsHelp">
+              点击输入框后直接按下组合键（需包含 Ctrl / Alt / Option / Cmd，或使用 F1–F12）；按 Esc 取消录入，按 Backspace 清空；在输入框或编辑区打字时不会误触发。
+            </p>
+            <div id="shortcuts-error" class="field-error" role="alert"></div>
+          </div>
+
+          <div class="card-footer">
+            <div
+              id="shortcuts-status"
+              class="footer-status"
+              role="status"
+              aria-live="polite"
+            ></div>
+            <div class="footer-right">
+              <button
+                id="reset-shortcuts-btn"
+                type="button"
+                class="btn btn-ghost"
+                data-i18n="resetShortcutsBtn"
+              >
+                恢复默认
+              </button>
+              <button
+                id="save-shortcuts-btn"
+                type="button"
+                class="btn btn-primary"
+                data-i18n="saveShortcutsBtn"
+              >
+                保存快捷键
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 5: Token Usage (Last 7 Days) -->
+      <section
+        id="usage-section"
+        class="view-section"
+        data-section="usage"
+        role="tabpanel"
+        aria-label="用量统计"
+        data-i18n-aria-label="navUsage"
+        hidden
+      >
+        <div class="surface-card">
+          <div class="card-header">
+            <div class="card-header-copy">
+              <h2 class="card-title" data-i18n="usageCardTitle">近 7 天用量统计</h2>
+              <p class="card-desc" data-i18n="usageCardDesc">仅保存在本机浏览器，按自然日滚动统计最近 7 天实际翻译消耗</p>
+            </div>
+          </div>
+
+          <div class="card-body">
+            <div class="usage-summary-grid">
+              <div class="usage-stat-card">
+                <span class="usage-stat-label" data-i18n="usageTotalLabel">总 Token</span>
+                <span id="usage-total-tokens" class="usage-stat-value mono">0</span>
+              </div>
+              <div class="usage-stat-card">
+                <span class="usage-stat-label" data-i18n="usageInputLabel">输入</span>
+                <span id="usage-input-tokens" class="usage-stat-value mono">0</span>
+              </div>
+              <div class="usage-stat-card">
+                <span class="usage-stat-label" data-i18n="usageOutputLabel">输出</span>
+                <span id="usage-output-tokens" class="usage-stat-value mono">0</span>
+              </div>
+              <div class="usage-stat-card">
+                <span class="usage-stat-label" data-i18n="usageRequestsLabel">翻译调用</span>
+                <span id="usage-requests-count" class="usage-stat-value mono">0</span>
+              </div>
+            </div>
+
+            <div id="usage-cache-read-note" class="field-help" hidden></div>
+            <div id="usage-missing-note" class="field-help" hidden></div>
+
+            <div class="card-divider"></div>
+
+            <div class="field">
+              <span class="field-label" data-i18n="usageDailyTitle">每日趋势</span>
+              <div id="usage-empty-state" class="usage-empty" data-i18n="usageEmptyText">近 7 天暂无翻译用量记录</div>
+              <div id="usage-daily-bars" class="usage-chart" hidden></div>
+            </div>
+
+            <p class="field-help" data-i18n="usageFootnote">
+              仅统计实际翻译请求（含划词翻译，不含测试连接；本地缓存命中计 0 Token）。部分自建或代理端点可能不返回 Token 用量。
+            </p>
+          </div>
+
+          <div class="card-footer">
+            <div
+              id="usage-status"
+              class="footer-status"
+              role="status"
+              aria-live="polite"
+            ></div>
+            <div class="footer-right">
+              <button
+                id="clear-usage-btn"
+                type="button"
+                class="btn"
+                data-i18n="clearUsageBtn"
+              >
+                清空统计
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 6: Guide & Privacy -->
       <section
         id="guide-section"
         class="view-section"
@@ -590,7 +978,7 @@
           <div class="card-header">
             <div class="card-header-copy">
               <h2 class="card-title" data-i18n="guideCardTitle">右键菜单操作</h2>
-              <p class="card-desc" data-i18n="guideCardDesc">零全局快捷键占用，右键菜单仅保留「翻译/原文」一键切换</p>
+              <p class="card-desc" data-i18n="guideCardDesc">空白处右键或快捷键可切换「翻译/原文」；划词后可使用右键菜单或自定义快捷键触发「划词翻译」与「划词朗读」</p>
             </div>
           </div>
 
@@ -610,7 +998,7 @@
                 <li class="step-item">
                   <span class="step-num">3</span>
                   <span data-i18n="guideStep3">
-                    显示模式、目标语言与模型参数均在本设置页统一管理（点击工具栏图标打开）。
+                    目标语言与模型参数均在本设置页统一管理（点击工具栏图标打开）。
                   </span>
                 </li>
               </ol>

@@ -15,6 +15,7 @@ import {
   OPTIONS_MESSAGES,
   resolveSelectableTargetLang,
   resolveUiLocale,
+  STUDY_SECTION_LABELS,
   SUPPORTED_UI_LOCALES,
   TARGET_LANGUAGE_ENTRIES,
 } from "../extension/core/i18n.js";
@@ -58,6 +59,9 @@ describe("8-language full-stack i18n offline tests", () => {
 
     const baseErrorKeys = Object.keys(ERROR_TEMPLATES["zh-CN"]).sort();
     const baseContentKeys = Object.keys(CONTENT_MESSAGES["zh-CN"]).sort();
+    const baseStudyLabelKeys = Object.keys(
+      STUDY_SECTION_LABELS["zh-CN"],
+    ).sort();
     const baseChromeUiKeys = Object.keys(CHROME_UI_MESSAGES["zh-CN"]).sort();
     const baseOptionsKeys = Object.keys(OPTIONS_MESSAGES["zh-CN"]).sort();
     const baseThinkingModeKeys = Object.keys(
@@ -85,9 +89,11 @@ describe("8-language full-stack i18n offline tests", () => {
           provider: "deepseek",
           label: "deepseek/deepseek-chat",
           detail: "401",
+          max: 2000,
         });
         expect(typeof rendered).toBe("string");
         expect(rendered.trim().length).toBeGreaterThan(0);
+        expect(rendered).not.toContain("undefined");
       }
 
       expect(Object.keys(content).sort()).toEqual(baseContentKeys);
@@ -96,7 +102,26 @@ describe("8-language full-stack i18n offline tests", () => {
         expect(val.trim().length).toBeGreaterThan(0);
       }
 
+      const studyLabels = STUDY_SECTION_LABELS[locale];
+      expect(Object.keys(studyLabels).sort()).toEqual(baseStudyLabelKeys);
+      for (const val of Object.values(studyLabels)) {
+        expect(typeof val).toBe("string");
+        expect(val.trim().length).toBeGreaterThan(0);
+        if (["en", "ko", "fr", "ru", "hi"].includes(locale)) {
+          expect(/[\u4e00-\u9fff]/.test(val)).toBe(false);
+        }
+      }
+
       expect(Object.keys(chromeUi).sort()).toEqual(baseChromeUiKeys);
+      expect(typeof chromeUi.contextMenuSpeakSelection).toBe("string");
+      expect(chromeUi.contextMenuSpeakSelection.trim().length).toBeGreaterThan(
+        0,
+      );
+      if (["en", "ko", "fr", "ru", "hi"].includes(locale)) {
+        expect(/[\u4e00-\u9fff]/.test(chromeUi.contextMenuSpeakSelection)).toBe(
+          false,
+        );
+      }
       expect(opts.guideMenuItem).toBe(chromeUi.contextMenuToggle);
       expect(opts.guideMockItem).toBe(chromeUi.contextMenuToggle);
 
@@ -114,16 +139,50 @@ describe("8-language full-stack i18n offline tests", () => {
         baseUrlOverrideKeys,
       );
 
-      // Non-CJK locales must not leak Han characters in settings copy (except the English demo source and native language list).
+      // Non-CJK locales must not leak Han characters across strings, template functions, or nested objects.
       if (["en", "ko", "fr", "ru", "hi"].includes(locale)) {
+        const checkNoHan = (val: unknown, label: string) => {
+          if (typeof val === "string") {
+            expect(/[\u4e00-\u9fff]/.test(val), `${locale}.${label}`).toBe(
+              false,
+            );
+          } else if (typeof val === "function") {
+            const sample = String(val("A", "B", "C", "D"));
+            expect(/[\u4e00-\u9fff]/.test(sample), `${locale}.${label}()`).toBe(
+              false,
+            );
+          } else if (val && typeof val === "object") {
+            for (const [subKey, subVal] of Object.entries(val)) {
+              checkNoHan(subVal, `${label}.${subKey}`);
+            }
+          }
+        };
         for (const [key, value] of Object.entries(opts)) {
-          if (key === "modeBilingualDemoOrig" || key === "targetLangHelp") {
+          if (key === "targetLangHelp") {
             continue;
           }
-          if (typeof value === "string") {
-            expect(/[\u4e00-\u9fff]/.test(value)).toBe(false);
-          }
+          checkNoHan(value, key);
         }
+      }
+
+      // Verify Chrome MV3 `_locales/*/messages.json` parity with `CHROME_UI_MESSAGES`.
+      const chromeLocDir = locale.replace("-", "_");
+      const manifestMsgFile = new URL(
+        `../extension/adapters/chrome/_locales/${chromeLocDir}/messages.json`,
+        import.meta.url,
+      );
+      const manifestMessages = await Bun.file(manifestMsgFile).json();
+      expect(manifestMessages.actionTitle?.message).toBe(chromeUi.actionTitle);
+      expect(
+        manifestMessages.extDescription?.message?.trim().length,
+      ).toBeGreaterThan(0);
+      if (["en", "ko", "fr", "ru", "hi"].includes(locale)) {
+        expect(
+          /[\u4e00-\u9fff]/.test(manifestMessages.actionTitle.message),
+        ).toBe(false);
+        expect(
+          /[\u4e00-\u9fff]/.test(manifestMessages.extDescription.message),
+        ).toBe(false);
       }
     }
 
@@ -222,7 +281,6 @@ describe("8-language full-stack i18n offline tests", () => {
       apiKey: "",
       baseUrl: "",
       targetLang: "Japanese",
-      displayMode: "bilingual",
     });
     const bg = initBackgroundApp(bgMock.adapter);
     await bgMock.listeners.installed[0]();
@@ -240,14 +298,52 @@ describe("8-language full-stack i18n offline tests", () => {
     expect(jaErr.error).toContain("プロバイダーとモデル");
 
     await bgMock.adapter.storage.set({ targetLang: "French" });
-    await waitFor(() => bgMock.calls.menuUpdates.length >= 1);
-    expect(bgMock.calls.menuUpdates.at(-1)).toEqual({
-      id: CONTEXT_MENU_IDS.TOGGLE,
-      title: "Traduire / Original",
-    });
+    await waitFor(() => bgMock.calls.menuUpdates.length >= 2);
+    expect(bgMock.calls.menuUpdates.slice(-2)).toEqual([
+      {
+        id: CONTEXT_MENU_IDS.TOGGLE,
+        title: "Traduire / Original",
+      },
+      {
+        id: CONTEXT_MENU_IDS.TRANSLATE_SELECTION,
+        title: "Traduire la sélection",
+      },
+    ]);
     expect(bgMock.calls.actionTitles.at(-1)).toBe(
       "Pi Browser Translation — Ouvrir les paramètres",
     );
+
+    // Enabling TTS includes SPEAK_SELECTION and updates its title on locale switch.
+    await bgMock.adapter.storage.set({ ttsEnabled: true });
+    await waitFor(
+      () =>
+        bgMock.calls.menuSetups.length >= 2 &&
+        bgMock.calls.menuSetups.at(-1).length === 3,
+    );
+    expect(bgMock.calls.menuSetups.at(-1)[2]).toEqual({
+      id: CONTEXT_MENU_IDS.SPEAK_SELECTION,
+      title: "Lire la sélection",
+      contexts: ["selection"],
+    });
+    const updatesBeforeRu = bgMock.calls.menuUpdates.length;
+    await bgMock.adapter.storage.set({ targetLang: "Russian" });
+    await waitFor(() => bgMock.calls.menuUpdates.length >= updatesBeforeRu + 3);
+    expect(bgMock.calls.menuUpdates.slice(-3)).toEqual([
+      {
+        id: CONTEXT_MENU_IDS.TOGGLE,
+        title: "Перевести / Оригинал",
+      },
+      {
+        id: CONTEXT_MENU_IDS.TRANSLATE_SELECTION,
+        title: "Перевести выделенный текст",
+      },
+      {
+        id: CONTEXT_MENU_IDS.SPEAK_SELECTION,
+        title: "Озвучить выделенный текст",
+      },
+    ]);
+    await bgMock.adapter.storage.set({ targetLang: "French" });
+    await waitFor(() => bgMock.calls.menuUpdates.length >= updatesBeforeRu + 6);
 
     const frErr = await bgMock.listeners.message[0]({
       type: MESSAGE_TYPES.TRANSLATE_BATCH,

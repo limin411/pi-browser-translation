@@ -10,13 +10,14 @@ import {
 import { initOptionsApp } from "../extension/core/options-app.js";
 import {
   CUSTOM_PROVIDERS,
-  DISPLAY_MODES,
   MESSAGE_TYPES,
+  TOKEN_USAGE_STORAGE_KEY,
   validateAiConfig,
   validateTargetLang,
 } from "../extension/core/protocol.js";
-import { createDomStub } from "./fixtures/dom-stub.ts";
+import { createUsageTracker } from "../extension/core/usage-tracker.js";
 import { createMockAdapter, waitFor } from "./fixtures/mock-adapter.ts";
+import { createOptionsDomStub } from "./fixtures/options-dom-stub.ts";
 
 describe("background-app & options-app offline tests", () => {
   test("background-app builds streamlined right-click menu, reads latest AI config per batch, and handles TEST_CONNECTION", async () => {
@@ -26,7 +27,6 @@ describe("background-app & options-app offline tests", () => {
       apiKey: "sk-a",
       baseUrl: "",
       targetLang: "Simplified Chinese",
-      displayMode: "bilingual",
     });
 
     const seenConfigs: string[] = [];
@@ -52,7 +52,12 @@ describe("background-app & options-app offline tests", () => {
       {
         id: CONTEXT_MENU_IDS.TOGGLE,
         title: "翻译/原文",
-        contexts: ["page", "selection", "link"],
+        contexts: ["page", "link"],
+      },
+      {
+        id: CONTEXT_MENU_IDS.TRANSLATE_SELECTION,
+        title: "翻译选中文本",
+        contexts: ["selection"],
       },
     ]);
 
@@ -60,8 +65,20 @@ describe("background-app & options-app offline tests", () => {
       { menuItemId: CONTEXT_MENU_IDS.TOGGLE },
       { id: 42 },
     );
+    await mock.listeners.menuClicked[0](
+      {
+        menuItemId: CONTEXT_MENU_IDS.TRANSLATE_SELECTION,
+        selectionText: "Selected word",
+      },
+      { id: 42 },
+    );
     expect(mock.calls.tabMessages).toEqual([
       { tabId: 42, type: MESSAGE_TYPES.TOGGLE_TRANSLATE },
+      {
+        tabId: 42,
+        type: MESSAGE_TYPES.TRANSLATE_SELECTION,
+        selectionText: "Selected word",
+      },
     ]);
 
     const msgHandler = mock.listeners.message[0];
@@ -91,10 +108,6 @@ describe("background-app & options-app offline tests", () => {
       "custom-openai/qwen2.5:14b",
     ]);
 
-    // Updating displayMode does not touch context menus (configured solely in options page).
-    await mock.adapter.storage.set({ displayMode: DISPLAY_MODES.REPLACE });
-    expect(mock.calls.menuUpdates).toEqual([]);
-
     // TEST_CONNECTION runs connectivity test cleanly.
     const ping = await msgHandler({
       type: MESSAGE_TYPES.TEST_CONNECTION,
@@ -110,15 +123,50 @@ describe("background-app & options-app offline tests", () => {
     expect(ping.sample).toBe("[deepseek-flash] Hello, world!");
 
     // Clearing config blocks translation with MODEL_NOT_CONFIGURED.
-    mock.store.provider = "";
-    mock.store.model = "";
-    mock.store.apiKey = "";
-    mock.store.baseUrl = "";
+    await mock.adapter.storage.set({
+      provider: "",
+      model: "",
+      apiKey: "",
+      baseUrl: "",
+    });
     const blocked = await msgHandler({
       type: MESSAGE_TYPES.TRANSLATE_BATCH,
       texts: ["Blocked"],
     });
     expect(blocked).toMatchObject({ ok: false, code: "MODEL_NOT_CONFIGURED" });
+
+    // Consecutive reads reuse cached config until storage.onChanged fires.
+    await mock.adapter.storage.set({
+      provider: "deepseek",
+      model: "deepseek-flash",
+      apiKey: "sk-cached",
+      baseUrl: "",
+    });
+    const countConfigGets = () =>
+      mock.calls.storageGet.filter((arg) =>
+        Object.hasOwn(arg ?? {}, "provider"),
+      ).length;
+    const getsBefore = countConfigGets();
+    await msgHandler({
+      type: MESSAGE_TYPES.TRANSLATE_BATCH,
+      texts: ["Cache check 1"],
+    });
+    await msgHandler({
+      type: MESSAGE_TYPES.CACHE_LOOKUP,
+      texts: ["Cache check 1"],
+    });
+    await msgHandler({
+      type: MESSAGE_TYPES.TRANSLATE_BATCH,
+      texts: ["Cache check 2"],
+    });
+    expect(countConfigGets() - getsBefore).toBe(1);
+
+    await mock.adapter.storage.set({ model: "deepseek-v3" });
+    await msgHandler({
+      type: MESSAGE_TYPES.TRANSLATE_BATCH,
+      texts: ["Cache check 3"],
+    });
+    expect(countConfigGets() - getsBefore).toBe(2);
 
     background.destroy();
   });
@@ -131,7 +179,6 @@ describe("background-app & options-app offline tests", () => {
         apiKey: "",
         baseUrl: "",
         targetLang: "Simplified Chinese",
-        displayMode: "bilingual",
       },
       {
         extensionVersion: "0.1.0",
@@ -149,7 +196,7 @@ describe("background-app & options-app offline tests", () => {
       },
     );
 
-    const doc = createDomStub();
+    const doc = createOptionsDomStub();
     const ctrl = initOptionsApp(mock.adapter, doc);
     await ctrl.ready;
 
@@ -265,13 +312,16 @@ describe("background-app & options-app offline tests", () => {
     expect(mock.store.model).toBe("qwen2.5:14b");
     expect(mock.store.baseUrl).toBe("http://127.0.0.1:11434/v1");
 
-    // Global preferences save (strict binary target language selector).
-    doc.getElementById("display-mode-replace")!.checked = true;
-    doc.getElementById("display-mode-bilingual")!.checked = false;
-    doc.getElementById("target-lang-en")!.checked = true;
+    // Global preferences save (custom target language dropdown, searchable: false; no display-mode radios).
+    expect(doc.getElementById("display-mode-bilingual")).toBeNull();
+    expect(doc.getElementById("display-mode-replace")).toBeNull();
+    expect(doc.getElementById("target-lang-picker-search")).toBeNull();
+    doc.getElementById("target-lang-picker-trigger")!.click();
+    doc
+      .querySelector('#target-lang-picker [data-option-value="English"]')!
+      .click();
     const prefsRes = await ctrl.savePreferences();
     expect(prefsRes.ok).toBe(true);
-    expect(mock.store.displayMode).toBe(DISPLAY_MODES.REPLACE);
     expect(mock.store.targetLang).toBe("English");
 
     ctrl.destroy();
@@ -322,7 +372,6 @@ describe("background-app & options-app offline tests", () => {
         apiKey: "sk-key",
         baseUrl: "",
         targetLang: "Simplified Chinese",
-        displayMode: "bilingual",
       },
       {
         sendToBackground: async (msg: any) => {
@@ -344,7 +393,7 @@ describe("background-app & options-app offline tests", () => {
       },
     );
 
-    const doc = createDomStub();
+    const doc = createOptionsDomStub();
     const ctrl = initOptionsApp(mock.adapter, doc);
     await ctrl.ready;
 
@@ -356,13 +405,19 @@ describe("background-app & options-app offline tests", () => {
         doc.getElementById("ai-status-pill")!.textContent,
     ).toContain("已就绪");
 
-    // Selecting English radio without saving preferences must NOT switch the page language yet.
+    // Selecting English in custom dropdown without saving preferences must NOT switch the page language yet.
     expect(doc.getElementById("target-lang-input")).toBeNull();
-    const langZhRadio = doc.getElementById("target-lang-zh-cn")!;
-    const langEnRadio = doc.getElementById("target-lang-en")!;
-    expect(langZhRadio.checked).toBe(true);
-    expect(langEnRadio.checked).toBe(false);
-    langEnRadio.click();
+    expect(doc.getElementById("target-lang-picker-search")).toBeNull();
+    expect(
+      doc.getElementById("target-lang-picker")!.getAttribute("data-value"),
+    ).toBe("Simplified Chinese");
+    doc.getElementById("target-lang-picker-trigger")!.click();
+    doc
+      .querySelector('#target-lang-picker [data-option-value="English"]')!
+      .click();
+    expect(
+      doc.getElementById("target-lang-picker")!.getAttribute("data-value"),
+    ).toBe("English");
     expect(ctrl.getLocale()).toBe("zh-CN");
     expect(doc.getElementById("save-config-btn")!.textContent).toBe("保存设置");
 
@@ -440,7 +495,12 @@ describe("background-app & options-app offline tests", () => {
     );
 
     // Switching back to Simplified Chinese re-localizes active errors.
-    langZhRadio.click();
+    doc.getElementById("target-lang-picker-trigger")!.click();
+    doc
+      .querySelector(
+        '#target-lang-picker [data-option-value="Simplified Chinese"]',
+      )!
+      .click();
     await ctrl.savePreferences();
     expect(ctrl.getLocale()).toBe("zh-CN");
     expect(doc.documentElement.getAttribute("lang")).toBe("zh-CN");
@@ -455,28 +515,36 @@ describe("background-app & options-app offline tests", () => {
     // and unknown legacy values fall back to Simplified Chinese.
     await mock.adapter.storage.set({ targetLang: "English" });
     expect(ctrl.getLocale()).toBe("en");
-    expect(langEnRadio.checked).toBe(true);
+    expect(
+      doc.getElementById("target-lang-picker")!.getAttribute("data-value"),
+    ).toBe("English");
     expect(doc.getElementById("save-config-btn")!.textContent).toBe(
       "Save Settings",
     );
 
     await mock.adapter.storage.set({ targetLang: "Japanese" });
     expect(ctrl.getLocale()).toBe("ja");
-    expect(doc.getElementById("target-lang-ja")!.checked).toBe(true);
+    expect(
+      doc.getElementById("target-lang-picker")!.getAttribute("data-value"),
+    ).toBe("Japanese");
     expect(doc.getElementById("save-config-btn")!.textContent).toBe(
       "設定を保存",
     );
 
     await mock.adapter.storage.set({ targetLang: "Hindi" });
     expect(ctrl.getLocale()).toBe("hi");
-    expect(doc.getElementById("target-lang-hi")!.checked).toBe(true);
+    expect(
+      doc.getElementById("target-lang-picker")!.getAttribute("data-value"),
+    ).toBe("Hindi");
     expect(doc.getElementById("save-config-btn")!.textContent).toBe(
       "सेटिंग्स सहेजें",
     );
 
     await mock.adapter.storage.set({ targetLang: "German" });
     expect(ctrl.getLocale()).toBe("zh-CN");
-    expect(langZhRadio.checked).toBe(true);
+    expect(
+      doc.getElementById("target-lang-picker")!.getAttribute("data-value"),
+    ).toBe("Simplified Chinese");
 
     ctrl.destroy();
   });
@@ -488,7 +556,6 @@ describe("background-app & options-app offline tests", () => {
       apiKey: "sk-a",
       baseUrl: "",
       targetLang: "Simplified Chinese",
-      displayMode: "bilingual",
     });
 
     const seenLocales: string[] = [];
@@ -560,7 +627,6 @@ describe("background-app & options-app offline tests", () => {
         baseUrl: "",
         customThinkingMode: "auto",
         targetLang: "Simplified Chinese",
-        displayMode: "bilingual",
       },
       {
         sendToBackground: async (msg: any) => {
@@ -582,14 +648,8 @@ describe("background-app & options-app offline tests", () => {
       },
     );
 
-    const doc = createDomStub();
-    const customThinkingField = doc.createElement("div");
-    customThinkingField.id = "custom-thinking-field";
-    customThinkingField.hidden = true;
-    const customThinkingPicker = doc.createElement("div");
-    customThinkingPicker.id = "custom-thinking-picker";
-    customThinkingField.appendChild(customThinkingPicker);
-    doc.body.appendChild(customThinkingField);
+    const doc = createOptionsDomStub();
+    const customThinkingField = doc.getElementById("custom-thinking-field")!;
 
     const cacheStatsMeta = doc.createElement("span");
     cacheStatsMeta.id = "cache-stats-meta";
@@ -651,7 +711,6 @@ describe("background-app & options-app offline tests", () => {
         baseUrl: "",
         customThinkingMode: "auto",
         targetLang: "Simplified Chinese",
-        displayMode: "bilingual",
       },
       {
         sendToBackground: async (msg: any) => {
@@ -674,24 +733,15 @@ describe("background-app & options-app offline tests", () => {
         },
       },
     );
-    const optDoc = createDomStub();
-    const dirtyBadge = optDoc.createElement("span");
-    dirtyBadge.id = "config-dirty-badge";
-    dirtyBadge.hidden = true;
-    const customThinkingField = optDoc.createElement("div");
-    customThinkingField.id = "custom-thinking-field";
-    customThinkingField.hidden = true;
-    const customThinkingPicker = optDoc.createElement("div");
-    customThinkingPicker.id = "custom-thinking-picker";
-    customThinkingField.appendChild(customThinkingPicker);
+    const optDoc = createOptionsDomStub();
+    const dirtyBadge = optDoc.getElementById("config-dirty-badge")!;
+    const customThinkingField = optDoc.getElementById("custom-thinking-field")!;
     const cacheStatsMeta = optDoc.createElement("span");
     cacheStatsMeta.id = "cache-stats-meta";
     const clearCacheBtn = optDoc.createElement("button");
     clearCacheBtn.id = "clear-cache-btn";
     const cacheStatus = optDoc.createElement("div");
     cacheStatus.id = "cache-status";
-    optDoc.body.appendChild(dirtyBadge);
-    optDoc.body.appendChild(customThinkingField);
     optDoc.body.appendChild(cacheStatsMeta);
     optDoc.body.appendChild(clearCacheBtn);
     optDoc.body.appendChild(cacheStatus);
@@ -748,7 +798,6 @@ describe("background-app & options-app offline tests", () => {
       apiKey: "sk-bg",
       baseUrl: "",
       targetLang: "Simplified Chinese",
-      displayMode: "bilingual",
     });
     const seenListCalls: any[] = [];
     const background = initBackgroundApp(bgMock.adapter, {
@@ -804,7 +853,6 @@ describe("background-app & options-app offline tests", () => {
         apiKey: "sk-live-key",
         baseUrl: "",
         targetLang: "Simplified Chinese",
-        displayMode: "bilingual",
       },
       {
         sendToBackground: async (msg: any) => {
@@ -859,7 +907,7 @@ describe("background-app & options-app offline tests", () => {
       },
     );
 
-    const doc = createDomStub();
+    const doc = createOptionsDomStub();
     const refreshBtn = doc.createElement("button");
     refreshBtn.id = "refresh-models-btn";
     const refreshLabel = doc.createElement("span");
@@ -867,12 +915,7 @@ describe("background-app & options-app offline tests", () => {
     refreshBtn.appendChild(refreshLabel);
     const fetchStatus = doc.createElement("div");
     fetchStatus.id = "model-fetch-status";
-    const customThinkingField = doc.createElement("div");
-    customThinkingField.id = "custom-thinking-field";
-    customThinkingField.hidden = true;
-    const customThinkingPicker = doc.createElement("div");
-    customThinkingPicker.id = "custom-thinking-picker";
-    customThinkingField.appendChild(customThinkingPicker);
+    const customThinkingField = doc.getElementById("custom-thinking-field")!;
     const catalogSep = doc.createElement("span");
     catalogSep.id = "about-catalog-sep";
     catalogSep.hidden = true;
@@ -881,7 +924,6 @@ describe("background-app & options-app offline tests", () => {
     catalogValue.hidden = true;
     doc.body.appendChild(refreshBtn);
     doc.body.appendChild(fetchStatus);
-    doc.body.appendChild(customThinkingField);
     doc.body.appendChild(catalogSep);
     doc.body.appendChild(catalogValue);
 
@@ -933,7 +975,7 @@ describe("background-app & options-app offline tests", () => {
     ctrl.destroy();
 
     // Re-opening options page restores cached live models from storage automatically
-    const doc2 = createDomStub();
+    const doc2 = createOptionsDomStub();
     const fetchStatus2 = doc2.createElement("div");
     fetchStatus2.id = "model-fetch-status";
     doc2.body.appendChild(fetchStatus2);
@@ -964,5 +1006,1015 @@ describe("background-app & options-app offline tests", () => {
     expect(optMock.store.provider).toBe("azure");
     expect(optMock.store.baseUrl).toBe("https://my-resource.openai.azure.com");
     ctrl2.destroy();
+  });
+
+  test("usage-tracker rolls 7 days, serializes concurrent writes, excludes cache hits & TEST_CONNECTION, and drives #usage tab", async () => {
+    const fixedNow = new Date(2026, 11, 27, 15, 0, 0).getTime();
+    const mock = createMockAdapter({
+      provider: "deepseek",
+      model: "deepseek-flash",
+      apiKey: "sk-usage",
+      baseUrl: "",
+      targetLang: "Simplified Chinese",
+      [TOKEN_USAGE_STORAGE_KEY]: {
+        version: 1,
+        days: {
+          "2026-12-19": {
+            input: 999,
+            output: 1,
+            cacheRead: 0,
+            totalTokens: 1000,
+            requests: 1,
+            missingUsageRequests: 0,
+          },
+          "2026-12-26": {
+            input: 40,
+            output: 10,
+            cacheRead: 5,
+            totalTokens: 50,
+            requests: 1,
+            missingUsageRequests: 0,
+          },
+        },
+      },
+    });
+    const tracker = createUsageTracker({
+      storage: mock.adapter.storage,
+      now: () => fixedNow,
+    });
+    await Promise.all([
+      tracker.recordTranslationUsage({
+        input: 100,
+        output: 20,
+        cacheRead: 10,
+        totalTokens: 120,
+      }),
+      tracker.recordTranslationUsage({
+        input: 50,
+        output: 10,
+        cacheRead: 0,
+        totalTokens: 60,
+      }),
+      tracker.recordTranslationUsage(null),
+    ]);
+    const stats = await tracker.getStats();
+    expect(stats.days.length).toBe(7);
+    expect(stats.days[0].date).toBe("2026-12-21");
+    expect(stats.days[6].date).toBe("2026-12-27");
+    expect(stats.totals).toEqual({
+      input: 190,
+      output: 40,
+      cacheRead: 15,
+      cacheWrite: 0,
+      totalTokens: 230,
+      requests: 4,
+      missingUsageRequests: 1,
+    });
+
+    // background-app: TRANSLATE_BATCH records usage; cache hit & TEST_CONNECTION do NOT.
+    const bgMock = createMockAdapter({
+      provider: "deepseek",
+      model: "deepseek-flash",
+      apiKey: "sk-usage",
+      baseUrl: "",
+      targetLang: "Simplified Chinese",
+    });
+    const bgTracker = createUsageTracker({
+      storage: bgMock.adapter.storage,
+      now: () => fixedNow,
+    });
+    const bg = initBackgroundApp(bgMock.adapter, {
+      usageTracker: bgTracker,
+      persistentCache: null,
+      translator: {
+        async translateItems({ items }) {
+          return {
+            ok: true,
+            thinkingLevel: "off",
+            api: "openai-completions",
+            usage: {
+              input: 80,
+              output: 20,
+              cacheRead: 0,
+              cacheWrite: 0,
+              totalTokens: 100,
+            },
+            items: items.map((i) => ({ id: i.id, t: `ZH:${i.t}` })),
+          };
+        },
+      },
+    });
+    const handler = bgMock.listeners.message[0];
+    await handler({
+      type: MESSAGE_TYPES.TRANSLATE_BATCH,
+      texts: ["Hello usage"],
+    });
+    // Cache hit must not increment.
+    await handler({
+      type: MESSAGE_TYPES.TRANSLATE_BATCH,
+      texts: ["Hello usage"],
+    });
+    // TEST_CONNECTION must not increment.
+    await handler({
+      type: MESSAGE_TYPES.TEST_CONNECTION,
+      aiConfig: {
+        provider: "deepseek",
+        model: "deepseek-flash",
+        apiKey: "sk-usage",
+        baseUrl: "",
+      },
+      targetLang: "Simplified Chinese",
+    });
+    const bgStats = await handler({ type: MESSAGE_TYPES.GET_USAGE_STATS });
+    expect(bgStats.totals.totalTokens).toBe(100);
+    expect(bgStats.totals.requests).toBe(1);
+
+    // options-app renders #usage tab & clears stats.
+    const doc = createOptionsDomStub();
+    const totalEl = doc.createElement("span");
+    totalEl.id = "usage-total-tokens";
+    const inputEl = doc.createElement("span");
+    inputEl.id = "usage-input-tokens";
+    const outputEl = doc.createElement("span");
+    outputEl.id = "usage-output-tokens";
+    const reqEl = doc.createElement("span");
+    reqEl.id = "usage-requests-count";
+    const cacheNote = doc.createElement("div");
+    cacheNote.id = "usage-cache-read-note";
+    const missingNote = doc.createElement("div");
+    missingNote.id = "usage-missing-note";
+    const barsEl = doc.createElement("div");
+    barsEl.id = "usage-daily-bars";
+    const emptyEl = doc.createElement("div");
+    emptyEl.id = "usage-empty-state";
+    const clearBtn = doc.createElement("button");
+    clearBtn.id = "clear-usage-btn";
+    const statusEl = doc.createElement("div");
+    statusEl.id = "usage-status";
+    for (const el of [
+      totalEl,
+      inputEl,
+      outputEl,
+      reqEl,
+      cacheNote,
+      missingNote,
+      barsEl,
+      emptyEl,
+      clearBtn,
+      statusEl,
+    ]) {
+      doc.body.appendChild(el);
+    }
+    const optMock = createMockAdapter(
+      { targetLang: "Simplified Chinese" },
+      { sendToBackground: (msg: any) => handler(msg) },
+    );
+    const ctrl = initOptionsApp(optMock.adapter, doc);
+    await ctrl.ready;
+    await waitFor(
+      () => totalEl.textContent === "100",
+      1000,
+      "usage stats rendered",
+    );
+    expect(barsEl.children.length).toBe(7);
+    expect(emptyEl.hidden).toBe(true);
+
+    await ctrl.clearUsageStats();
+    expect(totalEl.textContent).toBe("0");
+    expect(emptyEl.hidden).toBe(false);
+    expect(statusEl.textContent).toContain("已清空");
+    ctrl.destroy();
+    bg.destroy();
+  });
+
+  test("background-app routes TRANSLATE_SELECTION_STUDY and options-app persists selectionMode across reload and storage updates", async () => {
+    const fixedNow = new Date(2026, 11, 27, 16, 0, 0).getTime();
+    const bgMock = createMockAdapter({
+      provider: "",
+      model: "",
+      apiKey: "",
+      baseUrl: "",
+      targetLang: "Simplified Chinese",
+      selectionMode: "fast",
+    });
+    const bgTracker = createUsageTracker({
+      storage: bgMock.adapter.storage,
+      now: () => fixedNow,
+    });
+    const bg = initBackgroundApp(bgMock.adapter, {
+      usageTracker: bgTracker,
+      persistentCache: null,
+      translator: {
+        async translateItems({ items }) {
+          return {
+            ok: true,
+            items: items.map((i) => ({ id: i.id, t: `ZH:${i.t}` })),
+          };
+        },
+        async translateStudy({ text }) {
+          return {
+            ok: true,
+            thinkingLevel: "off",
+            api: "openai-completions",
+            usage: { input: 30, output: 20, cacheRead: 0, totalTokens: 50 },
+            study: {
+              t: text === "apple" ? "苹果" : "无处不在的",
+              p: text === "apple" ? "" : "/juːˈbɪkwɪtəs/",
+              pos: text === "apple" ? "" : "adj.",
+              parts: "",
+              nuance: text === "apple" ? "" : "常见于正式写作",
+              collocations: [],
+              example: "",
+              exampleT: "",
+              related: [],
+            },
+          };
+        },
+      },
+    });
+    const handler = bgMock.listeners.message[0];
+
+    const unconfigured = await handler({
+      type: MESSAGE_TYPES.TRANSLATE_SELECTION_STUDY,
+      text: "ubiquitous",
+    });
+    expect(unconfigured).toMatchObject({
+      ok: false,
+      code: "MODEL_NOT_CONFIGURED",
+    });
+
+    await bgMock.adapter.storage.set({
+      provider: "deepseek",
+      model: "deepseek-flash",
+      apiKey: "sk-study",
+      baseUrl: "",
+    });
+    const studyRes = await handler({
+      type: MESSAGE_TYPES.TRANSLATE_SELECTION_STUDY,
+      text: "ubiquitous",
+    });
+    expect(studyRes.ok).toBe(true);
+    expect(studyRes.translation).toBe("无处不在的");
+    expect(studyRes.study?.sections).toEqual([
+      { key: "nuance", label: "用法", text: "常见于正式写作" },
+    ]);
+    const stats = await handler({ type: MESSAGE_TYPES.GET_USAGE_STATS });
+    expect(stats.totals.totalTokens).toBe(50);
+    expect(stats.totals.requests).toBe(1);
+    bg.destroy();
+
+    // options-app persists selectionMode across reload and reflects external storage changes.
+    const optMock = createMockAdapter({
+      provider: "deepseek",
+      model: "deepseek-flash",
+      apiKey: "sk-study",
+      baseUrl: "",
+      targetLang: "Simplified Chinese",
+    });
+    const doc1 = createOptionsDomStub();
+    const ctrl1 = initOptionsApp(optMock.adapter, doc1);
+    await ctrl1.ready;
+    const fast1 = doc1.getElementById("selection-mode-fast") as any;
+    const study1 = doc1.getElementById("selection-mode-study") as any;
+    expect(fast1.checked).toBe(true);
+    expect(study1.checked).toBe(false);
+
+    fast1.checked = false;
+    study1.checked = true;
+    const saved = await ctrl1.savePreferences();
+    expect(saved.ok).toBe(true);
+    expect(optMock.store.selectionMode).toBe("study");
+    ctrl1.destroy();
+
+    const doc2 = createOptionsDomStub();
+    const ctrl2 = initOptionsApp(optMock.adapter, doc2);
+    await ctrl2.ready;
+    expect((doc2.getElementById("selection-mode-fast") as any).checked).toBe(
+      false,
+    );
+    expect((doc2.getElementById("selection-mode-study") as any).checked).toBe(
+      true,
+    );
+
+    await optMock.adapter.storage.set({ selectionMode: "fast" });
+    expect((doc2.getElementById("selection-mode-fast") as any).checked).toBe(
+      true,
+    );
+    expect((doc2.getElementById("selection-mode-study") as any).checked).toBe(
+      false,
+    );
+    ctrl2.destroy();
+  });
+
+  test("background-app routes SPEAK_TEXT/TEST_TTS and clears audio cache; options-app validates, fills, saves, and tests TTS", async () => {
+    const fakeAudio = btoa("ID3fakeaudio");
+    let ttsCleared = 0;
+    const synthCalls: any[] = [];
+    const bgMock = createMockAdapter({
+      provider: "openai",
+      model: "gpt-4o-mini",
+      apiKey: "sk-ai",
+      baseUrl: "https://api.openai.com/v1",
+      targetLang: "Simplified Chinese",
+      ttsEnabled: true,
+      ttsBaseUrl: "https://api.openai.com/v1",
+      ttsApiKey: "sk-tts",
+      ttsModel: "gpt-4o-mini-tts",
+      ttsVoice: "alloy",
+    });
+    const bg = initBackgroundApp(bgMock.adapter, {
+      ttsService: {
+        async synthesize(params: any) {
+          synthCalls.push(params);
+          return {
+            ok: true,
+            audioBase64: fakeAudio,
+            mimeType: "audio/mpeg",
+            cacheHit: false,
+            latencyMs: 42,
+          };
+        },
+        async clearCache() {
+          ttsCleared += 1;
+          return { ok: true };
+        },
+      },
+    });
+    const handler = bgMock.listeners.message[0];
+
+    const speakRes = await handler({
+      type: MESSAGE_TYPES.SPEAK_TEXT,
+      text: "Hello world",
+    });
+    expect(speakRes.ok).toBe(true);
+    expect(speakRes.audioBase64).toBe(fakeAudio);
+    expect(synthCalls[0].requireEnabled).toBe(true);
+
+    const testRes = await handler({
+      type: MESSAGE_TYPES.TEST_TTS,
+      locale: "en",
+      ttsConfig: {
+        ttsEnabled: false,
+        ttsBaseUrl: "http://127.0.0.1:8880/v1",
+        ttsApiKey: "",
+        ttsModel: "kokoro",
+        ttsVoice: "af_bella",
+      },
+    });
+    expect(testRes.ok).toBe(true);
+    expect(synthCalls[1].requireEnabled).toBe(false);
+    expect(synthCalls[1].bypassCache).toBe(true);
+
+    await handler({ type: MESSAGE_TYPES.CLEAR_CACHE });
+    expect(ttsCleared).toBe(1);
+    bg.destroy();
+
+    // background-app: hides SPEAK_SELECTION by default, adds dynamically when ttsEnabled=true, routes clicks, removes when false.
+    const menuMock = createMockAdapter({
+      provider: "deepseek",
+      model: "deepseek-flash",
+      apiKey: "sk-tts-menu",
+      baseUrl: "",
+      targetLang: "Simplified Chinese",
+      ttsEnabled: false,
+    });
+    const menuBg = initBackgroundApp(menuMock.adapter);
+    await menuMock.listeners.installed[0]();
+    expect(menuMock.calls.menuSetups.at(-1)).toEqual([
+      {
+        id: CONTEXT_MENU_IDS.TOGGLE,
+        title: "翻译/原文",
+        contexts: ["page", "link"],
+      },
+      {
+        id: CONTEXT_MENU_IDS.TRANSLATE_SELECTION,
+        title: "翻译选中文本",
+        contexts: ["selection"],
+      },
+    ]);
+    await menuMock.adapter.storage.set({ ttsEnabled: true });
+    await waitFor(
+      () =>
+        menuMock.calls.menuSetups.length >= 2 &&
+        menuMock.calls.menuSetups.at(-1).length === 3,
+      1000,
+      "SPEAK_SELECTION added",
+    );
+    expect(menuMock.calls.menuSetups.at(-1)[2]).toEqual({
+      id: CONTEXT_MENU_IDS.SPEAK_SELECTION,
+      title: "朗读选中文本",
+      contexts: ["selection"],
+    });
+    await menuMock.listeners.menuClicked[0](
+      {
+        menuItemId: CONTEXT_MENU_IDS.SPEAK_SELECTION,
+        selectionText: "Read this aloud",
+      },
+      { id: 77 },
+    );
+    expect(menuMock.calls.tabMessages.at(-1)).toEqual({
+      tabId: 77,
+      type: MESSAGE_TYPES.SPEAK_SELECTION,
+      selectionText: "Read this aloud",
+    });
+    await menuMock.adapter.storage.set({ ttsEnabled: false });
+    await waitFor(
+      () =>
+        menuMock.calls.menuSetups.length >= 3 &&
+        menuMock.calls.menuSetups.at(-1).length === 2,
+      1000,
+      "SPEAK_SELECTION removed",
+    );
+    menuBg.destroy();
+
+    // options-app: dedicated tts tab, independent from savePreferences, validation blocking saveTtsConfig, test voice, persistence.
+    const optMock = createMockAdapter(
+      {
+        provider: "custom-openai",
+        model: "gpt-4o-mini",
+        apiKey: "sk-ai-copy",
+        baseUrl: "https://gateway.example/v1",
+        targetLang: "Simplified Chinese",
+      },
+      {
+        sendToBackground: async (msg: any) => {
+          if (msg.type === MESSAGE_TYPES.TEST_TTS) {
+            return {
+              ok: true,
+              audioBase64: fakeAudio,
+              mimeType: "audio/mpeg",
+              latencyMs: 37,
+            };
+          }
+          return { ok: true };
+        },
+      },
+    );
+    const doc = createOptionsDomStub() as any;
+    let started = 0;
+    doc.defaultView.AudioContext = class {
+      state = "running";
+      destination = {};
+      resume() {
+        return Promise.resolve();
+      }
+      decodeAudioData() {
+        return Promise.resolve({});
+      }
+      createBufferSource() {
+        return {
+          buffer: null,
+          onended: null,
+          connect() {},
+          disconnect() {},
+          start() {
+            started += 1;
+          },
+          stop() {},
+        };
+      }
+    };
+    const ctrl = initOptionsApp(optMock.adapter, doc);
+    await ctrl.ready;
+
+    ctrl.switchSection("tts");
+    expect(ctrl.getActiveSection()).toBe("tts");
+    expect(doc.getElementById("tts-section")?.hidden).toBe(false);
+    expect(doc.getElementById("preferences-section")?.hidden).toBe(true);
+
+    const toggle = doc.getElementById("tts-enabled-input") as any;
+    const panel = doc.getElementById("tts-panel") as any;
+    expect(toggle.checked).toBe(false);
+    expect(panel.hidden).toBe(true);
+
+    toggle.checked = true;
+    toggle.dispatchEvent({ type: "change" });
+    expect(panel.hidden).toBe(false);
+
+    // Invalid enabled TTS must NOT block savePreferences cleanly.
+    const prefsOk = await ctrl.savePreferences();
+    expect(prefsOk.ok).toBe(true);
+
+    // Invalid enabled TTS blocks saveTtsConfig cleanly.
+    const badSave = await ctrl.saveTtsConfig();
+    expect(badSave.ok).toBe(false);
+    expect(doc.getElementById("tts-error")?.textContent.length).toBeGreaterThan(
+      0,
+    );
+    expect(
+      doc.getElementById("tts-status")?.textContent.length,
+    ).toBeGreaterThan(0);
+
+    // Fill fields and test voice playback.
+    (doc.getElementById("tts-baseurl-input") as any).value =
+      "https://gateway.example/v1";
+    (doc.getElementById("tts-apikey-input") as any).value = "sk-ai-copy";
+    (doc.getElementById("tts-model-input") as any).value = "tts-1";
+    (doc.getElementById("tts-voice-input") as any).value = "alloy";
+
+    const testVoice = await ctrl.testTts();
+    expect(testVoice.ok).toBe(true);
+    expect(started).toBe(1);
+
+    const okSave = await ctrl.saveTtsConfig();
+    expect(okSave.ok).toBe(true);
+    expect(optMock.store.ttsEnabled).toBe(true);
+    expect(optMock.store.ttsBaseUrl).toBe("https://gateway.example/v1");
+    expect(optMock.store.ttsModel).toBe("tts-1");
+    expect(optMock.store.ttsVoice).toBe("alloy");
+    expect(doc.getElementById("tts-status")?.textContent).toBe(
+      "朗读设置已保存",
+    );
+    ctrl.destroy();
+  });
+
+  test("options-app manages #shortcuts tab key recording, validation, conflict check, persistence, and live storage sync", async () => {
+    const optMock = createMockAdapter({
+      targetLang: "Simplified Chinese",
+      shortcutTogglePage: "Alt+KeyP",
+      shortcutTranslateSelection: "Alt+KeyT",
+      shortcutSpeakSelection: "Alt+KeyS",
+    });
+    const doc = createOptionsDomStub() as any;
+    doc.defaultView.navigator = { platform: "MacIntel" };
+    const ctrl = initOptionsApp(optMock.adapter, doc);
+    await ctrl.ready;
+
+    ctrl.switchSection("shortcuts");
+    expect(ctrl.getActiveSection()).toBe("shortcuts");
+    expect(doc.getElementById("shortcuts-section")?.hidden).toBe(false);
+    expect(doc.getElementById("tts-section")?.hidden).toBe(true);
+
+    const pageIn = doc.getElementById("shortcut-page-input") as any;
+    const pageClear = doc.getElementById("shortcut-page-clear-btn") as any;
+    const transIn = doc.getElementById("shortcut-translate-input") as any;
+    const speakIn = doc.getElementById("shortcut-speak-input") as any;
+    const transClear = doc.getElementById(
+      "shortcut-translate-clear-btn",
+    ) as any;
+    const resetBtn = doc.getElementById("reset-shortcuts-btn") as any;
+    const errEl = doc.getElementById("shortcuts-error") as any;
+    const statusEl = doc.getElementById("shortcuts-status") as any;
+
+    expect(pageIn.value).toBe("Option + P");
+    expect(transIn.value).toBe("Option + T");
+    expect(speakIn.value).toBe("Option + S");
+
+    // Enter recording mode, ignore modifier-only key, reject bare key, cancel on Escape.
+    transIn.dispatchEvent({ type: "focus" });
+    expect(transIn.classList.contains("is-recording")).toBe(true);
+    transIn.dispatchEvent({
+      type: "keydown",
+      code: "AltLeft",
+      key: "Alt",
+      altKey: true,
+    });
+    expect(errEl.textContent).toBe("");
+    expect(transIn.classList.contains("is-recording")).toBe(true);
+
+    transIn.dispatchEvent({ type: "keydown", code: "KeyK", key: "k" });
+    expect(errEl.textContent.length).toBeGreaterThan(0);
+    expect(transIn.classList.contains("is-recording")).toBe(true);
+
+    // Reserved browser shortcut (Cmd+C on Mac) is rejected while keeping recording active and draft intact.
+    transIn.dispatchEvent({
+      type: "keydown",
+      code: "KeyC",
+      key: "c",
+      metaKey: true,
+    });
+    expect(errEl.textContent).toContain("保留");
+    expect(transIn.classList.contains("is-recording")).toBe(true);
+
+    transIn.dispatchEvent({ type: "keydown", code: "Escape", key: "Escape" });
+    expect(transIn.classList.contains("is-recording")).toBe(false);
+    expect(transIn.value).toBe("Option + T");
+
+    // Record valid macOS Option+Shift+K combo (with altered Option e.key).
+    transIn.dispatchEvent({ type: "click" });
+    transIn.dispatchEvent({
+      type: "keydown",
+      code: "KeyK",
+      key: "˚",
+      altKey: true,
+      shiftKey: true,
+    });
+    expect(transIn.classList.contains("is-recording")).toBe(false);
+    expect(transIn.value).toBe("Option + Shift + K");
+
+    // Live 3-way conflict check blocks recording page shortcut identical to translate shortcut.
+    pageIn.dispatchEvent({ type: "focus" });
+    pageIn.dispatchEvent({
+      type: "keydown",
+      code: "KeyK",
+      key: "˚",
+      altKey: true,
+      shiftKey: true,
+    });
+    expect(pageIn.classList.contains("is-recording")).toBe(true);
+    expect(errEl.textContent).toContain("不能相同");
+    pageIn.dispatchEvent({ type: "keydown", code: "Escape", key: "Escape" });
+    expect(pageIn.classList.contains("is-recording")).toBe(false);
+    expect(pageIn.value).toBe("Option + P");
+
+    // Reserved browser shortcut (Cmd+C on Mac) is rejected on page shortcut too.
+    pageIn.dispatchEvent({ type: "focus" });
+    pageIn.dispatchEvent({
+      type: "keydown",
+      code: "KeyC",
+      key: "c",
+      metaKey: true,
+    });
+    expect(errEl.textContent).toContain("保留");
+    pageIn.dispatchEvent({ type: "keydown", code: "Escape", key: "Escape" });
+    expect(pageIn.value).toBe("Option + P");
+
+    // Record valid page shortcut and live conflict-check speak vs translate.
+    pageIn.dispatchEvent({ type: "click" });
+    pageIn.dispatchEvent({
+      type: "keydown",
+      code: "KeyM",
+      key: "M",
+      ctrlKey: true,
+      shiftKey: true,
+    });
+    expect(pageIn.value).toBe("Ctrl + Shift + M");
+
+    // Live conflict check blocks recording speak shortcut identical to translate shortcut.
+    speakIn.dispatchEvent({ type: "focus" });
+    speakIn.dispatchEvent({
+      type: "keydown",
+      code: "KeyK",
+      key: "˚",
+      altKey: true,
+      shiftKey: true,
+    });
+    expect(speakIn.classList.contains("is-recording")).toBe(true);
+    expect(errEl.textContent).toContain("不能相同");
+    speakIn.dispatchEvent({ type: "keydown", code: "Escape", key: "Escape" });
+    expect(speakIn.value).toBe("Option + S");
+
+    // Backspace clears speak shortcut cleanly, Clear button clears translate and page shortcuts.
+    speakIn.dispatchEvent({ type: "focus" });
+    speakIn.dispatchEvent({
+      type: "keydown",
+      code: "Backspace",
+      key: "Backspace",
+    });
+    expect(speakIn.value).toBe("未设置");
+    expect(speakIn.classList.contains("is-unset")).toBe(true);
+
+    const okEmptySpeak = await ctrl.saveShortcuts();
+    expect(okEmptySpeak.ok).toBe(true);
+    expect(optMock.store.shortcutTogglePage).toBe("Ctrl+Shift+KeyM");
+    expect(optMock.store.shortcutTranslateSelection).toBe("Alt+Shift+KeyK");
+    expect(optMock.store.shortcutSpeakSelection).toBe("");
+    expect(statusEl.textContent).toBe("快捷键已保存");
+
+    pageClear.click();
+    expect(pageIn.value).toBe("未设置");
+    transClear.click();
+    expect(transIn.value).toBe("未设置");
+
+    resetBtn.click();
+    expect(pageIn.value).toBe("Option + P");
+    expect(transIn.value).toBe("Option + T");
+    expect(speakIn.value).toBe("Option + S");
+
+    // Live storage.onChanged syncs inputs cleanly.
+    await optMock.adapter.storage.set({
+      shortcutTogglePage: "F8",
+      shortcutTranslateSelection: "Ctrl+KeyJ",
+      shortcutSpeakSelection: "F9",
+    });
+    await waitFor(() => transIn.value === "Ctrl + J");
+    expect(pageIn.value).toBe("F8");
+    expect(speakIn.value).toBe("F9");
+
+    ctrl.destroy();
+  });
+
+  test("regression: background-app blocks options-only endpoints from content tabs and guards cachedRawConfig TOCTOU", async () => {
+    const mock = createMockAdapter({
+      provider: "deepseek",
+      model: "deepseek-chat",
+      apiKey: "sk-initial",
+      baseUrl: "",
+      targetLang: "Simplified Chinese",
+    });
+    const bg = initBackgroundApp(mock.adapter, {
+      persistentCache: null,
+      translator: {
+        async translateItems({ items }) {
+          return {
+            ok: true,
+            items: items.map((i: any) => ({ id: i.id, t: "ok" })),
+            thinkingLevel: "off",
+          };
+        },
+      },
+    });
+    for (const type of [
+      MESSAGE_TYPES.TEST_CONNECTION,
+      MESSAGE_TYPES.LIST_MODELS,
+      MESSAGE_TYPES.GET_CACHE_STATS,
+      MESSAGE_TYPES.CLEAR_CACHE,
+      MESSAGE_TYPES.GET_USAGE_STATS,
+      MESSAGE_TYPES.CLEAR_USAGE_STATS,
+      MESSAGE_TYPES.TEST_TTS,
+    ]) {
+      const res = await mock.listeners.message[0](
+        { type },
+        { tab: { id: 1, url: "https://example.com" } },
+      );
+      expect(res.ok).toBe(false);
+      expect(res.code).toBe("FORBIDDEN");
+    }
+
+    // TOCTOU: slow storage.get resolving with stale config must not overwrite newer storage.onChanged value.
+    let resolveSlowGet!: (val: any) => void;
+    const baseGet = mock.adapter.storage.get.bind(mock.adapter.storage);
+    let interceptOnce = true;
+    const toctouMock = createMockAdapter({
+      provider: "deepseek",
+      model: "deepseek-chat",
+      apiKey: "sk-old",
+      baseUrl: "",
+      targetLang: "Simplified Chinese",
+    });
+    const origGet = toctouMock.adapter.storage.get.bind(
+      toctouMock.adapter.storage,
+    );
+    toctouMock.adapter.storage.get = (defaults: any) => {
+      if (interceptOnce) {
+        interceptOnce = false;
+        return new Promise((resolve) => {
+          resolveSlowGet = resolve;
+        });
+      }
+      return origGet(defaults);
+    };
+    const seenKeys: string[] = [];
+    const bg2 = initBackgroundApp(toctouMock.adapter, {
+      persistentCache: null,
+      translator: {
+        async translateItems({ aiConfig, items }) {
+          seenKeys.push(aiConfig.apiKey);
+          return {
+            ok: true,
+            items: items.map((i: any) => ({ id: i.id, t: "ok" })),
+            thinkingLevel: "off",
+          };
+        },
+      },
+    });
+    const p1 = toctouMock.listeners.message[0]({
+      type: MESSAGE_TYPES.TRANSLATE_BATCH,
+      texts: ["first"],
+    });
+    await toctouMock.adapter.storage.set({ apiKey: "sk-fresh" });
+    resolveSlowGet({
+      ...toctouMock.store,
+      apiKey: "sk-old",
+    });
+    await p1;
+    await toctouMock.listeners.message[0]({
+      type: MESSAGE_TYPES.TRANSLATE_BATCH,
+      texts: ["second"],
+    });
+    expect(seenKeys.at(-1)).toBe("sk-fresh");
+    bg.destroy();
+    bg2.destroy();
+    void baseGet;
+  });
+
+  test("regression: usage-tracker preserves 7-day history on transient storage read failure and records cacheWrite", async () => {
+    const fixedNow = Date.parse("2026-12-27T12:00:00Z");
+    const mock = createMockAdapter({});
+    let failRead = false;
+    const origGet = mock.adapter.storage.get.bind(mock.adapter.storage);
+    mock.adapter.storage.get = (keys: any) => {
+      if (failRead) return Promise.reject(new Error("storage unavailable"));
+      return origGet(keys);
+    };
+    const tracker = createUsageTracker({
+      storage: mock.adapter.storage,
+      now: () => fixedNow,
+    });
+    await tracker.recordTranslationUsage({
+      input: 100,
+      output: 20,
+      cacheRead: 5,
+      cacheWrite: 12,
+      totalTokens: 137,
+    });
+    failRead = true;
+    await tracker.recordTranslationUsage({
+      input: 50,
+      output: 10,
+      cacheRead: 0,
+      cacheWrite: 0,
+      totalTokens: 60,
+    });
+    failRead = false;
+    const stats = await tracker.getStats();
+    expect(stats.totals.cacheWrite).toBe(12);
+    expect(stats.totals.totalTokens).toBe(137);
+    expect(stats.totals.requests).toBe(1);
+    expect(mock.store[TOKEN_USAGE_STORAGE_KEY]).toBeTruthy();
+  });
+
+  test("regression: options-app isolates provider drafts, avoids phantom dirty, normalizes trailing slashes, preserves disabled TTS creds, handles storage.set errors, deduplicates init IPC, and aborts listeners on destroy", async () => {
+    const ipcCounts: Record<string, number> = {};
+    const mock = createMockAdapter(
+      {
+        provider: "deepseek",
+        model: "deepseek-chat",
+        apiKey: "sk-ds",
+        baseUrl: "",
+        targetLang: "Simplified Chinese",
+        ttsEnabled: true,
+        ttsBaseUrl: "https://tts.example/v1",
+        ttsApiKey: "sk-tts",
+        ttsModel: "tts-1",
+        ttsVoice: "alloy",
+      },
+      {
+        sendToBackground: async (msg: any) => {
+          ipcCounts[msg.type] = (ipcCounts[msg.type] ?? 0) + 1;
+          if (msg.type === MESSAGE_TYPES.GET_CACHE_STATS) {
+            return {
+              ok: true,
+              memoryCount: 0,
+              memoryCapacity: 1000,
+              persistentCount: 0,
+              persistentCapacity: 5000,
+              persistentAvailable: true,
+            };
+          }
+          if (msg.type === MESSAGE_TYPES.GET_USAGE_STATS) {
+            return {
+              ok: true,
+              days: [],
+              totals: {
+                input: 0,
+                output: 0,
+                cacheRead: 0,
+                cacheWrite: 0,
+                totalTokens: 0,
+                requests: 0,
+                missingUsageRequests: 0,
+              },
+            };
+          }
+          return { ok: true };
+        },
+      },
+    );
+    const doc = createOptionsDomStub() as any;
+    const cacheStatsMeta = doc.createElement("span");
+    cacheStatsMeta.id = "cache-stats-meta";
+    doc.body.appendChild(cacheStatsMeta);
+    doc.defaultView.navigator = { platform: "MacIntel" };
+    const ctrl = initOptionsApp(mock.adapter, doc);
+    await ctrl.ready;
+    await waitFor(
+      () => (ipcCounts[MESSAGE_TYPES.GET_USAGE_STATS] ?? 0) >= 1,
+      500,
+    );
+
+    // Deduplicated startup stats fetches.
+    expect(ipcCounts[MESSAGE_TYPES.GET_USAGE_STATS]).toBe(1);
+    expect(ipcCounts[MESSAGE_TYPES.GET_CACHE_STATS]).toBe(1);
+
+    // Fresh load has dirty === false.
+    const dirtyBadge = doc.getElementById("config-dirty-badge")!;
+    expect(dirtyBadge.hidden).toBe(true);
+
+    // Provider-switch draft isolation & round-trip restore.
+    const apiKeyIn = doc.getElementById("apikey-input")!;
+    const baseUrlIn = doc.getElementById("baseurl-input")!;
+    baseUrlIn.value = "https://ds-proxy.example/v1/";
+    baseUrlIn.dispatchEvent({ type: "input" });
+    ctrl.setProvider("openai");
+    expect(apiKeyIn.value).toBe("");
+    apiKeyIn.value = "sk-oa-draft";
+    apiKeyIn.dispatchEvent({ type: "input" });
+    baseUrlIn.value = "https://oa-proxy.example/v1";
+    baseUrlIn.dispatchEvent({ type: "input" });
+    ctrl.setProvider("deepseek");
+    expect(apiKeyIn.value).toBe("sk-ds");
+    expect(baseUrlIn.value).toBe("https://ds-proxy.example/v1/");
+    ctrl.setProvider("openai");
+    expect(apiKeyIn.value).toBe("sk-oa-draft");
+    expect(baseUrlIn.value).toBe("https://oa-proxy.example/v1");
+    ctrl.setProvider("deepseek");
+
+    // Trailing slash normalization clears dirty badge once saved.
+    const saveSlash = await ctrl.saveConfig();
+    expect(saveSlash.ok).toBe(true);
+    expect(mock.store.baseUrl).toBe("https://ds-proxy.example/v1");
+    expect(baseUrlIn.value).toBe("https://ds-proxy.example/v1");
+    expect(dirtyBadge.hidden).toBe(true);
+
+    // Disabling TTS saves only { ttsEnabled: false }, preserving credentials.
+    const ttsToggle = doc.getElementById("tts-enabled-input")!;
+    ttsToggle.checked = false;
+    ttsToggle.dispatchEvent({ type: "change" });
+    const ttsDisable = await ctrl.saveTtsConfig();
+    expect(ttsDisable.ok).toBe(true);
+    expect(mock.store.ttsEnabled).toBe(false);
+    expect(mock.store.ttsApiKey).toBe("sk-tts");
+    expect(mock.store.ttsBaseUrl).toBe("https://tts.example/v1");
+
+    // storage.set rejection surfaces error without mutating saved store.
+    const origSet = mock.adapter.storage.set.bind(mock.adapter.storage);
+    mock.adapter.storage.set = () => Promise.reject(new Error("disk full"));
+    apiKeyIn.value = "sk-should-not-persist";
+    apiKeyIn.dispatchEvent({ type: "input" });
+    const failedSave = await ctrl.saveConfig();
+    expect(failedSave.ok).toBe(false);
+    expect(mock.store.apiKey).toBe("sk-ds");
+    expect(
+      doc.getElementById("config-error")!.textContent.length,
+    ).toBeGreaterThan(0);
+    mock.adapter.storage.set = origSet;
+
+    // Shortcut recorder: Mac Cmd+Space & Cmd+Alt+KeyI reserved, repeat/isComposing ignored,
+    // Esc clears error, tab switch cancels recording.
+    ctrl.switchSection("shortcuts");
+    const pageIn = doc.getElementById("shortcut-page-input")!;
+    const errEl = doc.getElementById("shortcuts-error")!;
+    pageIn.dispatchEvent({ type: "focus" });
+    pageIn.dispatchEvent({
+      type: "keydown",
+      code: "Space",
+      key: " ",
+      metaKey: true,
+    });
+    expect(errEl.textContent).toContain("保留");
+    pageIn.dispatchEvent({
+      type: "keydown",
+      code: "KeyI",
+      key: "ˆ",
+      metaKey: true,
+      altKey: true,
+    });
+    expect(errEl.textContent).toContain("保留");
+    pageIn.dispatchEvent({
+      type: "keydown",
+      code: "KeyM",
+      key: "m",
+      ctrlKey: true,
+      shiftKey: true,
+      repeat: true,
+    });
+    expect(pageIn.classList.contains("is-recording")).toBe(true);
+    pageIn.dispatchEvent({
+      type: "keydown",
+      code: "KeyM",
+      key: "m",
+      ctrlKey: true,
+      shiftKey: true,
+      isComposing: true,
+    });
+    expect(pageIn.classList.contains("is-recording")).toBe(true);
+    pageIn.dispatchEvent({ type: "keydown", code: "Escape", key: "Escape" });
+    expect(pageIn.classList.contains("is-recording")).toBe(false);
+    expect(errEl.textContent).toBe("");
+    pageIn.dispatchEvent({ type: "focus" });
+    expect(pageIn.classList.contains("is-recording")).toBe(true);
+    ctrl.switchSection("ai");
+    expect(pageIn.classList.contains("is-recording")).toBe(false);
+
+    // destroy() aborts listeners cleanly.
+    ctrl.destroy();
+    const callsBefore = ipcCounts[MESSAGE_TYPES.TEST_CONNECTION] ?? 0;
+    doc.getElementById("test-connection-btn")!.click();
+    await Bun.sleep(10);
+    expect(ipcCounts[MESSAGE_TYPES.TEST_CONNECTION] ?? 0).toBe(callsBefore);
+
+    // Fresh install (empty storage) starts with dirty === false.
+    const freshMock = createMockAdapter({});
+    const freshDoc = createOptionsDomStub() as any;
+    freshDoc.defaultView.navigator = { platform: "Win32" };
+    const freshCtrl = initOptionsApp(freshMock.adapter, freshDoc);
+    await freshCtrl.ready;
+    expect(freshDoc.getElementById("config-dirty-badge")!.hidden).toBe(true);
+
+    // Non-Mac Meta+KeyL is rejected as OS-reserved.
+    freshCtrl.switchSection("shortcuts");
+    const winPageIn = freshDoc.getElementById("shortcut-page-input")!;
+    winPageIn.dispatchEvent({ type: "focus" });
+    winPageIn.dispatchEvent({
+      type: "keydown",
+      code: "KeyL",
+      key: "l",
+      metaKey: true,
+    });
+    expect(freshDoc.getElementById("shortcuts-error")!.textContent).toContain(
+      "保留",
+    );
+    freshCtrl.destroy();
   });
 });

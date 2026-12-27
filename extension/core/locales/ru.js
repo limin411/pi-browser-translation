@@ -10,6 +10,9 @@ export const RU_OPTIONS_MESSAGES = Object.freeze({
   navAriaLabel: "Разделы настроек",
   navAi: "Модель",
   navPreferences: "Настройки",
+  navTts: "Озвучка",
+  navShortcuts: "Клавиши",
+  navUsage: "Расход",
   navGuide: "Справка и приватность",
 
   aiCardTitle: "Подключение модели ИИ",
@@ -233,28 +236,100 @@ export const RU_OPTIONS_MESSAGES = Object.freeze({
 
   prefsCardTitle: "Настройки перевода",
   prefsCardDesc:
-    "Глобальный режим отображения и целевой язык. После сохранения синхронизируется с открытыми вкладками.",
-  displayModeLabel: "Режим отображения",
-  displayModeAside: "Чистый CSS · Переключение за 0ms без потерь",
-  displayModeAriaLabel: "Режим отображения",
-  modeBilingualDemoOrig: "Good design is as little design as possible.",
-  modeBilingualDemoTrans: "Хороший дизайн — это как можно меньше дизайна.",
-  modeBilingualTitle: "Двуязычный (по умолчанию)",
-  modeBilingualDesc:
-    "Показывает перевод под оригиналом: удобно сверять текст и нажимать на исходные ссылки.",
-  modeReplaceDemoMain: "Хороший дизайн — это как можно меньше дизайна.",
-  modeReplaceDemoSub:
-    "Замена на чистом CSS без потерь; оригинал возвращается в один клик.",
-  modeReplaceTitle: "Только перевод",
-  modeReplaceDesc:
-    "Скрывает оригинал без удаления и сохраняет типографику. Ссылки внутри абзаца скрываются на время режима.",
+    "Выберите целевой язык по умолчанию, режим выделения и управляйте локальным кэшем. Сохранение обновляет язык интерфейса и контекстного меню.",
   targetLangLabel: "Целевой язык",
   targetLangAside: "Автопропуск абзацев на том же языке",
+  targetLangPickerAriaLabel: "Выберите целевой язык",
+  targetLangPickerPlaceholder: "Выберите целевой язык…",
   targetLangHelp:
     "Поддерживаются 简体中文, 繁體中文, English, 日本語, 한국어, Français, Русский и हिन्दी. Сохранение обновляет язык интерфейса, контекстного меню и ошибок и применяется к новым абзацам.",
+  selectionModeLabel: "Режим выделения",
+  selectionModeAside: "Только для окна перевода выделения",
+  selectionModeAriaLabel: "Режим перевода выделенного текста",
+  selectionModeFastTitle: "Быстрый перевод",
+  selectionModeFastDesc:
+    "Показывает только перевод для максимальной скорости и минимального расхода токенов.",
+  selectionModeStudyTitle: "Режим изучения",
+  selectionModeStudyDesc:
+    "По делу добавляет транскрипцию, состав, примеры или разбор структуры и ключевых выражений для фраз; простые слова и предложения остаются краткими.",
+  ttsCardTitle: "Озвучивание (TTS)",
+  ttsCardDesc:
+    "Отдельный пункт контекстного меню «Озвучить выделенный текст», совместимый с любым сервером OpenAI /v1/audio/speech.",
+  ttsEnableLabel: "Включить озвучку в контекстном меню",
+  ttsEnableDesc:
+    "Добавляет «Озвучить выделенный текст» в контекстное меню выделения с использованием облачного или локального сервера OpenAI /v1/audio/speech (без системных голосов ОС).",
+  ttsFillFromAiBtn: "Подставить адрес и ключ модели",
+  ttsBaseUrlLabel: "Base URL TTS",
+  ttsBaseUrlPlaceholder:
+    "https://api.openai.com/v1 или http://127.0.0.1:8880/v1",
+  ttsApiKeyLabel: "API Key TTS (необязательно для localhost)",
+  ttsApiKeyPlaceholder: "sk-...",
+  ttsModelLabel: "Модель речи",
+  ttsModelPlaceholder: "gpt-4o-mini-tts",
+  ttsVoiceLabel: "Голос",
+  ttsVoicePlaceholder: "alloy",
+  ttsHelp:
+    "Аудио декодируется через Web Audio в памяти и кэшируется локально (150 клипов) без голосовых пакетов ОС.",
+  ttsTestBtn: "Проверить голос",
+  ttsTestLoading: "Синтез образца…",
+  ttsTestSuccess: (latencyMs) => `Голос готов · ${latencyMs}ms`,
+  ttsTestFailed: (code, msg) => `Ошибка проверки (${code}): ${msg}`,
+  ttsTestBlocked: (err) => `Невозможно проверить: ${err}`,
+  ttsPlaybackFailed: (err) => `Ошибка воспроизведения: ${err}`,
+  ttsApiKeyShowLabel: "Показать API Key TTS",
+  ttsApiKeyHideLabel: "Скрыть API Key TTS",
+  saveTtsBtn: "Сохранить озвучку",
+  ttsSaveFailed: (err) => `Ошибка сохранения: ${err}`,
+  ttsSaved: "Настройки озвучивания сохранены",
+  shortcutsCardTitle: "Горячие клавиши",
+  shortcutsCardDesc:
+    "Переключайте перевод всей страницы или запускайте перевод и озвучивание выделенного текста с клавиатуры.",
+  shortcutTogglePageLabel: "Вся страница: Перевести / Оригинал",
+  shortcutTogglePageDesc:
+    "Без выделения текста нажмите вне полей ввода, чтобы перевести всю страницу или вернуть оригинал за 0ms.",
+  shortcutTranslateLabel: "Перевести выделенный текст",
+  shortcutTranslateDesc:
+    "Нажмите после выделения текста, чтобы открыть окно перевода или изучения.",
+  shortcutSpeakLabel: "Озвучить выделенный текст",
+  shortcutSpeakDesc:
+    "Нажмите после выделения текста для озвучивания (сначала включите TTS в разделе «Озвучка»).",
+  shortcutRecording: "Нажмите сочетание…",
+  shortcutUnset: "Не задано",
+  shortcutClearBtn: "Очистить",
+  shortcutsHelp:
+    "Нажмите на поле и введите сочетание с Ctrl / Alt / Option / Cmd (или F1–F12). Esc — отмена, Backspace — очистка. Не срабатывает при вводе в полях и редакторах.",
+  shortcutsInvalidKey:
+    "Используйте сочетание с Ctrl / Alt / Cmd или клавишу F1–F12.",
+  shortcutsConflict:
+    "Разные действия не могут использовать одинаковое сочетание клавиш.",
+  shortcutsReserved:
+    "Это сочетание зарезервировано браузером или ОС. Выберите другое (например, Alt / Option + буква).",
+  resetShortcutsBtn: "По умолчанию",
+  saveShortcutsBtn: "Сохранить клавиши",
+  shortcutsSaved: "Горячие клавиши сохранены",
+  shortcutsSaveFailed: (err) => `Ошибка сохранения: ${err}`,
   savePrefsBtn: "Сохранить настройки",
   prefsSaveFailed: (err) => `Ошибка сохранения: ${err}`,
   prefsSaved: "Настройки сохранены",
+
+  usageCardTitle: "Расход за 7 дней",
+  usageCardDesc:
+    "Хранится только локально в браузере; скользящая статистика реальных запросов перевода за 7 дней.",
+  usageTotalLabel: "Всего токенов",
+  usageInputLabel: "Вход",
+  usageOutputLabel: "Выход",
+  usageRequestsLabel: "Запросы",
+  usageCacheReadNote: (count) => `Включая чтение из кэша промптов: ${count}`,
+  usageMissingNote: (count) =>
+    `${count} запрос(ов) без данных о токенах (некоторые прокси или свои серверы их не возвращают).`,
+  usageDailyTitle: "По дням",
+  usageEmptyText: "За последние 7 дней расход не зафиксирован.",
+  usageFootnote:
+    "Учитываются только реальные запросы перевода (включая выделение; проверки подключения исключены; кэш = 0 токенов). Некоторые прокси могут не возвращать статистику токенов.",
+  clearUsageBtn: "Сбросить",
+  usageClearing: "Очистка…",
+  usageCleared: "Статистика очищена",
+  usageClearFailed: (err) => `Ошибка очистки: ${err}`,
 
   cacheSectionLabel: "Локальный кэш переводов",
   cacheSectionHelp:
@@ -270,14 +345,14 @@ export const RU_OPTIONS_MESSAGES = Object.freeze({
 
   guideCardTitle: "Контекстное меню",
   guideCardDesc:
-    "Без глобальных горячих клавиш: в контекстном меню только кнопка «Перевести / Оригинал».",
+    "Используйте правый клик или клавишу для «Перевести / Оригинал», а для выделения — контекстное меню или горячие клавиши.",
   guideStep1Prefix: "Нажмите правой кнопкой мыши на любой странице и выберите ",
   guideMenuItem: "Перевести / Оригинал",
   guideStep1Suffix: ".",
   guideStep2:
     "Повторное нажатие скрывает перевод и за 0ms возвращает оригинал, сохраняя кэш.",
   guideStep3:
-    "Режим отображения, целевой язык и параметры модели управляются здесь (нажмите на значок расширения).",
+    "Целевой язык и параметры модели управляются здесь (нажмите на значок расширения).",
   guideMockItem: "Перевести / Оригинал",
 
   capsCardTitle: "Механизмы и приватность",
@@ -297,4 +372,11 @@ export const RU_OPTIONS_MESSAGES = Object.freeze({
   metaVersionLabel: "Версия",
   metaCatalogLabel: (date) => `Каталог ${date}`,
   metaRuntime: "Chrome MV3 · Без локального демона",
+  apiKeyLabel: "API Key",
+  shortcutClearPageAria: "Очистить сочетание для всей страницы",
+  shortcutClearTranslateAria: "Очистить сочетание для перевода выделения",
+  shortcutClearSpeakAria: "Очистить сочетание для озвучивания выделения",
+  storageSaveError: (detail) => `Ошибка сохранения: ${detail}`,
+  usageLoadError: "Не удалось загрузить статистику использования.",
+  cacheLoadError: "Не удалось загрузить состояние кэша.",
 });

@@ -7,33 +7,105 @@ import { createPersistentCache } from "./persistent-cache.js";
 import { createPiAiTranslator } from "./pi-ai-client.js";
 import {
   DEFAULT_CONFIG,
+  DEFAULT_TTS_CACHE_CAPACITY,
   MESSAGE_TYPES,
   normalizeConfig,
   PORT_NAMES,
+  redactErrorText,
   STREAM_EVENT_TYPES,
   validateTranslateConfig,
 } from "./protocol.js";
 import { createTranslatorService } from "./translator-service.js";
+import { createTtsService } from "./tts-client.js";
+import { createUsageTracker } from "./usage-tracker.js";
+
+const TTS_MAX_CACHE_BYTES = 64 * 1024 * 1024;
 
 export const CONTEXT_MENU_IDS = Object.freeze({
   TOGGLE: "pi-trans-toggle",
+  TRANSLATE_SELECTION: "pi-trans-selection",
+  SPEAK_SELECTION: "pi-trans-speak-selection",
 });
 
-const MENU_CONTEXTS = ["page", "selection", "link"];
+const OPTIONS_ONLY_MESSAGE_TYPES = new Set([
+  MESSAGE_TYPES.TEST_CONNECTION,
+  MESSAGE_TYPES.LIST_MODELS,
+  MESSAGE_TYPES.TEST_TTS,
+  MESSAGE_TYPES.GET_CACHE_STATS,
+  MESSAGE_TYPES.CLEAR_CACHE,
+  MESSAGE_TYPES.GET_USAGE_STATS,
+  MESSAGE_TYPES.CLEAR_USAGE_STATS,
+]);
 
-export function buildMenuItems(locale = DEFAULT_UI_LOCALE) {
+function extractSenderOrigin(sender) {
+  const rawUrl =
+    (typeof sender?.url === "string" && sender.url) ||
+    (typeof sender?.tab?.url === "string" && sender.tab.url) ||
+    "";
+  if (!rawUrl) return "";
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return parsed.origin;
+    }
+  } catch {
+    // Ignore malformed sender URLs.
+  }
+  return "";
+}
+
+function collectSecrets(rawConfig, message) {
+  const secrets = [];
+  if (typeof rawConfig?.apiKey === "string" && rawConfig.apiKey) {
+    secrets.push(rawConfig.apiKey);
+  }
+  if (typeof rawConfig?.ttsApiKey === "string" && rawConfig.ttsApiKey) {
+    secrets.push(rawConfig.ttsApiKey);
+  }
+  if (
+    typeof message?.aiConfig?.apiKey === "string" &&
+    message.aiConfig.apiKey
+  ) {
+    secrets.push(message.aiConfig.apiKey);
+  }
+  if (
+    typeof message?.ttsConfig?.ttsApiKey === "string" &&
+    message.ttsConfig.ttsApiKey
+  ) {
+    secrets.push(message.ttsConfig.ttsApiKey);
+  }
+  return secrets;
+}
+
+export function buildMenuItems(locale = DEFAULT_UI_LOCALE, options = {}) {
   const uiCopy = getChromeUiMessages(locale);
-  return [
+  const items = [
     {
       id: CONTEXT_MENU_IDS.TOGGLE,
       title: uiCopy.contextMenuToggle,
-      contexts: [...MENU_CONTEXTS],
+      contexts: ["page", "link"],
+    },
+    {
+      id: CONTEXT_MENU_IDS.TRANSLATE_SELECTION,
+      title: uiCopy.contextMenuTranslateSelection,
+      contexts: ["selection"],
     },
   ];
+  if (options?.ttsEnabled) {
+    items.push({
+      id: CONTEXT_MENU_IDS.SPEAK_SELECTION,
+      title: uiCopy.contextMenuSpeakSelection,
+      contexts: ["selection"],
+    });
+  }
+  return items;
 }
 
 export function initBackgroundApp(adapter, deps = {}) {
   assertBrowserAdapter(adapter);
+
+  const usageTracker =
+    deps.usageTracker ?? createUsageTracker({ storage: adapter.storage });
 
   let serviceInstance = deps.translatorService ?? null;
   function getTranslatorService() {
@@ -46,31 +118,103 @@ export function initBackgroundApp(adapter, deps = {}) {
       serviceInstance = createTranslatorService({
         translator,
         persistentCache,
+        onUsage: (usage) => {
+          void Promise.resolve(
+            usageTracker.recordTranslationUsage(usage),
+          ).catch(() => {});
+        },
       });
     }
     return serviceInstance;
   }
 
-  async function readConfiguredLocale() {
-    try {
-      const raw = await adapter.storage.get(DEFAULT_CONFIG);
-      return resolveUiLocale(normalizeConfig(raw).targetLang);
-    } catch {
-      return DEFAULT_UI_LOCALE;
+  let ttsServiceInstance = deps.ttsService ?? null;
+  function getTtsService() {
+    if (!ttsServiceInstance) {
+      const persistentCache =
+        "ttsPersistentCache" in deps
+          ? deps.ttsPersistentCache
+          : createPersistentCache({
+              dbName: "pi-browser-translation-tts-cache",
+              storeName: "audio",
+              capacity: DEFAULT_TTS_CACHE_CAPACITY,
+              maxBytes: TTS_MAX_CACHE_BYTES,
+              pruneInterval: 1,
+            });
+      ttsServiceInstance = createTtsService({
+        persistentCache,
+        ...(typeof deps.ttsFetch === "function"
+          ? { fetch: deps.ttsFetch }
+          : {}),
+      });
     }
+    return ttsServiceInstance;
   }
 
-  async function syncChromeUiLocale(locale) {
-    const uiCopy = getChromeUiMessages(locale);
-    if (typeof adapter.contextMenus.update === "function") {
-      try {
-        await adapter.contextMenus.update(CONTEXT_MENU_IDS.TOGGLE, {
-          title: uiCopy.contextMenuToggle,
-        });
-      } catch {
-        // Ignore context menu update failures before initial setup.
-      }
+  const hasStorageOnChanged = typeof adapter.storage.onChanged === "function";
+  let cachedRawConfig = null;
+  let configGeneration = 0;
+
+  async function getRawConfig() {
+    if (hasStorageOnChanged && cachedRawConfig !== null) {
+      return cachedRawConfig;
     }
+    const readGen = configGeneration;
+    const raw = await adapter.storage.get(DEFAULT_CONFIG);
+    if (hasStorageOnChanged && readGen === configGeneration) {
+      cachedRawConfig =
+        raw && typeof raw === "object" ? { ...raw } : { ...DEFAULT_CONFIG };
+      return cachedRawConfig;
+    }
+    return raw && typeof raw === "object" ? raw : { ...DEFAULT_CONFIG };
+  }
+
+  async function resolveValidatedTranslateContext() {
+    const raw = await getRawConfig();
+    const locale = resolveUiLocale(normalizeConfig(raw).targetLang);
+    const validation = validateTranslateConfig(raw, { locale });
+    return { raw, locale, validation };
+  }
+
+  async function resolveOptionsRequestLocale(message) {
+    if (
+      message &&
+      "locale" in message &&
+      message.locale !== undefined &&
+      typeof message.targetLang === "string" &&
+      message.targetLang.trim()
+    ) {
+      return {
+        targetLang: message.targetLang,
+        locale: normalizeUiLocale(message.locale),
+      };
+    }
+    const raw = await getRawConfig();
+    const config = normalizeConfig(raw);
+    const targetLang =
+      typeof message?.targetLang === "string" && message.targetLang.trim()
+        ? message.targetLang
+        : config.targetLang;
+    const locale =
+      message && "locale" in message && message.locale !== undefined
+        ? normalizeUiLocale(message.locale)
+        : resolveUiLocale(targetLang);
+    return { targetLang, locale };
+  }
+
+  async function setupMenus() {
+    let locale = DEFAULT_UI_LOCALE;
+    let ttsEnabled = false;
+    try {
+      const config = normalizeConfig(await getRawConfig());
+      locale = resolveUiLocale(config.targetLang);
+      ttsEnabled = Boolean(config.ttsEnabled);
+    } catch {
+      locale = DEFAULT_UI_LOCALE;
+      ttsEnabled = false;
+    }
+    const uiCopy = getChromeUiMessages(locale);
+    await adapter.contextMenus.setup(buildMenuItems(locale, { ttsEnabled }));
     if (typeof adapter.ui.setActionTitle === "function") {
       try {
         await adapter.ui.setActionTitle(uiCopy.actionTitle);
@@ -80,10 +224,39 @@ export function initBackgroundApp(adapter, deps = {}) {
     }
   }
 
-  async function setupMenus() {
-    const locale = await readConfiguredLocale();
+  async function syncBrowserUiLocale(locale) {
     const uiCopy = getChromeUiMessages(locale);
-    await adapter.contextMenus.setup(buildMenuItems(locale));
+    let ttsEnabled = false;
+    try {
+      ttsEnabled = Boolean(normalizeConfig(await getRawConfig()).ttsEnabled);
+    } catch {
+      ttsEnabled = false;
+    }
+    let needsRebuild = false;
+    if (typeof adapter.contextMenus.update === "function") {
+      try {
+        await adapter.contextMenus.update(CONTEXT_MENU_IDS.TOGGLE, {
+          title: uiCopy.contextMenuToggle,
+        });
+        await adapter.contextMenus.update(
+          CONTEXT_MENU_IDS.TRANSLATE_SELECTION,
+          {
+            title: uiCopy.contextMenuTranslateSelection,
+          },
+        );
+        if (ttsEnabled) {
+          await adapter.contextMenus.update(CONTEXT_MENU_IDS.SPEAK_SELECTION, {
+            title: uiCopy.contextMenuSpeakSelection,
+          });
+        }
+      } catch {
+        needsRebuild = true;
+      }
+    }
+    if (needsRebuild) {
+      await setupMenus();
+      return;
+    }
     if (typeof adapter.ui.setActionTitle === "function") {
       try {
         await adapter.ui.setActionTitle(uiCopy.actionTitle);
@@ -97,16 +270,23 @@ export function initBackgroundApp(adapter, deps = {}) {
     setupMenus(),
   );
 
-  const offStorage =
-    typeof adapter.storage.onChanged === "function"
-      ? adapter.storage.onChanged((changes) => {
-          if (!changes || typeof changes !== "object") return;
-          if (Object.hasOwn(changes, "targetLang")) {
-            const nextLocale = resolveUiLocale(changes.targetLang?.newValue);
-            void syncChromeUiLocale(nextLocale);
-          }
-        })
-      : null;
+  const offStorage = hasStorageOnChanged
+    ? adapter.storage.onChanged((changes) => {
+        if (!changes || typeof changes !== "object") return;
+        if (
+          Object.keys(changes).some((key) => Object.hasOwn(DEFAULT_CONFIG, key))
+        ) {
+          configGeneration += 1;
+          cachedRawConfig = null;
+        }
+        if (Object.hasOwn(changes, "ttsEnabled")) {
+          void setupMenus();
+        } else if (Object.hasOwn(changes, "targetLang")) {
+          const nextLocale = resolveUiLocale(changes.targetLang?.newValue);
+          void syncBrowserUiLocale(nextLocale);
+        }
+      })
+    : null;
 
   const offAction = adapter.triggers.onActionClicked(() =>
     adapter.ui.openOptionsPage(),
@@ -124,24 +304,52 @@ export function initBackgroundApp(adapter, deps = {}) {
       await adapter.tabs.sendToTab(tabId, {
         type: MESSAGE_TYPES.TOGGLE_TRANSLATE,
       });
+    } else if (
+      menuId === CONTEXT_MENU_IDS.TRANSLATE_SELECTION &&
+      tabId !== null
+    ) {
+      await adapter.tabs.sendToTab(tabId, {
+        type: MESSAGE_TYPES.TRANSLATE_SELECTION,
+        selectionText:
+          typeof info?.selectionText === "string" ? info.selectionText : "",
+      });
+    } else if (menuId === CONTEXT_MENU_IDS.SPEAK_SELECTION && tabId !== null) {
+      await adapter.tabs.sendToTab(tabId, {
+        type: MESSAGE_TYPES.SPEAK_SELECTION,
+        selectionText:
+          typeof info?.selectionText === "string" ? info.selectionText : "",
+      });
     }
   });
 
-  const offMessage = adapter.messaging.onMessage(async (message) => {
+  const offMessage = adapter.messaging.onMessage(async (message, sender) => {
     let errorLocale =
       message && "locale" in message && message.locale !== undefined
         ? normalizeUiLocale(message.locale)
         : DEFAULT_UI_LOCALE;
+    const isContentTabSender = Boolean(sender?.tab);
+    const senderOrigin = extractSenderOrigin(sender);
+    let knownSecrets = collectSecrets(cachedRawConfig, message);
+
     try {
       const type = message?.type;
 
+      if (OPTIONS_ONLY_MESSAGE_TYPES.has(type) && isContentTabSender) {
+        return {
+          ok: false,
+          code: "FORBIDDEN",
+          error: formatErrorMessage(errorLocale, "forbiddenRequest"),
+        };
+      }
+
       if (type === MESSAGE_TYPES.TRANSLATE_BATCH) {
-        const raw = await adapter.storage.get(DEFAULT_CONFIG);
-        const resolvedLocale = resolveUiLocale(normalizeConfig(raw).targetLang);
-        errorLocale = resolvedLocale;
-        const validation = validateTranslateConfig(raw, {
+        const {
+          raw,
           locale: resolvedLocale,
-        });
+          validation,
+        } = await resolveValidatedTranslateContext();
+        knownSecrets = collectSecrets(raw, message);
+        errorLocale = resolvedLocale;
         if (!validation.ok) {
           return {
             ok: false,
@@ -153,17 +361,44 @@ export function initBackgroundApp(adapter, deps = {}) {
           aiConfig: validation.aiConfig,
           targetLang: validation.config.targetLang,
           texts: message?.texts,
+          origin: senderOrigin,
+          locale: resolvedLocale,
+        });
+      }
+
+      if (type === MESSAGE_TYPES.TRANSLATE_SELECTION_STUDY) {
+        const {
+          raw,
+          locale: resolvedLocale,
+          validation,
+        } = await resolveValidatedTranslateContext();
+        knownSecrets = collectSecrets(raw, message);
+        errorLocale = resolvedLocale;
+        if (!validation.ok) {
+          return {
+            ok: false,
+            code: validation.code,
+            error: validation.error,
+          };
+        }
+        return await getTranslatorService().translateStudy({
+          aiConfig: validation.aiConfig,
+          targetLang: validation.config.targetLang,
+          text: message?.text,
+          context: message?.context,
+          origin: senderOrigin,
           locale: resolvedLocale,
         });
       }
 
       if (type === MESSAGE_TYPES.CACHE_LOOKUP) {
-        const raw = await adapter.storage.get(DEFAULT_CONFIG);
-        const resolvedLocale = resolveUiLocale(normalizeConfig(raw).targetLang);
-        errorLocale = resolvedLocale;
-        const validation = validateTranslateConfig(raw, {
+        const {
+          raw,
           locale: resolvedLocale,
-        });
+          validation,
+        } = await resolveValidatedTranslateContext();
+        knownSecrets = collectSecrets(raw, message);
+        errorLocale = resolvedLocale;
         if (!validation.ok) {
           return {
             ok: false,
@@ -175,29 +410,87 @@ export function initBackgroundApp(adapter, deps = {}) {
           aiConfig: validation.aiConfig,
           targetLang: validation.config.targetLang,
           texts: message?.texts,
+          origin: senderOrigin,
           locale: resolvedLocale,
         });
       }
 
       if (type === MESSAGE_TYPES.GET_CACHE_STATS) {
-        return await getTranslatorService().getCacheStats();
+        const stats = await getTranslatorService().getCacheStats();
+        let ttsMemoryCount = 0;
+        let ttsPersistentCount = 0;
+        let ttsPersistentCapacity = 0;
+        if (ttsServiceInstance) {
+          ttsMemoryCount = ttsServiceInstance.cache?.size ?? 0;
+          ttsPersistentCapacity =
+            ttsServiceInstance.persistentCache?.capacity ?? 0;
+          if (ttsServiceInstance.persistentCache?.available) {
+            try {
+              ttsPersistentCount =
+                await ttsServiceInstance.persistentCache.count();
+            } catch {
+              ttsPersistentCount = 0;
+            }
+          }
+        }
+        return {
+          ...stats,
+          ttsMemoryCount,
+          ttsPersistentCount,
+          ttsPersistentCapacity,
+        };
       }
 
       if (type === MESSAGE_TYPES.CLEAR_CACHE) {
-        return await getTranslatorService().clearCache();
+        const res = await getTranslatorService().clearCache();
+        await getTtsService().clearCache();
+        return {
+          ...res,
+          ttsMemoryCount: 0,
+          ttsPersistentCount: 0,
+        };
+      }
+
+      if (type === MESSAGE_TYPES.SPEAK_TEXT) {
+        const raw = await getRawConfig();
+        knownSecrets = collectSecrets(raw, message);
+        const config = normalizeConfig(raw);
+        errorLocale = resolveUiLocale(config.targetLang);
+        return await getTtsService().synthesize({
+          ttsConfig: config,
+          text: message?.text,
+          locale: errorLocale,
+          requireEnabled: true,
+        });
+      }
+
+      if (type === MESSAGE_TYPES.TEST_TTS) {
+        const { locale } = await resolveOptionsRequestLocale(message);
+        errorLocale = locale;
+        return await getTtsService().synthesize({
+          ttsConfig: message?.ttsConfig,
+          text:
+            typeof message?.text === "string" && message.text.trim()
+              ? message.text
+              : formatErrorMessage(errorLocale, "ttsTestPhrase"),
+          locale: errorLocale,
+          bypassCache: true,
+          requireEnabled: false,
+        });
+      }
+
+      if (type === MESSAGE_TYPES.GET_USAGE_STATS) {
+        return await usageTracker.getStats();
+      }
+
+      if (type === MESSAGE_TYPES.CLEAR_USAGE_STATS) {
+        return await usageTracker.clear();
       }
 
       if (type === MESSAGE_TYPES.TEST_CONNECTION) {
-        const raw = await adapter.storage.get(DEFAULT_CONFIG);
-        const config = normalizeConfig(raw);
-        const targetLang =
-          typeof message?.targetLang === "string" && message.targetLang.trim()
-            ? message.targetLang
-            : config.targetLang;
-        errorLocale =
-          message && "locale" in message && message.locale !== undefined
-            ? normalizeUiLocale(message.locale)
-            : resolveUiLocale(targetLang);
+        const { targetLang, locale } =
+          await resolveOptionsRequestLocale(message);
+        errorLocale = locale;
         return await getTranslatorService().testConnection({
           aiConfig: message?.aiConfig,
           targetLang,
@@ -206,16 +499,8 @@ export function initBackgroundApp(adapter, deps = {}) {
       }
 
       if (type === MESSAGE_TYPES.LIST_MODELS) {
-        const raw = await adapter.storage.get(DEFAULT_CONFIG);
-        const config = normalizeConfig(raw);
-        const targetLang =
-          typeof message?.targetLang === "string" && message.targetLang.trim()
-            ? message.targetLang
-            : config.targetLang;
-        errorLocale =
-          message && "locale" in message && message.locale !== undefined
-            ? normalizeUiLocale(message.locale)
-            : resolveUiLocale(targetLang);
+        const { locale } = await resolveOptionsRequestLocale(message);
+        errorLocale = locale;
         const listModels =
           typeof deps.listModels === "function"
             ? deps.listModels
@@ -242,7 +527,7 @@ export function initBackgroundApp(adapter, deps = {}) {
         code: "INTERNAL_ERROR",
         error:
           err instanceof Error
-            ? err.message
+            ? redactErrorText(err.message, knownSecrets)
             : formatErrorMessage(errorLocale, "backgroundFailure"),
       };
     }
@@ -254,20 +539,12 @@ export function initBackgroundApp(adapter, deps = {}) {
           if (!port || port.name !== PORT_NAMES.TRANSLATE_STREAM) return;
           let disconnected = false;
           const activeControllers = new Map();
-
-          const safePost = (payload) => {
-            if (disconnected) return;
-            try {
-              port.postMessage(payload);
-            } catch {
-              disconnected = true;
-            }
-          };
-
+          const portOrigin = extractSenderOrigin(port.sender);
           let offPortMessage = null;
           let offPortDisconnect = null;
 
-          offPortDisconnect = port.onDisconnect?.(() => {
+          const teardownPort = () => {
+            if (disconnected) return;
             disconnected = true;
             for (const controller of activeControllers.values()) {
               try {
@@ -287,24 +564,44 @@ export function initBackgroundApp(adapter, deps = {}) {
             } catch {
               // Ignore cleanup failures.
             }
-          });
+          };
+
+          const safePost = (payload) => {
+            if (disconnected) return;
+            try {
+              port.postMessage(payload);
+            } catch {
+              teardownPort();
+            }
+          };
+
+          offPortDisconnect = port.onDisconnect?.(teardownPort);
 
           offPortMessage = port.onMessage?.(async (message) => {
             if (disconnected || !message) return;
             const requestId = message.requestId;
             if (requestId === undefined || requestId === null) return;
 
+            // Abort any superseded controller sharing the same requestId.
+            const previous = activeControllers.get(requestId);
+            if (previous) {
+              try {
+                previous.abort();
+              } catch {
+                // Ignore abort error.
+              }
+            }
             const controller = new AbortController();
             activeControllers.set(requestId, controller);
 
             let resolvedLocale = DEFAULT_UI_LOCALE;
+            let knownSecrets = collectSecrets(cachedRawConfig, message);
             try {
-              const raw = await adapter.storage.get(DEFAULT_CONFIG);
-              if (disconnected) return;
-              resolvedLocale = resolveUiLocale(normalizeConfig(raw).targetLang);
-              const validation = validateTranslateConfig(raw, {
-                locale: resolvedLocale,
-              });
+              const ctx = await resolveValidatedTranslateContext();
+              if (disconnected || controller.signal.aborted) return;
+              knownSecrets = collectSecrets(ctx.raw, message);
+              resolvedLocale = ctx.locale;
+              const validation = ctx.validation;
               if (!validation.ok) {
                 safePost({
                   requestId,
@@ -319,6 +616,7 @@ export function initBackgroundApp(adapter, deps = {}) {
                 aiConfig: validation.aiConfig,
                 targetLang: validation.config.targetLang,
                 texts: message.texts,
+                origin: portOrigin,
                 locale: resolvedLocale,
                 signal: controller.signal,
                 onItem: ({ index, text, cacheHit }) => {
@@ -332,7 +630,7 @@ export function initBackgroundApp(adapter, deps = {}) {
                 },
               });
 
-              if (disconnected) return;
+              if (disconnected || controller.signal.aborted) return;
               if (!result?.ok) {
                 safePost({
                   requestId,
@@ -357,11 +655,13 @@ export function initBackgroundApp(adapter, deps = {}) {
                 code: "INTERNAL_ERROR",
                 error:
                   err instanceof Error
-                    ? err.message
+                    ? redactErrorText(err.message, knownSecrets)
                     : formatErrorMessage(resolvedLocale, "backgroundFailure"),
               });
             } finally {
-              activeControllers.delete(requestId);
+              if (activeControllers.get(requestId) === controller) {
+                activeControllers.delete(requestId);
+              }
             }
           });
         })

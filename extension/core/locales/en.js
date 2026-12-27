@@ -9,6 +9,9 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
   navAriaLabel: "Settings sections",
   navAi: "Model",
   navPreferences: "Preferences",
+  navTts: "Read Aloud",
+  navShortcuts: "Shortcuts",
+  navUsage: "Usage",
   navGuide: "Guide & Privacy",
 
   aiCardTitle: "AI Model Connection",
@@ -228,28 +231,99 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
 
   prefsCardTitle: "Translation Preferences",
   prefsCardDesc:
-    "Global display style and target language. Changes sync to open pages after saving.",
-  displayModeLabel: "Display Mode",
-  displayModeAside: "Pure CSS · 0ms lossless toggle",
-  displayModeAriaLabel: "Display mode",
-  modeBilingualDemoOrig: "好的设计是尽可能少的设计。",
-  modeBilingualDemoTrans: "Good design is as little design as possible.",
-  modeBilingualTitle: "Bilingual (Default)",
-  modeBilingualDesc:
-    "Shows the translation below the original text so you can compare and keep clicking original links.",
-  modeReplaceDemoMain: "Good design is as little design as possible.",
-  modeReplaceDemoSub:
-    "Lossless CSS replacement; restore the original text anytime.",
-  modeReplaceTitle: "Translation Only",
-  modeReplaceDesc:
-    "Hides original text without deleting it and preserves typography. Inline links are hidden while enabled.",
+    "Choose the default target language, selection mode, and manage the local cache. Saving syncs the UI and context menu language.",
   targetLangLabel: "Target Language",
   targetLangAside: "Auto-skips same-language paragraphs",
+  targetLangPickerAriaLabel: "Select target language",
+  targetLangPickerPlaceholder: "Select target language…",
   targetLangHelp:
     "Supports Simplified Chinese, Traditional Chinese, English, Japanese, Korean, French, Russian, and Hindi. Saving updates the interface, context menu, and error language, and applies to newly scanned paragraphs.",
+  selectionModeLabel: "Selection Mode",
+  selectionModeAside: "Applies only to selection popup",
+  selectionModeAriaLabel: "Selection translation mode",
+  selectionModeFastTitle: "Fast Translate",
+  selectionModeFastDesc:
+    "Shows only the translation for the fastest response and lowest token usage.",
+  selectionModeStudyTitle: "Study Mode",
+  selectionModeStudyDesc:
+    "Adds phonetic, word-part, usage, example, or sentence structure and key-term notes only when helpful; simple words and sentences stay minimal.",
+  ttsCardTitle: "Read Aloud (TTS)",
+  ttsCardDesc:
+    "Standalone “Read Aloud Selection” context menu action compatible with any OpenAI /v1/audio/speech endpoint.",
+  ttsEnableLabel: "Enable right-click Read Aloud",
+  ttsEnableDesc:
+    "Adds “Read Aloud Selection” to the text-selection context menu using any OpenAI /v1/audio/speech cloud or local server (never OS or browser voices).",
+  ttsFillFromAiBtn: "Fill from current model",
+  ttsBaseUrlLabel: "TTS Base URL",
+  ttsBaseUrlPlaceholder:
+    "https://api.openai.com/v1 or http://127.0.0.1:8880/v1",
+  ttsApiKeyLabel: "TTS API Key (optional for localhost)",
+  ttsApiKeyPlaceholder: "sk-...",
+  ttsModelLabel: "Voice Model",
+  ttsModelPlaceholder: "gpt-4o-mini-tts",
+  ttsVoiceLabel: "Voice",
+  ttsVoicePlaceholder: "alloy",
+  ttsHelp:
+    "Audio is decoded via Web Audio in memory and cached locally (last 150 clips) for instant replay without OS voice packs.",
+  ttsTestBtn: "Test Voice",
+  ttsTestLoading: "Synthesizing sample…",
+  ttsTestSuccess: (latencyMs) => `Voice ready · ${latencyMs}ms`,
+  ttsTestFailed: (code, msg) => `Voice test failed (${code}): ${msg}`,
+  ttsTestBlocked: (err) => `Cannot test voice: ${err}`,
+  ttsPlaybackFailed: (err) => `Playback failed: ${err}`,
+  ttsApiKeyShowLabel: "Show TTS API Key",
+  ttsApiKeyHideLabel: "Hide TTS API Key",
+  saveTtsBtn: "Save Read Aloud Settings",
+  ttsSaveFailed: (err) => `Save failed: ${err}`,
+  ttsSaved: "Read Aloud settings saved",
+  shortcutsCardTitle: "Keyboard Shortcuts",
+  shortcutsCardDesc:
+    "Toggle whole-page translation or trigger selection translation and read aloud directly with custom keys.",
+  shortcutTogglePageLabel: "Page Translate / Original",
+  shortcutTogglePageDesc:
+    "Press anywhere outside inputs (no selection needed) to translate the whole page or restore the original in 0ms.",
+  shortcutTranslateLabel: "Translate Selection",
+  shortcutTranslateDesc:
+    "Press after selecting text to open the translation or study popup.",
+  shortcutSpeakLabel: "Read Aloud Selection",
+  shortcutSpeakDesc:
+    "Press after selecting text to speak it aloud (enable and configure TTS under Read Aloud first).",
+  shortcutRecording: "Press shortcut…",
+  shortcutUnset: "Not set",
+  shortcutClearBtn: "Clear",
+  shortcutsHelp:
+    "Click a box and press a key combination with Ctrl / Alt / Option / Cmd (or F1–F12). Press Esc to cancel or Backspace to clear. Ignored while typing in inputs or editors.",
+  shortcutsInvalidKey:
+    "Use a combination with Ctrl / Alt / Cmd, or an F1–F12 function key.",
+  shortcutsConflict: "Shortcuts for different actions cannot be identical.",
+  shortcutsReserved:
+    "This key combination is reserved by the browser or OS. Choose another combo (e.g. Alt / Option + letter).",
+  resetShortcutsBtn: "Reset Defaults",
+  saveShortcutsBtn: "Save Shortcuts",
+  shortcutsSaved: "Shortcuts saved",
+  shortcutsSaveFailed: (err) => `Save failed: ${err}`,
   savePrefsBtn: "Save Preferences",
   prefsSaveFailed: (err) => `Save failed: ${err}`,
   prefsSaved: "Preferences saved",
+
+  usageCardTitle: "Last 7 Days Usage",
+  usageCardDesc:
+    "Stored locally in your browser; rolling 7-day summary of actual translation requests.",
+  usageTotalLabel: "Total Tokens",
+  usageInputLabel: "Input",
+  usageOutputLabel: "Output",
+  usageRequestsLabel: "Requests",
+  usageCacheReadNote: (count) => `Includes ${count} prompt cache-read tokens.`,
+  usageMissingNote: (count) =>
+    `${count} request(s) did not return token usage (omitted by some custom or proxy endpoints).`,
+  usageDailyTitle: "Daily Trend",
+  usageEmptyText: "No translation usage recorded in the last 7 days.",
+  usageFootnote:
+    "Counts actual translation requests only (including selection translation; excludes connection tests; cache hits count as 0 tokens). Some custom or proxy endpoints may omit token usage.",
+  clearUsageBtn: "Reset Stats",
+  usageClearing: "Clearing…",
+  usageCleared: "Usage stats cleared",
+  usageClearFailed: (err) => `Clear failed: ${err}`,
 
   cacheSectionLabel: "Local Translation Cache",
   cacheSectionHelp:
@@ -265,14 +339,14 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
 
   guideCardTitle: "Context Menu Usage",
   guideCardDesc:
-    "No global shortcuts; the context menu keeps a single “Translate / Original” toggle.",
+    "Use blank/link right-click or a shortcut for “Translate / Original”; for selected text, use the context menu or custom shortcuts.",
   guideStep1Prefix: "Right-click any webpage and select ",
   guideMenuItem: "Translate / Original",
   guideStep1Suffix: ".",
   guideStep2:
     "Click it again to hide translations and restore the original page in 0ms while keeping the cache.",
   guideStep3:
-    "Manage display mode, target language, and model settings here (click the toolbar icon to open).",
+    "Manage target language and model settings here (click the toolbar icon to open).",
   guideMockItem: "Translate / Original",
 
   capsCardTitle: "Architecture & Privacy",
@@ -292,4 +366,11 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
   metaVersionLabel: "Version",
   metaCatalogLabel: (date) => `Catalog ${date}`,
   metaRuntime: "Chrome MV3 · Zero local daemon",
+  apiKeyLabel: "API Key",
+  shortcutClearPageAria: "Clear whole-page translate/original shortcut",
+  shortcutClearTranslateAria: "Clear translate selection shortcut",
+  shortcutClearSpeakAria: "Clear read aloud selection shortcut",
+  storageSaveError: (detail) => `Save failed: ${detail}`,
+  usageLoadError: "Unable to load usage statistics. Please try again.",
+  cacheLoadError: "Unable to load cache status. Please try again.",
 });

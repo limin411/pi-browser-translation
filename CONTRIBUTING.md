@@ -38,11 +38,11 @@ Please read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before making structura
 1. **Zero platform globals in `extension/core/**`**: Never reference `chrome.*` or `browser.*` directly inside `extension/core/`. Route all browser APIs through the `BrowserAdapter` interface.
 2. **XSS-safe plain-text rendering**: Never use `innerHTML`, `outerHTML`, or `insertAdjacentHTML` in `extension/` or `scripts/`. Render translations and error banners exclusively with `textContent`.
 3. **Bundle isolation**:
-   - `content.js` must stay a lightweight IIFE (`< 100 KB`) with zero model SDK, options/error/browser-UI dictionary bloat, background adapter APIs, or `apiKey` handling.
-   - `options.js` must depend only on static catalog metadata and UI code.
-   - `background.js` bundles the browser-compatible `@earendil-works/pi-ai` runtime with zero static `node:` imports.
+   - `content.js` must stay a lightweight IIFE (`< 100 KB`, whitespace/syntax-minified with identifiers preserved) with zero model SDK, options/study/error/browser-UI dictionary bloat, background adapter APIs, `apiKey`, `ttsApiKey`, `ttsBaseUrl`, or `speechSynthesis`.
+   - `options.js` (`< 260 KB`, non-default locales emitted as lazy `locales/*.js` chunks) must depend only on static slimmed catalog metadata and UI code.
+   - `background.js` (`< 3 MB`) bundles the browser-compatible `@earendil-works/pi-ai` runtime with zero static/dynamic `node:` imports.
 4. **No silent model fallback**: Configuration, auth, and missing-model errors must surface clearly and trip the fatal error circuit breaker rather than silently switching models.
-5. **Full-stack 8-language i18n parity**: Any new user-facing string in `extension/core/locales/`, `extension/core/i18n-runtime.js`, `extension/core/i18n-browser-ui.js`, `extension/core/i18n-errors.js`, or `extension/adapters/chrome/_locales/` must be added across all 8 locales (`en`, `zh-CN`, `zh-TW`, `ja`, `ko`, `fr`, `ru`, `hi`) so `tests/i18n.test.ts` stays green.
+5. **Full-stack 8-language i18n parity**: Any new user-facing string in `extension/core/locales/`, `extension/core/i18n-locales.js`, `extension/core/i18n-options.js`, `extension/core/i18n-runtime.js`, `extension/core/i18n-browser-ui.js`, `extension/core/i18n-errors.js`, `extension/core/i18n-validation-errors.js`, `extension/core/i18n-study.js`, or `extension/adapters/chrome/_locales/` must be added across all 8 locales (`en`, `zh-CN`, `zh-TW`, `ja`, `ko`, `fr`, `ru`, `hi`) so `tests/i18n.test.ts` stays green.
 
 ## Updating the Provider Catalog
 
@@ -55,24 +55,25 @@ bun test
 bun run build:chrome
 ```
 
-If upstream adds a non-browser, OAuth-only, or non-chat provider, classify it explicitly in `UNSUPPORTED_BROWSER_PROVIDERS` inside [`extension/core/provider-catalog.js`](extension/core/provider-catalog.js) and explain why.
+If upstream adds a non-browser, OAuth-only, or non-chat provider, classify it explicitly in `UNSUPPORTED_BROWSER_PROVIDERS` inside [`extension/core/provider-catalog-source.js`](extension/core/provider-catalog-source.js) and explain why.
 
 ## Branching & Release Workflow
 
-This repository uses **GitHub Flow (trunk-based development)** with tag-driven releases:
+This repository uses two long-lived branches (`main` and `develop`) with tag-driven releases:
 
-- **`main` is the sole long-lived branch** and must stay green and releasable at all times.
-- **Short-lived topic branches**: Create a focused branch from `main` for every feature, fix, refactor, or maintenance task using Conventional prefixes:
+- **`main`** is the protected release branch and must stay green and releasable at all times.
+- **`develop`** is the long-lived integration/development branch where routine changes are committed sequentially (or via short-lived topic branches merged into `develop`).
+- **Topic branches** (when used): Create a focused branch from `develop` using Conventional prefixes:
   - `feat/<topic>` (e.g. `feat/retranslate-page`, `feat/firefox-adapter`)
   - `fix/<topic>` (e.g. `fix/hn-table-filter`)
   - `refactor/<topic>`, `docs/<topic>`, `chore/<topic>`
-- **Squash and merge**: Pull requests are squash-merged into `main` once CI (`Lint, Test, Catalog Audit & Build`) passes, and source branches are deleted automatically.
+- **Release flow (Merge Commit)**: Open a pull request from `develop` → `main` once CI (`Lint, Test, Catalog Audit & Build`) passes, and merge via **Merge Commit** (not squash) so `develop` and `main` maintain shared ancestry and do not diverge.
 - **Tag-driven releases**: Releases are cut from `main` via annotated SemVer tags (`vX.Y.Z` or prereleases like `vX.Y.Z-rc.1`), which trigger [`.github/workflows/release.yml`](.github/workflows/release.yml) to verify, package, checksum, and publish the GitHub Release.
-- **On-demand hotfix branches**: Only if a shipped version needs a patch while `main` has moved on to unreleased features, branch temporarily from the release tag (`release/vX.Y`), cherry-pick the fix, and tag `vX.Y.(Z+1)`.
+- **On-demand hotfix branches**: Only if a shipped version needs a patch while `develop` has moved on to unreleased features, branch temporarily from the release tag (`release/vX.Y`), cherry-pick the fix into `main` & `develop`, and tag `vX.Y.(Z+1)`.
 
 ## Submitting a Pull Request
 
-1. Fork the repository and create a focused branch from `main` (e.g. `feat/...` or `fix/...`).
+1. Fork the repository and create a focused branch from `develop` (e.g. `feat/...` or `fix/...`).
 2. Keep changes scoped and add or update unit/CDP tests for new behavior or bug fixes.
 3. Run the verification suite locally before opening your PR:
    ```bash

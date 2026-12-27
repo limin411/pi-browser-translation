@@ -11,6 +11,7 @@ import {
   BUILTIN_CATALOG_DATE,
   BUILTIN_PROVIDER_IDS,
   PROVIDER_CATALOG,
+  PROVIDER_DISPLAY_META,
   UNSUPPORTED_BROWSER_PROVIDERS,
 } from "../extension/core/provider-catalog.js";
 
@@ -67,7 +68,7 @@ export function compareSemver(a: string, b: string): number {
     if (numA !== null && numB !== null && numA !== numB) return numA - numB;
     if (numA !== null && numB === null) return -1;
     if (numA === null && numB !== null) return 1;
-    if (segA !== segB) return segA.localeCompare(segB);
+    if (segA !== segB) return segA < segB ? -1 : 1;
   }
   return 0;
 }
@@ -87,6 +88,8 @@ export interface LocalCatalogAudit {
   readonly emptyProviders: readonly string[];
   readonly unclassifiedUpstreamProviders: readonly string[];
   readonly staleIgnoredProviders: readonly string[];
+  readonly staleDisplayMetaKeys: readonly string[];
+  readonly modelParityMismatches: readonly string[];
   readonly providerModelCounts: Readonly<Record<string, number>>;
   readonly localHealthy: boolean;
 }
@@ -166,13 +169,40 @@ export function auditLocalCatalog(): LocalCatalogAudit {
     .filter((id) => !upstreamSet.has(id) || catalogBuiltinSet.has(id))
     .sort();
 
+  const staleDisplayMetaKeys = Object.keys(PROVIDER_DISPLAY_META)
+    .filter((id) => !catalogBuiltinSet.has(id))
+    .sort();
+
+  const modelParityMismatches: string[] = [];
+  for (const entry of PROVIDER_CATALOG) {
+    if (entry.group === "custom") continue;
+    const runtimeProvider = runtimeModels.getProvider(entry.id);
+    if (!runtimeProvider) continue;
+    const runtimeIds = new Set(
+      (runtimeProvider.getModels?.() ?? []).map((m) => m.id),
+    );
+    const catalogIds = new Set(entry.models.map((m) => m.id));
+    for (const id of catalogIds) {
+      if (!runtimeIds.has(id)) {
+        modelParityMismatches.push(`${entry.id}:${id} (missing in runtime)`);
+      }
+    }
+    for (const id of runtimeIds) {
+      if (!catalogIds.has(id)) {
+        modelParityMismatches.push(`${entry.id}:${id} (missing in catalog)`);
+      }
+    }
+  }
+
   const localHealthy =
     missingInClient.length === 0 &&
     missingInCatalog.length === 0 &&
     missingUpstreamProviders.length === 0 &&
     emptyProviders.length === 0 &&
     unclassifiedUpstreamProviders.length === 0 &&
-    staleIgnoredProviders.length === 0;
+    staleIgnoredProviders.length === 0 &&
+    staleDisplayMetaKeys.length === 0 &&
+    modelParityMismatches.length === 0;
 
   return {
     packageName: PI_AI_PACKAGE_NAME,
@@ -189,6 +219,8 @@ export function auditLocalCatalog(): LocalCatalogAudit {
     emptyProviders,
     unclassifiedUpstreamProviders,
     staleIgnoredProviders,
+    staleDisplayMetaKeys,
+    modelParityMismatches,
     providerModelCounts,
     localHealthy,
   };
@@ -375,12 +407,22 @@ function formatTextReport(report: CheckModelsReport): string {
       "  Browser-compatible API-key providers are picked up automatically; if a new provider",
     );
     lines.push(
-      "  is OAuth-only or non-browser, add it to UNSUPPORTED_BROWSER_PROVIDERS in provider-catalog.js.",
+      "  is OAuth-only or non-browser, add it to UNSUPPORTED_BROWSER_PROVIDERS in extension/core/provider-catalog-source.js.",
     );
   }
   if (local.staleIgnoredProviders.length > 0) {
     lines.push(
       `[ERROR] Stale entries in UNSUPPORTED_BROWSER_PROVIDERS: ${local.staleIgnoredProviders.join(", ")}`,
+    );
+  }
+  if (local.staleDisplayMetaKeys.length > 0) {
+    lines.push(
+      `[ERROR] Stale entries in PROVIDER_DISPLAY_META: ${local.staleDisplayMetaKeys.join(", ")}`,
+    );
+  }
+  if (local.modelParityMismatches.length > 0) {
+    lines.push(
+      `[ERROR] Model-level parity mismatches: ${local.modelParityMismatches.slice(0, 10).join(", ")}`,
     );
   }
 

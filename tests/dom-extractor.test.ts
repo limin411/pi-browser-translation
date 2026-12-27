@@ -1,8 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import {
+  collectTranslatableElements,
+  computeTextSignature,
   extractCleanText,
+  extractTaggedBlock,
   MAX_SEGMENT_CHARS,
+  MIN_HEADING_CHARS,
+  MIN_PROSE_CHARS,
   MIN_SEGMENT_CHARS,
+  MIN_SPA_LEAF_CHARS,
   shouldTranslateElement,
   splitLongSegment,
 } from "../extension/core/dom-extractor.js";
@@ -29,7 +35,10 @@ describe("dom-extractor offline tests", () => {
   test("shouldTranslateElement enforces skip ancestors, leaf blocks, hidden states, length, symbols, and Chinese prefilter", () => {
     const doc = createDomStub();
     const longEn = "This is a sufficiently long English paragraph.";
-    expect(MIN_SEGMENT_CHARS).toBe(8);
+    expect(MIN_HEADING_CHARS).toBe(2);
+    expect(MIN_PROSE_CHARS).toBe(4);
+    expect(MIN_SEGMENT_CHARS).toBe(4);
+    expect(MIN_SPA_LEAF_CHARS).toBe(12);
 
     const pre = doc.createElement("pre");
     doc.body.appendChild(pre);
@@ -57,7 +66,23 @@ describe("dom-extractor offline tests", () => {
     hiddenEl.setAttribute("aria-hidden", "true");
     expect(shouldTranslateElement(hiddenEl)).toBe(false);
 
-    expect(shouldTranslateElement(makeTextElement(doc, "Short"))).toBe(false);
+    expect(shouldTranslateElement(makeTextElement(doc, "Short"))).toBe(true);
+    expect(shouldTranslateElement(makeTextElement(doc, "No"))).toBe(false);
+    expect(shouldTranslateElement(makeTextElement(doc, "Setup", "h2"))).toBe(
+      true,
+    );
+    expect(shouldTranslateElement(makeTextElement(doc, "12", "h2"))).toBe(
+      false,
+    );
+    expect(shouldTranslateElement(makeTextElement(doc, "v2.4.1", "h3"))).toBe(
+      false,
+    );
+    expect(shouldTranslateElement(makeTextElement(doc, "FAQ", "summary"))).toBe(
+      true,
+    );
+    expect(shouldTranslateElement(makeTextElement(doc, "Notes", "dt"))).toBe(
+      true,
+    );
     expect(shouldTranslateElement(makeTextElement(doc, "12345678"))).toBe(
       false,
     );
@@ -203,7 +228,22 @@ describe("dom-extractor offline tests", () => {
     headingWithHidden.appendChild(srCounter);
     expect(extractCleanText(headingWithHidden)).toBe("Releases");
 
-    // Table cells: prose cells inside article/main qualify; short headers, filenames, relative times, and grid/file-list tables skip.
+    // Table cells: ordinary tables qualify (even outside main/article); short headers >=2 chars qualify;
+    // numeric/filename/relative-time/grid/file-tree cells stay skipped.
+    const outsideTable = doc.createElement("table");
+    const outsideRow = doc.createElement("tr");
+    const outsideTd = makeTextElement(
+      doc,
+      "Concise table value",
+      "td",
+      outsideRow,
+    );
+    const numericTh = makeTextElement(doc, "2026", "th", outsideRow);
+    outsideTable.appendChild(outsideRow);
+    doc.body.appendChild(outsideTable);
+    expect(shouldTranslateElement(outsideTd)).toBe(true);
+    expect(shouldTranslateElement(numericTh)).toBe(false);
+
     const article = doc.createElement("article");
     const proseTable = doc.createElement("table");
     const proseRow = doc.createElement("tr");
@@ -245,7 +285,7 @@ describe("dom-extractor offline tests", () => {
     article.appendChild(dirTable);
 
     doc.body.appendChild(article);
-    expect(shouldTranslateElement(proseTh)).toBe(false);
+    expect(shouldTranslateElement(proseTh)).toBe(true);
     expect(shouldTranslateElement(proseTd)).toBe(true);
     expect(shouldTranslateElement(fileTd)).toBe(false);
     expect(shouldTranslateElement(gridTd)).toBe(false);
@@ -259,6 +299,62 @@ describe("dom-extractor offline tests", () => {
     );
     titleLine.className = "titleline";
     expect(shouldTranslateElement(titleLine)).toBe(true);
+
+    // SPA leaf div/span candidates and nested wrapper deduplication
+    const spaDoc = createDomStub();
+    const wrapper = spaDoc.createElement("div");
+    const leafDiv = makeTextElement(
+      spaDoc,
+      "Modern single-page apps render text in plain div elements.",
+      "div",
+      wrapper,
+    );
+    const inlineSpan = makeTextElement(
+      spaDoc,
+      "Nested span inside already-selected leaf div.",
+      "span",
+      leafDiv,
+    );
+    const shortDiv = makeTextElement(spaDoc, "Too short", "div", wrapper);
+    const identDiv = makeTextElement(
+      spaDoc,
+      "my_package.sub_module.handler",
+      "div",
+      wrapper,
+    );
+    const header = spaDoc.createElement("header");
+    const navBarDiv = spaDoc.createElement("div");
+    const navLink = makeTextElement(spaDoc, "Documentation", "a", navBarDiv);
+    navLink.setAttribute("href", "/docs");
+    header.appendChild(navBarDiv);
+    const toolbar = spaDoc.createElement("div");
+    toolbar.setAttribute("role", "toolbar");
+    const toolbarDiv = makeTextElement(
+      spaDoc,
+      "Formatting toolbar button label",
+      "div",
+      toolbar,
+    );
+    spaDoc.body.appendChild(wrapper);
+    spaDoc.body.appendChild(header);
+    spaDoc.body.appendChild(toolbar);
+
+    const collected = collectTranslatableElements(spaDoc);
+    expect(collected).toContain(leafDiv);
+    expect(collected).not.toContain(wrapper);
+    expect(collected).not.toContain(inlineSpan);
+    expect(collected).not.toContain(shortDiv);
+    expect(collected).not.toContain(identDiv);
+    expect(collected).not.toContain(navBarDiv);
+    expect(collected).not.toContain(toolbarDiv);
+
+    // computeTextSignature detects changes deterministically.
+    expect(computeTextSignature("Hello world")).toBe(
+      computeTextSignature("  Hello world  "),
+    );
+    expect(computeTextSignature("Hello world")).not.toBe(
+      computeTextSignature("Hello planet"),
+    );
   });
 
   test("splitLongSegment splits >3000-char paragraphs losslessly at sentence boundaries", () => {
@@ -275,6 +371,182 @@ describe("dom-extractor offline tests", () => {
     for (const chunk of chunks) {
       expect(chunk.length).toBeGreaterThan(0);
       expect(chunk.length).toBeLessThanOrEqual(3000);
+    }
+  });
+
+  test("extractTaggedBlock serializes mixed inline nodes, skips plain spans, preserves single outer wrappers, skips pure code, and ignores literal placeholders", () => {
+    const doc = createDomStub();
+    const textNode = (v: string) => ({ nodeType: 3, nodeValue: v });
+    const withChildNodes = (el: any, nodes: any[]) => {
+      el.nodeType = 1;
+      Object.defineProperty(el, "childNodes", {
+        value: nodes,
+        configurable: true,
+      });
+      Object.defineProperty(el, "textContent", {
+        get: () =>
+          nodes
+            .map((n) => (n.nodeType === 3 ? n.nodeValue : n.textContent))
+            .join(""),
+        configurable: true,
+      });
+      return el;
+    };
+
+    // Mixed <p> with unstyled <span>, <strong>, <a>, <code>, <br>, <svg>
+    const plainSpan = withChildNodes(doc.createElement("span"), [
+      textNode("Read "),
+    ]);
+    const strong = withChildNodes(doc.createElement("strong"), [
+      textNode("full"),
+    ]);
+    const link = withChildNodes(doc.createElement("a"), [textNode("docs")]);
+    link.setAttribute("href", "https://example.com");
+    const code = withChildNodes(doc.createElement("code"), [
+      textNode("pebbles"),
+    ]);
+    const br = withChildNodes(doc.createElement("br"), []);
+    const svg = withChildNodes(doc.createElement("svg"), []);
+    svg.setAttribute("aria-hidden", "true");
+    const p = withChildNodes(doc.createElement("p"), [
+      plainSpan,
+      strong,
+      textNode(" "),
+      link,
+      textNode(" "),
+      code,
+      br,
+      svg,
+    ]);
+    const mixed = extractTaggedBlock(p);
+    expect(mixed.skip).toBe(false);
+    expect(mixed.sendText).toBe(
+      "Read <i0>full</i0> <i1>docs</i1> <c2>pebbles</c2><v3/><v4/>",
+    );
+    expect(mixed.slots?.map((s: any) => s.kind)).toEqual([
+      "i",
+      "i",
+      "c",
+      "v",
+      "v",
+    ]);
+
+    // Single outer wrapper <td><a>Scattered Pebbles</a></td> leaves slots null
+    const singleLink = withChildNodes(doc.createElement("a"), [
+      textNode("Scattered Pebbles"),
+    ]);
+    singleLink.setAttribute("href", "/demo");
+    const singleTd = withChildNodes(doc.createElement("td"), [singleLink]);
+    expect(extractTaggedBlock(singleTd)).toEqual({
+      plainText: "Scattered Pebbles",
+      sendText: "Scattered Pebbles",
+      slots: null,
+      skip: false,
+    });
+
+    // Pure-code cell <td><code>GRP-rocks</code> → <code>GRP-pebble</code></td> skips translation
+    const c1 = withChildNodes(doc.createElement("code"), [
+      textNode("GRP-rocks"),
+    ]);
+    const c2 = withChildNodes(doc.createElement("code"), [
+      textNode("GRP-pebble"),
+    ]);
+    const pureTd = withChildNodes(doc.createElement("td"), [
+      c1,
+      textNode(" → "),
+      c2,
+    ]);
+    expect(extractTaggedBlock(pureTd).skip).toBe(true);
+
+    // Literal <i0> in source text falls back safely to plain text
+    const literalP = withChildNodes(doc.createElement("p"), [
+      textNode("Use placeholder <i0> carefully "),
+      withChildNodes(doc.createElement("strong"), [textNode("now")]),
+    ]);
+    const literalRes = extractTaggedBlock(literalP);
+    expect(literalRes.slots).toBeNull();
+    expect(literalRes.sendText).toBe(literalRes.plainText);
+  });
+
+  test("extractTaggedBlock aborts tagged cloning on unsafe embeds and custom elements", () => {
+    const doc = createDomStub();
+    const textNode = (value: string) => ({ nodeType: 3, nodeValue: value });
+    const withChildNodes = (el: any, nodes: any[]) => {
+      el.nodeType = 1;
+      Object.defineProperty(el, "childNodes", {
+        value: nodes,
+        configurable: true,
+      });
+      Object.defineProperty(el, "textContent", {
+        get: () =>
+          nodes
+            .map((n) => (n.nodeType === 3 ? n.nodeValue : n.textContent))
+            .join(""),
+        configurable: true,
+      });
+      return el;
+    };
+
+    for (const unsafeTag of [
+      "iframe",
+      "input",
+      "video",
+      "canvas",
+      "my-widget",
+    ]) {
+      const strong = withChildNodes(doc.createElement("strong"), [
+        textNode("Lead"),
+      ]);
+      const unsafe = withChildNodes(doc.createElement(unsafeTag), [
+        textNode("embed"),
+      ]);
+      const p = withChildNodes(doc.createElement("p"), [
+        strong,
+        textNode(" before "),
+        unsafe,
+        textNode(" after text."),
+      ]);
+      const res = extractTaggedBlock(p);
+      expect(res.slots).toBeNull();
+      expect(res.sendText).toBe(res.plainText);
+    }
+  });
+
+  test("shouldTranslateElement skips contenteditable empty and plaintext-only while allowing false", () => {
+    const doc = createDomStub();
+    const longEn = "Editable content check paragraph for translation rules.";
+
+    for (const mode of ["", "plaintext-only"]) {
+      const editor = doc.createElement("div");
+      editor.setAttribute("contenteditable", mode);
+      const p = doc.createElement("p");
+      p.textContent = longEn;
+      editor.appendChild(p);
+      doc.body.appendChild(editor);
+      expect(shouldTranslateElement(p)).toBe(false);
+    }
+
+    const readonlyBox = doc.createElement("div");
+    readonlyBox.setAttribute("contenteditable", "false");
+    const pAllowed = doc.createElement("p");
+    pAllowed.textContent = longEn;
+    readonlyBox.appendChild(pAllowed);
+    doc.body.appendChild(readonlyBox);
+    expect(shouldTranslateElement(pAllowed)).toBe(true);
+  });
+
+  test("splitLongSegment never splits UTF-16 surrogate pairs across chunk boundaries", () => {
+    const max = 20;
+    const prefix = "a".repeat(max - 1);
+    const input = `${prefix}😀bcdefghij`;
+    const chunks = splitLongSegment(input, max);
+    expect(chunks.join("")).toBe(input);
+    for (const chunk of chunks) {
+      expect(chunk.length).toBeLessThanOrEqual(max);
+      const lastCode = chunk.charCodeAt(chunk.length - 1);
+      const firstCode = chunk.charCodeAt(0);
+      expect(lastCode >= 0xd800 && lastCode <= 0xdbff).toBe(false);
+      expect(firstCode >= 0xdc00 && firstCode <= 0xdfff).toBe(false);
     }
   });
 });

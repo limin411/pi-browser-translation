@@ -3,11 +3,16 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
+import { packBuiltinCatalogSnapshot } from "../extension/core/catalog-packer.js";
+import { loadBuiltinCatalogSnapshot } from "../extension/core/provider-catalog-source.js";
 
 export const SUPPORTED_TARGETS = ["chrome"] as const;
 export type ExtensionTarget = (typeof SUPPORTED_TARGETS)[number];
@@ -26,8 +31,23 @@ export interface ManifestVersionFields {
 
 const REPO_ROOT = path.resolve(import.meta.dir, "..");
 const SEMVER_PATTERN =
-  /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+([0-9A-Za-z.-]+))?$/;
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+([0-9A-Za-z.-]+))?$/;
+const MAX_CHROME_VERSION_SEGMENT = 65535;
 const ICON_SIZES = [16, 32, 48, 128] as const;
+const DETERMINISTIC_MTIME = new Date("2026-01-01T00:00:00Z");
+
+const LAZY_LOCALE_FILES: Readonly<
+  Record<string, { file: string; exportName: string }>
+> = {
+  "zh-CN": { file: "zh-cn.js", exportName: "ZH_CN_OPTIONS_MESSAGES" },
+  "zh-TW": { file: "zh-tw.js", exportName: "ZH_TW_OPTIONS_MESSAGES" },
+  en: { file: "en.js", exportName: "EN_OPTIONS_MESSAGES" },
+  ja: { file: "ja.js", exportName: "JA_OPTIONS_MESSAGES" },
+  ko: { file: "ko.js", exportName: "KO_OPTIONS_MESSAGES" },
+  fr: { file: "fr.js", exportName: "FR_OPTIONS_MESSAGES" },
+  ru: { file: "ru.js", exportName: "RU_OPTIONS_MESSAGES" },
+  hi: { file: "hi.js", exportName: "HI_OPTIONS_MESSAGES" },
+};
 
 export function resolveManifestVersion(semver: string): ManifestVersionFields {
   if (typeof semver !== "string") {
@@ -38,11 +58,33 @@ export function resolveManifestVersion(semver: string): ManifestVersionFields {
   if (!match) {
     throw new Error(`Invalid semver version: "${semver}"`);
   }
+  for (const segment of [match[1], match[2], match[3]]) {
+    const num = Number(segment);
+    if (!Number.isInteger(num) || num < 0 || num > MAX_CHROME_VERSION_SEGMENT) {
+      throw new Error(
+        `Invalid Chrome manifest version segment "${segment}": must be 0..${MAX_CHROME_VERSION_SEGMENT}`,
+      );
+    }
+  }
   const version = `${match[1]}.${match[2]}.${match[3]}`;
   if (trimmed !== version) {
     return { version, version_name: trimmed };
   }
   return { version };
+}
+
+function assertSafeOutDir(outDir: string): void {
+  const resolved = path.resolve(outDir);
+  const root = path.parse(resolved).root;
+  const home = path.resolve(homedir());
+  if (
+    resolved === root ||
+    resolved === home ||
+    resolved === REPO_ROOT ||
+    REPO_ROOT.startsWith(`${resolved}${path.sep}`)
+  ) {
+    throw new Error(`Refusing to delete unsafe --out directory: ${resolved}`);
+  }
 }
 
 function isSupportedTarget(value: unknown): value is ExtensionTarget {
@@ -71,6 +113,107 @@ function dataToText(data: Uint8Array | string | undefined | null): string {
   return new TextDecoder().decode(data);
 }
 
+function normalizeMtimesRecursive(dir: string): void {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      normalizeMtimesRecursive(full);
+    }
+    utimesSync(full, DETERMINISTIC_MTIME, DETERMINISTIC_MTIME);
+  }
+}
+
+export function createSlimCatalogSourceModule(): string {
+  const snapshot = loadBuiltinCatalogSnapshot();
+  const packed = packBuiltinCatalogSnapshot(snapshot);
+  const packerUrl = path.join(
+    REPO_ROOT,
+    "extension",
+    "core",
+    "catalog-packer.js",
+  );
+  return [
+    `import { unpackBuiltinCatalogSnapshot } from ${JSON.stringify(packerUrl)};`,
+    "export const UNSUPPORTED_BROWSER_PROVIDERS = Object.freeze({});",
+    "export function isUnsupportedBrowserProvider() { return false; }",
+    "export function resolveLowestThinkingLevel(model) {",
+    '  if (!model || !model.reasoning) return "off";',
+    '  return model.lowestThinkingLevel || "off";',
+    "}",
+    `const SNAPSHOT = unpackBuiltinCatalogSnapshot(${JSON.stringify(packed)});`,
+    "export function loadBuiltinCatalogSnapshot() { return SNAPSHOT; }",
+  ].join("\n");
+}
+
+function createLazyOptionsLocalesModule(): string {
+  const zhCnPath = path.join(
+    REPO_ROOT,
+    "extension",
+    "core",
+    "locales",
+    "zh-cn.js",
+  );
+  const localesBasePath = path.join(
+    REPO_ROOT,
+    "extension",
+    "core",
+    "i18n-locales.js",
+  );
+  return [
+    `import { DEFAULT_UI_LOCALE, normalizeUiLocale, resolveUiLocale, UI_LOCALES } from ${JSON.stringify(localesBasePath)};`,
+    `import { ZH_CN_OPTIONS_MESSAGES } from ${JSON.stringify(zhCnPath)};`,
+    "export const TARGET_LANGUAGE_ENTRIES = Object.freeze([",
+    '  Object.freeze({ locale: UI_LOCALES.ZH_CN, value: "Simplified Chinese", nativeLabel: "简体中文" }),',
+    '  Object.freeze({ locale: UI_LOCALES.ZH_TW, value: "Traditional Chinese", nativeLabel: "繁體中文" }),',
+    '  Object.freeze({ locale: UI_LOCALES.EN, value: "English", nativeLabel: "English" }),',
+    '  Object.freeze({ locale: UI_LOCALES.JA, value: "Japanese", nativeLabel: "日本語" }),',
+    '  Object.freeze({ locale: UI_LOCALES.KO, value: "Korean", nativeLabel: "한국어" }),',
+    '  Object.freeze({ locale: UI_LOCALES.FR, value: "French", nativeLabel: "Français" }),',
+    '  Object.freeze({ locale: UI_LOCALES.RU, value: "Russian", nativeLabel: "Русский" }),',
+    '  Object.freeze({ locale: UI_LOCALES.HI, value: "Hindi", nativeLabel: "हिन्दी" }),',
+    "]);",
+    "const TARGET_LANG_BY_LOCALE = Object.freeze(Object.fromEntries(TARGET_LANGUAGE_ENTRIES.map((e) => [e.locale, e.value])));",
+    "export function resolveSelectableTargetLang(rawTargetLang) {",
+    "  const locale = resolveUiLocale(rawTargetLang);",
+    "  return TARGET_LANG_BY_LOCALE[locale] ?? TARGET_LANG_BY_LOCALE[DEFAULT_UI_LOCALE];",
+    "}",
+    "const LOADED = { [UI_LOCALES.ZH_CN]: ZH_CN_OPTIONS_MESSAGES };",
+    "const IN_FLIGHT = new Map();",
+    "const FILE_MAP = {",
+    '  "zh-TW": ["./locales/zh-tw.js", "ZH_TW_OPTIONS_MESSAGES"],',
+    '  en: ["./locales/en.js", "EN_OPTIONS_MESSAGES"],',
+    '  ja: ["./locales/ja.js", "JA_OPTIONS_MESSAGES"],',
+    '  ko: ["./locales/ko.js", "KO_OPTIONS_MESSAGES"],',
+    '  fr: ["./locales/fr.js", "FR_OPTIONS_MESSAGES"],',
+    '  ru: ["./locales/ru.js", "RU_OPTIONS_MESSAGES"],',
+    '  hi: ["./locales/hi.js", "HI_OPTIONS_MESSAGES"],',
+    "};",
+    "export const OPTIONS_MESSAGES = LOADED;",
+    "export function getOptionsMessages(locale) {",
+    "  const resolved = normalizeUiLocale(locale);",
+    "  return LOADED[resolved] ?? LOADED[DEFAULT_UI_LOCALE];",
+    "}",
+    "export async function loadOptionsMessages(locale) {",
+    "  const resolved = normalizeUiLocale(locale);",
+    "  if (LOADED[resolved]) return LOADED[resolved];",
+    "  const entry = FILE_MAP[resolved];",
+    "  if (!entry) return LOADED[DEFAULT_UI_LOCALE];",
+    "  if (IN_FLIGHT.has(resolved)) return IN_FLIGHT.get(resolved);",
+    "  const p = import(entry[0]).then((mod) => {",
+    "    const dict = mod?.[entry[1]];",
+    "    if (dict) LOADED[resolved] = dict;",
+    "    IN_FLIGHT.delete(resolved);",
+    "    return LOADED[resolved] ?? LOADED[DEFAULT_UI_LOCALE];",
+    "  }).catch(() => {",
+    "    IN_FLIGHT.delete(resolved);",
+    "    return LOADED[DEFAULT_UI_LOCALE];",
+    "  });",
+    "  IN_FLIGHT.set(resolved, p);",
+    "  return p;",
+    "}",
+  ].join("\n");
+}
+
 export async function buildExtension(
   options: BuildExtensionOptions,
 ): Promise<void> {
@@ -94,6 +237,7 @@ export async function buildExtension(
   const outDir = path.resolve(
     options.outDir ?? path.join(REPO_ROOT, "dist", target),
   );
+  assertSafeOutDir(outDir);
   rmSync(outDir, { recursive: true, force: true });
   mkdirSync(outDir, { recursive: true });
 
@@ -101,12 +245,32 @@ export async function buildExtension(
   const bundleSpecs: Array<{
     readonly file: string;
     readonly format: "iife" | "esm";
-    readonly minify: boolean;
+    readonly minify:
+      | boolean
+      | { whitespace: boolean; syntax: boolean; identifiers: boolean };
   }> = [
-    { file: "content.js", format: "iife", minify: false },
+    {
+      file: "content.js",
+      format: "iife",
+      minify: { whitespace: true, syntax: true, identifiers: false },
+    },
     { file: "background.js", format: "esm", minify: true },
     { file: "options.js", format: "esm", minify: true },
   ];
+
+  const optionsPlugins: Bun.BunPlugin = {
+    name: "options-slim-catalog-and-lazy-locales",
+    setup(build) {
+      build.onLoad({ filter: /provider-catalog-source\.js$/ }, () => ({
+        contents: createSlimCatalogSourceModule(),
+        loader: "js",
+      }));
+      build.onLoad({ filter: /i18n-options\.js$/ }, () => ({
+        contents: createLazyOptionsLocalesModule(),
+        loader: "js",
+      }));
+    },
+  };
 
   for (const spec of bundleSpecs) {
     const entry = path.join(adapterDir, spec.file);
@@ -117,10 +281,38 @@ export async function buildExtension(
       target: "browser",
       minify: spec.minify,
       naming: spec.file,
+      ...(spec.file === "options.js" ? { plugins: [optionsPlugins] } : {}),
     });
     if (!result.success) {
       throw new Error(
         `Failed to bundle ${entry}:\n${formatBuildLogs(result.logs)}`,
+      );
+    }
+  }
+
+  // Emit non-default options UI locales as lazy ESM chunks alongside `options.js`.
+  const localesOutDir = path.join(outDir, "locales");
+  mkdirSync(localesOutDir, { recursive: true });
+  for (const [locale, meta] of Object.entries(LAZY_LOCALE_FILES)) {
+    if (locale === "zh-CN") continue;
+    const entry = path.join(
+      REPO_ROOT,
+      "extension",
+      "core",
+      "locales",
+      meta.file,
+    );
+    const result = await Bun.build({
+      entrypoints: [entry],
+      outdir: localesOutDir,
+      format: "esm",
+      target: "browser",
+      minify: true,
+      naming: meta.file,
+    });
+    if (!result.success) {
+      throw new Error(
+        `Failed to bundle locale ${locale} (${entry}):\n${formatBuildLogs(result.logs)}`,
       );
     }
   }
@@ -148,11 +340,13 @@ export async function buildExtension(
   );
 
   const localesSourceDir = path.join(adapterDir, "_locales");
-  if (existsSync(localesSourceDir)) {
-    cpSync(localesSourceDir, path.join(outDir, "_locales"), {
-      recursive: true,
-    });
+  const enLocaleFile = path.join(localesSourceDir, "en", "messages.json");
+  if (!existsSync(enLocaleFile)) {
+    throw new Error(`Missing required default locale file: ${enLocaleFile}`);
   }
+  cpSync(localesSourceDir, path.join(outDir, "_locales"), {
+    recursive: true,
+  });
 
   const iconsDir = path.join(outDir, "icons");
   mkdirSync(iconsDir, { recursive: true });
@@ -166,13 +360,14 @@ export async function buildExtension(
   }
 
   if (options.zip) {
+    normalizeMtimesRecursive(outDir);
     const zipBin = Bun.which("zip") ?? "/usr/bin/zip";
     const zipPath = path.join(
       path.dirname(outDir),
       `pi-browser-translation-${target}-v${fullVersion}.zip`,
     );
     rmSync(zipPath, { force: true });
-    const proc = Bun.spawnSync([zipBin, "-q", "-r", zipPath, "."], {
+    const proc = Bun.spawnSync([zipBin, "-q", "-X", "-r", zipPath, "."], {
       cwd: outDir,
       stdout: "pipe",
       stderr: "pipe",

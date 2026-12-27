@@ -9,6 +9,9 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
   navAriaLabel: "Sections des paramètres",
   navAi: "Modèle",
   navPreferences: "Préférences",
+  navTts: "Lecture audio",
+  navShortcuts: "Raccourcis",
+  navUsage: "Utilisation",
   navGuide: "Guide & vie privée",
 
   aiCardTitle: "Connexion au modèle IA",
@@ -234,28 +237,101 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
 
   prefsCardTitle: "Préférences de traduction",
   prefsCardDesc:
-    "Style d’affichage global et langue cible. Synchronisé avec les pages ouvertes après enregistrement.",
-  displayModeLabel: "Mode d’affichage",
-  displayModeAside: "Pur CSS · Bascule sans perte en 0ms",
-  displayModeAriaLabel: "Mode d’affichage",
-  modeBilingualDemoOrig: "Good design is as little design as possible.",
-  modeBilingualDemoTrans: "Le bon design est aussi peu de design que possible.",
-  modeBilingualTitle: "Bilingue (par défaut)",
-  modeBilingualDesc:
-    "Affiche la traduction sous le texte original pour comparer facilement et garder les liens cliquables.",
-  modeReplaceDemoMain: "Le bon design est aussi peu de design que possible.",
-  modeReplaceDemoSub:
-    "Remplacement CSS sans perte ; restaurez l’original en un clic.",
-  modeReplaceTitle: "Traduction seule",
-  modeReplaceDesc:
-    "Masque l’original sans le supprimer et préserve la typographie. Les liens internes sont masqués tant que ce mode est actif.",
+    "Choisissez la langue cible par défaut, le mode de sélection et gérez le cache local. L’enregistrement synchronise l’interface et le menu contextuel.",
   targetLangLabel: "Langue cible",
   targetLangAside: "Ignore automatiquement les paragraphes de même langue",
+  targetLangPickerAriaLabel: "Sélectionner la langue cible",
+  targetLangPickerPlaceholder: "Choisir une langue cible…",
   targetLangHelp:
     "Prend en charge 简体中文, 繁體中文, English, 日本語, 한국어, Français, Русский et हिन्दी. L’enregistrement met à jour la langue de l’interface, du menu contextuel et des erreurs, et s’applique aux nouveaux paragraphes.",
+  selectionModeLabel: "Mode de sélection",
+  selectionModeAside: "S’applique uniquement à la fenêtre de sélection",
+  selectionModeAriaLabel: "Mode de traduction de sélection",
+  selectionModeFastTitle: "Traduction rapide",
+  selectionModeFastDesc:
+    "Affiche uniquement la traduction pour une réponse rapide et un usage minimal de tokens.",
+  selectionModeStudyTitle: "Mode étude",
+  selectionModeStudyDesc:
+    "Ajoute phonétique, formation, usage, exemple ou structure et expressions clés si utile ; les mots et phrases simples restent épurés.",
+  ttsCardTitle: "Lecture audio (TTS)",
+  ttsCardDesc:
+    "Action indépendante « Lire la sélection » dans le menu contextuel, compatible avec tout service OpenAI /v1/audio/speech.",
+  ttsEnableLabel: "Activer la lecture au clic droit",
+  ttsEnableDesc:
+    "Ajoute « Lire la sélection » au menu contextuel de sélection via un serveur cloud ou local compatible OpenAI /v1/audio/speech (aucune voix système).",
+  ttsFillFromAiBtn: "Copier l’URL et la clé actuelles",
+  ttsBaseUrlLabel: "Base URL TTS",
+  ttsBaseUrlPlaceholder:
+    "https://api.openai.com/v1 ou http://127.0.0.1:8880/v1",
+  ttsApiKeyLabel: "Clé API TTS (facultative en local)",
+  ttsApiKeyPlaceholder: "sk-...",
+  ttsModelLabel: "Modèle vocal",
+  ttsModelPlaceholder: "gpt-4o-mini-tts",
+  ttsVoiceLabel: "Voix",
+  ttsVoicePlaceholder: "alloy",
+  ttsHelp:
+    "L’audio est décodé via Web Audio en mémoire et mis en cache localement (150 extraits) sans pack vocal système.",
+  ttsTestBtn: "Tester la voix",
+  ttsTestLoading: "Synthèse de l’échantillon…",
+  ttsTestSuccess: (latencyMs) => `Voix prête · ${latencyMs}ms`,
+  ttsTestFailed: (code, msg) => `Échec du test (${code}) : ${msg}`,
+  ttsTestBlocked: (err) => `Test impossible : ${err}`,
+  ttsPlaybackFailed: (err) => `Échec de lecture : ${err}`,
+  ttsApiKeyShowLabel: "Afficher la clé API TTS",
+  ttsApiKeyHideLabel: "Masquer la clé API TTS",
+  saveTtsBtn: "Enregistrer la lecture",
+  ttsSaveFailed: (err) => `Échec de l’enregistrement : ${err}`,
+  ttsSaved: "Paramètres de lecture enregistrés",
+  shortcutsCardTitle: "Raccourcis clavier",
+  shortcutsCardDesc:
+    "Basculez la traduction de la page entière ou déclenchez la traduction et la lecture de la sélection au clavier.",
+  shortcutTogglePageLabel: "Page entière : Traduire / Original",
+  shortcutTogglePageDesc:
+    "Sans sélection de texte, appuyez hors d’un champ de saisie pour traduire toute la page ou restaurer l’original en 0ms.",
+  shortcutTranslateLabel: "Traduire la sélection",
+  shortcutTranslateDesc:
+    "Appuyez après avoir sélectionné du texte pour ouvrir la fenêtre de traduction ou d’étude.",
+  shortcutSpeakLabel: "Lire la sélection",
+  shortcutSpeakDesc:
+    "Appuyez après avoir sélectionné du texte pour le lire à voix haute (activez d’abord TTS dans Lecture audio).",
+  shortcutRecording: "Appuyez sur une combinaison…",
+  shortcutUnset: "Non défini",
+  shortcutClearBtn: "Effacer",
+  shortcutsHelp:
+    "Cliquez dans un champ puis appuyez sur une combinaison avec Ctrl / Alt / Option / Cmd (ou F1–F12). Échap annule, Retour arrière efface. Ignoré dans les champs de saisie.",
+  shortcutsInvalidKey:
+    "Utilisez une combinaison avec Ctrl / Alt / Cmd ou une touche F1–F12.",
+  shortcutsConflict:
+    "Deux actions différentes ne peuvent pas partager le même raccourci.",
+  shortcutsReserved:
+    "Ce raccourci est réservé par le navigateur ou le système. Choisissez une autre combinaison (ex. Alt / Option + lettre).",
+  resetShortcutsBtn: "Réinitialiser",
+  saveShortcutsBtn: "Enregistrer les raccourcis",
+  shortcutsSaved: "Raccourcis enregistrés",
+  shortcutsSaveFailed: (err) => `Échec de l’enregistrement : ${err}`,
   savePrefsBtn: "Enregistrer les préférences",
   prefsSaveFailed: (err) => `Échec de l’enregistrement : ${err}`,
   prefsSaved: "Préférences enregistrées",
+
+  usageCardTitle: "Utilisation sur 7 jours",
+  usageCardDesc:
+    "Stocké localement dans le navigateur ; suivi glissant sur 7 jours des requêtes de traduction réelles.",
+  usageTotalLabel: "Tokens totaux",
+  usageInputLabel: "Entrée",
+  usageOutputLabel: "Sortie",
+  usageRequestsLabel: "Requêtes",
+  usageCacheReadNote: (count) =>
+    `Inclut ${count} tokens lus depuis le cache de prompt.`,
+  usageMissingNote: (count) =>
+    `${count} requête(s) sans données d’utilisation (omises par certains points d’accès personnalisés ou proxys).`,
+  usageDailyTitle: "Tendance quotidienne",
+  usageEmptyText: "Aucune utilisation enregistrée sur les 7 derniers jours.",
+  usageFootnote:
+    "Compte uniquement les vraies traductions (sélection incluse, tests de connexion exclus, cache local à 0 token). Certains points d’accès personnalisés ou proxys peuvent omettre les tokens.",
+  clearUsageBtn: "Réinitialiser",
+  usageClearing: "Effacement…",
+  usageCleared: "Statistiques effacées",
+  usageClearFailed: (err) => `Échec de l’effacement : ${err}`,
 
   cacheSectionLabel: "Cache de traduction local",
   cacheSectionHelp:
@@ -271,7 +347,7 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
 
   guideCardTitle: "Menu contextuel",
   guideCardDesc:
-    "Aucun raccourci global ; le menu contextuel ne garde qu’un seul bouton « Traduire / Original ».",
+    "Utilisez le clic droit ou un raccourci pour « Traduire / Original », et le menu contextuel ou vos raccourcis pour une sélection.",
   guideStep1Prefix:
     "Faites un clic droit sur n’importe quelle page et sélectionnez ",
   guideMenuItem: "Traduire / Original",
@@ -279,7 +355,7 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
   guideStep2:
     "Cliquez à nouveau pour masquer la traduction et restaurer l’original en 0ms tout en gardant le cache.",
   guideStep3:
-    "Gérez ici le mode d’affichage, la langue cible et le modèle (cliquez sur l’icône de la barre d’outils).",
+    "Gérez ici la langue cible et le modèle (cliquez sur l’icône de la barre d’outils).",
   guideMockItem: "Traduire / Original",
 
   capsCardTitle: "Fonctionnement & confidentialité",
@@ -299,4 +375,11 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
   metaVersionLabel: "Version",
   metaCatalogLabel: (date) => `Catalogue ${date}`,
   metaRuntime: "Chrome MV3 · Zéro démon local",
+  apiKeyLabel: "Clé API",
+  shortcutClearPageAria: "Effacer le raccourci Traduire / Original",
+  shortcutClearTranslateAria: "Effacer le raccourci Traduire la sélection",
+  shortcutClearSpeakAria: "Effacer le raccourci Lire la sélection",
+  storageSaveError: (detail) => `Échec de l’enregistrement : ${detail}`,
+  usageLoadError: "Impossible de charger les statistiques d’utilisation.",
+  cacheLoadError: "Impossible de charger l’état du cache.",
 });

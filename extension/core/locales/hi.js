@@ -9,6 +9,9 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
   navAriaLabel: "सेटिंग्स अनुभाग",
   navAi: "मॉडल",
   navPreferences: "प्राथमिकताएँ",
+  navTts: "पाठ वाचन",
+  navShortcuts: "शॉर्टकट",
+  navUsage: "उपयोग",
   navGuide: "गाइड और गोपनीयता",
 
   aiCardTitle: "AI मॉडल कनेक्शन",
@@ -225,28 +228,98 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
 
   prefsCardTitle: "अनुवाद प्राथमिकताएँ",
   prefsCardDesc:
-    "वैश्विक प्रदर्शन शैली और लक्ष्य भाषा। सहेजने पर खुले पृष्ठों से स्वतः समन्वयित होती है।",
-  displayModeLabel: "प्रदर्शन मोड",
-  displayModeAside: "शुद्ध CSS · 0ms बिना हानि स्विच",
-  displayModeAriaLabel: "प्रदर्शन मोड",
-  modeBilingualDemoOrig: "Good design is as little design as possible.",
-  modeBilingualDemoTrans: "अच्छा डिज़ाइन जितना संभव हो उतना कम डिज़ाइन है।",
-  modeBilingualTitle: "द्विभाषी (डिफ़ॉल्ट)",
-  modeBilingualDesc:
-    "मूल पाठ के नीचे अनुवाद दिखाता है ताकि आप तुलना कर सकें और मूल लिंक पर क्लिक जारी रख सकें।",
-  modeReplaceDemoMain: "अच्छा डिज़ाइन जितना संभव हो उतना कम डिज़ाइन है।",
-  modeReplaceDemoSub:
-    "बिना हानि CSS प्रतिस्थापन; कभी भी एक क्लिक में मूल पाठ वापस लाएँ।",
-  modeReplaceTitle: "केवल अनुवाद",
-  modeReplaceDesc:
-    "मूल पाठ को हटाए बिना छिपाता है और मूल टाइपोग्राफ़ी बनाए रखता है। सक्रिय रहने पर पैराग्राफ़ के लिंक भी छिप जाते हैं।",
+    "डिफ़ॉल्ट लक्ष्य भाषा, चयन मोड चुनें और स्थानीय कैश प्रबंधित करें। सहेजने पर इंटरफ़ेस और संदर्भ मेनू की भाषा समन्वयित होती है।",
   targetLangLabel: "लक्ष्य भाषा",
   targetLangAside: "समान भाषा के पैराग्राफ़ स्वतः छोड़े जाते हैं",
+  targetLangPickerAriaLabel: "लक्ष्य भाषा चुनें",
+  targetLangPickerPlaceholder: "लक्ष्य भाषा चुनें…",
   targetLangHelp:
     "简体中文, 繁體中文, English, 日本語, 한국어, Français, Русский और हिन्दी समर्थित हैं। सहेजने पर इंटरफ़ेस, संदर्भ मेनू और त्रुटि भाषा अपडेट हो जाती है तथा नए स्कैन किए गए पैराग्राफ़ पर लागू होती है।",
+  selectionModeLabel: "चयन मोड",
+  selectionModeAside: "केवल चयन अनुवाद पॉपअप के लिए",
+  selectionModeAriaLabel: "चयन अनुवाद मोड",
+  selectionModeFastTitle: "त्वरित अनुवाद",
+  selectionModeFastDesc:
+    "सबसे तेज़ उत्तर और सबसे कम टोकन उपयोग के लिए केवल अनुवाद दिखाता है।",
+  selectionModeStudyTitle: "अध्ययन मोड",
+  selectionModeStudyDesc:
+    "आवश्यक होने पर शब्दों, वाक्यांशों और एकल वाक्यों के लिए उच्चारण, संरचना, मुख्य पद या उदाहरण जोड़ता है; सरल शब्द व वाक्य संक्षिप्त रहते हैं।",
+  ttsCardTitle: "पाठ वाचन (TTS)",
+  ttsCardDesc:
+    "संदर्भ मेनू में अलग “चयनित पाठ सुनें” विकल्प, जो किसी भी OpenAI /v1/audio/speech सेवा के संगत है।",
+  ttsEnableLabel: "राइट-क्लिक पाठ वाचन सक्षम करें",
+  ttsEnableDesc:
+    "सक्षम होने पर चयन मेनू में “चयनित पाठ सुनें” जुड़ता है और किसी भी OpenAI /v1/audio/speech क्लाउड या लोकल सर्वर का उपयोग करता है (OS या ब्राउज़र आवाज़ नहीं)।",
+  ttsFillFromAiBtn: "वर्तमान मॉडल का पता व कुंजी भरें",
+  ttsBaseUrlLabel: "TTS Base URL",
+  ttsBaseUrlPlaceholder:
+    "https://api.openai.com/v1 या http://127.0.0.1:8880/v1",
+  ttsApiKeyLabel: "TTS API Key (लोकल सर्वर के लिए वैकल्पिक)",
+  ttsApiKeyPlaceholder: "sk-...",
+  ttsModelLabel: "आवाज़ मॉडल",
+  ttsModelPlaceholder: "gpt-4o-mini-tts",
+  ttsVoiceLabel: "आवाज़",
+  ttsVoicePlaceholder: "alloy",
+  ttsHelp:
+    "ऑडियो Web Audio द्वारा मेमोरी में डिकोड व चलाया जाता है और अंतिम 150 क्लिप स्थानीय रूप से कैश होते हैं, बिना OS वॉइस पैक पर निर्भर हुए।",
+  ttsTestBtn: "आवाज़ जाँचें",
+  ttsTestLoading: "नमूना तैयार हो रहा है…",
+  ttsTestSuccess: (latencyMs) => `आवाज़ तैयार · ${latencyMs}ms`,
+  ttsTestFailed: (code, msg) => `आवाज़ परीक्षण विफल (${code}): ${msg}`,
+  ttsTestBlocked: (err) => `परीक्षण संभव नहीं: ${err}`,
+  ttsPlaybackFailed: (err) => `प्लेबैक विफल: ${err}`,
+  ttsApiKeyShowLabel: "TTS API Key दिखाएँ",
+  ttsApiKeyHideLabel: "TTS API Key छिपाएँ",
+  saveTtsBtn: "पाठ वाचन सहेजें",
+  ttsSaveFailed: (err) => `सहेजने में विफल: ${err}`,
+  ttsSaved: "पाठ वाचन सेटिंग्स सहेजी गईं",
+  shortcutsCardTitle: "कीबोर्ड शॉर्टकट",
+  shortcutsCardDesc:
+    "पूरे पृष्ठ का अनुवाद/मूल टॉगल करें या कीबोर्ड से सीधे चयन अनुवाद और पाठ वाचन चलाएँ।",
+  shortcutTogglePageLabel: "पूरा पृष्ठ अनुवाद / मूल",
+  shortcutTogglePageDesc:
+    "बिना पाठ चुने किसी भी इनपुट के बाहर दबाएँ और पूरे पृष्ठ का अनुवाद करें या 0ms में मूल पाठ वापस लाएँ।",
+  shortcutTranslateLabel: "चयनित पाठ का अनुवाद",
+  shortcutTranslateDesc: "पाठ चुनने के बाद अनुवाद या अध्ययन पॉपअप खोलने के लिए दबाएँ।",
+  shortcutSpeakLabel: "चयनित पाठ सुनें",
+  shortcutSpeakDesc:
+    "पाठ चुनने के बाद उसे सुनने के लिए दबाएँ (पहले ‘पाठ वाचन’ में TTS सक्षम करें)।",
+  shortcutRecording: "कुंजी संयोजन दबाएँ…",
+  shortcutUnset: "सेट नहीं",
+  shortcutClearBtn: "हटाएँ",
+  shortcutsHelp:
+    "बॉक्स पर क्लिक कर Ctrl / Alt / Option / Cmd के साथ संयोजन (या F1–F12) दबाएँ। रद्द करने के लिए Esc और हटाने के लिए Backspace दबाएँ। इनपुट बॉक्स में टाइप करते समय यह निष्क्रिय रहता है।",
+  shortcutsInvalidKey:
+    "कृपया Ctrl / Alt / Cmd वाला संयोजन या F1–F12 कुंजी उपयोग करें।",
+  shortcutsConflict: "अलग-अलग क्रियाओं के लिए एक ही शॉर्टकट सेट नहीं किया जा सकता।",
+  shortcutsReserved:
+    "यह कुंजी संयोजन ब्राउज़र या OS के लिए आरक्षित है। कोई अन्य संयोजन चुनें (जैसे Alt / Option + अक्षर)।",
+  resetShortcutsBtn: "डिफ़ॉल्ट करें",
+  saveShortcutsBtn: "शॉर्टकट सहेजें",
+  shortcutsSaved: "शॉर्टकट सहेजे गए",
+  shortcutsSaveFailed: (err) => `सहेजने में विफल: ${err}`,
   savePrefsBtn: "प्राथमिकताएँ सहेजें",
   prefsSaveFailed: (err) => `सहेजने में विफल: ${err}`,
   prefsSaved: "प्राथमिकताएँ सहेजी गईं",
+
+  usageCardTitle: "पिछले 7 दिनों का उपयोग",
+  usageCardDesc:
+    "केवल आपके ब्राउज़र में स्थानीय रूप से सहेजा जाता है; वास्तविक अनुवाद अनुरोधों का 7-दिवसीय सारांश।",
+  usageTotalLabel: "कुल टोकन",
+  usageInputLabel: "इनपुट",
+  usageOutputLabel: "आउटपुट",
+  usageRequestsLabel: "अनुरोध",
+  usageCacheReadNote: (count) => `प्रॉम्प्ट कैश रीड शामिल: ${count} टोकन।`,
+  usageMissingNote: (count) =>
+    `${count} अनुरोध(ों) ने टोकन उपयोग नहीं लौटाया (कुछ कस्टम या प्रॉक्सी एंडपॉइंट इसे छोड़ देते हैं)।`,
+  usageDailyTitle: "दैनिक रुझान",
+  usageEmptyText: "पिछले 7 दिनों में कोई अनुवाद उपयोग दर्ज नहीं हुआ।",
+  usageFootnote:
+    "केवल वास्तविक अनुवाद अनुरोध गिने जाते हैं (चयन अनुवाद सहित, कनेक्शन परीक्षण छोड़कर, कैश हिट = 0 टोकन)। कुछ कस्टम या प्रॉक्सी एंडपॉइंट टोकन डेटा नहीं लौटा सकते हैं।",
+  clearUsageBtn: "आँकड़े साफ़ करें",
+  usageClearing: "साफ़ हो रहा है…",
+  usageCleared: "उपयोग आँकड़े साफ़ किए गए",
+  usageClearFailed: (err) => `साफ़ करने में विफल: ${err}`,
 
   cacheSectionLabel: "स्थानीय अनुवाद कैश",
   cacheSectionHelp:
@@ -262,14 +335,13 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
 
   guideCardTitle: "संदर्भ मेनू उपयोग",
   guideCardDesc:
-    "कोई वैश्विक शॉर्टकट नहीं; संदर्भ मेनू में केवल एक “अनुवाद / मूल” टॉगल रहता है।",
+    "“अनुवाद / मूल” के लिए राइट-क्लिक या शॉर्टकट उपयोग करें; चयनित पाठ के लिए संदर्भ मेनू या अपने शॉर्टकट उपयोग करें।",
   guideStep1Prefix: "किसी भी वेबपेज पर राइट-क्लिक करें और चुनें ",
   guideMenuItem: "अनुवाद / मूल",
   guideStep1Suffix: "।",
   guideStep2:
     "कैश सुरक्षित रखते हुए अनुवाद छिपाने और 0ms में मूल पृष्ठ वापस लाने के लिए फिर से क्लिक करें।",
-  guideStep3:
-    "प्रदर्शन मोड, लक्ष्य भाषा और मॉडल सेटिंग्स यहीं प्रबंधित करें (टूलबार आइकन पर क्लिक करें)।",
+  guideStep3: "लक्ष्य भाषा और मॉडल सेटिंग्स यहीं प्रबंधित करें (टूलबार आइकन पर क्लिक करें)।",
   guideMockItem: "अनुवाद / मूल",
 
   capsCardTitle: "आर्किटेक्चर और गोपनीयता",
@@ -289,4 +361,11 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
   metaVersionLabel: "संस्करण",
   metaCatalogLabel: (date) => `कैटलॉग ${date}`,
   metaRuntime: "Chrome MV3 · कोई स्थानीय डेमन नहीं",
+  apiKeyLabel: "API Key",
+  shortcutClearPageAria: "पूरा पृष्ठ अनुवाद/मूल शॉर्टकट हटाएँ",
+  shortcutClearTranslateAria: "चयनित पाठ अनुवाद शॉर्टकट हटाएँ",
+  shortcutClearSpeakAria: "चयनित पाठ वाचन शॉर्टकट हटाएँ",
+  storageSaveError: (detail) => `सहेजने में विफल: ${detail}`,
+  usageLoadError: "उपयोग आँकड़े लोड नहीं हो सके। कृपया पुनः प्रयास करें।",
+  cacheLoadError: "कैश स्थिति लोड नहीं हो सकी। कृपया पुनः प्रयास करें।",
 });

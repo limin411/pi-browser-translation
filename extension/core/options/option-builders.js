@@ -1,4 +1,7 @@
-import { getOptionsMessages } from "../i18n.js";
+import {
+  getOptionsMessages,
+  TARGET_LANGUAGE_ENTRIES,
+} from "../i18n-options.js";
 import {
   CUSTOM_PROVIDERS,
   CUSTOM_THINKING_MODES,
@@ -12,6 +15,14 @@ import {
 } from "../provider-catalog.js";
 
 export const CUSTOM_MODEL_OPTION = "__custom__";
+
+export function buildTargetLangOptions() {
+  return TARGET_LANGUAGE_ENTRIES.map((entry) => ({
+    value: entry.value,
+    label: entry.nativeLabel,
+    searchText: `${entry.nativeLabel} ${entry.value} ${entry.locale}`,
+  }));
+}
 
 export function buildCustomThinkingOptions(providerId, locale) {
   const dict = getOptionsMessages(locale);

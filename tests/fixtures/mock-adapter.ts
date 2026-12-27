@@ -145,7 +145,7 @@ export function createMockAdapter(
     },
     meta: {
       browserName: "chrome",
-      extensionVersion: options.extensionVersion ?? "0.1.0",
+      extensionVersion: options.extensionVersion ?? "0.2.0",
     },
   };
 

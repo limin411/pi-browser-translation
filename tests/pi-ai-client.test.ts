@@ -4,6 +4,11 @@ import {
   fauxProvider,
   fauxText,
 } from "@earendil-works/pi-ai/providers/faux";
+import {
+  buildModelsRequestSpec,
+  fetchProviderModels,
+} from "../extension/core/model-discovery.js";
+import { extractFirstJsonObject } from "../extension/core/output-parsers.js";
 import { createPersistentCache } from "../extension/core/persistent-cache.js";
 import {
   classifyUpstreamError,
@@ -193,7 +198,11 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
     servers.push(server);
 
     const translator = createPiAiTranslator();
-    const service = createTranslatorService({ translator });
+    const recordedUsages: any[] = [];
+    const service = createTranslatorService({
+      translator,
+      onUsage: (u) => recordedUsages.push(u),
+    });
     const aiConfig = {
       provider: CUSTOM_PROVIDERS.OPENAI,
       model: "mock-fast-model",
@@ -255,6 +264,10 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
     expect(ping.ok).toBe(true);
     expect(ping.sample).toBe("[ZH] Hello, world!");
     expect(capturedRequests.length).toBe(3);
+    expect(recordedUsages).toEqual([
+      { input: 10, output: 10, cacheRead: 0, cacheWrite: 0, totalTokens: 20 },
+      { input: 10, output: 10, cacheRead: 0, cacheWrite: 0, totalTokens: 20 },
+    ]);
   });
 
   test("pi-ai client handles fauxProvider, fenced JSON, partial missing IDs, error classification, and API key redaction", async () => {
@@ -938,5 +951,370 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
     await pCache.setMany([{ key: "k2", value: "v2" }]);
     expect(openCalls).toBe(2);
     expect(await pCache.count()).toBe(1);
+  });
+
+  test("regression: provider resolution handles cloudflare-workers-ai, fireworks /v1, and google-vertex unlisted models", async () => {
+    const models = createBrowserModels();
+
+    const fwSpec = buildModelsRequestSpec({
+      provider: "fireworks",
+      baseUrl: "",
+      apiKey: "sk-fw",
+    });
+    expect(fwSpec?.url).toBe("https://api.fireworks.ai/inference/v1/models");
+    expect(fwSpec?.fallbackUrl).toBeNull();
+
+    const fwModel = resolveModelForConfig(models, {
+      provider: "fireworks",
+      model: "accounts/fireworks/models/unlisted-chat",
+      apiKey: "sk-fw",
+      baseUrl: "",
+    });
+    expect(fwModel?.baseUrl).toBe("https://api.fireworks.ai/inference/v1");
+
+    const vertexModel = resolveModelForConfig(models, {
+      provider: "google-vertex",
+      model: "gemini-unlisted-vertex",
+      apiKey: "vertex-key",
+      baseUrl: "",
+    });
+    expect(vertexModel?.id).toBe("gemini-unlisted-vertex");
+    expect(vertexModel?.api).toBe("google-vertex");
+
+    let capturedEnv: Record<string, string> | undefined;
+    const cfModels = createBrowserModels();
+    const realCf = cfModels.getProvider("cloudflare-workers-ai")!;
+    cfModels.setProvider({
+      id: "cloudflare-workers-ai",
+      name: "CF Test",
+      baseUrl: realCf.baseUrl,
+      auth: realCf.auth,
+      getModels: () => realCf.getModels(),
+      streamSimple(_model: any, _context: any, options: any) {
+        capturedEnv = options?.env;
+        const msg = fauxAssistantMessage([fauxText('{"id":0,"t":"你好"}')]);
+        return {
+          async *[Symbol.asyncIterator]() {
+            yield { type: "text_delta", delta: '{"id":0,"t":"你好"}' };
+          },
+          result: async () => msg,
+        };
+      },
+    } as any);
+    const cfTranslator = createPiAiTranslator({ models: cfModels });
+    const cfRes = await cfTranslator.translateItems({
+      aiConfig: {
+        provider: "cloudflare-workers-ai",
+        model: "@cf/meta/llama-3.1-8b-instruct",
+        apiKey: "cf-token",
+        baseUrl:
+          "https://api.cloudflare.com/client/v4/accounts/acct-xyz-99/ai/v1",
+      },
+      targetLang: "Simplified Chinese",
+      items: [{ id: 0, t: "hello" }],
+    });
+    expect(cfRes.ok).toBe(true);
+    expect(capturedEnv?.CLOUDFLARE_ACCOUNT_ID).toBe("acct-xyz-99");
+  });
+
+  test("regression: classifyUpstreamError redacts before matching, avoids false 403/404 circuit breaks, and maps Provider is not configured to AUTH_ERROR", async () => {
+    const aiConfig = {
+      provider: "openai",
+      model: "gpt-4o-mini",
+      apiKey: "sk-live-secret-123",
+      baseUrl: "",
+    };
+
+    // Echoed source text containing 403/404/unauthorized must not trigger circuit breaker.
+    const echoed = classifyUpstreamError(
+      "Upstream failed while processing: Error 403 unauthorized 404 not found",
+      aiConfig,
+      ["Error 403 unauthorized 404 not found"],
+    );
+    expect(echoed.code).toBe("UPSTREAM_ERROR");
+
+    // Missing provider auth surfaces explicitly as AUTH_ERROR.
+    const unconf = classifyUpstreamError(
+      "Provider is not configured for requests",
+      aiConfig,
+    );
+    expect(unconf.code).toBe("AUTH_ERROR");
+
+    // stopReason="aborted" with timedOut=false must NOT misclassify as TIMEOUT;
+    // when externalSignal is aborted it returns ABORTED.
+    const abortModels = createBrowserModels();
+    const realAuth = abortModels.getProvider("deepseek")!.auth;
+    abortModels.setProvider({
+      id: "faux-abort",
+      name: "Faux Abort",
+      auth: realAuth,
+      getModels: () => [
+        {
+          id: "m1",
+          name: "m1",
+          api: "openai-completions",
+          provider: "faux-abort",
+          baseUrl: "http://127.0.0.1",
+          reasoning: false,
+          input: ["text"],
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+          contextWindow: 16000,
+          maxTokens: 1024,
+        },
+      ],
+      streamSimple() {
+        return {
+          async *[Symbol.asyncIterator]() {},
+          result: async () => ({
+            role: "assistant",
+            stopReason: "aborted",
+            errorMessage: "Request aborted by caller",
+            content: [],
+          }),
+        };
+      },
+    } as any);
+    const abortTranslator = createPiAiTranslator({ models: abortModels });
+    const abortRes = await abortTranslator.translateItems({
+      aiConfig: {
+        provider: "faux-abort",
+        model: "m1",
+        apiKey: "k",
+        baseUrl: "",
+      },
+      targetLang: "Simplified Chinese",
+      items: [{ id: 0, t: "hello" }],
+    });
+    expect(abortRes.ok).toBe(false);
+    expect(abortRes.code).toBe("UPSTREAM_ERROR");
+
+    const ac = new AbortController();
+    ac.abort();
+    const callerAbortRes = await abortTranslator.translateItems({
+      aiConfig: {
+        provider: "faux-abort",
+        model: "m1",
+        apiKey: "k",
+        baseUrl: "",
+      },
+      targetLang: "Simplified Chinese",
+      items: [{ id: 0, t: "hello" }],
+      signal: ac.signal,
+    });
+    expect(callerAbortRes.ok).toBe(false);
+    expect(callerAbortRes.code).toBe("ABORTED");
+  });
+
+  test("regression: extractFirstJsonObject preamble recovery, incremental parser resync, and abortable Semaphore", async () => {
+    const recovered = extractFirstJsonObject(
+      'Note: {term} is figurative. {"term":"alpha","translation":"阿尔法"}',
+      (obj: any) => typeof obj.translation === "string",
+    );
+    expect(recovered).toBe('{"term":"alpha","translation":"阿尔法"}');
+
+    const seen: Array<{ id: number; t: string }> = [];
+    const parser = createIncrementalTranslationParser((row: any) =>
+      seen.push(row),
+    );
+    parser.push('{"id":0,"t":"bad json\n{"id":1,"t":"第二句"}\n');
+    parser.push('{"id":2,"t":"第三句"}');
+    expect(seen).toEqual([
+      { id: 1, t: "第二句" },
+      { id: 2, t: "第三句" },
+    ]);
+
+    const sem = new Semaphore(1);
+    expect(await sem.acquire()).toBe(true);
+    const ac = new AbortController();
+    const waiter = sem.acquire(ac.signal);
+    ac.abort();
+    expect(await waiter).toBe(false);
+    sem.release();
+    expect(await sem.acquire()).toBe(true);
+    sem.release();
+  });
+
+  test("regression: cross-origin L2 cache isolation and anti-poisoning guard with normal stream+final overlap", async () => {
+    const l2Rows = new Map<string, string>();
+    const setManyCalls: Array<Array<{ key: string; value: string }>> = [];
+    const persistentCache = {
+      available: true,
+      capacity: 100,
+      async getMany(keys: string[]) {
+        const out = new Map<string, string>();
+        for (const k of keys) {
+          const v = l2Rows.get(k);
+          if (v !== undefined) out.set(k, v);
+        }
+        return out;
+      },
+      async setMany(entries: Array<{ key: string; value: string }>) {
+        setManyCalls.push(entries);
+        for (const e of entries) l2Rows.set(e.key, e.value);
+      },
+      async count() {
+        return l2Rows.size;
+      },
+      async clear() {
+        l2Rows.clear();
+      },
+    };
+
+    const aiConfig = {
+      provider: "deepseek",
+      model: "deepseek-chat",
+      apiKey: "sk-test",
+      baseUrl: "",
+    };
+    let mode: "normal-overlap" | "unknown-id" | "blowup" | "dup-stream" =
+      "normal-overlap";
+    const svc = createTranslatorService({
+      persistentCache,
+      translator: {
+        async translateItems({ items, onItem }: any) {
+          if (mode === "normal-overlap") {
+            const row = { id: items[0].id, t: "正常译文" };
+            onItem?.(row);
+            return { ok: true, items: [row], thinkingLevel: "off" };
+          }
+          if (mode === "unknown-id") {
+            onItem?.({ id: 999, t: "injected" });
+            return {
+              ok: true,
+              items: [{ id: items[0].id, t: "ok" }],
+              thinkingLevel: "off",
+            };
+          }
+          if (mode === "dup-stream") {
+            onItem?.({ id: items[0].id, t: "first" });
+            onItem?.({ id: items[0].id, t: "second" });
+            return { ok: true, items: [], thinkingLevel: "off" };
+          }
+          return {
+            ok: true,
+            items: [{ id: items[0].id, t: "x".repeat(400) }],
+            thinkingLevel: "off",
+          };
+        },
+      },
+    });
+
+    // Normal stream onItem + result.items overlap persists to L2 and stays origin-isolated.
+    const rA = await svc.translateBatch({
+      aiConfig,
+      targetLang: "Simplified Chinese",
+      texts: ["Hello world"],
+      origin: "https://a.example",
+    });
+    expect(rA.ok).toBe(true);
+    expect(setManyCalls.length).toBe(1);
+    const keyA = buildCacheKey(
+      aiConfig,
+      "Simplified Chinese",
+      "Hello world",
+      "https://a.example",
+    );
+    const keyB = buildCacheKey(
+      aiConfig,
+      "Simplified Chinese",
+      "Hello world",
+      "https://b.example",
+    );
+    expect(keyA).not.toBe(keyB);
+    expect(
+      (
+        await svc.lookupCache({
+          aiConfig,
+          targetLang: "Simplified Chinese",
+          texts: ["Hello world"],
+          origin: "https://b.example",
+        })
+      ).cacheHits,
+    ).toBe(0);
+
+    // Suspicious batches must NOT persist to L2.
+    for (const [m, text] of [
+      ["unknown-id", "Suspicious unknown"],
+      ["dup-stream", "Suspicious dup"],
+      ["blowup", "Hi"],
+    ] as const) {
+      mode = m;
+      await svc.translateBatch({
+        aiConfig,
+        targetLang: "Simplified Chinese",
+        texts: [text],
+        origin: "https://c.example",
+      });
+    }
+    expect(setManyCalls.length).toBe(1);
+  });
+
+  test("regression: redactErrorText masks URL-encoded secrets, credentials, query keys, and provider prefixes", () => {
+    const rawSecret = "custom+secret/token=99";
+    const redacted = redactErrorText(
+      `GET https://admin:topsecret@api.example.com/v1?key=AIzaSyAbc1234567890&t=${encodeURIComponent(rawSecret)} failed: gsk_abcdefgh12345678 hf_abcdefgh12345678 ghp_abcdefgh12345678 nvapi-abcdefgh12345678 xai-abcdefgh12345678`,
+      [rawSecret],
+    );
+    expect(redacted).not.toContain("topsecret");
+    expect(redacted).not.toContain("AIzaSyAbc1234567890");
+    expect(redacted).not.toContain(encodeURIComponent(rawSecret));
+    expect(redacted).not.toContain("gsk_abcdefgh12345678");
+    expect(redacted).not.toContain("hf_abcdefgh12345678");
+    expect(redacted).not.toContain("ghp_abcdefgh12345678");
+    expect(redacted).not.toContain("nvapi-abcdefgh12345678");
+    expect(redacted).not.toContain("xai-abcdefgh12345678");
+  });
+
+  test("regression: fetchProviderModels cancels 404 body before fallback, sorts before capping at 500, and enforces streaming byte limit", async () => {
+    let firstBodyCancelled = false;
+    const manyModels = Array.from({ length: 520 }, (_, i) => ({
+      id: `model-${String(519 - i).padStart(3, "0")}`,
+    }));
+    const okRes = await fetchProviderModels({
+      aiConfig: {
+        provider: "custom-openai",
+        baseUrl: "https://models.example.test",
+        apiKey: "sk-m",
+      },
+      fetchImpl: (async (url: string) => {
+        if (url === "https://models.example.test/models") {
+          return new Response(
+            new ReadableStream({
+              start(controller) {
+                controller.enqueue(new TextEncoder().encode("not found"));
+              },
+              cancel() {
+                firstBodyCancelled = true;
+              },
+            }),
+            { status: 404 },
+          );
+        }
+        return Response.json({ data: manyModels });
+      }) as any,
+    });
+    expect(firstBodyCancelled).toBe(true);
+    expect(okRes.ok).toBe(true);
+    expect(okRes.models.length).toBe(500);
+    expect(okRes.models[0].id).toBe("model-000");
+
+    const hugeRes = await fetchProviderModels({
+      aiConfig: {
+        provider: "custom-openai",
+        baseUrl: "https://models.example.test/v1",
+        apiKey: "sk-m",
+      },
+      fetchImpl: (async () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(new Uint8Array(2 * 1024 * 1024 + 64));
+              controller.close();
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        )) as any,
+    });
+    expect(hugeRes.ok).toBe(false);
   });
 });

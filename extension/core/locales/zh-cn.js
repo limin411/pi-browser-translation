@@ -9,6 +9,9 @@ export const ZH_CN_OPTIONS_MESSAGES = Object.freeze({
   navAriaLabel: "设置分类",
   navAi: "模型配置",
   navPreferences: "翻译偏好",
+  navTts: "划词朗读",
+  navShortcuts: "快捷键",
+  navUsage: "用量统计",
   navGuide: "使用与隐私",
 
   aiCardTitle: "AI 模型连接",
@@ -212,25 +215,97 @@ export const ZH_CN_OPTIONS_MESSAGES = Object.freeze({
     `连接成功 · ${latencyMs}ms · 思考档位 ${thinkingLevel} · 示例译文：「${sample}」`,
 
   prefsCardTitle: "翻译偏好",
-  prefsCardDesc: "全局默认显示样式与目标语言，保存后自动同步至已打开页面",
-  displayModeLabel: "显示模式",
-  displayModeAside: "纯 CSS 驱动 · 0ms 无损切换",
-  displayModeAriaLabel: "显示模式",
-  modeBilingualDemoOrig: "Good design is as little design as possible.",
-  modeBilingualDemoTrans: "好的设计是尽可能少的设计。",
-  modeBilingualTitle: "双语对照（默认）",
-  modeBilingualDesc: "原文下方展示译文，便于对照核验与直接点击原链接。",
-  modeReplaceDemoMain: "好的设计是尽可能少的设计。",
-  modeReplaceDemoSub: "纯 CSS 无损替换，随时一键还原原文。",
-  modeReplaceTitle: "仅译文（覆盖原文）",
-  modeReplaceDesc: "无损隐藏原文并还原原排版；启用期间段内链接随原文隐藏。",
+  prefsCardDesc:
+    "选择默认目标语言、划词模式与管理本地缓存，保存后自动同步界面与右键菜单语言",
   targetLangLabel: "目标语言",
   targetLangAside: "自动跳过同语种段落",
+  targetLangPickerAriaLabel: "选择目标语言",
+  targetLangPickerPlaceholder: "选择目标语言…",
   targetLangHelp:
     "支持简体中文、繁體中文、English、日本語、한국어、Français、Русский 与 हिन्दी；保存后同步更新界面、右键菜单及报错提示语言，并对新扫描段落生效。",
+  selectionModeLabel: "划词模式",
+  selectionModeAside: "仅用于划词翻译弹窗",
+  selectionModeAriaLabel: "划词翻译模式",
+  selectionModeFastTitle: "快速翻译",
+  selectionModeFastDesc: "仅展示译文，响应最快且消耗最少 Token。",
+  selectionModeStudyTitle: "学习模式",
+  selectionModeStudyDesc:
+    "词汇、短语与单句按需补充音标、构词、句式结构、关键词或例句；简单词句不强行堆砌内容。",
+  ttsCardTitle: "划词朗读（TTS）",
+  ttsCardDesc:
+    "独立右键菜单「朗读选中文本」，兼容任意 OpenAI /v1/audio/speech 服务",
+  ttsEnableLabel: "启用右键划词朗读",
+  ttsEnableDesc:
+    "开启后，选中文本右键菜单会新增「朗读选中文本」，调用任意兼容 OpenAI /v1/audio/speech 的云端或本地服务（不使用浏览器系统语音）。",
+  ttsFillFromAiBtn: "填入当前模型地址与 Key",
+  ttsBaseUrlLabel: "TTS Base URL",
+  ttsBaseUrlPlaceholder:
+    "https://api.openai.com/v1 或 http://127.0.0.1:8880/v1",
+  ttsApiKeyLabel: "TTS API Key（本地服务可留空）",
+  ttsApiKeyPlaceholder: "sk-...",
+  ttsModelLabel: "语音模型",
+  ttsModelPlaceholder: "gpt-4o-mini-tts",
+  ttsVoiceLabel: "音色",
+  ttsVoicePlaceholder: "alloy",
+  ttsHelp:
+    "音频通过 Web Audio 在内存中解码播放并本地缓存最近 150 条；完全不依赖操作系统语音包。",
+  ttsTestBtn: "试听语音",
+  ttsTestLoading: "正在合成试听…",
+  ttsTestSuccess: (latencyMs) => `试听成功 · ${latencyMs}ms`,
+  ttsTestFailed: (code, msg) => `试听失败 (${code})：${msg}`,
+  ttsTestBlocked: (err) => `无法试听：${err}`,
+  ttsPlaybackFailed: (err) => `播放失败：${err}`,
+  ttsApiKeyShowLabel: "显示 TTS API Key",
+  ttsApiKeyHideLabel: "隐藏 TTS API Key",
+  saveTtsBtn: "保存朗读设置",
+  ttsSaveFailed: (err) => `保存失败：${err}`,
+  ttsSaved: "朗读设置已保存",
+  shortcutsCardTitle: "快捷键",
+  shortcutsCardDesc:
+    "在页内直接按键切换全页面翻译/原文，或触发划词翻译与划词朗读",
+  shortcutTogglePageLabel: "全页面 翻译/原文",
+  shortcutTogglePageDesc:
+    "无需选中文本，在网页任意非输入区按下快捷键即可切换整页翻译或 0ms 还原原文。",
+  shortcutTranslateLabel: "划词翻译",
+  shortcutTranslateDesc: "选中文本后按下快捷键，直接弹出翻译/学习弹窗。",
+  shortcutSpeakLabel: "划词朗读",
+  shortcutSpeakDesc:
+    "选中文本后按下快捷键，直接朗读（需先在「划词朗读」启用并配置 TTS）。",
+  shortcutRecording: "请按下组合键…",
+  shortcutUnset: "未设置",
+  shortcutClearBtn: "清空",
+  shortcutsHelp:
+    "点击输入框后直接按下组合键（需包含 Ctrl / Alt / Option / Cmd，或使用 F1–F12）；按 Esc 取消录入，按 Backspace 清空；在输入框或编辑区打字时不会误触发。",
+  shortcutsInvalidKey:
+    "请使用包含 Ctrl / Alt / Cmd 的组合键，或单独使用 F1–F12 功能键。",
+  shortcutsConflict: "不同功能的快捷键不能相同。",
+  shortcutsReserved:
+    "该组合键为浏览器或系统常用保留快捷键，请换用其他组合（如 Alt / Option + 字母）",
+  resetShortcutsBtn: "恢复默认",
+  saveShortcutsBtn: "保存快捷键",
+  shortcutsSaved: "快捷键已保存",
+  shortcutsSaveFailed: (err) => `保存失败：${err}`,
   savePrefsBtn: "保存偏好",
   prefsSaveFailed: (err) => `保存失败：${err}`,
   prefsSaved: "翻译偏好已保存",
+
+  usageCardTitle: "近 7 天用量统计",
+  usageCardDesc: "仅保存在本机浏览器，按自然日滚动统计最近 7 天实际翻译消耗",
+  usageTotalLabel: "总 Token",
+  usageInputLabel: "输入",
+  usageOutputLabel: "输出",
+  usageRequestsLabel: "翻译调用",
+  usageCacheReadNote: (count) => `其中提示缓存读取：${count} Token`,
+  usageMissingNote: (count) =>
+    `有 ${count} 次调用未返回 Token 用量（可能由自建或代理端点省略）。`,
+  usageDailyTitle: "每日趋势",
+  usageEmptyText: "近 7 天暂无翻译用量记录",
+  usageFootnote:
+    "仅统计实际翻译请求（含划词翻译，不含测试连接；本地缓存命中计 0 Token）。部分自建或代理端点可能不返回 Token 用量。",
+  clearUsageBtn: "清空统计",
+  usageClearing: "正在清空…",
+  usageCleared: "统计已清空",
+  usageClearFailed: (err) => `清空失败：${err}`,
 
   cacheSectionLabel: "本地翻译缓存",
   cacheSectionHelp:
@@ -245,13 +320,13 @@ export const ZH_CN_OPTIONS_MESSAGES = Object.freeze({
   cacheClearFailed: (err) => `清空失败：${err}`,
 
   guideCardTitle: "右键菜单操作",
-  guideCardDesc: "零全局快捷键占用，右键菜单仅保留「翻译/原文」一键切换",
+  guideCardDesc:
+    "空白处右键或快捷键可切换「翻译/原文」；划词后可使用右键菜单或自定义快捷键触发「划词翻译」与「划词朗读」",
   guideStep1Prefix: "在任意网页点击右键，选择 ",
   guideMenuItem: "翻译/原文",
   guideStep1Suffix: "。",
   guideStep2: "再次点击即可隐藏译文并 0ms 还原原文，同时保留已译缓存。",
-  guideStep3:
-    "显示模式、目标语言与模型参数均在本设置页统一管理（点击工具栏图标打开）。",
+  guideStep3: "目标语言与模型参数均在本设置页统一管理（点击工具栏图标打开）。",
   guideMockItem: "翻译/原文",
 
   capsCardTitle: "核心机制与隐私边界",
@@ -271,4 +346,11 @@ export const ZH_CN_OPTIONS_MESSAGES = Object.freeze({
   metaVersionLabel: "版本",
   metaCatalogLabel: (date) => `内置目录 ${date}`,
   metaRuntime: "Chrome MV3 · 零本地常驻服务",
+  apiKeyLabel: "API Key",
+  shortcutClearPageAria: "清空全页面翻译/原文快捷键",
+  shortcutClearTranslateAria: "清空划词翻译快捷键",
+  shortcutClearSpeakAria: "清空划词朗读快捷键",
+  storageSaveError: (detail) => `保存失败：${detail}`,
+  usageLoadError: "无法加载用量统计，请稍后重试",
+  cacheLoadError: "无法加载缓存状态，请稍后重试",
 });

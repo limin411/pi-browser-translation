@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -11,9 +11,25 @@ import path from "node:path";
 import { buildExtension } from "../scripts/build-extension.ts";
 
 const skipBrowserTest = process.env.PI_SKIP_BROWSER_TEST === "1";
-const chromeBinary =
-  process.env.CHROME_BIN ||
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+
+function resolveChromeBinary(): string | null {
+  const envBin = process.env.CHROME_BIN?.trim();
+  if (envBin) return envBin;
+  for (const name of [
+    "google-chrome",
+    "google-chrome-stable",
+    "chromium",
+    "chromium-browser",
+  ]) {
+    const found = Bun.which(name);
+    if (found) return found;
+  }
+  const macPath =
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+  return existsSync(macPath) ? macPath : null;
+}
+
+const chromeBinary = resolveChromeBinary();
 
 interface CdpMessage {
   id?: number;
@@ -339,7 +355,34 @@ async function waitForValue(
   throw new Error(`Timed out waiting for ${label}`);
 }
 
-function chromeMockBootstrap() {
+function makeSilentWavBytes(sampleCount = 200, sampleRate = 8000): Uint8Array {
+  const dataSize = sampleCount * 2;
+  const buf = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(buf);
+  const writeStr = (off: number, s: string) => {
+    for (let i = 0; i < s.length; i += 1)
+      view.setUint8(off + i, s.charCodeAt(i));
+  };
+  writeStr(0, "RIFF");
+  view.setUint32(4, 36 + dataSize, true);
+  writeStr(8, "WAVE");
+  writeStr(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, "data");
+  view.setUint32(40, dataSize, true);
+  return new Uint8Array(buf);
+}
+
+const SILENT_WAV_BYTES = makeSilentWavBytes();
+const SILENT_WAV_BASE64 = Buffer.from(SILENT_WAV_BYTES).toString("base64");
+
+function chromeMockBootstrap(silentWavBase64) {
   const pagePath = window.location.pathname || "";
   const isOptions = pagePath.indexOf("options") !== -1;
   const store = isOptions
@@ -349,7 +392,6 @@ function chromeMockBootstrap() {
         apiKey: "sk-test-minimax",
         baseUrl: "",
         targetLang: "Simplified Chinese",
-        displayMode: "bilingual",
       }
     : {
         provider: "",
@@ -357,7 +399,6 @@ function chromeMockBootstrap() {
         apiKey: "",
         baseUrl: "",
         targetLang: "Simplified Chinese",
-        displayMode: "bilingual",
       };
 
   const runtimeMessageListeners = [];
@@ -423,6 +464,48 @@ function chromeMockBootstrap() {
       if (text.indexOf("Frontier AI arrives") !== -1) {
         return "HN 首页标题译文";
       }
+      if (text === "Setup") {
+        return "安装配置";
+      }
+      if (text === "Feature") {
+        return "功能特性";
+      }
+      if (text.indexOf("Simple table summary") !== -1) {
+        return "正文外表格译文";
+      }
+      if (text.indexOf("Modern single-page apps") !== -1) {
+        return "SPA 叶子 div 译文";
+      }
+      if (text.indexOf("Paragraph living inside an open shadow") !== -1) {
+        return "Shadow DOM 段落译文";
+      }
+      if (text.indexOf("Initial mutable paragraph") !== -1) {
+        return "初始可变段落译文";
+      }
+      if (text.indexOf("Updated mutable paragraph") !== -1) {
+        return "已更新的可变段落译文";
+      }
+      if (text.indexOf("Short English doc intro paragraph") !== -1) {
+        return "带 em 外边距的说明段落";
+      }
+      if (text.indexOf("Prompt text inside an em-padded") !== -1) {
+        return "带 em 内边距的单元格提示词";
+      }
+      if (text.indexOf("Scattered Pebbles") !== -1) {
+        return "散落的鹅卵石";
+      }
+      if (text.indexOf("Initial replace-mode mutable") !== -1) {
+        return "替换模式初始可变文本";
+      }
+      if (text.indexOf("Updated replace-mode mutable") !== -1) {
+        return "替换模式更新后文本";
+      }
+      if (text.indexOf("paste the full") !== -1) {
+        return '你需要粘贴完整的 <i0>提示词</i0> 并查看 <i1>文档</i1> 配合 <c2>鹅卵石</c2> <img src=x onerror="window.__xss=1">。';
+      }
+      if (text.indexOf("7 objects:") !== -1) {
+        return "7 个对象：<c0>GEO-pebble</c0>、<c1>GEO-pebble.001</c1><v2/>完成。";
+      }
       if (text.indexOf("Untranslated paragraph") !== -1) {
         return "";
       }
@@ -472,8 +555,79 @@ function chromeMockBootstrap() {
       }
       return Promise.resolve({ ok: true });
     }
+    if (type === "SPEAK_TEXT") {
+      window.__lastSpeakRequest = message;
+      return Promise.resolve({
+        ok: true,
+        audioBase64: silentWavBase64,
+        mimeType: "audio/wav",
+        cacheHit: false,
+      });
+    }
     if (type === "TRANSLATE_BATCH") {
       return Promise.resolve(buildTranslateResponse(message.texts));
+    }
+    if (type === "TRANSLATE_SELECTION_STUDY") {
+      window.__lastStudyRequest = message;
+      if (message.text === "apple") {
+        return Promise.resolve({
+          ok: true,
+          translation: "苹果",
+          study: null,
+        });
+      }
+      if (message.text === "forsook") {
+        return Promise.resolve({
+          ok: true,
+          translation: "抛弃",
+          study: {
+            pos: "v. → forsake",
+            sections: [
+              {
+                key: "nuance",
+                label: "用法",
+                text: "书面语动词过去式",
+              },
+            ],
+          },
+        });
+      }
+      if (String(message.text || "").includes("ship on time")) {
+        return Promise.resolve({
+          ok: true,
+          translation: "团队不仅按时交付，还将延迟减半。",
+          study: {
+            hideTerm: true,
+            sections: [
+              {
+                key: "structure",
+                label: "结构",
+                text: 'Not only 句首倒装 <img src=x onerror="window.__xss=1">',
+              },
+              {
+                key: "expressions",
+                label: "关键词",
+                text: "ship on time — 按时交付",
+              },
+            ],
+          },
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        translation: "无处不在的",
+        study: {
+          phonetic: "/juːˈbɪkwɪtəs/",
+          pos: "adj.",
+          sections: [
+            {
+              key: "parts",
+              label: "构词",
+              text: 'ubique + -ous <img src=x onerror="window.__xss=1">',
+            },
+          ],
+        },
+      });
     }
     return Promise.resolve({ ok: true });
   }
@@ -515,7 +669,7 @@ function chromeMockBootstrap() {
     },
     runtime: {
       lastError: undefined,
-      getManifest: () => ({ version: "0.1.0", version_name: "0.1.0" }),
+      getManifest: () => ({ version: "0.3.0", version_name: "0.3.0" }),
       onMessage: {
         addListener: (listener) => {
           runtimeMessageListeners.push(listener);
@@ -608,10 +762,13 @@ const ARTICLE_HTML = `<!doctype html>
       body { margin: 0; padding: 24px; font-family: sans-serif; background: #ffffff; color: #0f172a; }
       ul { margin: 12px 0; padding-left: 24px; }
       .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+      .em-doc p { margin: 1em 0; font-size: 16px; line-height: 1.25; letter-spacing: -0.02em; }
+      .em-doc table td, .em-doc table th { padding: 0.5em 0.75em; font-size: 14px; line-height: normal; }
     </style>
   </head>
   <body>
     <h1 id="title" style="font-size: 32px; line-height: 40px;">Heading About Local Translation</h1>
+    <h2 id="short-heading" style="font-size: 20px; line-height: 28px;">Setup</h2>
     <h2 id="sr-heading" class="sr-only">Hidden Navigation Menu Heading</h2>
     <h2 id="clip-heading" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0);">Clipped Repository Heading</h2>
     <h2 id="tight-lh" style="font-size: 35px; line-height: 28px;">Tight Heading Line Height</h2>
@@ -625,9 +782,31 @@ const ARTICLE_HTML = `<!doctype html>
     </ul>
     <pre><code id="code-block">const shouldSkipThisCodeBlock = true;</code></pre>
     <p id="untranslated" style="font-size: 16px;">Untranslated paragraph stays visible always.</p>
+    <p id="mutable-para" style="font-size: 16px;">Initial mutable paragraph text.</p>
+    <div id="spa-card" style="font-size: 15px;">Modern single-page apps render prose inside div wrappers.</div>
+    <div id="shadow-host"></div>
+    <section class="em-doc">
+      <p id="em-para">Short English doc intro paragraph with em margins.</p>
+      <p id="mutable-replace-para" style="font-size: 16px;">Initial replace-mode mutable text.</p>
+      <p id="rich-para" style="font-size: 16px;">You need to paste the full <strong class="hl-bold">Prompt</strong> and check <a id="rich-link" href="https://example.com/mcp" style="color: rgb(9, 105, 218);">the docs</a> with <code class="hl-code" style="font-family: monospace; background: rgb(241, 245, 249);">pebbles</code>.</p>
+      <table>
+        <tbody>
+          <tr>
+            <td id="em-td-prompt">Prompt text inside an em-padded table cell.</td>
+            <td id="em-td-link"><a id="em-cell-link" href="https://example.com/demo.blend" style="color: rgb(9, 105, 218); text-decoration: underline;">Scattered Pebbles</a></td>
+            <td id="rich-code-td">7 objects: <code class="hl-code">GEO-pebble</code>, <code class="hl-code">GEO-pebble.001</code><br>Done.</td>
+            <td id="pure-code-td"><code class="hl-code">GRP-rocks</code> → <code class="hl-code">GRP-pebble</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+    <table id="outside-table">
+      <thead><tr><th id="tbl-num-th">2026</th></tr></thead>
+      <tbody><tr><td id="outside-td">Simple table summary outside article container.</td></tr></tbody>
+    </table>
     <article>
       <table>
-        <thead><tr><th id="tbl-short-th">JavaScript</th></tr></thead>
+        <thead><tr><th id="tbl-short-th">Feature</th></tr></thead>
         <tbody><tr><td id="tbl-prose-td">Object-oriented comparison sentence inside main article table.</td></tr></tbody>
       </table>
       <table aria-labelledby="folders-and-files">
@@ -636,242 +815,422 @@ const ARTICLE_HTML = `<!doctype html>
       <div id="hn-comment" class="commtext c00">I have a few qualms with this app:<p id="hn-comment-p2">Second comment paragraph stays visible under replace mode.</p></div>
     </article>
     <table><tr><td class="title"><span id="hn-titleline" class="titleline"><a href="https://example.com/post">Frontier AI arrives in laptop-sized open models</a></span></td></tr></table>
+    <script>
+      const host = document.getElementById("shadow-host");
+      const sr = host.attachShadow({ mode: "open" });
+      const sp = document.createElement("p");
+      sp.id = "shadow-para";
+      sp.style.fontSize = "16px";
+      sp.textContent = "Paragraph living inside an open shadow root.";
+      sr.appendChild(sp);
+    </script>
     <script src="/content.js"></script>
   </body>
 </html>
 `;
 
 describe.skipIf(skipBrowserTest)(
-  "Headless Chrome 159 CDP real-engine verification (W11)",
+  "Headless Chrome CDP real-engine verification",
   () => {
-    test("W11: verifies bilingual display, non-destructive replace typography/links, XSS safety, and options.html rendering via native CDP WebSocket", async () => {
-      if (!existsSync(chromeBinary)) {
+    let tempRoot = "";
+    let buildDir = "";
+    let profileDir = "";
+    let client: CdpClient | null = null;
+    let chromeProc: ReturnType<typeof Bun.spawn> | null = null;
+    let server: ReturnType<typeof Bun.serve> | null = null;
+    let baseUrl = "";
+    const exceptions: string[] = [];
+
+    beforeAll(async () => {
+      if (!chromeBinary || !existsSync(chromeBinary)) {
         throw new Error(
-          `Chrome binary not found at "${chromeBinary}". Install Chrome or set CHROME_BIN, or set PI_SKIP_BROWSER_TEST=1 to skip W11.`,
+          `Chrome/Chromium binary not found (${String(chromeBinary)}). Install Chrome/Chromium, set CHROME_BIN, or set PI_SKIP_BROWSER_TEST=1 to skip browser CDP tests.`,
         );
       }
 
-      const tempRoot = mkdtempSync(path.join(tmpdir(), "pi-w11-"));
-      const buildDir = path.join(tempRoot, "chrome");
-      const profileDir = path.join(tempRoot, "profile");
-      let client: CdpClient | null = null;
-      let chromeProc: ReturnType<typeof Bun.spawn> | null = null;
-      let server: ReturnType<typeof Bun.serve> | null = null;
+      tempRoot = mkdtempSync(path.join(tmpdir(), "pi-cdp-"));
+      buildDir = path.join(tempRoot, "chrome");
+      profileDir = path.join(tempRoot, "profile");
 
-      try {
-        mkdirSync(profileDir, { recursive: true });
-        await buildExtension({
-          target: "chrome",
-          outDir: buildDir,
-          zip: false,
-        });
+      mkdirSync(profileDir, { recursive: true });
+      await buildExtension({
+        target: "chrome",
+        outDir: buildDir,
+        zip: false,
+      });
 
-        server = Bun.serve({
-          hostname: "127.0.0.1",
-          port: 0,
-          fetch(request) {
-            const url = new URL(request.url);
-            const pathname = url.pathname;
+      server = Bun.serve({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch(request) {
+          const url = new URL(request.url);
+          const pathname = url.pathname;
 
-            if (pathname === "/article.html") {
-              return new Response(ARTICLE_HTML, {
+          if (pathname === "/article.html") {
+            return new Response(ARTICLE_HTML, {
+              headers: { "Content-Type": "text/html; charset=utf-8" },
+            });
+          }
+          if (pathname === "/options.html") {
+            return new Response(
+              readFileSync(path.join(buildDir, "options.html")),
+              {
                 headers: { "Content-Type": "text/html; charset=utf-8" },
-              });
-            }
-            if (pathname === "/options.html") {
-              return new Response(
-                readFileSync(path.join(buildDir, "options.html")),
-                {
-                  headers: { "Content-Type": "text/html; charset=utf-8" },
+              },
+            );
+          }
+          if (pathname === "/options.css") {
+            return new Response(
+              readFileSync(path.join(buildDir, "options.css")),
+              {
+                headers: { "Content-Type": "text/css; charset=utf-8" },
+              },
+            );
+          }
+          if (
+            pathname === "/content.js" ||
+            pathname === "/options.js" ||
+            pathname === "/background.js"
+          ) {
+            return new Response(
+              readFileSync(path.join(buildDir, pathname.slice(1))),
+              {
+                headers: {
+                  "Content-Type": "text/javascript; charset=utf-8",
                 },
-              );
+              },
+            );
+          }
+          if (/^\/locales\/[a-z-]+\.js$/.test(pathname)) {
+            const chunkPath = path.join(buildDir, pathname.slice(1));
+            if (!existsSync(chunkPath)) {
+              return new Response("Not Found", { status: 404 });
             }
-            if (pathname === "/options.css") {
-              return new Response(
-                readFileSync(path.join(buildDir, "options.css")),
+            return new Response(readFileSync(chunkPath), {
+              headers: {
+                "Content-Type": "text/javascript; charset=utf-8",
+              },
+            });
+          }
+          if (pathname === "/bg.html") {
+            return new Response(
+              `<!doctype html><html><body><script type="module" src="/background.js"></script></body></html>`,
+              { headers: { "Content-Type": "text/html; charset=utf-8" } },
+            );
+          }
+          if (pathname === "/mock-openai/v1/audio/speech") {
+            if (request.method === "OPTIONS") {
+              return new Response(null, { status: 204 });
+            }
+            return new Response(SILENT_WAV_BYTES, {
+              status: 200,
+              headers: { "Content-Type": "audio/wav" },
+            });
+          }
+          if (pathname === "/mock-openai/v1/models") {
+            return Response.json({
+              data: [
                 {
-                  headers: { "Content-Type": "text/css; charset=utf-8" },
+                  id: "cdp-live-model-v2",
+                  name: "CDP Live Model v2",
+                  context_length: 128000,
                 },
-              );
+              ],
+            });
+          }
+          if (pathname === "/mock-openai/v1/chat/completions") {
+            if (request.method === "OPTIONS") {
+              return new Response(null, { status: 204 });
             }
-            if (
-              pathname === "/content.js" ||
-              pathname === "/options.js" ||
-              pathname === "/background.js"
-            ) {
-              return new Response(
-                readFileSync(path.join(buildDir, pathname.slice(1))),
-                {
-                  headers: {
-                    "Content-Type": "text/javascript; charset=utf-8",
-                  },
-                },
-              );
-            }
-            if (pathname === "/bg.html") {
-              return new Response(
-                `<!doctype html><html><body><script type="module" src="/background.js"></script></body></html>`,
-                { headers: { "Content-Type": "text/html; charset=utf-8" } },
-              );
-            }
-            if (pathname === "/mock-openai/v1/models") {
-              return Response.json({
-                data: [
-                  {
-                    id: "cdp-live-model-v2",
-                    name: "CDP Live Model v2",
-                    context_length: 128000,
-                  },
-                ],
-              });
-            }
-            if (pathname === "/mock-openai/v1/chat/completions") {
-              if (request.method === "OPTIONS") {
-                return new Response(null, { status: 204 });
+            return (async () => {
+              const body = (await request.json()) as {
+                model?: string;
+                messages?: Array<{ role?: string; content?: unknown }>;
+              };
+              const userMsg =
+                body.messages?.find((m) => m.role === "user")?.content ?? "";
+              const promptText =
+                typeof userMsg === "string"
+                  ? userMsg
+                  : JSON.stringify(body.messages || []);
+              let contentText = '[{"id":0,"t":"你好，世界！"}]';
+              if (promptText.includes("<selection_text>")) {
+                contentText = promptText.includes("ubiquitous")
+                  ? JSON.stringify({
+                      t: "无处不在的",
+                      lang: "en",
+                      p: "/juːˈbɪkwɪtəs/",
+                      pos: "adj.",
+                      parts: "ubique (到处) + -ous",
+                      nuance: "多用于正式或科技语境",
+                      collocations: ["ubiquitous presence"],
+                      example: "Smartphones are ubiquitous.",
+                      exampleT: "智能手机无处不在。",
+                      related: ["omnipresent"],
+                    })
+                  : promptText.includes("forsook")
+                    ? JSON.stringify({
+                        t: "抛弃",
+                        lang: "en",
+                        pos: "v.",
+                        lemma: "forsake",
+                        nuance: promptText.includes("<selection_context>")
+                          ? "结合上下文指主动舍弃旧习惯。"
+                          : "书面语动词过去式。",
+                      })
+                    : promptText.includes("ship on time")
+                      ? JSON.stringify({
+                          t: "团队不仅按时交付，还将延迟减半。",
+                          lang: "en",
+                          structure:
+                            "Not only 置于句首引起倒装，强调两项成果。",
+                          expressions: [
+                            "ship on time — 按时交付",
+                            "cut latency in half — 将延迟减半",
+                          ],
+                        })
+                      : JSON.stringify({ t: "苹果", lang: "en" });
               }
-              return (async () => {
-                const body = (await request.json()) as { model?: string };
-                const sse = [
-                  `data: ${JSON.stringify({
-                    id: "chatcmpl-cdp",
-                    object: "chat.completion.chunk",
-                    created: 1,
-                    model: body.model || "cdp-model",
-                    choices: [
-                      {
-                        index: 0,
-                        delta: {
-                          role: "assistant",
-                          content: '[{"id":0,"t":"你好，世界！"}]',
-                        },
-                        finish_reason: null,
+              const sse = [
+                `data: ${JSON.stringify({
+                  id: "chatcmpl-cdp",
+                  object: "chat.completion.chunk",
+                  created: 1,
+                  model: body.model || "cdp-model",
+                  choices: [
+                    {
+                      index: 0,
+                      delta: {
+                        role: "assistant",
+                        content: contentText,
                       },
-                    ],
-                  })}\n\n`,
-                  `data: ${JSON.stringify({
-                    id: "chatcmpl-cdp",
-                    object: "chat.completion.chunk",
-                    created: 1,
-                    model: body.model || "cdp-model",
-                    choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
-                  })}\n\n`,
-                  "data: [DONE]\n\n",
-                ].join("");
-                return new Response(sse, {
-                  status: 200,
-                  headers: {
-                    "Content-Type": "text/event-stream; charset=utf-8",
+                      finish_reason: null,
+                    },
+                  ],
+                })}\n\n`,
+                `data: ${JSON.stringify({
+                  id: "chatcmpl-cdp",
+                  object: "chat.completion.chunk",
+                  created: 1,
+                  model: body.model || "cdp-model",
+                  choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+                  usage: {
+                    prompt_tokens: 120,
+                    completion_tokens: 30,
+                    total_tokens: 150,
                   },
-                });
-              })();
-            }
-            if (/^\/icons\/icon-(16|32|48|128)\.png$/.test(pathname)) {
-              return new Response(
-                readFileSync(path.join(buildDir, pathname.slice(1))),
-                {
-                  headers: { "Content-Type": "image/png" },
+                })}\n\n`,
+                "data: [DONE]\n\n",
+              ].join("");
+              return new Response(sse, {
+                status: 200,
+                headers: {
+                  "Content-Type": "text/event-stream; charset=utf-8",
                 },
-              );
-            }
-            return new Response("Not Found", { status: 404 });
-          },
-        });
+              });
+            })();
+          }
+          if (/^\/icons\/icon-(16|32|48|128)\.png$/.test(pathname)) {
+            return new Response(
+              readFileSync(path.join(buildDir, pathname.slice(1))),
+              {
+                headers: { "Content-Type": "image/png" },
+              },
+            );
+          }
+          return new Response("Not Found", { status: 404 });
+        },
+      });
 
-        const baseUrl = `http://127.0.0.1:${server.port}`;
+      const chromeArgs = [
+        chromeBinary,
+        "--headless=new",
+        "--remote-debugging-port=0",
+        `--user-data-dir=${profileDir}`,
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-gpu",
+        "--disable-extensions",
+        ...(process.platform === "linux"
+          ? ["--no-sandbox", "--disable-setuid-sandbox"]
+          : []),
+        "about:blank",
+      ];
+      baseUrl = `http://127.0.0.1:${server.port}`;
 
-        chromeProc = Bun.spawn(
-          [
-            chromeBinary,
-            "--headless=new",
-            "--remote-debugging-port=0",
-            `--user-data-dir=${profileDir}`,
-            "--no-first-run",
-            "--no-default-browser-check",
-            "--disable-gpu",
-            "--disable-extensions",
-            "about:blank",
-          ],
-          {
-            stdin: "ignore",
-            stdout: "ignore",
-            stderr: "pipe",
-          },
-        );
+      chromeProc = Bun.spawn(chromeArgs, {
+        stdin: "ignore",
+        stdout: "ignore",
+        stderr: "pipe",
+      });
 
-        const { debugPort } = await waitForDevToolsEndpoint(chromeProc);
-        const pageWsUrl = await resolvePageWebSocketUrl(debugPort);
-        client = await openCdpClient(pageWsUrl);
+      const { debugPort } = await waitForDevToolsEndpoint(chromeProc);
+      const pageWsUrl = await resolvePageWebSocketUrl(debugPort);
+      client = await openCdpClient(pageWsUrl);
 
-        const exceptions: string[] = [];
-        client.on("Runtime.exceptionThrown", (params) => {
-          const details = params?.exceptionDetails;
-          const description =
-            details?.exception?.description ||
-            details?.exception?.value ||
-            details?.text ||
-            "Uncaught exception";
-          exceptions.push(String(description));
-        });
+      client.on("Runtime.exceptionThrown", (params) => {
+        const details = params?.exceptionDetails;
+        const description =
+          details?.exception?.description ||
+          details?.exception?.value ||
+          details?.text ||
+          "Uncaught exception";
+        exceptions.push(String(description));
+      });
 
-        await client.send("Runtime.enable");
-        await client.send("Page.enable");
-        await client.send("Page.addScriptToEvaluateOnNewDocument", {
-          source: `(${chromeMockBootstrap.toString()})();`,
-        });
+      await client.send("Runtime.enable");
+      await client.send("Page.enable");
+      await client.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: `(${chromeMockBootstrap.toString()})(${JSON.stringify(SILENT_WAV_BASE64)});`,
+      });
+    }, 30000);
 
-        // ===== Test 1: article.html with real built content.js =====
-        await client.navigate(`${baseUrl}/article.html`);
-        await waitForValue(
-          client,
-          'typeof window.__triggerMessage === "function"',
-          5000,
-          "content script mock bridge",
-        );
+    afterAll(async () => {
+      if (client) {
+        try {
+          client.close();
+        } catch {
+          // Ignore CDP close failures.
+        }
+        client = null;
+      }
+      if (chromeProc) {
+        try {
+          chromeProc.kill();
+        } catch {
+          // Ignore kill failures for an already exited process.
+        }
+        let exited = false;
+        try {
+          exited = await Promise.race([
+            chromeProc.exited.then(() => true),
+            Bun.sleep(3000).then(() => false),
+          ]);
+        } catch {
+          exited = true;
+        }
+        if (!exited) {
+          try {
+            chromeProc.kill("SIGKILL");
+          } catch {
+            // Ignore kill failures.
+          }
+          try {
+            await chromeProc.exited;
+          } catch {
+            // Ignore wait failures.
+          }
+        }
+        chromeProc = null;
+      }
+      if (server) {
+        try {
+          await server.stop(true);
+        } catch {
+          try {
+            server.stop();
+          } catch {
+            // Ignore server stop failures.
+          }
+        }
+        server = null;
+      }
+      if (tempRoot) {
+        try {
+          rmSync(tempRoot, { recursive: true, force: true });
+        } catch {
+          // Ignore cleanup failures.
+        }
+        tempRoot = "";
+      }
+    }, 15000);
 
-        await evaluate(
-          client,
-          `window.__triggerMessage({ type: "TOGGLE_TRANSLATE" })`,
-        );
-        await waitForValue(
-          client,
-          `Boolean(
+    test("content.js verifies translation-only display, inline styles, XSS safety, popover drag/study/TTS, and shortcuts", async () => {
+      exceptions.length = 0;
+      if (!client) throw new Error("CDP client not initialized");
+      await client.send("Emulation.setDeviceMetricsOverride", {
+        width: 1280,
+        height: 1800,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      await client.navigate(`${baseUrl}/article.html`);
+      await waitForValue(
+        client,
+        'typeof window.__triggerMessage === "function"',
+        5000,
+        "content script mock bridge",
+      );
+
+      await evaluate(
+        client,
+        `window.__triggerMessage({ type: "TOGGLE_TRANSLATE" })`,
+      );
+      await waitForValue(
+        client,
+        `Boolean(
             document.querySelector("#title .pi-trans-node") &&
+            document.querySelector("#short-heading .pi-trans-node") &&
             document.querySelector("#para .pi-trans-node") &&
             document.querySelector("#item .pi-trans-node") &&
             document.querySelector("#flex-item .pi-trans-node") &&
             document.querySelector("#tight-lh .pi-trans-node") &&
+            document.querySelector("#tbl-short-th .pi-trans-node") &&
             document.querySelector("#tbl-prose-td .pi-trans-node") &&
+            document.querySelector("#outside-td .pi-trans-node") &&
+            document.querySelector("#spa-card .pi-trans-node") &&
+            document.querySelector("#mutable-para .pi-trans-node") &&
+            document.querySelector("#em-para .pi-trans-node") &&
+            document.querySelector("#mutable-replace-para .pi-trans-node") &&
+            document.querySelector("#em-td-prompt .pi-trans-node") &&
+            document.querySelector("#em-cell-link > .pi-trans-node") &&
+            document.querySelector("#rich-para .pi-trans-node") &&
+            document.querySelector("#rich-code-td .pi-trans-node") &&
+            document.getElementById("shadow-host")?.shadowRoot?.querySelector("#shadow-para .pi-trans-node") &&
             document.querySelector("#hn-comment > .pi-trans-node") &&
             document.querySelector("#hn-comment-p2 .pi-trans-node") &&
             document.querySelector("#hn-titleline .pi-trans-node")
           )`,
-          8000,
-          "bilingual translations",
-        );
+        8000,
+        "translation-only translations",
+      );
 
-        const bilingualState = JSON.parse(
-          await evaluate(
-            client,
-            `JSON.stringify((() => {
+      const activeState = JSON.parse(
+        await evaluate(
+          client,
+          `JSON.stringify((() => {
+              const title = document.getElementById("title");
               const titleTrans = document.querySelector("#title .pi-trans-node");
               const itemTrans = document.querySelector("#item .pi-trans-node");
-              const flexItem = document.getElementById("flex-item");
-              const flexTrans = document.querySelector("#flex-item .pi-trans-node");
+              const para = document.getElementById("para");
+              const link = document.getElementById("inline-link");
               const tightLh = document.getElementById("tight-lh");
+              const emPara = document.getElementById("em-para");
+              const emParaTrans = document.querySelector("#em-para .pi-trans-node");
+              const emTdPrompt = document.getElementById("em-td-prompt");
+              const emTdPromptTrans = document.querySelector("#em-td-prompt .pi-trans-node");
+              const emTdLink = document.getElementById("em-td-link");
+              const emCellLink = document.getElementById("em-cell-link");
+              const richStrong = document.querySelector("#rich-para .pi-trans-node strong.hl-bold");
+              const richLink = document.querySelector("#rich-para .pi-trans-node a");
+              const richCode = document.querySelector("#rich-para .pi-trans-node code.hl-code");
+              const richTdCodes = Array.from(document.querySelectorAll("#rich-code-td .pi-trans-node code.hl-code")).map((el) => el.textContent);
+              const richTdHasBr = Boolean(document.querySelector("#rich-code-td .pi-trans-node br"));
+              const pureCodeHasTrans = Boolean(document.querySelector("#pure-code-td .pi-trans-node"));
+              const pureCodeCount = document.querySelectorAll("#pure-code-td code").length;
               const hnComment = document.getElementById("hn-comment");
               const hnTrans = document.querySelector("#hn-comment > .pi-trans-node");
               const hnP2 = document.getElementById("hn-comment-p2");
               const untranslated = document.getElementById("untranslated");
+              const shadowPara = document.getElementById("shadow-host")?.shadowRoot?.querySelector("#shadow-para .pi-trans-node");
               const sent = Array.isArray(window.__sentTexts) ? window.__sentTexts.join(" | ") : "";
+              const titleStyle = getComputedStyle(titleTrans);
+              const itemStyle = getComputedStyle(itemTrans);
+              const emParaStyle = getComputedStyle(emPara);
+              const emTdStyle = getComputedStyle(emTdPrompt);
+              const emCellLinkStyle = getComputedStyle(emCellLink);
               return {
-                titleDisplay: titleTrans ? getComputedStyle(titleTrans).display : "",
-                titleTransFs: titleTrans ? getComputedStyle(titleTrans).fontSize : "",
-                titleTransFw: titleTrans ? getComputedStyle(titleTrans).fontWeight : "",
-                itemDisplay: itemTrans ? getComputedStyle(itemTrans).display : "",
-                flexRowAttr: flexItem ? flexItem.getAttribute("data-pi-trans-flex-row") : "",
-                flexWrap: flexItem ? getComputedStyle(flexItem).flexWrap : "",
-                flexTransTop: flexTrans ? flexTrans.getBoundingClientRect().top : 0,
-                flexOrigBottom: flexItem && flexItem.firstElementChild ? flexItem.firstElementChild.getBoundingClientRect().bottom : 0,
+                shortHeadingText: document.querySelector("#short-heading .pi-trans-node")?.textContent || "",
                 tightOrigLh: tightLh ? tightLh.style.getPropertyValue("--pi-orig-lh") : "",
                 srHasNode: Boolean(document.querySelector("#sr-heading .pi-trans-node")),
                 clipHasNode: Boolean(document.querySelector("#clip-heading .pi-trans-node")),
@@ -879,133 +1238,208 @@ describe.skipIf(skipBrowserTest)(
                 prevHasNode: Boolean(document.querySelector("#prev-item .pi-trans-node")),
                 actionHasNode: Boolean(document.querySelector("#action-item .pi-trans-node")),
                 sentIncludesHidden: /Hidden Navigation|Clipped Repository|JavaScript Guide|Previous Chapter|Notifications/.test(sent),
-                tblShortThHasNode: Boolean(document.querySelector("#tbl-short-th .pi-trans-node")),
+                tblShortThText: document.querySelector("#tbl-short-th .pi-trans-node")?.textContent || "",
+                tblNumThHasNode: Boolean(document.querySelector("#tbl-num-th .pi-trans-node")),
                 tblProseTdText: document.querySelector("#tbl-prose-td .pi-trans-node")?.textContent || "",
+                outsideTdText: document.querySelector("#outside-td .pi-trans-node")?.textContent || "",
+                spaCardText: document.querySelector("#spa-card .pi-trans-node")?.textContent || "",
+                shadowParaText: shadowPara ? shadowPara.textContent : "",
+                shadowTransDisplay: shadowPara ? getComputedStyle(shadowPara).display : "",
                 tblDirTdHasNode: Boolean(document.querySelector("#tbl-dir-td .pi-trans-node")),
                 hnTransBeforeP2: Boolean(hnTrans && hnP2 && hnTrans.nextElementSibling === hnP2),
                 hnCommentHasNodeAttr: hnComment ? hnComment.hasAttribute("data-pi-trans-has-node") : true,
                 hnTransText: hnTrans ? hnTrans.textContent : "",
+                hnP2Display: hnP2 ? getComputedStyle(hnP2).display : "",
+                hnCommentHasLeadingOrig: hnComment ? hnComment.textContent.includes("qualms with this app") : true,
                 hnTitlelineText: document.querySelector("#hn-titleline .pi-trans-node")?.textContent || "",
                 codeHasNode: Boolean(document.querySelector("#code-block .pi-trans-node")),
                 preHasNode: Boolean(document.querySelector("pre .pi-trans-node")),
-                untranslatedHasNode: Boolean(document.querySelector("#untranslated .pi-trans-node")),
-                untranslatedHasAttr: untranslated ? untranslated.hasAttribute("data-pi-trans-has-node") : true,
-              };
-            })())`,
-          ),
-        );
-        expect(bilingualState.titleDisplay).toBe("block");
-        expect(bilingualState.titleTransFs).toBe("20px");
-        expect(bilingualState.titleTransFw).toBe("400");
-        expect(bilingualState.itemDisplay).toBe("block");
-        expect(bilingualState.flexRowAttr).toBe("1");
-        expect(bilingualState.flexWrap).toBe("wrap");
-        expect(bilingualState.flexTransTop).toBeGreaterThanOrEqual(
-          bilingualState.flexOrigBottom - 1,
-        );
-        expect(bilingualState.tightOrigLh).toBe("45.5px");
-        expect(bilingualState.srHasNode).toBe(false);
-        expect(bilingualState.clipHasNode).toBe(false);
-        expect(bilingualState.crumbHasNode).toBe(false);
-        expect(bilingualState.prevHasNode).toBe(false);
-        expect(bilingualState.actionHasNode).toBe(false);
-        expect(bilingualState.sentIncludesHidden).toBe(false);
-        expect(bilingualState.tblShortThHasNode).toBe(false);
-        expect(bilingualState.tblProseTdText).toBe("表格正文单元格译文");
-        expect(bilingualState.tblDirTdHasNode).toBe(false);
-        expect(bilingualState.hnTransBeforeP2).toBe(true);
-        expect(bilingualState.hnCommentHasNodeAttr).toBe(false);
-        expect(bilingualState.hnTransText).toBe("评论首段裸文本译文");
-        expect(bilingualState.hnTitlelineText).toBe("HN 首页标题译文");
-        expect(bilingualState.codeHasNode).toBe(false);
-        expect(bilingualState.preHasNode).toBe(false);
-        expect(bilingualState.untranslatedHasNode).toBe(false);
-        expect(bilingualState.untranslatedHasAttr).toBe(false);
-
-        await evaluate(
-          client,
-          `window.__triggerMessage({ type: "SET_DISPLAY_MODE", displayMode: "replace" })`,
-        );
-        await waitForValue(
-          client,
-          `document.documentElement.getAttribute("data-pi-display-mode") === "replace"`,
-          3000,
-          "replace display mode",
-        );
-
-        const replaceState = JSON.parse(
-          await evaluate(
-            client,
-            `JSON.stringify((() => {
-              const title = document.getElementById("title");
-              const titleTrans = document.querySelector("#title .pi-trans-node");
-              const itemTrans = document.querySelector("#item .pi-trans-node");
-              const para = document.getElementById("para");
-              const link = document.getElementById("inline-link");
-              const untranslated = document.getElementById("untranslated");
-              const titleStyle = getComputedStyle(titleTrans);
-              const itemStyle = getComputedStyle(itemTrans);
-              return {
-                titleOrigFs: title.style.getPropertyValue("--pi-orig-fs"),
+                titleComputedFs: getComputedStyle(title).fontSize,
                 titleOrigLh: title.style.getPropertyValue("--pi-orig-lh"),
                 titleTransFontSize: titleStyle.fontSize,
                 titleTransDisplay: titleStyle.display,
                 itemTransFontSize: itemStyle.fontSize,
                 itemTransDisplay: itemStyle.display,
+                emParaFontSize: emParaStyle.fontSize,
+                emParaMarginTop: emParaStyle.marginTop,
+                emParaTransLh: parseFloat(getComputedStyle(emParaTrans).lineHeight),
+                emParaLetterSpacing: getComputedStyle(emParaTrans).letterSpacing,
+                emTdPaddingLeft: emTdStyle.paddingLeft,
+                emTdPaddingTop: emTdStyle.paddingTop,
+                emTdTransLh: parseFloat(getComputedStyle(emTdPromptTrans).lineHeight),
+                emTdLetterSpacing: getComputedStyle(emTdPromptTrans).letterSpacing,
+                emCellLinkDisplay: emCellLinkStyle.display,
+                emCellLinkColor: emCellLinkStyle.color,
+                emCellLinkHasTrans: Boolean(document.querySelector("#em-cell-link > .pi-trans-node")),
+                emTdLinkText: emTdLink.textContent.trim(),
+                richStrongFw: richStrong ? getComputedStyle(richStrong).fontWeight : "",
+                richStrongText: richStrong ? richStrong.textContent : "",
+                richLinkHref: richLink ? richLink.getAttribute("href") : "",
+                richLinkColor: richLink ? getComputedStyle(richLink).color : "",
+                richLinkId: richLink ? richLink.id : "missing",
+                richLinkDisplay: richLink ? getComputedStyle(richLink).display : "",
+                richCodeText: richCode ? richCode.textContent : "",
+                richCodeBg: richCode ? getComputedStyle(richCode).backgroundColor : "",
+                richTdCodes,
+                richTdHasBr,
+                pureCodeHasTrans,
+                pureCodeCount,
+                imgCount: document.querySelectorAll("img").length,
+                xssUndefined: typeof window.__xss === "undefined",
+                paraText: para.textContent.trim(),
                 paraContainsLink: para.contains(link),
                 linkDisplay: getComputedStyle(link).display,
+                untranslatedHasNode: Boolean(document.querySelector("#untranslated .pi-trans-node")),
                 untranslatedFontSize: getComputedStyle(untranslated).fontSize,
                 untranslatedHasAttr: untranslated.hasAttribute("data-pi-trans-has-node"),
                 removeChildCalls: window.__removeChildCalls,
               };
             })())`,
-          ),
-        );
-        expect(replaceState.titleOrigFs).toBe("32px");
-        expect(replaceState.titleOrigLh).toBe("40px");
-        expect(replaceState.titleTransFontSize).toBe("32px");
-        expect(replaceState.titleTransDisplay).toBe("inline");
-        expect(replaceState.itemTransFontSize).toBe("18px");
-        expect(replaceState.itemTransDisplay).toBe("inline");
-        expect(replaceState.paraContainsLink).toBe(true);
-        expect(replaceState.linkDisplay).toBe("none");
-        expect(replaceState.untranslatedFontSize).toBe("16px");
-        expect(replaceState.untranslatedHasAttr).toBe(false);
-        expect(replaceState.removeChildCalls).toBe(0);
+        ),
+      );
+      expect(activeState.shortHeadingText).toBe("安装配置");
+      expect(activeState.tightOrigLh).toBe("49.7px");
+      expect(activeState.srHasNode).toBe(false);
+      expect(activeState.clipHasNode).toBe(false);
+      expect(activeState.crumbHasNode).toBe(false);
+      expect(activeState.prevHasNode).toBe(false);
+      expect(activeState.actionHasNode).toBe(false);
+      expect(activeState.sentIncludesHidden).toBe(false);
+      expect(activeState.tblShortThText).toBe("功能特性");
+      expect(activeState.tblNumThHasNode).toBe(false);
+      expect(activeState.tblProseTdText).toBe("表格正文单元格译文");
+      expect(activeState.outsideTdText).toBe("正文外表格译文");
+      expect(activeState.spaCardText).toBe("SPA 叶子 div 译文");
+      expect(activeState.shadowParaText).toBe("Shadow DOM 段落译文");
+      expect(activeState.shadowTransDisplay).toBe("inline");
+      expect(activeState.tblDirTdHasNode).toBe(false);
+      expect(activeState.hnTransBeforeP2).toBe(true);
+      expect(activeState.hnCommentHasNodeAttr).toBe(false);
+      expect(activeState.hnTransText).toBe("评论首段裸文本译文");
+      expect(activeState.hnP2Display).not.toBe("none");
+      expect(activeState.hnCommentHasLeadingOrig).toBe(false);
+      expect(activeState.hnTitlelineText).toBe("HN 首页标题译文");
+      expect(activeState.codeHasNode).toBe(false);
+      expect(activeState.preHasNode).toBe(false);
+      expect(activeState.titleComputedFs).toBe("32px");
+      expect(activeState.titleOrigLh).toBe("45.44px");
+      expect(activeState.titleTransFontSize).toBe("32px");
+      expect(activeState.titleTransDisplay).toBe("inline");
+      expect(activeState.itemTransFontSize).toBe("18px");
+      expect(activeState.itemTransDisplay).toBe("inline");
+      expect(activeState.emParaFontSize).toBe("16px");
+      expect(activeState.emParaMarginTop).toBe("16px");
+      expect(activeState.emParaTransLh).toBeGreaterThanOrEqual(24);
+      expect(activeState.emParaLetterSpacing).toBe("normal");
+      expect(activeState.emTdPaddingLeft).toBe("10.5px");
+      expect(activeState.emTdPaddingTop).toBe("7px");
+      expect(activeState.emTdTransLh).toBeGreaterThanOrEqual(21);
+      expect(activeState.emTdLetterSpacing).toBe("normal");
+      expect(activeState.emCellLinkDisplay).not.toBe("none");
+      expect(activeState.emCellLinkColor).toBe("rgb(9, 105, 218)");
+      expect(activeState.emCellLinkHasTrans).toBe(true);
+      expect(activeState.emTdLinkText).toBe("散落的鹅卵石");
+      expect(activeState.richStrongFw).toBe("700");
+      expect(activeState.richStrongText).toBe("提示词");
+      expect(activeState.richLinkHref).toBe("https://example.com/mcp");
+      expect(activeState.richLinkColor).toBe("rgb(9, 105, 218)");
+      expect(activeState.richLinkId).toBe("");
+      expect(activeState.richLinkDisplay).not.toBe("none");
+      expect(activeState.richCodeText).toBe("pebbles");
+      expect(activeState.richCodeBg).toBe("rgb(241, 245, 249)");
+      expect(activeState.richTdCodes).toEqual(["GEO-pebble", "GEO-pebble.001"]);
+      expect(activeState.richTdHasBr).toBe(true);
+      expect(activeState.pureCodeHasTrans).toBe(false);
+      expect(activeState.pureCodeCount).toBe(2);
+      expect(activeState.imgCount).toBe(0);
+      expect(activeState.xssUndefined).toBe(true);
+      expect(activeState.paraText).toContain("译文内容");
+      expect(activeState.paraText).not.toContain("Read the");
+      expect(activeState.paraContainsLink).toBe(true);
+      expect(activeState.linkDisplay).toBe("none");
+      expect(activeState.untranslatedHasNode).toBe(false);
+      expect(activeState.untranslatedFontSize).toBe("16px");
+      expect(activeState.untranslatedHasAttr).toBe(false);
+      expect(activeState.removeChildCalls).toBe(0);
 
+      // Verify in-place DOM text mutation triggers re-translation and re-stashes cleanly.
+      await evaluate(
+        client,
+        `document.getElementById("mutable-para").firstChild.nodeValue = "Updated mutable paragraph text.";`,
+      );
+      await waitForValue(
+        client,
+        `document.querySelector("#mutable-para .pi-trans-node")?.textContent === "已更新的可变段落译文"`,
+        5000,
+        "in-place mutable paragraph re-translation",
+      );
+
+      await evaluate(
+        client,
+        `document.getElementById("mutable-replace-para").firstChild.nodeValue = "Updated replace-mode mutable text.";`,
+      );
+      await waitForValue(
+        client,
+        `document.querySelector("#mutable-replace-para .pi-trans-node")?.textContent === "替换模式更新后文本"`,
+        5000,
+        "in-place mutable replace-mode re-translation",
+      );
+      const mutableReplaceText = await evaluate(
+        client,
+        `document.getElementById("mutable-replace-para").textContent.trim()`,
+      );
+      expect(mutableReplaceText).toBe("替换模式更新后文本");
+
+      await evaluate(
+        client,
+        `window.__triggerMessage({ type: "TOGGLE_TRANSLATE" })`,
+      );
+      await waitForValue(
+        client,
+        `document.documentElement.classList.contains("pi-trans-hidden")`,
+        3000,
+        "hidden translation class",
+      );
+
+      const hiddenState = JSON.parse(
         await evaluate(
           client,
-          `window.__triggerMessage({ type: "TOGGLE_TRANSLATE" })`,
-        );
-        await waitForValue(
-          client,
-          `document.documentElement.classList.contains("pi-trans-hidden")`,
-          3000,
-          "hidden translation class",
-        );
-
-        const hiddenState = JSON.parse(
-          await evaluate(
-            client,
-            `JSON.stringify((() => {
+          `JSON.stringify((() => {
               const titleTrans = document.querySelector("#title .pi-trans-node");
+              const shadowTrans = document.getElementById("shadow-host")?.shadowRoot?.querySelector("#shadow-para .pi-trans-node");
               const para = document.getElementById("para");
               const link = document.getElementById("inline-link");
               return {
                 titleTransDisplay: getComputedStyle(titleTrans).display,
+                shadowTransDisplay: shadowTrans ? getComputedStyle(shadowTrans).display : "",
                 paraFontSize: getComputedStyle(para).fontSize,
+                paraText: para.textContent,
+                emTdPromptText: document.getElementById("em-td-prompt").textContent,
+                emCellLinkText: document.getElementById("em-cell-link").textContent,
+                richParaText: document.getElementById("rich-para").textContent,
+                richLinkDisplay: getComputedStyle(document.getElementById("rich-link")).display,
+                hnCommentText: document.getElementById("hn-comment").textContent,
                 linkDisplay: getComputedStyle(link).display,
               };
             })())`,
-          ),
-        );
-        expect(hiddenState.titleTransDisplay).toBe("none");
-        expect(hiddenState.paraFontSize).toBe("16px");
-        expect(hiddenState.linkDisplay).not.toBe("none");
+        ),
+      );
+      expect(hiddenState.titleTransDisplay).toBe("none");
+      expect(hiddenState.shadowTransDisplay).toBe("none");
+      expect(hiddenState.paraFontSize).toBe("16px");
+      expect(hiddenState.paraText).toContain("Read the");
+      expect(hiddenState.emTdPromptText).toContain(
+        "Prompt text inside an em-padded",
+      );
+      expect(hiddenState.emCellLinkText).toContain("Scattered Pebbles");
+      expect(hiddenState.richParaText).toContain("paste the full");
+      expect(hiddenState.richLinkDisplay).not.toBe("none");
+      expect(hiddenState.hnCommentText).toContain("qualms with this app");
+      expect(hiddenState.linkDisplay).not.toBe("none");
 
-        await evaluate(
-          client,
-          `(() => {
+      await evaluate(
+        client,
+        `(() => {
             window.__failTranslations = true;
             const p = document.createElement("p");
             p.id = "trigger-error";
@@ -1014,22 +1448,22 @@ describe.skipIf(skipBrowserTest)(
             document.body.appendChild(p);
             return true;
           })()`,
-        );
+      );
+      await evaluate(
+        client,
+        `window.__triggerMessage({ type: "TOGGLE_TRANSLATE" })`,
+      );
+      await waitForValue(
+        client,
+        `Boolean(document.querySelector(".pi-trans-error-banner"))`,
+        8000,
+        "fatal error banner",
+      );
+
+      const xssState = JSON.parse(
         await evaluate(
           client,
-          `window.__triggerMessage({ type: "TOGGLE_TRANSLATE" })`,
-        );
-        await waitForValue(
-          client,
-          `Boolean(document.querySelector(".pi-trans-error-banner"))`,
-          8000,
-          "fatal error banner",
-        );
-
-        const xssState = JSON.parse(
-          await evaluate(
-            client,
-            `JSON.stringify((() => {
+          `JSON.stringify((() => {
               const banner = document.querySelector(".pi-trans-error-banner");
               const title = banner ? banner.querySelector(".pi-trans-error-title") : null;
               return {
@@ -1039,75 +1473,508 @@ describe.skipIf(skipBrowserTest)(
                 xssUndefined: typeof window.__xss === "undefined",
               };
             })())`,
+        ),
+      );
+      expect(xssState.bannerText).toContain("MODEL_UNAVAILABLE");
+      expect(xssState.bannerTitle).toContain("暂停");
+      expect(xssState.imgCount).toBe(0);
+      expect(xssState.xssUndefined).toBe(true);
+
+      // Verify selection context-menu translation popover renders while page is hidden, stays XSS-safe, and closes on Escape.
+      await evaluate(
+        client,
+        `window.__failTranslations = false; window.__triggerMessage({ type: "TOGGLE_TRANSLATE" });`,
+      );
+      await evaluate(
+        client,
+        `window.__triggerMessage({ type: "TOGGLE_TRANSLATE" });`,
+      );
+      await waitForValue(
+        client,
+        `Boolean(document.querySelector(".pi-trans-selection-popover") === null && document.documentElement.classList.contains("pi-trans-hidden"))`,
+        3000,
+        "page hidden before selection test",
+      );
+      await evaluate(
+        client,
+        `window.__triggerMessage({ type: "TRANSLATE_SELECTION", selectionText: "official guide" })`,
+      );
+      await waitForValue(
+        client,
+        `Boolean(document.querySelector(".pi-trans-selection-popover .pi-sel-body")?.textContent.includes("译文内容"))`,
+        5000,
+        "selection translation popover ready",
+      );
+      const selState = JSON.parse(
+        await evaluate(
+          client,
+          `JSON.stringify((() => {
+              const pop = document.querySelector(".pi-trans-selection-popover");
+              const head = pop?.querySelector(".pi-sel-head");
+              const body = pop?.querySelector(".pi-sel-body");
+              const pr = pop?.getBoundingClientRect();
+              const hr = head?.getBoundingClientRect();
+              const br = body?.getBoundingClientRect();
+              return {
+                display: pop ? getComputedStyle(pop).display : "",
+                headCursor: head ? getComputedStyle(head).cursor : "",
+                text: pop ? pop.textContent : "",
+                imgCount: pop ? pop.querySelectorAll("img").length : -1,
+                xssUndefined: typeof window.__xss === "undefined",
+                vw: window.innerWidth,
+                vh: window.innerHeight,
+                popRect: pr ? { left: pr.left, top: pr.top, right: pr.right, bottom: pr.bottom } : null,
+                headCenter: hr ? { x: hr.left + hr.width / 2, y: hr.top + hr.height / 2 } : null,
+                bodyCenter: br ? { x: br.left + br.width / 2, y: br.top + br.height / 2 } : null,
+              };
+            })())`,
+        ),
+      );
+      expect(selState.display).not.toBe("none");
+      expect(selState.headCursor).toBe("grab");
+      expect(selState.text).toContain("译文内容");
+      expect(selState.imgCount).toBe(0);
+      expect(selState.xssUndefined).toBe(true);
+
+      const mouseDrag = async (
+        sx: number,
+        sy: number,
+        ex: number,
+        ey: number,
+      ) => {
+        await client.send("Input.dispatchMouseEvent", {
+          type: "mousePressed",
+          x: sx,
+          y: sy,
+          button: "left",
+          clickCount: 1,
+        });
+        await client.send("Input.dispatchMouseEvent", {
+          type: "mouseMoved",
+          x: ex,
+          y: ey,
+          button: "left",
+          buttons: 1,
+        });
+        await client.send("Input.dispatchMouseEvent", {
+          type: "mouseReleased",
+          x: ex,
+          y: ey,
+          button: "left",
+          clickCount: 1,
+        });
+        return JSON.parse(
+          await evaluate(
+            client,
+            `JSON.stringify((() => {
+                const pop = document.querySelector(".pi-trans-selection-popover");
+                const head = pop?.querySelector(".pi-sel-head");
+                const pr = pop?.getBoundingClientRect();
+                const hr = head?.getBoundingClientRect();
+                return {
+                  stillOpen: Boolean(pop),
+                  isDragging: Boolean(pop?.classList.contains("is-dragging")),
+                  rightProp: pop?.style.getPropertyValue("right") || "",
+                  rect: pr ? { left: pr.left, top: pr.top, right: pr.right, bottom: pr.bottom } : null,
+                  headCenter: hr ? { x: hr.left + hr.width / 2, y: hr.top + hr.height / 2 } : null,
+                };
+              })())`,
           ),
         );
-        expect(xssState.bannerText).toContain("MODEL_UNAVAILABLE");
-        expect(xssState.bannerTitle).toContain("暂停");
-        expect(xssState.imgCount).toBe(0);
-        expect(xssState.xssUndefined).toBe(true);
+      };
 
-        // ===== Test 2: options.html with real built options.js (Centered Single-Column + Custom Searchable Pickers) =====
-        await client.navigate(`${baseUrl}/options.html`);
-        await waitForValue(
+      // Drag header inward by (-140, +90).
+      const moved = await mouseDrag(
+        selState.headCenter.x,
+        selState.headCenter.y,
+        selState.headCenter.x - 140,
+        selState.headCenter.y + 90,
+      );
+      expect(moved.stillOpen).toBe(true);
+      expect(moved.isDragging).toBe(false);
+      expect(moved.rightProp).toBe("");
+      expect(
+        Math.abs(moved.rect.left - (selState.popRect.left - 140)),
+      ).toBeLessThanOrEqual(2);
+      expect(
+        Math.abs(moved.rect.top - (selState.popRect.top + 90)),
+      ).toBeLessThanOrEqual(2);
+
+      // Drag past top-left viewport edge -> clamped within 8px.
+      const clampedTL = await mouseDrag(
+        moved.headCenter.x,
+        moved.headCenter.y,
+        -200,
+        -200,
+      );
+      expect(clampedTL.rect.left).toBeGreaterThanOrEqual(8);
+      expect(clampedTL.rect.top).toBeGreaterThanOrEqual(8);
+
+      // Drag past bottom-right viewport edge -> clamped within 8px.
+      const clampedBR = await mouseDrag(
+        clampedTL.headCenter.x,
+        clampedTL.headCenter.y,
+        selState.vw + 300,
+        selState.vh + 300,
+      );
+      expect(clampedBR.rect.right).toBeLessThanOrEqual(selState.vw - 8);
+      expect(clampedBR.rect.bottom).toBeLessThanOrEqual(selState.vh - 8);
+
+      // Drag starting inside .pi-sel-body must NOT move the popover.
+      const bodyCenter = JSON.parse(
+        await evaluate(
           client,
-          `(() => {
+          `JSON.stringify((() => {
+              const br = document.querySelector(".pi-trans-selection-popover .pi-sel-body").getBoundingClientRect();
+              return { x: br.left + br.width / 2, y: br.top + br.height / 2 };
+            })())`,
+        ),
+      );
+      const afterBodyDrag = await mouseDrag(
+        bodyCenter.x,
+        bodyCenter.y,
+        bodyCenter.x - 80,
+        bodyCenter.y - 60,
+      );
+      expect(afterBodyDrag.rect.left).toBe(clampedBR.rect.left);
+      expect(afterBodyDrag.rect.top).toBe(clampedBR.rect.top);
+
+      // Clicking outside the popover must keep it open; clicking Close removes it.
+      await client.send("Input.dispatchMouseEvent", {
+        type: "mousePressed",
+        x: 12,
+        y: 12,
+        button: "left",
+        clickCount: 1,
+      });
+      await client.send("Input.dispatchMouseEvent", {
+        type: "mouseReleased",
+        x: 12,
+        y: 12,
+        button: "left",
+        clickCount: 1,
+      });
+      const dismissState = JSON.parse(
+        await evaluate(
+          client,
+          `JSON.stringify((() => {
+              const openAfterOutsideClick = Boolean(document.querySelector(".pi-trans-selection-popover"));
+              const closeBtn = document.querySelector(".pi-trans-selection-popover .pi-sel-actions button:last-child");
+              closeBtn?.click();
+              const closedAfterBtn = document.querySelector(".pi-trans-selection-popover") === null;
+              return { openAfterOutsideClick, closedAfterBtn };
+            })())`,
+        ),
+      );
+      expect(dismissState).toEqual({
+        openAfterOutsideClick: true,
+        closedAfterBtn: true,
+      });
+
+      // Verify Study Mode selection popover shows optional study notes safely and stays minimal for simple words.
+      await evaluate(
+        client,
+        `chrome.storage.local.set({ selectionMode: "study" }).then(() => window.__triggerMessage({ type: "TRANSLATE_SELECTION", selectionText: "ubiquitous" }))`,
+      );
+      await waitForValue(
+        client,
+        `Boolean(document.querySelector(".pi-trans-selection-popover .pi-sel-study"))`,
+        5000,
+        "study popover ready",
+      );
+      const studyPopState = JSON.parse(
+        await evaluate(
+          client,
+          `JSON.stringify((() => {
+              const pop = document.querySelector(".pi-trans-selection-popover");
+              return {
+                term: pop?.querySelector(".pi-sel-term")?.textContent || "",
+                phon: pop?.querySelector(".pi-sel-phon")?.textContent || "",
+                pos: pop?.querySelector(".pi-sel-pos")?.textContent || "",
+                body: pop?.querySelector(".pi-sel-body")?.textContent || "",
+                studyText: pop?.querySelector(".pi-sel-study")?.textContent || "",
+                imgCount: pop ? pop.querySelectorAll("img").length : -1,
+                xssUndefined: typeof window.__xss === "undefined",
+              };
+            })())`,
+        ),
+      );
+      expect(studyPopState.term).toBe("ubiquitous");
+      expect(studyPopState.phon).toBe("/juːˈbɪkwɪtəs/");
+      expect(studyPopState.pos).toBe("adj.");
+      expect(studyPopState.body).toBe("无处不在的");
+      expect(studyPopState.studyText).toContain("<img src=x");
+      expect(studyPopState.imgCount).toBe(0);
+      expect(studyPopState.xssUndefined).toBe(true);
+
+      await evaluate(
+        client,
+        `window.__triggerMessage({ type: "TRANSLATE_SELECTION", selectionText: "apple" })`,
+      );
+      await waitForValue(
+        client,
+        `document.querySelector(".pi-trans-selection-popover .pi-sel-body")?.textContent === "苹果"`,
+        5000,
+        "simple study popover ready",
+      );
+      const simplePopState = JSON.parse(
+        await evaluate(
+          client,
+          `JSON.stringify({
+              hasMeta: Boolean(document.querySelector(".pi-trans-selection-popover .pi-sel-meta")),
+              hasStudy: Boolean(document.querySelector(".pi-trans-selection-popover .pi-sel-study")),
+            })`,
+        ),
+      );
+      expect(simplePopState).toEqual({ hasMeta: false, hasStudy: false });
+
+      // Complex single-line sentence in Study Mode renders analysis without echoing source sentence in header.
+      await evaluate(
+        client,
+        `window.__triggerMessage({ type: "TRANSLATE_SELECTION", selectionText: "Not only did the team ship on time, they also cut latency in half." })`,
+      );
+      await waitForValue(
+        client,
+        `Boolean(document.querySelector(".pi-trans-selection-popover .pi-sel-study")?.textContent.includes("Not only"))`,
+        5000,
+        "sentence study popover ready",
+      );
+      const sentPopState = JSON.parse(
+        await evaluate(
+          client,
+          `JSON.stringify({
+              hasMeta: Boolean(document.querySelector(".pi-trans-selection-popover .pi-sel-meta")),
+              body: document.querySelector(".pi-trans-selection-popover .pi-sel-body")?.textContent || "",
+              studyText: document.querySelector(".pi-trans-selection-popover .pi-sel-study")?.textContent || "",
+              imgCount: document.querySelectorAll(".pi-trans-selection-popover img").length,
+              xssUndefined: typeof window.__xss === "undefined",
+            })`,
+        ),
+      );
+      expect(sentPopState.hasMeta).toBe(false);
+      expect(sentPopState.body).toBe("团队不仅按时交付，还将延迟减半。");
+      expect(sentPopState.studyText).toContain("<img src=x");
+      expect(sentPopState.imgCount).toBe(0);
+      expect(sentPopState.xssUndefined).toBe(true);
+
+      // Real DOM Range selection captures containing sentence context, popover never shows Listen even when ttsEnabled=true,
+      // and standalone SPEAK_SELECTION plays /v1/audio/speech via AudioContext and renders .pi-trans-speech-bar.
+      const ctxTtsState = await evaluate(
+        client,
+        `(async () => {
+            const p = document.createElement("p");
+            p.id = "study-ctx-p";
+            p.textContent = "Intro sentence. He forsook the old habit quietly. Outro sentence.";
+            document.body.appendChild(p);
+            const tn = p.firstChild;
+            const range = document.createRange();
+            const start = tn.nodeValue.indexOf("forsook");
+            range.setStart(tn, start);
+            range.setEnd(tn, start + 7);
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(range);
+            try {
+              await chrome.storage.local.set({ ttsEnabled: true });
+              await window.__triggerMessage({ type: "TRANSLATE_SELECTION", selectionText: "forsook" });
+              let deadline = Date.now() + 4000;
+              while (Date.now() < deadline) {
+                if (document.querySelector(".pi-trans-selection-popover .pi-sel-pos")?.textContent === "v. → forsake") break;
+                await new Promise((r) => setTimeout(r, 25));
+              }
+              const pop = document.querySelector(".pi-trans-selection-popover");
+              const popoverHasSpeakBtn = Boolean(pop?.querySelector(".pi-sel-speak"));
+              const pos = pop?.querySelector(".pi-sel-pos")?.textContent || "";
+              document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+
+              // Trigger standalone right-click SPEAK_SELECTION
+              window.__lastSpeakRequest = null;
+              await window.__triggerMessage({ type: "SPEAK_SELECTION", selectionText: "forsook" });
+              deadline = Date.now() + 4000;
+              while (Date.now() < deadline) {
+                if (window.__lastSpeakRequest && document.querySelector(".pi-trans-speech-bar")) break;
+                await new Promise((r) => setTimeout(r, 25));
+              }
+              const barRole = document.querySelector(".pi-trans-speech-bar")?.getAttribute("role") || "";
+              const speakRequestedText = window.__lastSpeakRequest?.text || "";
+              document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+              const barAfterEsc = Boolean(document.querySelector(".pi-trans-speech-bar"));
+
+              // Clear selection and verify empty SPEAK_SELECTION shows alert speech bar cleanly
+              sel.removeAllRanges();
+              await window.__triggerMessage({ type: "SPEAK_SELECTION", selectionText: "" });
+              await new Promise((r) => setTimeout(r, 30));
+              const emptyBarRole = document.querySelector(".pi-trans-speech-bar")?.getAttribute("role") || "";
+              document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+              return {
+                capturedContext: window.__lastStudyRequest?.context || "",
+                pos,
+                popoverHasSpeakBtn,
+                barRole,
+                speakRequestedText,
+                barAfterEsc,
+                emptyBarRole,
+                xssUndefined: typeof window.__xss === "undefined",
+              };
+            } finally {
+              sel.removeAllRanges();
+            }
+          })()`,
+      );
+      expect(ctxTtsState.capturedContext).toBe(
+        "He forsook the old habit quietly.",
+      );
+      expect(ctxTtsState.pos).toBe("v. → forsake");
+      expect(ctxTtsState.popoverHasSpeakBtn).toBe(false);
+      expect(ctxTtsState.barRole).toBe("status");
+      expect(ctxTtsState.speakRequestedText).toBe("forsook");
+      expect(ctxTtsState.barAfterEsc).toBe(false);
+      expect(ctxTtsState.emptyBarRole).toBe("alert");
+      expect(ctxTtsState.xssUndefined).toBe(true);
+
+      // Verify in-page keyboard shortcuts toggle full-page translation (even with empty selection),
+      // trigger TRANSLATE_SELECTION and rebound SPEAK_SELECTION, and are ignored inside focused <input> elements.
+      const shortcutState = await evaluate(
+        client,
+        `(async () => {
+            const p = document.getElementById("study-ctx-p");
+            const tn = p.firstChild;
+            const range = document.createRange();
+            const start = tn.nodeValue.indexOf("forsook");
+            range.setStart(tn, start);
+            range.setEnd(tn, start + 7);
+            const sel = window.getSelection();
+            const inp = document.createElement("input");
+            inp.id = "shortcut-ignore-input";
+            document.body.appendChild(inp);
+            try {
+              // Empty selection: Alt+KeyP toggles full-page translation ON then OFF.
+              sel.removeAllRanges();
+              const hiddenBeforePageKey = document.documentElement.classList.contains("pi-trans-hidden");
+              document.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyP", key: "π", altKey: true, bubbles: true, cancelable: true }));
+              await new Promise((r) => setTimeout(r, 40));
+              const hiddenAfterPageOn = document.documentElement.classList.contains("pi-trans-hidden");
+              document.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyP", key: "π", altKey: true, bubbles: true, cancelable: true }));
+              await new Promise((r) => setTimeout(r, 40));
+              const hiddenAfterPageOff = document.documentElement.classList.contains("pi-trans-hidden");
+              // Inside <input>, Alt+KeyP must NOT toggle page state.
+              inp.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyP", key: "π", altKey: true, bubbles: true, cancelable: true }));
+              await new Promise((r) => setTimeout(r, 40));
+              const pageBlockedInInput = document.documentElement.classList.contains("pi-trans-hidden") === hiddenAfterPageOff;
+
+              sel.removeAllRanges();
+              sel.addRange(range);
+              // Default Alt+KeyT opens selection popover.
+              document.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyT", key: "†", altKey: true, bubbles: true, cancelable: true }));
+              let deadline = Date.now() + 4000;
+              while (Date.now() < deadline) {
+                if (document.querySelector(".pi-trans-selection-popover .pi-sel-pos")?.textContent === "v. → forsake") break;
+                await new Promise((r) => setTimeout(r, 25));
+              }
+              const transOpened = Boolean(document.querySelector(".pi-trans-selection-popover .pi-sel-pos")?.textContent === "v. → forsake");
+              document.querySelector(".pi-trans-selection-popover .pi-sel-actions button:last-child")?.click();
+
+              // Rebind shortcutSpeakSelection to Ctrl+Shift+KeyL and press it.
+              await chrome.storage.local.set({ shortcutSpeakSelection: "Ctrl+Shift+KeyL" });
+              window.__lastSpeakRequest = null;
+              document.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyL", key: "L", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+              deadline = Date.now() + 4000;
+              while (Date.now() < deadline) {
+                if (window.__lastSpeakRequest && document.querySelector(".pi-trans-speech-bar")) break;
+                await new Promise((r) => setTimeout(r, 25));
+              }
+              const speakOpened = Boolean(document.querySelector(".pi-trans-speech-bar"));
+              document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+
+              // Inside <input>, shortcut must NOT trigger popover.
+              inp.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyT", key: "†", altKey: true, bubbles: true, cancelable: true }));
+              await new Promise((r) => setTimeout(r, 40));
+              const blockedInInput = document.querySelector(".pi-trans-selection-popover") === null;
+              return { hiddenBeforePageKey, hiddenAfterPageOn, hiddenAfterPageOff, pageBlockedInInput, transOpened, speakOpened, blockedInInput };
+            } finally {
+              sel.removeAllRanges();
+              inp.remove();
+            }
+          })()`,
+      );
+      expect(shortcutState).toEqual({
+        hiddenBeforePageKey: true,
+        hiddenAfterPageOn: false,
+        hiddenAfterPageOff: true,
+        pageBlockedInInput: true,
+        transOpened: true,
+        speakOpened: true,
+        blockedInInput: true,
+      });
+
+      expect(exceptions).toEqual([]);
+    });
+
+    test("options.html verifies custom searchable pickers, live model fetch XSS safety, lazy 8-language locales, shortcuts, and TTS tab", async () => {
+      exceptions.length = 0;
+      if (!client) throw new Error("CDP client not initialized");
+      await client.send("Emulation.clearDeviceMetricsOverride");
+      await client.navigate(`${baseUrl}/options.html`);
+      await waitForValue(
+        client,
+        `(() => {
             const badge = document.getElementById("ext-version-badge");
             const pill = document.getElementById("ai-status-pill");
             const navItems = document.querySelectorAll("[data-nav-target]");
             return (
               badge &&
-              badge.textContent.trim() === "v0.1.0" &&
-              navItems.length === 3 &&
+              badge.textContent.trim() === "v0.3.0" &&
+              navItems.length === 6 &&
               pill &&
               pill.textContent.includes("MiniMax-M3.1-Flash")
             );
           })()`,
-          8000,
-          "options page rendering",
-        );
+        8000,
+        "options page rendering",
+      );
 
-        // Trigger TEST_CONNECTION XSS-safe error check, then verify custom dropdown search, Base URL disclosure, and tab nav.
-        await evaluate(
-          client,
-          `(() => {
+      // Trigger TEST_CONNECTION XSS-safe error check, then verify custom dropdown search, Base URL disclosure, and tab nav.
+      await evaluate(
+        client,
+        `(() => {
             const testBtn = document.getElementById("test-connection-btn");
             if (testBtn) testBtn.click();
             return true;
           })()`,
-        );
+      );
 
-        await waitForValue(
-          client,
-          `(() => {
+      await waitForValue(
+        client,
+        `(() => {
             const result = document.getElementById("test-result");
             return result && result.textContent.includes("AUTH_ERROR");
           })()`,
-          5000,
-          "test connection result",
-        );
+        5000,
+        "test connection result",
+      );
 
-        // Trigger on-demand live model refresh and verify XSS-safe rendering + live new-model highlighting.
-        await evaluate(
-          client,
-          `(() => {
+      // Trigger on-demand live model refresh and verify XSS-safe rendering + live new-model highlighting.
+      await evaluate(
+        client,
+        `(() => {
             const btn = document.getElementById("refresh-models-btn");
             if (btn) btn.click();
             return true;
           })()`,
-        );
-        await waitForValue(
-          client,
-          `(() => {
+      );
+      await waitForValue(
+        client,
+        `(() => {
             const note = document.getElementById("model-fetch-status");
             return note && note.textContent.includes("MiniMax") === false && note.textContent.includes("1 个未收录新模型");
           })()`,
-          5000,
-          "live model refresh result",
-        );
-        const liveFetchState = JSON.parse(
-          await evaluate(
-            client,
-            `JSON.stringify((() => {
+        5000,
+        "live model refresh result",
+      );
+      const liveFetchState = JSON.parse(
+        await evaluate(
+          client,
+          `JSON.stringify((() => {
               document.getElementById("model-picker-trigger").click();
               const liveOpt = document.querySelector('#model-picker [data-option-value="MiniMax-M4-Live-Preview"]');
               const liveOptText = liveOpt ? liveOpt.textContent : "";
@@ -1122,43 +1989,59 @@ describe.skipIf(skipBrowserTest)(
                 xssUndefined: typeof window.__xss === "undefined",
               };
             })())`,
-          ),
-        );
-        expect(liveFetchState.hasLiveOpt).toBe(true);
-        expect(liveFetchState.liveOptText).toContain("新模型");
-        expect(liveFetchState.injectedImgs).toBe(0);
-        expect(liveFetchState.catalogDateText).toMatch(/20\d{2}-\d{2}-\d{2}/);
-        expect(liveFetchState.xssUndefined).toBe(true);
+        ),
+      );
+      expect(liveFetchState.hasLiveOpt).toBe(true);
+      expect(liveFetchState.liveOptText).toContain("新模型");
+      expect(liveFetchState.injectedImgs).toBe(0);
+      expect(liveFetchState.catalogDateText).toMatch(/20\d{2}-\d{2}-\d{2}/);
+      expect(liveFetchState.xssUndefined).toBe(true);
 
-        const navState = JSON.parse(
-          await evaluate(
-            client,
-            `JSON.stringify((() => {
+      const navState = JSON.parse(
+        await evaluate(
+          client,
+          `JSON.stringify((() => {
               const prefNav = document.querySelector('[data-nav-target="preferences"]');
+              const ttsNav = document.querySelector('[data-nav-target="tts"]');
+              const shortcutsNav = document.querySelector('[data-nav-target="shortcuts"]');
+              const usageNav = document.querySelector('[data-nav-target="usage"]');
               const guideNav = document.querySelector('[data-nav-target="guide"]');
               const aiNav = document.querySelector('[data-nav-target="ai"]');
               prefNav.click();
               const prefsVisible = !document.getElementById("preferences-section").hidden;
               const aiHiddenOnPrefs = document.getElementById("ai-section").hidden;
+              ttsNav.click();
+              const ttsVisible = !document.getElementById("tts-section").hidden;
+              const prefsHiddenOnTts = document.getElementById("preferences-section").hidden;
+              shortcutsNav.click();
+              const shortcutsVisible = !document.getElementById("shortcuts-section").hidden;
+              const ttsHiddenOnShortcuts = document.getElementById("tts-section").hidden;
+              usageNav.click();
+              const usageVisible = !document.getElementById("usage-section").hidden;
               guideNav.click();
               const guideVisible = !document.getElementById("guide-section").hidden;
               aiNav.click();
               const aiVisibleBack = !document.getElementById("ai-section").hidden;
-              return { prefsVisible, aiHiddenOnPrefs, guideVisible, aiVisibleBack };
+              return { prefsVisible, aiHiddenOnPrefs, ttsVisible, prefsHiddenOnTts, shortcutsVisible, ttsHiddenOnShortcuts, usageVisible, guideVisible, aiVisibleBack };
             })())`,
-          ),
-        );
-        expect(navState).toEqual({
-          prefsVisible: true,
-          aiHiddenOnPrefs: true,
-          guideVisible: true,
-          aiVisibleBack: true,
-        });
+        ),
+      );
+      expect(navState).toEqual({
+        prefsVisible: true,
+        aiHiddenOnPrefs: true,
+        ttsVisible: true,
+        prefsHiddenOnTts: true,
+        shortcutsVisible: true,
+        ttsHiddenOnShortcuts: true,
+        usageVisible: true,
+        guideVisible: true,
+        aiVisibleBack: true,
+      });
 
-        const optionsState = JSON.parse(
-          await evaluate(
-            client,
-            `JSON.stringify((() => {
+      const optionsState = JSON.parse(
+        await evaluate(
+          client,
+          `JSON.stringify((() => {
               const badge = document.getElementById("ext-version-badge");
               const pill = document.getElementById("ai-status-pill");
               const thinking = document.getElementById("thinking-info");
@@ -1173,7 +2056,7 @@ describe.skipIf(skipBrowserTest)(
               document.getElementById("baseurl-toggle-btn").click();
               const baseUrlAfterToggle = !document.getElementById("baseurl-panel").hidden;
 
-              // Open custom provider picker and verify all 23 providers + search filtering.
+              // Open custom provider picker and verify built-in + custom providers and search filtering.
               const providerTrigger = document.getElementById("provider-picker-trigger");
               providerTrigger.click();
               const providerCount = document.querySelectorAll('#provider-picker [role="option"]').length;
@@ -1211,72 +2094,153 @@ describe.skipIf(skipBrowserTest)(
                 xssUndefined: typeof window.__xss === "undefined",
               };
             })())`,
-          ),
-        );
-        expect(optionsState.badge).toBe("v0.1.0");
-        expect(optionsState.pillText).toContain(
-          "minimax-cn/MiniMax-M3.1-Flash",
-        );
-        expect(optionsState.thinkingText).toContain("low");
-        expect(optionsState.testResultText).toContain("AUTH_ERROR");
-        expect(optionsState.nativeSelectCount).toBe(0);
-        expect(optionsState.baseUrlInitiallyHidden).toBe(true);
-        expect(optionsState.baseUrlAfterToggle).toBe(true);
-        expect(optionsState.providerCount).toBeGreaterThanOrEqual(42);
-        expect(optionsState.filteredProviderCount).toBe(1);
-        expect(optionsState.openRouterModelCount).toBeGreaterThan(100);
-        expect(optionsState.filteredModelCount).toBeGreaterThan(0);
-        expect(optionsState.filteredModelCount).toBeLessThan(
-          optionsState.openRouterModelCount,
-        );
-        expect(optionsState.injectedImgCount).toBe(0);
-        expect(optionsState.xssUndefined).toBe(true);
+        ),
+      );
+      expect(optionsState.badge).toBe("v0.3.0");
+      expect(optionsState.pillText).toContain("minimax-cn/MiniMax-M3.1-Flash");
+      expect(optionsState.thinkingText).toContain("low");
+      expect(optionsState.testResultText).toContain("AUTH_ERROR");
+      expect(optionsState.nativeSelectCount).toBe(0);
+      expect(optionsState.baseUrlInitiallyHidden).toBe(true);
+      expect(optionsState.baseUrlAfterToggle).toBe(true);
+      expect(optionsState.providerCount).toBeGreaterThanOrEqual(42);
+      expect(optionsState.filteredProviderCount).toBe(1);
+      expect(optionsState.openRouterModelCount).toBeGreaterThan(100);
+      expect(optionsState.filteredModelCount).toBeGreaterThan(0);
+      expect(optionsState.filteredModelCount).toBeLessThan(
+        optionsState.openRouterModelCount,
+      );
+      expect(optionsState.injectedImgCount).toBe(0);
+      expect(optionsState.xssUndefined).toBe(true);
 
-        // Verify settings page i18n switches only after saving preferences.
-        const i18nState = JSON.parse(
-          await evaluate(
-            client,
-            `JSON.stringify((() => {
+      // Verify settings page i18n switches only after saving preferences.
+      const i18nState = JSON.parse(
+        await evaluate(
+          client,
+          `JSON.stringify((() => {
               const initialLang = document.documentElement.lang;
               const initialTitle = document.title;
               document.querySelector('[data-nav-target="preferences"]').click();
+              const hasDisplayModeRadios = Boolean(
+                document.getElementById("display-mode-bilingual") ||
+                  document.getElementById("display-mode-replace"),
+              );
+              const selectionFastChecked = Boolean(
+                document.getElementById("selection-mode-fast")?.checked,
+              );
+              const selectionStudyRadio = document.getElementById("selection-mode-study");
+              if (selectionStudyRadio) selectionStudyRadio.click();
+              const ttsInsidePrefs = Boolean(document.querySelector("#preferences-section #tts-enabled-input"));
+              document.querySelector('[data-nav-target="tts"]').click();
+              const ttsToggle = document.getElementById("tts-enabled-input");
+              const ttsPanel = document.getElementById("tts-panel");
+              const ttsInitiallyHidden = Boolean(ttsPanel?.hidden);
+              ttsToggle.checked = true;
+              ttsToggle.dispatchEvent(new Event("change", { bubbles: true }));
+              const ttsVisibleWhenChecked = Boolean(ttsPanel && !ttsPanel.hidden);
+              document.getElementById("tts-fill-from-ai-btn").click();
+              const ttsFilledKey = document.getElementById("tts-apikey-input").value;
+              const ttsFilledUrl = document.getElementById("tts-baseurl-input").value;
+              ttsToggle.checked = false;
+              ttsToggle.dispatchEvent(new Event("change", { bubbles: true }));
+              const ttsHiddenAgain = Boolean(ttsPanel?.hidden);
+              document.querySelector('[data-nav-target="shortcuts"]').click();
+              const pageInput = document.getElementById("shortcut-page-input");
+              const transInput = document.getElementById("shortcut-translate-input");
+              const speakInput = document.getElementById("shortcut-speak-input");
+              const initialPageLabel = pageInput.value;
+              const isMac = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || "");
+              // Record valid non-reserved combo for page toggle shortcut.
+              pageInput.click();
+              pageInput.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyM", key: "m", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+              const recordedPageLabel = pageInput.value;
+              // Reserved browser shortcut (Cmd/Ctrl+C) is rejected without overwriting previous draft.
+              transInput.click();
+              transInput.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyC", key: "c", metaKey: isMac, ctrlKey: !isMac, bubbles: true, cancelable: true }));
+              const reservedErr = document.getElementById("shortcuts-error").textContent;
+              transInput.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape", key: "Escape", bubbles: true, cancelable: true }));
+              const keptAfterReserved = transInput.value;
+              transInput.click();
+              transInput.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyK", key: "k", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+              const recordedLabel = transInput.value;
+              // Live conflict check blocks duplicate shortcut while keeping recording active.
+              speakInput.click();
+              speakInput.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyK", key: "k", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+              const conflictErr = document.getElementById("shortcuts-error").textContent;
+              speakInput.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape", key: "Escape", bubbles: true, cancelable: true }));
+              // Clear page & speak, save valid shortcuts, then reset defaults
+              document.getElementById("shortcut-page-clear-btn").click();
+              const clearedPageLabel = pageInput.value;
+              document.getElementById("shortcut-speak-clear-btn").click();
+              document.getElementById("save-shortcuts-btn").click();
+              const savedAfterClear = speakInput.value;
+              document.getElementById("reset-shortcuts-btn").click();
+              const resetPageLabel = pageInput.value;
+              const resetTransLabel = transInput.value;
+              document.querySelector('[data-nav-target="preferences"]').click();
               const hasTargetLangInput = Boolean(document.getElementById("target-lang-input"));
+              const hasTargetLangSearch = Boolean(document.getElementById("target-lang-picker-search"));
+              document.getElementById("target-lang-picker-trigger").click();
               const targetLangValues = Array.from(
-                document.querySelectorAll('input[name="targetLang"]'),
-              ).map((el) => el.getAttribute("value"));
-              document.getElementById("target-lang-en").click();
+                document.querySelectorAll('#target-lang-picker [role="option"]'),
+              ).map((el) => el.getAttribute("data-option-value"));
+              document.querySelector('#target-lang-picker [data-option-value="English"]').click();
               const langBeforeSave = document.documentElement.lang;
               document.getElementById("save-prefs-btn").click();
-              return { initialLang, initialTitle, hasTargetLangInput, targetLangValues, langBeforeSave };
+              return { initialLang, initialTitle, hasDisplayModeRadios, selectionFastChecked, ttsInsidePrefs, ttsInitiallyHidden, ttsVisibleWhenChecked, ttsFilledKey, ttsFilledUrl, ttsHiddenAgain, initialPageLabel, recordedPageLabel, reservedErr, keptAfterReserved, recordedLabel, conflictErr, clearedPageLabel, savedAfterClear, resetPageLabel, resetTransLabel, hasTargetLangInput, hasTargetLangSearch, targetLangValues, langBeforeSave };
             })())`,
-          ),
-        );
-        expect(i18nState.initialLang).toBe("zh-CN");
-        expect(i18nState.initialTitle).toBe("Pi Browser Translation — 设置");
-        expect(i18nState.hasTargetLangInput).toBe(false);
-        expect(i18nState.targetLangValues).toEqual([
-          "Simplified Chinese",
-          "Traditional Chinese",
-          "English",
-          "Japanese",
-          "Korean",
-          "French",
-          "Russian",
-          "Hindi",
-        ]);
-        expect(i18nState.langBeforeSave).toBe("zh-CN");
+        ),
+      );
+      expect(i18nState.initialLang).toBe("zh-CN");
+      expect(i18nState.initialTitle).toBe("Pi Browser Translation — 设置");
+      expect(i18nState.hasDisplayModeRadios).toBe(false);
+      expect(i18nState.selectionFastChecked).toBe(true);
+      expect(i18nState.ttsInsidePrefs).toBe(false);
+      expect(i18nState.ttsInitiallyHidden).toBe(true);
+      expect(i18nState.ttsVisibleWhenChecked).toBe(true);
+      expect(i18nState.ttsFilledKey).toBe("sk-test-minimax");
+      expect(i18nState.ttsFilledUrl).toContain("http");
+      expect(i18nState.ttsHiddenAgain).toBe(true);
+      expect(i18nState.initialPageLabel).toMatch(/^(Option|Alt) \+ P$/);
+      expect(i18nState.recordedPageLabel).toBe("Ctrl + Shift + M");
+      expect(i18nState.reservedErr).toContain("保留");
+      expect(i18nState.keptAfterReserved).toMatch(/^(Option|Alt) \+ T$/);
+      expect(i18nState.recordedLabel).toBe("Ctrl + Shift + K");
+      expect(i18nState.conflictErr).toContain("不能相同");
+      expect(i18nState.clearedPageLabel).toBe("未设置");
+      expect(i18nState.savedAfterClear).toBe("未设置");
+      expect(i18nState.resetPageLabel).toMatch(/^(Option|Alt) \+ P$/);
+      expect(i18nState.resetTransLabel).toMatch(/^(Option|Alt) \+ T$/);
+      expect(i18nState.hasTargetLangInput).toBe(false);
+      expect(i18nState.hasTargetLangSearch).toBe(false);
+      expect(i18nState.targetLangValues).toEqual([
+        "Simplified Chinese",
+        "Traditional Chinese",
+        "English",
+        "Japanese",
+        "Korean",
+        "French",
+        "Russian",
+        "Hindi",
+      ]);
+      expect(i18nState.langBeforeSave).toBe("zh-CN");
 
-        await waitForValue(
+      await waitForValue(
+        client,
+        `document.documentElement.lang === "en" && document.getElementById("prefs-status").textContent === "Preferences saved"`,
+        5000,
+        "options page switched to English",
+      );
+      const savedSelectionMode = await evaluate(
+        client,
+        `chrome.storage.local.get({ selectionMode: "fast" }).then((r) => r.selectionMode)`,
+      );
+      expect(savedSelectionMode).toBe("study");
+
+      const englishState = JSON.parse(
+        await evaluate(
           client,
-          `document.documentElement.lang === "en" && document.getElementById("prefs-status").textContent === "Preferences saved"`,
-          5000,
-          "options page switched to English",
-        );
-
-        const englishState = JSON.parse(
-          await evaluate(
-            client,
-            `JSON.stringify((() => {
+          `JSON.stringify((() => {
               const title = document.title;
               const navLabels = Array.from(document.querySelectorAll("[data-nav-target]")).map((el) => el.textContent.trim());
               const savePrefsBtn = document.getElementById("save-prefs-btn").textContent.trim();
@@ -1313,90 +2277,98 @@ describe.skipIf(skipBrowserTest)(
                 unexpectedCjkInAi: cjkMatches.join(" | "),
               };
             })())`,
-          ),
-        );
-        expect(englishState.title).toBe("Pi Browser Translation — Settings");
-        expect(englishState.navLabels).toEqual([
-          "Model",
-          "Preferences",
-          "Guide & Privacy",
-        ]);
-        expect(englishState.savePrefsBtn).toBe("Save Preferences");
-        expect(englishState.pillText).toBe(
-          "Ready · minimax-cn/MiniMax-M3.1-Flash",
-        );
-        expect(englishState.saveConfigBtn).toBe("Save Settings");
-        expect(englishState.testBtn).toBe("Test Connection");
-        expect(englishState.thinkingText).toContain(
-          "Lowest thinking level: low",
-        );
-        expect(englishState.baseUrlMeta).toBe("Default api.minimaxi.com");
-        expect(englishState.zaiLabel).toContain("Z.AI Coding CN (Zhipu)");
-        expect(englishState.searchPlaceholder).toContain("Search providers");
-        expect(englishState.clearLabel).toBe("Clear search");
-        expect(englishState.guideHasEnglishStep).toBe(true);
-        expect(englishState.unexpectedCjkInAi).toBe("");
+        ),
+      );
+      expect(englishState.title).toBe("Pi Browser Translation — Settings");
+      expect(englishState.navLabels).toEqual([
+        "Model",
+        "Preferences",
+        "Read Aloud",
+        "Shortcuts",
+        "Usage",
+        "Guide & Privacy",
+      ]);
+      expect(englishState.savePrefsBtn).toBe("Save Preferences");
+      expect(englishState.pillText).toBe(
+        "Ready · minimax-cn/MiniMax-M3.1-Flash",
+      );
+      expect(englishState.saveConfigBtn).toBe("Save Settings");
+      expect(englishState.testBtn).toBe("Test Connection");
+      expect(englishState.thinkingText).toContain("Lowest thinking level: low");
+      expect(englishState.baseUrlMeta).toBe("Default api.minimaxi.com");
+      expect(englishState.zaiLabel).toContain("Z.AI Coding CN (Zhipu)");
+      expect(englishState.searchPlaceholder).toContain("Search providers");
+      expect(englishState.clearLabel).toBe("Clear search");
+      expect(englishState.guideHasEnglishStep).toBe(true);
+      expect(englishState.unexpectedCjkInAi).toBe("");
 
-        await waitForValue(
+      await waitForValue(
+        client,
+        `document.getElementById("test-result").textContent.includes("Connection failed (AUTH_ERROR):")`,
+        5000,
+        "English test connection error wrapper",
+      );
+
+      // Verify additional newly supported locales (Japanese, Russian, Hindi, French, Traditional Chinese) render cleanly with zero horizontal overflow.
+      const multiLocaleChecks = [
+        {
+          langValue: "Japanese",
+          locale: "ja",
+          expectedMenu: "翻訳 / 原文",
+          expectNoHanInAi: false,
+        },
+        {
+          langValue: "Russian",
+          locale: "ru",
+          expectedMenu: "Перевести / Оригинал",
+          expectNoHanInAi: true,
+        },
+        {
+          langValue: "Hindi",
+          locale: "hi",
+          expectedMenu: "अनुवाद / मूल",
+          expectNoHanInAi: true,
+        },
+        {
+          langValue: "French",
+          locale: "fr",
+          expectedMenu: "Traduire / Original",
+          expectNoHanInAi: true,
+        },
+        {
+          langValue: "Traditional Chinese",
+          locale: "zh-TW",
+          expectedMenu: "翻譯/原文",
+          expectNoHanInAi: false,
+        },
+      ];
+
+      for (const check of multiLocaleChecks) {
+        await evaluate(
           client,
-          `document.getElementById("test-result").textContent.includes("Connection failed (AUTH_ERROR):")`,
-          5000,
-          "English test connection error wrapper",
-        );
-
-        // Verify additional newly supported locales (Japanese, Russian, Hindi, French, Traditional Chinese) render cleanly with zero horizontal overflow.
-        const multiLocaleChecks = [
-          {
-            radioId: "target-lang-ja",
-            locale: "ja",
-            expectedMenu: "翻訳 / 原文",
-            expectNoHanInAi: false,
-          },
-          {
-            radioId: "target-lang-ru",
-            locale: "ru",
-            expectedMenu: "Перевести / Оригинал",
-            expectNoHanInAi: true,
-          },
-          {
-            radioId: "target-lang-hi",
-            locale: "hi",
-            expectedMenu: "अनुवाद / मूल",
-            expectNoHanInAi: true,
-          },
-          {
-            radioId: "target-lang-fr",
-            locale: "fr",
-            expectedMenu: "Traduire / Original",
-            expectNoHanInAi: true,
-          },
-          {
-            radioId: "target-lang-zh-tw",
-            locale: "zh-TW",
-            expectedMenu: "翻譯/原文",
-            expectNoHanInAi: false,
-          },
-        ];
-
-        for (const check of multiLocaleChecks) {
-          await evaluate(
-            client,
-            `(() => {
+          `(() => {
               document.querySelector('[data-nav-target="preferences"]').click();
-              document.getElementById(${JSON.stringify(check.radioId)}).click();
+              document.getElementById("target-lang-picker-trigger").click();
+              document.querySelector('#target-lang-picker [data-option-value=' + ${JSON.stringify(JSON.stringify(check.langValue))} + ']').click();
               document.getElementById("save-prefs-btn").click();
             })()`,
-          );
-          await waitForValue(
+        );
+        await waitForValue(
+          client,
+          `document.documentElement.lang === ${JSON.stringify(check.locale)}`,
+          5000,
+          `options page switched to ${check.locale}`,
+        );
+        const snap = JSON.parse(
+          await evaluate(
             client,
-            `document.documentElement.lang === ${JSON.stringify(check.locale)}`,
-            5000,
-            `options page switched to ${check.locale}`,
-          );
-          const snap = JSON.parse(
-            await evaluate(
-              client,
-              `JSON.stringify((() => {
+            `JSON.stringify((() => {
+                document.querySelector('[data-nav-target="tts"]').click();
+                const ttsOverflowX = document.documentElement.scrollWidth > window.innerWidth;
+                document.querySelector('[data-nav-target="shortcuts"]').click();
+                const shortcutsOverflowX = document.documentElement.scrollWidth > window.innerWidth;
+                document.querySelector('[data-nav-target="usage"]').click();
+                const usageOverflowX = document.documentElement.scrollWidth > window.innerWidth;
                 document.querySelector('[data-nav-target="guide"]').click();
                 const guideText = document.getElementById("guide-section").textContent;
                 document.querySelector('[data-nav-target="ai"]').click();
@@ -1404,29 +2376,34 @@ describe.skipIf(skipBrowserTest)(
                 aiClone.querySelector("#test-result")?.remove();
                 const aiText = aiClone.textContent;
                 const hanInAi = (aiText.match(/[\\u4e00-\\u9fff]+/g) || []).join(" | ");
-                const overflowX = document.documentElement.scrollWidth > window.innerWidth;
+                const overflowX = ttsOverflowX || shortcutsOverflowX || usageOverflowX || document.documentElement.scrollWidth > window.innerWidth;
                 return { guideText, hanInAi, overflowX };
               })())`,
-            ),
-          );
-          expect(snap.guideText).toContain(check.expectedMenu);
-          expect(snap.overflowX).toBe(false);
-          if (check.expectNoHanInAi) {
-            expect(snap.hanInAi).toBe("");
-          }
-        }
-
-        // ===== Test 3: real built background.js executing @earendil-works/pi-ai inside Chrome V8 =====
-        await client.navigate(`${baseUrl}/bg.html`);
-        await waitForValue(
-          client,
-          `typeof window.__hasMessageListeners === "function" && window.__hasMessageListeners()`,
-          5000,
-          "background bundle ready",
+          ),
         );
-        const bgResult = await evaluate(
-          client,
-          `window.__triggerMessage({
+        expect(snap.guideText).toContain(check.expectedMenu);
+        expect(snap.overflowX).toBe(false);
+        if (check.expectNoHanInAi) {
+          expect(snap.hanInAi).toBe("");
+        }
+      }
+
+      expect(exceptions).toEqual([]);
+    });
+
+    test("background.js executes @earendil-works/pi-ai, IndexedDB cache, usage stats, study mode, and TTS inside Chrome V8", async () => {
+      exceptions.length = 0;
+      if (!client) throw new Error("CDP client not initialized");
+      await client.navigate(`${baseUrl}/bg.html`);
+      await waitForValue(
+        client,
+        `typeof window.__hasMessageListeners === "function" && window.__hasMessageListeners()`,
+        5000,
+        "background bundle ready",
+      );
+      const bgResult = await evaluate(
+        client,
+        `window.__triggerMessage({
             type: "TEST_CONNECTION",
             targetLang: "Simplified Chinese",
             aiConfig: {
@@ -1436,15 +2413,15 @@ describe.skipIf(skipBrowserTest)(
               baseUrl: ${JSON.stringify(`${baseUrl}/mock-openai/v1`)}
             }
           })`,
-        );
-        expect(bgResult.ok).toBe(true);
-        expect(bgResult.sample).toBe("你好，世界！");
-        expect(bgResult.thinkingLevel).toBe("off");
-        expect(bgResult.api).toBe("openai-completions");
+      );
+      expect(bgResult.ok).toBe(true);
+      expect(bgResult.sample).toBe("你好，世界！");
+      expect(bgResult.thinkingLevel).toBe("off");
+      expect(bgResult.api).toBe("openai-completions");
 
-        const bgEnErr = await evaluate(
-          client,
-          `window.__triggerMessage({
+      const bgEnErr = await evaluate(
+        client,
+        `window.__triggerMessage({
             type: "TEST_CONNECTION",
             targetLang: "Simplified Chinese",
             locale: "en",
@@ -1455,16 +2432,16 @@ describe.skipIf(skipBrowserTest)(
               baseUrl: ""
             }
           })`,
-        );
-        expect(bgEnErr.ok).toBe(false);
-        expect(bgEnErr.error).toContain(
-          "Please enter an API Key for provider deepseek",
-        );
+      );
+      expect(bgEnErr.ok).toBe(false);
+      expect(bgEnErr.error).toContain(
+        "Please enter an API Key for provider deepseek",
+      );
 
-        // Verify real built background.js executes LIST_MODELS against local mock OpenAI endpoint inside Chrome V8.
-        const bgListModels = await evaluate(
-          client,
-          `window.__triggerMessage({
+      // Verify real built background.js executes LIST_MODELS against local mock OpenAI endpoint inside Chrome V8.
+      const bgListModels = await evaluate(
+        client,
+        `window.__triggerMessage({
             type: "LIST_MODELS",
             locale: "en",
             aiConfig: {
@@ -1473,130 +2450,213 @@ describe.skipIf(skipBrowserTest)(
               baseUrl: ${JSON.stringify(`${baseUrl}/mock-openai/v1`)}
             }
           })`,
-        );
-        expect(bgListModels.ok).toBe(true);
-        expect(bgListModels.models.map((m: any) => m.id)).toEqual([
-          "cdp-live-model-v2",
-        ]);
+      );
+      expect(bgListModels.ok).toBe(true);
+      expect(bgListModels.models.map((m: any) => m.id)).toEqual([
+        "cdp-live-model-v2",
+      ]);
 
-        // Verify real IndexedDB persistent cache survives full page/SW reload inside Chrome V8.
-        await evaluate(
-          client,
-          `window.__triggerMessage({
+      // Verify real IndexedDB persistent cache survives full page/SW reload inside Chrome V8.
+      await evaluate(
+        client,
+        `window.__triggerMessage({
             type: "CLEAR_CACHE"
           })`,
-        );
-        const persistConfig = {
-          provider: "custom-openai",
-          model: "cdp-persist-model",
-          apiKey: "sk-cdp-secret",
-          baseUrl: `${baseUrl}/mock-openai/v1`,
-          customThinkingMode: "auto",
-          targetLang: "Simplified Chinese",
-        };
-        const persistedStore = JSON.stringify(persistConfig);
-        await evaluate(client, `chrome.storage.local.set(${persistedStore})`);
-        const firstTranslate = await evaluate(
-          client,
-          `window.__triggerMessage({
+      );
+      const persistConfig = {
+        provider: "custom-openai",
+        model: "cdp-persist-model",
+        apiKey: "sk-cdp-secret",
+        baseUrl: `${baseUrl}/mock-openai/v1`,
+        customThinkingMode: "auto",
+        targetLang: "Simplified Chinese",
+      };
+      const persistedStore = JSON.stringify(persistConfig);
+      await evaluate(client, `chrome.storage.local.set(${persistedStore})`);
+      const firstTranslate = await evaluate(
+        client,
+        `window.__triggerMessage({
             type: "TRANSLATE_BATCH",
             texts: ["Hello persistent cache"]
           })`,
-        );
-        expect(firstTranslate.ok).toBe(true);
-        await Bun.sleep(100);
-        const stats1 = await evaluate(
-          client,
-          `window.__triggerMessage({ type: "GET_CACHE_STATS" })`,
-        );
-        expect(stats1.persistentAvailable).toBe(true);
-        expect(stats1.persistentCount).toBeGreaterThanOrEqual(1);
+      );
+      expect(firstTranslate.ok).toBe(true);
+      await Bun.sleep(100);
+      const stats1 = await evaluate(
+        client,
+        `window.__triggerMessage({ type: "GET_CACHE_STATS" })`,
+      );
+      expect(stats1.persistentAvailable).toBe(true);
+      expect(stats1.persistentCount).toBeGreaterThanOrEqual(1);
 
-        // Reload /bg.html to simulate Chrome MV3 Service Worker eviction (fresh L1 memory cache).
-        await client.navigate(`${baseUrl}/bg.html`);
-        await waitForValue(
-          client,
-          `typeof window.__hasMessageListeners === "function" && window.__hasMessageListeners()`,
-          5000,
-          "reloaded background bundle ready",
-        );
-        await evaluate(client, `chrome.storage.local.set(${persistedStore})`);
-        const lookupAfterReload = await evaluate(
-          client,
-          `window.__triggerMessage({
+      // Verify GET_USAGE_STATS & CLEAR_USAGE_STATS recorded actual TRANSLATE_BATCH SSE usage inside Chrome V8.
+      const usageStats = await evaluate(
+        client,
+        `window.__triggerMessage({ type: "GET_USAGE_STATS" })`,
+      );
+      expect(usageStats.ok).toBe(true);
+      expect(usageStats.days.length).toBe(7);
+      expect(usageStats.totals.requests).toBe(1);
+      expect(usageStats.totals.totalTokens).toBe(150);
+      expect(usageStats.totals.input).toBe(120);
+      expect(usageStats.totals.output).toBe(30);
+      const clearedUsage = await evaluate(
+        client,
+        `window.__triggerMessage({ type: "CLEAR_USAGE_STATS" })`,
+      );
+      expect(clearedUsage.ok).toBe(true);
+      expect(clearedUsage.totals.totalTokens).toBe(0);
+
+      // Reload /bg.html to simulate Chrome MV3 Service Worker eviction (fresh L1 memory cache).
+      await client.navigate(`${baseUrl}/bg.html`);
+      await waitForValue(
+        client,
+        `typeof window.__hasMessageListeners === "function" && window.__hasMessageListeners()`,
+        5000,
+        "reloaded background bundle ready",
+      );
+      await evaluate(client, `chrome.storage.local.set(${persistedStore})`);
+      const lookupAfterReload = await evaluate(
+        client,
+        `window.__triggerMessage({
             type: "CACHE_LOOKUP",
             texts: ["Hello persistent cache", "Uncached line"]
           })`,
-        );
-        expect(lookupAfterReload.ok).toBe(true);
-        expect(lookupAfterReload.hits).toEqual(["你好，世界！", null]);
-        expect(lookupAfterReload.cacheHits).toBe(1);
+      );
+      expect(lookupAfterReload.ok).toBe(true);
+      expect(lookupAfterReload.hits).toEqual(["你好，世界！", null]);
+      expect(lookupAfterReload.cacheHits).toBe(1);
 
-        const cleared = await evaluate(
-          client,
-          `window.__triggerMessage({ type: "CLEAR_CACHE" })`,
-        );
-        expect(cleared.ok).toBe(true);
-        const statsAfterClear = await evaluate(
-          client,
-          `window.__triggerMessage({ type: "GET_CACHE_STATS" })`,
-        );
-        expect(statsAfterClear.persistentCount).toBe(0);
+      const cleared = await evaluate(
+        client,
+        `window.__triggerMessage({ type: "CLEAR_CACHE" })`,
+      );
+      expect(cleared.ok).toBe(true);
+      const statsAfterClear = await evaluate(
+        client,
+        `window.__triggerMessage({ type: "GET_CACHE_STATS" })`,
+      );
+      expect(statsAfterClear.persistentCount).toBe(0);
 
-        expect(exceptions).toEqual([]);
-      } finally {
-        if (client) {
-          try {
-            client.close();
-          } catch {
-            // Ignore CDP close failures.
-          }
-        }
-        if (chromeProc) {
-          try {
-            chromeProc.kill();
-          } catch {
-            // Ignore kill failures for an already exited process.
-          }
-          let exited = false;
-          try {
-            exited = await Promise.race([
-              chromeProc.exited.then(() => true),
-              Bun.sleep(3000).then(() => false),
-            ]);
-          } catch {
-            exited = true;
-          }
-          if (!exited) {
-            try {
-              chromeProc.kill("SIGKILL");
-            } catch {
-              // Ignore kill failures.
+      // Verify real built background.js runs TRANSLATE_SELECTION_STUDY for rich and simple words.
+      const bgStudyRich = await evaluate(
+        client,
+        `window.__triggerMessage({ type: "TRANSLATE_SELECTION_STUDY", text: "ubiquitous" })`,
+      );
+      expect(bgStudyRich.ok).toBe(true);
+      expect(bgStudyRich.translation).toBe("无处不在的");
+      expect(bgStudyRich.study?.phonetic).toBe("/juːˈbɪkwɪtəs/");
+      expect(bgStudyRich.study?.sections.length).toBe(5);
+      expect(bgStudyRich.study?.sections[0].label).toBe("构词");
+
+      const bgStudySimple = await evaluate(
+        client,
+        `window.__triggerMessage({ type: "TRANSLATE_SELECTION_STUDY", text: "apple" })`,
+      );
+      expect(bgStudySimple.ok).toBe(true);
+      expect(bgStudySimple.translation).toBe("苹果");
+      expect(bgStudySimple.study).toBeNull();
+
+      const bgStudyCtxA = await evaluate(
+        client,
+        `window.__triggerMessage({ type: "TRANSLATE_SELECTION_STUDY", text: "forsook", context: "He forsook the old habit quietly." })`,
+      );
+      expect(bgStudyCtxA.ok).toBe(true);
+      expect(bgStudyCtxA.study?.pos).toBe("v. → forsake");
+      expect(bgStudyCtxA.study?.sections[0]?.text).toContain("结合上下文");
+      expect(bgStudyCtxA.meta?.cacheHit).toBe(false);
+
+      const bgStudyNoCtx = await evaluate(
+        client,
+        `window.__triggerMessage({ type: "TRANSLATE_SELECTION_STUDY", text: "forsook" })`,
+      );
+      expect(bgStudyNoCtx.ok).toBe(true);
+      expect(bgStudyNoCtx.study?.sections[0]?.text).toBe("书面语动词过去式。");
+      expect(bgStudyNoCtx.meta?.cacheHit).toBe(false);
+
+      const bgStudyCtxARepeat = await evaluate(
+        client,
+        `window.__triggerMessage({ type: "TRANSLATE_SELECTION_STUDY", text: "forsook", context: "He forsook the old habit quietly." })`,
+      );
+      expect(bgStudyCtxARepeat.meta?.cacheHit).toBe(true);
+
+      // Verify real built background.js executes /v1/audio/speech on SPEAK_TEXT & TEST_TTS, caches in IndexedDB, and clears on CLEAR_CACHE.
+      const ttsStore = JSON.stringify({
+        ...persistConfig,
+        ttsEnabled: true,
+        ttsBaseUrl: `${baseUrl}/mock-openai/v1`,
+        ttsApiKey: "sk-cdp-tts",
+        ttsModel: "tts-1",
+        ttsVoice: "alloy",
+      });
+      await evaluate(client, `chrome.storage.local.set(${ttsStore})`);
+      const bgSpeak1 = await evaluate(
+        client,
+        `window.__triggerMessage({ type: "SPEAK_TEXT", text: "forsook" })`,
+      );
+      expect(bgSpeak1.ok).toBe(true);
+      expect(bgSpeak1.cacheHit).toBe(false);
+      expect(bgSpeak1.audioBase64).toBe(SILENT_WAV_BASE64);
+      await Bun.sleep(100);
+
+      await client.navigate(`${baseUrl}/bg.html`);
+      await waitForValue(
+        client,
+        `typeof window.__hasMessageListeners === "function" && window.__hasMessageListeners()`,
+        5000,
+        "reloaded background bundle for TTS cache",
+      );
+      await evaluate(client, `chrome.storage.local.set(${ttsStore})`);
+      const bgSpeak2 = await evaluate(
+        client,
+        `window.__triggerMessage({ type: "SPEAK_TEXT", text: "forsook" })`,
+      );
+      expect(bgSpeak2.ok).toBe(true);
+      expect(bgSpeak2.cacheHit).toBe(true);
+
+      await evaluate(
+        client,
+        `window.__triggerMessage({ type: "CLEAR_CACHE" })`,
+      );
+      const bgSpeakAfterClear = await evaluate(
+        client,
+        `window.__triggerMessage({ type: "SPEAK_TEXT", text: "forsook" })`,
+      );
+      expect(bgSpeakAfterClear.ok).toBe(true);
+      expect(bgSpeakAfterClear.cacheHit).toBe(false);
+
+      const bgTestTts = await evaluate(
+        client,
+        `window.__triggerMessage({
+            type: "TEST_TTS",
+            locale: "en",
+            ttsConfig: {
+              ttsEnabled: false,
+              ttsBaseUrl: ${JSON.stringify(`${baseUrl}/mock-openai/v1`)},
+              ttsApiKey: "",
+              ttsModel: "tts-1",
+              ttsVoice: "alloy"
             }
-            try {
-              await chromeProc.exited;
-            } catch {
-              // Ignore wait failures.
-            }
-          }
-        }
-        if (server) {
-          try {
-            await server.stop(true);
-          } catch {
-            try {
-              server.stop();
-            } catch {
-              // Ignore server stop failures.
-            }
-          }
-        }
-        try {
-          rmSync(tempRoot, { recursive: true, force: true });
-        } catch {
-          // Ignore cleanup failures.
-        }
-      }
+          })`,
+      );
+      expect(bgTestTts.ok).toBe(true);
+      expect(bgTestTts.cacheHit).toBe(false);
+
+      const bgStudySentence = await evaluate(
+        client,
+        `window.__triggerMessage({ type: "TRANSLATE_SELECTION_STUDY", text: "Not only did the team ship on time, they also cut latency in half." })`,
+      );
+      expect(bgStudySentence.ok).toBe(true);
+      expect(bgStudySentence.translation).toBe(
+        "团队不仅按时交付，还将延迟减半。",
+      );
+      expect(bgStudySentence.study?.hideTerm).toBe(true);
+      expect(bgStudySentence.study?.sections.map((s: any) => s.label)).toEqual([
+        "结构",
+        "关键词",
+      ]);
+
+      expect(exceptions).toEqual([]);
     });
   },
 );

@@ -284,6 +284,31 @@ function matchesCompound(element: any, compound: string): boolean {
       if (!matchesAttribute(element, content)) return false;
       continue;
     }
+    if (ch === ":") {
+      if (source.startsWith(":not(", i)) {
+        i += 5;
+        const start = i;
+        let depth = 1;
+        let quote: string | null = null;
+        while (i < source.length && depth > 0) {
+          const c = source[i];
+          if (quote) {
+            if (c === quote) quote = null;
+          } else if (c === "'" || c === '"') {
+            quote = c;
+          } else if (c === "(") {
+            depth += 1;
+          } else if (c === ")") {
+            depth -= 1;
+          }
+          i += 1;
+        }
+        const inner = source.slice(start, depth === 0 ? i - 1 : i).trim();
+        if (inner && matchesCompound(element, inner)) return false;
+        continue;
+      }
+      return false;
+    }
     const start = i;
     while (i < source.length && !".[#[:".includes(source[i])) i += 1;
     const tag = source.slice(start, i);
@@ -823,6 +848,35 @@ class StubDocumentImpl implements StubDocument {
     html.appendChild(body);
     this.head = head;
     this.body = body;
+  }
+
+  private readonly docListeners = new Map<string, Set<(event?: any) => void>>();
+
+  addEventListener(type: string, handler: (event?: any) => void): void {
+    let set = this.docListeners.get(type);
+    if (!set) {
+      set = new Set();
+      this.docListeners.set(type, set);
+    }
+    set.add(handler);
+  }
+
+  removeEventListener(type: string, handler: (event?: any) => void): void {
+    this.docListeners.get(type)?.delete(handler);
+  }
+
+  dispatchEvent(event: any): boolean {
+    const set = this.docListeners.get(event?.type);
+    if (set) {
+      for (const handler of Array.from(set)) {
+        handler(event);
+      }
+    }
+    return true;
+  }
+
+  createDocumentFragment(): StubElement {
+    return this.createElement("#fragment");
   }
 
   createElement(tagName: string): StubElement {

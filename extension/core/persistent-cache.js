@@ -3,7 +3,13 @@ import { DEFAULT_PERSISTENT_CACHE_CAPACITY } from "./protocol.js";
 const DEFAULT_DB_NAME = "pi-browser-translation-cache";
 const DEFAULT_STORE_NAME = "translations";
 const DB_VERSION = 1;
-const PRUNE_WRITE_INTERVAL = 40;
+const TOUCH_SKIP_WINDOW_MS = 60_000;
+const RECOVERABLE_DB_ERRORS = new Set([
+  "InvalidStateError",
+  "NotFoundError",
+  "AbortError",
+  "UnknownError",
+]);
 
 let accessSeq = 0;
 function nextAccessStamp() {
@@ -29,9 +35,48 @@ function transactionDone(tx) {
   });
 }
 
+function bytesToHex(bytes) {
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 1) {
+    out += bytes[i].toString(16).padStart(2, "0");
+  }
+  return out;
+}
+
+export async function hashCacheKey(rawKey) {
+  const text = String(rawKey ?? "");
+  const subtle = globalThis.crypto?.subtle;
+  if (subtle && typeof subtle.digest === "function") {
+    try {
+      const encoded = new TextEncoder().encode(text);
+      const digest = await subtle.digest("SHA-256", encoded);
+      return `sha256:${bytesToHex(new Uint8Array(digest))}`;
+    } catch {
+      // Fall back to raw key if SubtleCrypto is restricted.
+    }
+  }
+  return text;
+}
+
+function estimateRecordBytes(record, fallbackKeyLen = 0) {
+  if (
+    typeof record?.sz === "number" &&
+    Number.isFinite(record.sz) &&
+    record.sz > 0
+  ) {
+    return record.sz;
+  }
+  const vLen = typeof record?.v === "string" ? record.v.length : 0;
+  return fallbackKeyLen + vLen;
+}
+
 /**
- * Browser-standard IndexedDB persistent LRU cache with graceful no-op fallback
- * when indexedDB is unavailable (e.g., offline unit tests or restricted contexts).
+ * Browser-standard IndexedDB persistent LRU cache with:
+ * - SHA-256 key hashing (no cleartext webpage text stored in keys/indexes)
+ * - Deterministic pruning on cold-start first write (survives MV3 SW eviction)
+ * - Optional total byte-size cap (`maxBytes`) for large media caches (TTS)
+ * - `QuotaExceededError` 25% oldest-entry eviction + single retry
+ * - Graceful no-op fallback when `indexedDB` is unavailable
  */
 export function createPersistentCache(options = {}) {
   const dbName = options.dbName || DEFAULT_DB_NAME;
@@ -40,6 +85,19 @@ export function createPersistentCache(options = {}) {
     Number.isInteger(options.capacity) && options.capacity > 0
       ? options.capacity
       : DEFAULT_PERSISTENT_CACHE_CAPACITY;
+  const maxBytes =
+    typeof options.maxBytes === "number" &&
+    Number.isFinite(options.maxBytes) &&
+    options.maxBytes > 0
+      ? Math.floor(options.maxBytes)
+      : 0;
+  const pruneInterval =
+    Number.isInteger(options.pruneInterval) && options.pruneInterval > 0
+      ? options.pruneInterval
+      : capacity <= 500
+        ? 1
+        : 20;
+  const hashKeys = options.hashKeys !== false;
   const idbFactory =
     "indexedDB" in options ? options.indexedDB : globalThis.indexedDB;
 
@@ -50,11 +108,16 @@ export function createPersistentCache(options = {}) {
   let openPromise = null;
   let cacheGeneration = 0;
   let writesSincePrune = 0;
+  let hasPrunedThisSession = false;
   const touchQueue = new Map();
   let touchTimer = null;
 
+  async function toStorageKey(rawKey) {
+    return hashKeys ? hashCacheKey(rawKey) : rawKey;
+  }
+
   function handleDbError(err) {
-    if (err && err.name === "InvalidStateError") {
+    if (err && RECOVERABLE_DB_ERRORS.has(err.name)) {
       openPromise = null;
     }
   }
@@ -63,12 +126,19 @@ export function createPersistentCache(options = {}) {
     if (!available) return Promise.resolve(null);
     if (openPromise) return openPromise;
     openPromise = new Promise((resolve) => {
+      let settled = false;
+      const finish = (db) => {
+        if (settled) return;
+        settled = true;
+        resolve(db);
+      };
+
       let req;
       try {
         req = idbFactory.open(dbName, DB_VERSION);
       } catch {
         openPromise = null;
-        resolve(null);
+        finish(null);
         return;
       }
 
@@ -85,12 +155,26 @@ export function createPersistentCache(options = {}) {
             store.createIndex("lastAccess", "ts", { unique: false });
           }
         } catch {
-          // Schema upgrade errors are handled by onerror/fallback below.
+          // Abort upgrade transaction so a corrupt schema can never commit.
+          try {
+            req.transaction?.abort?.();
+          } catch {
+            // Ignore abort failure.
+          }
         }
       };
 
       req.onsuccess = () => {
         const db = req.result;
+        if (settled) {
+          // Late open after `onblocked`: close leaked DB handle immediately.
+          try {
+            db?.close?.();
+          } catch {
+            // Ignore close failure.
+          }
+          return;
+        }
         if (db) {
           try {
             db.onversionchange = () => {
@@ -108,17 +192,17 @@ export function createPersistentCache(options = {}) {
             // Ignore read-only handler assignment.
           }
         }
-        resolve(db);
+        finish(db);
       };
 
       req.onerror = () => {
         openPromise = null;
-        resolve(null);
+        finish(null);
       };
 
       req.onblocked = () => {
         openPromise = null;
-        resolve(null);
+        finish(null);
       };
     });
     return openPromise;
@@ -139,8 +223,20 @@ export function createPersistentCache(options = {}) {
           const tx = db.transaction(storeName, "readwrite");
           const done = transactionDone(tx);
           const store = tx.objectStore(storeName);
-          for (const [k, record] of pending) {
-            store.put({ k, v: record.v, ts: record.ts });
+          for (const [k, ts] of pending) {
+            try {
+              const existing = await requestToPromise(store.get(k));
+              // Never resurrect entries that were evicted or cleared since read.
+              if (
+                existing &&
+                typeof existing.v === "string" &&
+                gen === cacheGeneration
+              ) {
+                store.put({ ...existing, ts });
+              }
+            } catch {
+              // Skip individual timestamp update error.
+            }
           }
           await done;
         } catch (err) {
@@ -152,37 +248,115 @@ export function createPersistentCache(options = {}) {
   }
 
   async function pruneIfNeeded(db) {
-    if (!db) return;
+    if (!db) return 0;
     try {
       const tx = db.transaction(storeName, "readwrite");
       const done = transactionDone(tx);
       const store = tx.objectStore(storeName);
       const total = await requestToPromise(store.count());
-      let overflow = total - capacity;
-      if (overflow <= 0) {
+
+      if (maxBytes <= 0) {
+        let overflow = total - capacity;
+        if (overflow <= 0) {
+          await done;
+          return 0;
+        }
+        let deleted = 0;
+        const index = store.index("lastAccess");
+        await new Promise((resolve) => {
+          const cursorReq = index.openCursor();
+          cursorReq.onsuccess = () => {
+            const cursor = cursorReq.result;
+            if (!cursor || overflow <= 0) {
+              resolve();
+              return;
+            }
+            cursor.delete();
+            overflow -= 1;
+            deleted += 1;
+            cursor.continue();
+          };
+          cursorReq.onerror = () => resolve();
+        });
         await done;
-        return;
+        return deleted;
       }
 
+      // When `maxBytes` is configured, scan oldest-first to collect exact byte totals.
+      const rows = [];
+      let totalBytes = 0;
       const index = store.index("lastAccess");
       await new Promise((resolve) => {
         const cursorReq = index.openCursor();
         cursorReq.onsuccess = () => {
           const cursor = cursorReq.result;
-          if (!cursor || overflow <= 0) {
+          if (!cursor) {
+            resolve();
+            return;
+          }
+          const sz = estimateRecordBytes(
+            cursor.value,
+            String(cursor.primaryKey ?? "").length,
+          );
+          rows.push({ primaryKey: cursor.primaryKey, sz });
+          totalBytes += sz;
+          cursor.continue();
+        };
+        cursorReq.onerror = () => resolve();
+      });
+
+      let remainingCount = rows.length;
+      let remainingBytes = totalBytes;
+      let deleted = 0;
+      for (const row of rows) {
+        if (remainingCount <= capacity && remainingBytes <= maxBytes) break;
+        store.delete(row.primaryKey);
+        remainingCount -= 1;
+        remainingBytes -= row.sz;
+        deleted += 1;
+      }
+      await done;
+      return deleted;
+    } catch (err) {
+      handleDbError(err);
+      return 0;
+    }
+  }
+
+  async function pruneByFraction(db, fraction = 0.25) {
+    if (!db) return 0;
+    try {
+      const tx = db.transaction(storeName, "readwrite");
+      const done = transactionDone(tx);
+      const store = tx.objectStore(storeName);
+      const total = await requestToPromise(store.count());
+      if (total <= 0) {
+        await done;
+        return 0;
+      }
+      let toDelete = Math.max(1, Math.ceil(total * fraction));
+      let deleted = 0;
+      const index = store.index("lastAccess");
+      await new Promise((resolve) => {
+        const cursorReq = index.openCursor();
+        cursorReq.onsuccess = () => {
+          const cursor = cursorReq.result;
+          if (!cursor || toDelete <= 0) {
             resolve();
             return;
           }
           cursor.delete();
-          overflow -= 1;
+          toDelete -= 1;
+          deleted += 1;
           cursor.continue();
         };
         cursorReq.onerror = () => resolve();
       });
       await done;
+      return deleted;
     } catch (err) {
       handleDbError(err);
-      // Ignore pruning failures; cache remains functional.
+      return 0;
     }
   }
 
@@ -191,7 +365,7 @@ export function createPersistentCache(options = {}) {
     if (!available || !Array.isArray(keys) || keys.length === 0) return result;
     const gen = cacheGeneration;
     const db = await openDb();
-    if (!db) return result;
+    if (!db || gen !== cacheGeneration) return result;
 
     try {
       const uniqueKeys = Array.from(
@@ -199,26 +373,37 @@ export function createPersistentCache(options = {}) {
       );
       if (uniqueKeys.length === 0) return result;
 
+      const keyPairs = await Promise.all(
+        uniqueKeys.map(async (rawKey) => [rawKey, await toStorageKey(rawKey)]),
+      );
+      if (gen !== cacheGeneration) return result;
+
       const tx = db.transaction(storeName, "readonly");
       const done = transactionDone(tx);
       const store = tx.objectStore(storeName);
+      const nowMs = Date.now();
       const rows = await Promise.all(
-        uniqueKeys.map(async (key) => {
+        keyPairs.map(async ([rawKey, storageKey]) => {
           try {
-            const record = await requestToPromise(store.get(key));
-            return [key, record];
+            const record = await requestToPromise(store.get(storageKey));
+            return [rawKey, storageKey, record];
           } catch {
-            return [key, null];
+            return [rawKey, storageKey, null];
           }
         }),
       );
       await done;
 
-      for (const [key, record] of rows) {
+      for (const [rawKey, storageKey, record] of rows) {
         if (record && typeof record.v === "string" && record.v.length > 0) {
-          result.set(key, record.v);
-          if (gen === cacheGeneration) {
-            touchQueue.set(key, { v: record.v, ts: nextAccessStamp() });
+          result.set(rawKey, record.v);
+          const lastMs =
+            typeof record.ts === "number" ? Math.floor(record.ts / 1000) : 0;
+          if (
+            gen === cacheGeneration &&
+            nowMs - lastMs >= TOUCH_SKIP_WINDOW_MS
+          ) {
+            touchQueue.set(storageKey, nextAccessStamp());
           }
         }
       }
@@ -232,10 +417,22 @@ export function createPersistentCache(options = {}) {
     return result;
   }
 
+  async function writeEntries(db, prepared) {
+    const tx = db.transaction(storeName, "readwrite");
+    const done = transactionDone(tx);
+    const store = tx.objectStore(storeName);
+    for (const { storageKey, value, sz } of prepared) {
+      touchQueue.delete(storageKey);
+      store.put({ k: storageKey, v: value, ts: nextAccessStamp(), sz });
+    }
+    await done;
+  }
+
   async function setMany(entries) {
     if (!available || !Array.isArray(entries) || entries.length === 0) return;
+    const gen = cacheGeneration;
     const db = await openDb();
-    if (!db) return;
+    if (!db || gen !== cacheGeneration) return;
 
     const valid = entries.filter(
       (entry) =>
@@ -247,24 +444,41 @@ export function createPersistentCache(options = {}) {
     );
     if (valid.length === 0) return;
 
-    try {
-      const tx = db.transaction(storeName, "readwrite");
-      const done = transactionDone(tx);
-      const store = tx.objectStore(storeName);
-      for (const { key, value } of valid) {
-        touchQueue.delete(key);
-        store.put({ k: key, v: value, ts: nextAccessStamp() });
-      }
-      await done;
+    const prepared = await Promise.all(
+      valid.map(async ({ key, value }) => ({
+        storageKey: await toStorageKey(key),
+        value,
+        sz: key.length + value.length,
+      })),
+    );
+    if (gen !== cacheGeneration) return;
 
-      writesSincePrune += valid.length;
-      if (writesSincePrune >= PRUNE_WRITE_INTERVAL) {
+    let wrote = false;
+    try {
+      await writeEntries(db, prepared);
+      wrote = true;
+    } catch (err) {
+      if (err && err.name === "QuotaExceededError" && gen === cacheGeneration) {
+        await pruneByFraction(db, 0.25);
+        if (gen !== cacheGeneration) return;
+        try {
+          await writeEntries(db, prepared);
+          wrote = true;
+        } catch (retryErr) {
+          handleDbError(retryErr);
+        }
+      } else {
+        handleDbError(err);
+      }
+    }
+
+    if (wrote && gen === cacheGeneration) {
+      writesSincePrune += prepared.length;
+      if (!hasPrunedThisSession || writesSincePrune >= pruneInterval) {
+        hasPrunedThisSession = true;
         writesSincePrune = 0;
         await pruneIfNeeded(db);
       }
-    } catch (err) {
-      handleDbError(err);
-      // Degrade silently if storage quota is exceeded or closed.
     }
   }
 
@@ -286,6 +500,7 @@ export function createPersistentCache(options = {}) {
 
   async function clear() {
     cacheGeneration += 1;
+    hasPrunedThisSession = true;
     if (touchTimer !== null) {
       clearTimeout(touchTimer);
       touchTimer = null;
@@ -309,6 +524,7 @@ export function createPersistentCache(options = {}) {
   return {
     available,
     capacity,
+    maxBytes,
     getMany,
     setMany,
     count,

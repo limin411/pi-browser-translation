@@ -1,4 +1,4 @@
 import { initOptionsApp } from "../../core/options-app.js";
-import { createChromeAdapter } from "./adapter.js";
+import { createChromeOptionsAdapter } from "./options-adapter.js";
 
-initOptionsApp(createChromeAdapter(), document);
+initOptionsApp(createChromeOptionsAdapter(), document);
