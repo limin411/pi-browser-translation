@@ -24,8 +24,8 @@ flowchart LR
 ```text
 extension/
 ├── core/                         # Browser-agnostic business logic (ZERO chrome.*/browser.* globals)
-│   ├── adapter.js                # BrowserAdapter contract assertions
-│   ├── protocol-constants.js     # Lightweight message/event constants (safe for content.js)
+│   ├── adapter.js                # BrowserAdapter & ContentBrowserAdapter contract assertions
+│   ├── protocol-constants.js     # Content-safe message/event constants & preference normalizer
 │   ├── protocol.js               # Config normalization, validation, JSON/JSONL parsing, redaction
 │   ├── dom-extractor.js          # Visibility/noise filtering, table/mixed-container extraction, sentence chunking
 │   ├── batch-queue.js            # Viewport-prioritized batching, generation tokens, circuit breaker
@@ -40,14 +40,16 @@ extension/
 │   ├── custom-select.js          # Accessible searchable dropdown picker component
 │   ├── options-app.js            # Settings page orchestrator
 │   ├── options/                  # Modular settings helpers, option builders, views, and async actions
-│   ├── i18n-runtime.js           # Lightweight runtime/content/Chrome UI localization (8 locales)
+│   ├── i18n-runtime.js           # Lightweight runtime/content localization & locale matching (8 locales)
+│   ├── i18n-browser-ui.js        # Chrome context-menu & action tooltip localization (8 locales)
 │   ├── i18n-errors.js            # Localized validation & API error templates (8 locales)
 │   ├── i18n.js                   # Aggregated options + runtime i18n facade
 │   └── locales/*.js              # Modular settings UI dictionaries (en, zh-cn, zh-tw, ja, ko, fr, ru, hi)
 └── adapters/
     └── chrome/                   # Thin Chrome MV3 platform adapter
         ├── manifest.json         # MV3 manifest (version injected from root package.json at build time)
-        ├── adapter.js            # chrome.* -> BrowserAdapter implementation + stream port wrapper
+        ├── adapter.js            # Full chrome.* -> BrowserAdapter implementation (background/options)
+        ├── content-adapter.js    # Lean chrome.* -> ContentBrowserAdapter (storage + messaging only)
         ├── background.js         # Service Worker entry (4-line bootstrap)
         ├── content.js            # Content script entry (4-line bootstrap)
         ├── options.html          # Centered single-column settings markup
@@ -98,7 +100,8 @@ assets/
 
 Eight locales (`zh-CN`, `zh-TW`, `en`, `ja`, `ko`, `fr`, `ru`, `hi`) are kept in lockstep across:
 - Settings page UI (`extension/core/locales/*.js`)
-- Runtime/content banners and dynamic Chrome context-menu / action tooltip (`extension/core/i18n-runtime.js`)
+- Runtime/content banners and locale matching (`extension/core/i18n-runtime.js`)
+- Dynamic Chrome context-menu / action tooltip (`extension/core/i18n-browser-ui.js`)
 - Validation & API error templates (`extension/core/i18n-errors.js`)
 - Chrome manifest localization (`extension/adapters/chrome/_locales/*/messages.json`)
 
@@ -108,7 +111,7 @@ Eight locales (`zh-CN`, `zh-TW`, `en`, `ja`, `ko`, `fr`, `ru`, `hi`) are kept in
 
 | Artifact | Format | Bundle Boundary |
 | --- | --- | --- |
-| `content.js` | IIFE (unminified) | `< 100 KB`; zero model SDK, zero `OPTIONS_MESSAGES` or `ERROR_TEMPLATES` |
+| `content.js` | IIFE (unminified) | `< 100 KB`; zero model SDK, zero `OPTIONS_MESSAGES`, `ERROR_TEMPLATES`, `CHROME_UI_MESSAGES`, `TARGET_LANGUAGE_ENTRIES`, `CUSTOM_THINKING_MODES`, background adapter APIs, or `apiKey` |
 | `options.js` | ESM (minified) | Static catalog metadata + UI only; no runtime inference SDK |
 | `background.js` | ESM (minified) | Bundles browser-safe `@earendil-works/pi-ai` runtime; zero static `node:` imports |
 | `options.html` + `options.css` | Static assets | Copied directly with zero inline CSS bloat |

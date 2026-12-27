@@ -1,4 +1,4 @@
 import { initContentApp } from "../../core/content-app.js";
-import { createChromeAdapter } from "./adapter.js";
+import { createChromeContentAdapter } from "./content-adapter.js";
 
-initContentApp(createChromeAdapter(), document);
+initContentApp(createChromeContentAdapter(), document);

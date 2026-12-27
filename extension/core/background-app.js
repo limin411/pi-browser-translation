@@ -1,10 +1,7 @@
 import { assertBrowserAdapter } from "./adapter.js";
+import { getChromeUiMessages } from "./i18n-browser-ui.js";
 import { DEFAULT_UI_LOCALE, formatErrorMessage } from "./i18n-errors.js";
-import {
-  getChromeUiMessages,
-  normalizeUiLocale,
-  resolveUiLocale,
-} from "./i18n-runtime.js";
+import { normalizeUiLocale, resolveUiLocale } from "./i18n-runtime.js";
 import { fetchProviderModels } from "./model-discovery.js";
 import { createPersistentCache } from "./persistent-cache.js";
 import { createPiAiTranslator } from "./pi-ai-client.js";

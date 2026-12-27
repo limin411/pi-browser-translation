@@ -214,12 +214,19 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
       ]);
       expect("commands" in manifest).toBe(false);
 
-      // content.js must stay lightweight IIFE with no top-level imports/exports and zero options/error dictionary bloat.
+      // content.js must stay lightweight IIFE with no top-level imports/exports and zero options/error/background-adapter bloat.
       const contentJs = readFileSync(path.join(outDir, "content.js"), "utf8");
       expect(/^\s*(import|export)\b/m.test(contentJs)).toBe(false);
       expect(Buffer.byteLength(contentJs, "utf8")).toBeLessThan(100_000);
       expect(contentJs).not.toContain("OPTIONS_MESSAGES");
       expect(contentJs).not.toContain("ERROR_TEMPLATES");
+      expect(contentJs).not.toContain("CHROME_UI_MESSAGES");
+      expect(contentJs).not.toContain("TARGET_LANGUAGE_ENTRIES");
+      expect(contentJs).not.toContain("CUSTOM_THINKING_MODES");
+      expect(contentJs).not.toContain("chromeApi?.contextMenus");
+      expect(contentJs).not.toContain("openOptionsPage");
+      expect(contentJs).not.toContain("onActionClicked");
+      expect(contentJs).not.toContain("apiKey");
 
       // background.js must have zero static node: imports.
       const backgroundJs = readFileSync(
