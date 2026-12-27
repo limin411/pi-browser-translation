@@ -13,14 +13,15 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [CONTRIBUTING.md](CONTRIBU
 - `assets/logo/` — Single source of truth for extension icons (copied into `dist/` at build time).
 - **Never edit `dist/`** — it is generated build output.
 
-## Git & Release Workflow (GitHub Flow)
+## Git & Release Workflow
 
-- **`main` is the sole long-lived branch** and must stay green and releasable.
-- Always branch from `main` for changes using Conventional prefixes: `feat/<topic>`, `fix/<topic>`, `refactor/<topic>`, `docs/<topic>`, `chore/<topic>`.
-- Use Conventional Commits (`feat:`, `fix:`, `refactor:`, `docs:`, `chore:`). PRs are **squash-merged** into `main` once CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) passes.
+- **Two long-lived branches**:
+  - `main` is the protected release branch and must stay green and releasable.
+  - `develop` is the long-lived integration/development branch where routine changes are committed sequentially (or via topic branches merged into `develop`).
+- Use Conventional prefixes (`feat/<topic>`, `fix/<topic>`, `refactor/<topic>`, `docs/<topic>`, `chore/<topic>`) when creating topic branches from `develop`, and Conventional Commits (`feat:`, `fix:`, `refactor:`, `docs:`, `chore:`).
 - **Never** force-push, rewrite pushed history, or overwrite/delete `v*` release tags.
-- **Releases**: [package.json](package.json) `version` is the single source of truth (`build-extension.ts` injects it into `manifest.json`). Archive `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md), bump `package.json`, merge to `main`, and push an annotated SemVer tag (`vX.Y.Z` or prerelease `vX.Y.Z-rc.1`) to trigger [.github/workflows/release.yml](.github/workflows/release.yml).
-- **Hotfixes**: Only if an already-shipped release needs a patch while `main` has unreleased changes, branch temporarily from the release tag (`release/vX.Y`), cherry-pick the fix, and tag `vX.Y.(Z+1)`.
+- **Releases**: [package.json](package.json) `version` is the single source of truth (`build-extension.ts` injects it into `manifest.json`). Archive `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md), bump `package.json`, open a PR from `develop` → `main` once CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) passes, merge via **Merge Commit** (not squash, so `develop` and `main` keep shared ancestry and do not diverge), and push an annotated SemVer tag (`vX.Y.Z` or prerelease `vX.Y.Z-rc.1`) on `main` to trigger [.github/workflows/release.yml](.github/workflows/release.yml).
+- **Hotfixes**: Only if an already-shipped release needs a patch while `develop` has unreleased changes, branch temporarily from the release tag (`release/vX.Y`), cherry-pick the fix into `main` & `develop`, and tag `vX.Y.(Z+1)`.
 
 ## Required Pre-PR Verification
 
