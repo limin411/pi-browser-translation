@@ -467,4 +467,86 @@ describe("dom-extractor offline tests", () => {
     expect(literalRes.slots).toBeNull();
     expect(literalRes.sendText).toBe(literalRes.plainText);
   });
+
+  test("extractTaggedBlock aborts tagged cloning on unsafe embeds and custom elements", () => {
+    const doc = createDomStub();
+    const textNode = (value: string) => ({ nodeType: 3, nodeValue: value });
+    const withChildNodes = (el: any, nodes: any[]) => {
+      el.nodeType = 1;
+      Object.defineProperty(el, "childNodes", {
+        value: nodes,
+        configurable: true,
+      });
+      Object.defineProperty(el, "textContent", {
+        get: () =>
+          nodes
+            .map((n) => (n.nodeType === 3 ? n.nodeValue : n.textContent))
+            .join(""),
+        configurable: true,
+      });
+      return el;
+    };
+
+    for (const unsafeTag of [
+      "iframe",
+      "input",
+      "video",
+      "canvas",
+      "my-widget",
+    ]) {
+      const strong = withChildNodes(doc.createElement("strong"), [
+        textNode("Lead"),
+      ]);
+      const unsafe = withChildNodes(doc.createElement(unsafeTag), [
+        textNode("embed"),
+      ]);
+      const p = withChildNodes(doc.createElement("p"), [
+        strong,
+        textNode(" before "),
+        unsafe,
+        textNode(" after text."),
+      ]);
+      const res = extractTaggedBlock(p);
+      expect(res.slots).toBeNull();
+      expect(res.sendText).toBe(res.plainText);
+    }
+  });
+
+  test("shouldTranslateElement skips contenteditable empty and plaintext-only while allowing false", () => {
+    const doc = createDomStub();
+    const longEn = "Editable content check paragraph for translation rules.";
+
+    for (const mode of ["", "plaintext-only"]) {
+      const editor = doc.createElement("div");
+      editor.setAttribute("contenteditable", mode);
+      const p = doc.createElement("p");
+      p.textContent = longEn;
+      editor.appendChild(p);
+      doc.body.appendChild(editor);
+      expect(shouldTranslateElement(p)).toBe(false);
+    }
+
+    const readonlyBox = doc.createElement("div");
+    readonlyBox.setAttribute("contenteditable", "false");
+    const pAllowed = doc.createElement("p");
+    pAllowed.textContent = longEn;
+    readonlyBox.appendChild(pAllowed);
+    doc.body.appendChild(readonlyBox);
+    expect(shouldTranslateElement(pAllowed)).toBe(true);
+  });
+
+  test("splitLongSegment never splits UTF-16 surrogate pairs across chunk boundaries", () => {
+    const max = 20;
+    const prefix = "a".repeat(max - 1);
+    const input = `${prefix}😀bcdefghij`;
+    const chunks = splitLongSegment(input, max);
+    expect(chunks.join("")).toBe(input);
+    for (const chunk of chunks) {
+      expect(chunk.length).toBeLessThanOrEqual(max);
+      const lastCode = chunk.charCodeAt(chunk.length - 1);
+      const firstCode = chunk.charCodeAt(0);
+      expect(lastCode >= 0xd800 && lastCode <= 0xdbff).toBe(false);
+      expect(firstCode >= 0xdc00 && firstCode <= 0xdfff).toBe(false);
+    }
+  });
 });

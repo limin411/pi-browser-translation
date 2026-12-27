@@ -40,11 +40,12 @@
         data-i18n-aria-label="navAriaLabel"
       >
         <button
+          id="tab-ai"
           type="button"
           class="seg-tab is-active"
           role="tab"
           aria-selected="true"
-          aria-current="page"
+          aria-controls="ai-section"
           data-nav-target="ai"
         >
           <svg
@@ -63,10 +64,13 @@
         </button>
 
         <button
+          id="tab-preferences"
           type="button"
           class="seg-tab"
           role="tab"
           aria-selected="false"
+          tabindex="-1"
+          aria-controls="preferences-section"
           data-nav-target="preferences"
         >
           <svg
@@ -85,10 +89,13 @@
         </button>
 
         <button
+          id="tab-tts"
           type="button"
           class="seg-tab"
           role="tab"
           aria-selected="false"
+          tabindex="-1"
+          aria-controls="tts-section"
           data-nav-target="tts"
         >
           <svg
@@ -108,10 +115,13 @@
         </button>
 
         <button
+          id="tab-shortcuts"
           type="button"
           class="seg-tab"
           role="tab"
           aria-selected="false"
+          tabindex="-1"
+          aria-controls="shortcuts-section"
           data-nav-target="shortcuts"
         >
           <svg
@@ -130,10 +140,13 @@
         </button>
 
         <button
+          id="tab-usage"
           type="button"
           class="seg-tab"
           role="tab"
           aria-selected="false"
+          tabindex="-1"
+          aria-controls="usage-section"
           data-nav-target="usage"
         >
           <svg
@@ -151,10 +164,13 @@
         </button>
 
         <button
+          id="tab-guide"
           type="button"
           class="seg-tab"
           role="tab"
           aria-selected="false"
+          tabindex="-1"
+          aria-controls="guide-section"
           data-nav-target="guide"
         >
           <svg
@@ -233,6 +249,7 @@
                 id="custom-model-input"
                 class="control mono custom-model-input"
                 type="text"
+                aria-labelledby="model-field-label"
                 placeholder="输入模型 ID，例如 qwen2.5:14b 或 claude-sonnet-4-5"
                 data-i18n-placeholder="customModelPlaceholder"
                 autocomplete="off"
@@ -264,7 +281,7 @@
 
             <div class="field">
               <label class="field-label" for="apikey-input">
-                API Key
+                <span data-i18n="apiKeyLabel">API Key</span>
                 <span id="apikey-req-mark" class="req">*</span>
                 <span id="apikey-optional-tag" class="optional-tag" data-i18n="apiKeyOptionalTag" hidden>可选</span>
               </label>
@@ -274,7 +291,9 @@
                   class="control mono"
                   type="password"
                   placeholder="sk-..."
-                  autocomplete="off"
+                  autocomplete="new-password"
+                  data-1p-ignore="true"
+                  data-lpignore="true"
                   spellcheck="false"
                 />
                 <button
@@ -603,7 +622,9 @@
                       id="tts-apikey-input"
                       type="password"
                       class="control mono"
-                      autocomplete="off"
+                      autocomplete="new-password"
+                      data-1p-ignore="true"
+                      data-lpignore="true"
                       spellcheck="false"
                       placeholder="sk-..."
                       data-i18n-placeholder="ttsApiKeyPlaceholder"
@@ -762,6 +783,7 @@
                   type="button"
                   class="btn btn-ghost shortcut-clear-btn"
                   data-i18n="shortcutClearBtn"
+                  data-i18n-aria-label="shortcutClearPageAria"
                 >
                   清空
                 </button>
@@ -793,6 +815,7 @@
                   type="button"
                   class="btn btn-ghost shortcut-clear-btn"
                   data-i18n="shortcutClearBtn"
+                  data-i18n-aria-label="shortcutClearTranslateAria"
                 >
                   清空
                 </button>
@@ -824,6 +847,7 @@
                   type="button"
                   class="btn btn-ghost shortcut-clear-btn"
                   data-i18n="shortcutClearBtn"
+                  data-i18n-aria-label="shortcutClearSpeakAria"
                 >
                   清空
                 </button>
@@ -940,7 +964,7 @@
         </div>
       </section>
 
-      <!-- Section 4: Guide & Privacy -->
+      <!-- Section 6: Guide & Privacy -->
       <section
         id="guide-section"
         class="view-section"

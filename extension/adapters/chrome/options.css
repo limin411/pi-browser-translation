@@ -13,7 +13,7 @@
 
   --text-primary: #111827;
   --text-secondary: #4b5563;
-  --text-muted: #7c8594;
+  --text-muted: #5f6877;
 
   --accent: #2563eb;
   --accent-hover: #1d4ed8;
@@ -458,7 +458,7 @@ input {
 }
 
 .control::placeholder {
-  color: #9aa3b2;
+  color: #6b7280;
 }
 
 .control:hover {
@@ -685,6 +685,13 @@ input {
     background 0.15s ease;
 }
 
+.cselect-trigger:disabled,
+.cselect[data-disabled="true"] .cselect-trigger {
+  opacity: 0.6;
+  cursor: not-allowed;
+  background: var(--bg-subtle);
+}
+
 .cselect-trigger:hover:not(:disabled) {
   border-color: var(--border-hover);
 }
@@ -720,7 +727,7 @@ input {
 }
 
 .cselect-value.is-placeholder {
-  color: #9aa3b2;
+  color: #6b7280;
   font-weight: 450;
 }
 
@@ -773,12 +780,24 @@ input {
 
 .cselect[data-placement="top"] .cselect-popover {
   bottom: calc(100% + 6px);
+  animation-name: cselectInTop;
 }
 
 @keyframes cselectIn {
   from {
     opacity: 0;
     transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cselectInTop {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
   }
   to {
     opacity: 1;
@@ -821,7 +840,7 @@ input {
 }
 
 .cselect-search::placeholder {
-  color: #9aa3b2;
+  color: #6b7280;
 }
 
 .cselect-search-clear {
@@ -1278,12 +1297,25 @@ input {
   display: none;
 }
 
+.btn[data-loading="true"] {
+  opacity: 0.72;
+  cursor: wait;
+}
+
 .footer-status[data-tone="ok"] {
   color: var(--ok-text);
 }
 
 .footer-status[data-tone="error"] {
   color: var(--danger-text);
+}
+
+.footer-status[data-tone="loading"] {
+  color: var(--accent-hover);
+}
+
+.footer-status[data-tone="muted"] {
+  color: var(--text-muted);
 }
 
 /* ===== Selection Mode Cards ===== */

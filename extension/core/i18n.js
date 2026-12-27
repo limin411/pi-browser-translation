@@ -13,6 +13,7 @@ export {
 } from "./i18n-locales.js";
 export {
   getOptionsMessages,
+  loadOptionsMessages,
   OPTIONS_MESSAGES,
   resolveSelectableTargetLang,
   TARGET_LANGUAGE_ENTRIES,
@@ -25,3 +26,7 @@ export {
   getStudySectionLabels,
   STUDY_SECTION_LABELS,
 } from "./i18n-study.js";
+export {
+  formatValidationError,
+  VALIDATION_ERROR_TEMPLATES,
+} from "./i18n-validation-errors.js";

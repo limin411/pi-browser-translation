@@ -24,15 +24,21 @@ flowchart LR
 ```text
 extension/
 ├── core/                         # Browser-agnostic business logic (ZERO chrome.*/browser.* globals)
-│   ├── adapter.js                # BrowserAdapter & ContentBrowserAdapter contract assertions
+│   ├── adapter.js                # BrowserAdapter, ContentBrowserAdapter & Options adapter contract assertions
+│   ├── http-utils.js             # Shared AbortSignal combiner (with cleanup) & bounded streaming response readers
+│   ├── concurrency.js            # Shared LRUCache, abortable Semaphore & createDeferred helpers
 │   ├── protocol-constants.js     # Content-safe constants, DEFAULT_CONTENT_PREFS, shortcut matching, study/TTS limits
-│   ├── protocol.js               # Full MESSAGE_TYPES, AI/TTS/shortcut validation, JSON/JSONL parsing, redaction
+│   ├── shortcuts.js              # Reserved browser/OS shortcut detection & 3-way conflict validation
+│   ├── output-parsers.js         # Bounded JSON/NDJSON/Study parsers with line resync & preamble recovery
+│   ├── protocol.js               # Full MESSAGE_TYPES, AI/TTS validation, prompts, redaction & re-export facade
 │   ├── dom-extractor.js          # Visibility/noise filtering, SPA leaf/table/mixed extraction, chunking, text signatures
 │   ├── batch-queue.js            # Viewport-prioritized batching, generation tokens, circuit breaker
-│   ├── renderer.js               # Non-destructive translation-only rendering, inline formatting preservation, Shadow DOM styles & error banner
-│   ├── selection-popover.js      # Draggable plain-text selection popover (Copy/Close/Esc) & bottom-right Read Aloud speech bar
-│   ├── audio-player.js           # Shared CSP-safe Web Audio (AudioContext) base64 player
-│   ├── content-app.js            # Page-side lifecycle, incremental observers, Shadow DOM, shortcuts, selection & Read Aloud handling
+│   ├── renderer.js               # Non-destructive translation-only rendering, safe inline cloning (SVG ID remap), Shadow DOM styles & error banner
+│   ├── selection-popover.js      # Draggable plain-text selection popover (in-place update, Escape stack) & speech bar
+│   ├── audio-player.js           # Shared CSP-safe Web Audio (AudioContext) base64 player (resume/suspend/close)
+│   ├── content-app.js            # Page-side lifecycle, lazy UI injection, incremental observers, Shadow DOM, shortcuts & Read Aloud
+│   ├── catalog-packer.js         # Shared build/runtime catalog packer preserving per-model wire API overrides
+│   ├── provider-lookup.js        # Zero-snapshot provider metadata lookup for fast SW cold starts
 │   ├── provider-catalog-source.js # Unslimmed @earendil-works/pi-ai catalog snapshot loader (build-time plugin source)
 │   ├── provider-catalog.js       # Catalog facade layered over provider-catalog-source.js + 3 custom endpoints
 │   ├── pi-ai-client.js           # Direct @earendil-works/pi-ai multi-protocol execution, thinking clamp & usage
@@ -57,8 +63,9 @@ extension/
 └── adapters/
     └── chrome/                   # Thin Chrome MV3 platform adapter
         ├── manifest.json         # MV3 manifest (version injected from root package.json at build time)
-        ├── adapter.js            # Full chrome.* -> BrowserAdapter implementation (background/options)
-        ├── content-adapter.js    # Lean chrome.* -> ContentBrowserAdapter (storage + messaging only)
+        ├── adapter.js            # Full chrome.* -> BrowserAdapter implementation (background)
+        ├── content-adapter.js    # Lean read-only chrome.* -> ContentBrowserAdapter (storage + messaging)
+        ├── options-adapter.js    # Minimal chrome.* -> Options adapter (storage + sendToBackground + meta)
         ├── background.js         # Service Worker entry (4-line bootstrap)
         ├── content.js            # Content script entry (4-line bootstrap)
         ├── options.html          # Centered single-column 6-tab settings markup (Model / Preferences / Read Aloud / Shortcuts / Usage / Guide & Privacy)
@@ -128,9 +135,9 @@ Eight locales (`zh-CN`, `zh-TW`, `en`, `ja`, `ko`, `fr`, `ru`, `hi`) are kept in
 
 | Artifact | Format | Bundle Boundary |
 | --- | --- | --- |
-| `content.js` | IIFE (unminified) | `< 100 KB`; zero model SDK, zero `OPTIONS_MESSAGES`, `STUDY_SECTION_LABELS`, `ERROR_TEMPLATES`, `CHROME_UI_MESSAGES`, `TARGET_LANGUAGE_ENTRIES`, `CUSTOM_THINKING_MODES`, background adapter APIs, `apiKey`, `ttsApiKey`, `ttsBaseUrl`, `speechSynthesis`, or `SpeechSynthesisUtterance` |
-| `options.js` | ESM (minified) | `< 350 KB` via build-time `Bun.build` plugin slimming `provider-catalog-source.js` (excludes unsupported providers, pricing, and image/classifier catalogs); zero runtime inference SDK, zero `speechSynthesis` |
-| `background.js` | ESM (minified) | Bundles browser-safe `@earendil-works/pi-ai` runtime; zero static `node:` imports |
+| `content.js` | IIFE (whitespace/syntax-minified, identifiers kept) | `< 100 KB`; zero model SDK, zero `OPTIONS_MESSAGES`, `STUDY_SECTION_LABELS`, `ERROR_TEMPLATES`, `VALIDATION_ERROR_TEMPLATES`, `CHROME_UI_MESSAGES`, `TARGET_LANGUAGE_ENTRIES`, `CUSTOM_THINKING_MODES`, `PROVIDER_CATALOG`, background adapter APIs, `apiKey`, `ttsApiKey`, `ttsBaseUrl`, `speechSynthesis`, or `SpeechSynthesisUtterance` |
+| `options.js` | ESM (minified) | `< 260 KB` via build-time `Bun.build` plugins slimming `provider-catalog-source.js` (via shared `catalog-packer.js`, preserving per-model `api`) and lazy-loading non-default UI locales from `dist/chrome/locales/*.js`; zero runtime inference SDK, zero `speechSynthesis` |
+| `background.js` | ESM (minified) | `< 3 MB`; bundles browser-safe `@earendil-works/pi-ai` runtime; zero static/dynamic `node:` imports |
 | `options.html` + `options.css` | Static assets | Copied directly with zero inline CSS bloat |
 | `icons/icon-{16,32,48,128}.png` | PNG assets | Copied byte-for-byte from `assets/logo/` SSOT |
 

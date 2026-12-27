@@ -40,6 +40,7 @@ function emptyDayBucket() {
     input: 0,
     output: 0,
     cacheRead: 0,
+    cacheWrite: 0,
     totalTokens: 0,
     requests: 0,
     missingUsageRequests: 0,
@@ -50,19 +51,14 @@ function normalizeDayBucket(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return emptyDayBucket();
   }
-  const input = toNonNegInt(raw.input);
-  const output = toNonNegInt(raw.output);
-  const cacheRead = toNonNegInt(raw.cacheRead);
-  const totalTokens = toNonNegInt(raw.totalTokens);
-  const requests = toNonNegInt(raw.requests);
-  const missingUsageRequests = toNonNegInt(raw.missingUsageRequests);
   return {
-    input,
-    output,
-    cacheRead,
-    totalTokens,
-    requests,
-    missingUsageRequests,
+    input: toNonNegInt(raw.input),
+    output: toNonNegInt(raw.output),
+    cacheRead: toNonNegInt(raw.cacheRead),
+    cacheWrite: toNonNegInt(raw.cacheWrite),
+    totalTokens: toNonNegInt(raw.totalTokens),
+    requests: toNonNegInt(raw.requests),
+    missingUsageRequests: toNonNegInt(raw.missingUsageRequests),
   };
 }
 
@@ -93,6 +89,7 @@ function buildStatsPayload(store, nowMs, daysCount) {
     totals.input += bucket.input;
     totals.output += bucket.output;
     totals.cacheRead += bucket.cacheRead;
+    totals.cacheWrite += bucket.cacheWrite;
     totals.totalTokens += bucket.totalTokens;
     totals.requests += bucket.requests;
     totals.missingUsageRequests += bucket.missingUsageRequests;
@@ -101,8 +98,10 @@ function buildStatsPayload(store, nowMs, daysCount) {
       input: bucket.input,
       output: bucket.output,
       cacheRead: bucket.cacheRead,
+      cacheWrite: bucket.cacheWrite,
       totalTokens: bucket.totalTokens,
       requests: bucket.requests,
+      missingUsageRequests: bucket.missingUsageRequests,
     });
   }
   return {
@@ -125,17 +124,20 @@ export function createUsageTracker(options = {}) {
 
   async function readStore(nowMs) {
     if (!storage || typeof storage.get !== "function") {
-      return { version: 1, days: {} };
+      return { ok: true, store: { version: 1, days: {} } };
     }
     try {
       const res = await storage.get({ [TOKEN_USAGE_STORAGE_KEY]: null });
-      return normalizeUsageStore(
-        res?.[TOKEN_USAGE_STORAGE_KEY],
-        nowMs,
-        daysCount,
-      );
+      return {
+        ok: true,
+        store: normalizeUsageStore(
+          res?.[TOKEN_USAGE_STORAGE_KEY],
+          nowMs,
+          daysCount,
+        ),
+      };
     } catch {
-      return { version: 1, days: {} };
+      return { ok: false, store: { version: 1, days: {} } };
     }
   }
 
@@ -151,7 +153,16 @@ export function createUsageTracker(options = {}) {
   function recordTranslationUsage(rawUsage) {
     const task = writeQueue.then(async () => {
       const nowMs = now();
-      const store = await readStore(nowMs);
+      const readResult = await readStore(nowMs);
+      // Do NOT overwrite 7-day history if reading storage transiently failed.
+      if (!readResult.ok) {
+        return {
+          ok: false,
+          code: "STORAGE_ERROR",
+          error: "Failed to read usage storage",
+        };
+      }
+      const store = readResult.store;
       const todayKey = formatLocalDateKey(nowMs);
       const bucket = normalizeDayBucket(store.days[todayKey]);
       bucket.requests += 1;
@@ -160,15 +171,23 @@ export function createUsageTracker(options = {}) {
         const input = toNonNegInt(rawUsage.input);
         const output = toNonNegInt(rawUsage.output);
         const cacheRead = toNonNegInt(rawUsage.cacheRead);
+        const cacheWrite = toNonNegInt(rawUsage.cacheWrite);
         const total =
           toNonNegInt(rawUsage.totalTokens) ||
-          input + output + cacheRead + toNonNegInt(rawUsage.cacheWrite);
-        if (total === 0 && input === 0 && output === 0 && cacheRead === 0) {
+          input + output + cacheRead + cacheWrite;
+        if (
+          total === 0 &&
+          input === 0 &&
+          output === 0 &&
+          cacheRead === 0 &&
+          cacheWrite === 0
+        ) {
           bucket.missingUsageRequests += 1;
         } else {
           bucket.input += input;
           bucket.output += output;
           bucket.cacheRead += cacheRead;
+          bucket.cacheWrite += cacheWrite;
           bucket.totalTokens += total;
         }
       } else {
@@ -186,8 +205,15 @@ export function createUsageTracker(options = {}) {
   async function getStats() {
     await writeQueue;
     const nowMs = now();
-    const store = await readStore(nowMs);
-    return buildStatsPayload(store, nowMs, daysCount);
+    const readResult = await readStore(nowMs);
+    if (!readResult.ok) {
+      return {
+        ok: false,
+        code: "STORAGE_ERROR",
+        error: "Failed to read usage storage",
+      };
+    }
+    return buildStatsPayload(readResult.store, nowMs, daysCount);
   }
 
   function clear() {

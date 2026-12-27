@@ -7,27 +7,37 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: Verify, Package & Publish Chrome MV3 Release
+  verify:
+    name: Verify, Package & Checksum Chrome MV3 Release
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.14"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Verify version metadata
+      - name: Verify version metadata and main-branch ancestry
         id: meta
         run: |
           PKG_VERSION=$(bun -e 'import pkg from "./package.json"; console.log(pkg.version);')
@@ -37,6 +47,10 @@ jobs:
             EXPECTED_TAG="v${PKG_VERSION}"
             if [[ "${TAG_NAME}" != "${EXPECTED_TAG}" ]]; then
               echo "::error::Tag ${TAG_NAME} does not match package.json version (${EXPECTED_TAG})."
+              exit 1
+            fi
+            if ! git merge-base --is-ancestor HEAD origin/main; then
+              echo "::error::Release tag ${TAG_NAME} must point to a commit reachable from origin/main."
               exit 1
             fi
             echo "tag=${TAG_NAME}" >> "$GITHUB_OUTPUT"
@@ -50,16 +64,14 @@ jobs:
       - name: Run Biome check
         run: bun run check
 
-      - name: Run offline test suite
-        env:
-          PI_SKIP_BROWSER_TEST: "1"
-        run: bun test
-
       - name: Audit model catalog sync
         run: bun run check:models -- --offline
 
       - name: Build Chrome MV3 release zip
         run: bun run release:chrome
+
+      - name: Run full test suite (including Headless Chrome CDP)
+        run: bun test
 
       - name: Generate SHA-256 checksum
         run: |
@@ -67,15 +79,6 @@ jobs:
           cd dist
           sha256sum "${ZIP_NAME}" > "${ZIP_NAME}.sha256"
           cat "${ZIP_NAME}.sha256"
-
-      - name: Upload workflow build artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: pi-browser-translation-chrome-v${{ steps.meta.outputs.version }}
-          path: |
-            dist/pi-browser-translation-chrome-v${{ steps.meta.outputs.version }}.zip
-            dist/pi-browser-translation-chrome-v${{ steps.meta.outputs.version }}.zip.sha256
-          retention-days: 14
 
       - name: Extract release notes from CHANGELOG.md
         if: github.ref_type == 'tag'
@@ -86,37 +89,60 @@ jobs:
             const lines = readFileSync("CHANGELOG.md", "utf8").split(/\r?\n/);
             const headerPrefix = `## [${version}]`;
             const start = lines.findIndex((line) => line.startsWith(headerPrefix));
-            let notes = "";
-            if (start !== -1) {
-              const body = [];
-              for (let i = start + 1; i < lines.length; i += 1) {
-                if (lines[i].startsWith("## [")) break;
-                body.push(lines[i]);
-              }
-              notes = body.join("\n").trim();
+            if (start === -1) {
+              console.error(`Missing CHANGELOG.md section for ${headerPrefix}`);
+              process.exit(1);
             }
-            writeFileSync("dist/RELEASE_NOTES.md", notes ? `${notes}\n` : "", "utf8");
+            const body = [];
+            for (let i = start + 1; i < lines.length; i += 1) {
+              if (lines[i].startsWith("## [")) break;
+              body.push(lines[i]);
+            }
+            const notes = body.join("\n").trim();
+            if (!notes) {
+              console.error(`Empty CHANGELOG.md section for ${headerPrefix}`);
+              process.exit(1);
+            }
+            writeFileSync("dist/RELEASE_NOTES.md", `${notes}\n`, "utf8");
           '
         env:
           RELEASE_VERSION: ${{ steps.meta.outputs.version }}
 
+      - name: Upload workflow build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: pi-browser-translation-chrome-v${{ steps.meta.outputs.version }}
+          path: |
+            dist/pi-browser-translation-chrome-v${{ steps.meta.outputs.version }}.zip
+            dist/pi-browser-translation-chrome-v${{ steps.meta.outputs.version }}.zip.sha256
+            dist/RELEASE_NOTES.md
+          retention-days: 14
+
+  publish:
+    name: Publish GitHub Release
+    needs: verify
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: pi-browser-translation-chrome-v${{ needs.verify.outputs.version }}
+          path: dist
+
       - name: Publish GitHub Release
-        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="${{ steps.meta.outputs.tag }}"
-          VERSION="${{ steps.meta.outputs.version }}"
+          TAG="${{ needs.verify.outputs.tag }}"
+          VERSION="${{ needs.verify.outputs.version }}"
           ZIP_PATH="dist/pi-browser-translation-chrome-v${VERSION}.zip"
           SUM_PATH="${ZIP_PATH}.sha256"
-          FLAGS=()
-          if [[ "${{ steps.meta.outputs.prerelease }}" == "true" ]]; then
+          FLAGS=(--notes-file dist/RELEASE_NOTES.md)
+          if [[ "${{ needs.verify.outputs.prerelease }}" == "true" ]]; then
             FLAGS+=(--prerelease)
-          fi
-          if [[ -s dist/RELEASE_NOTES.md ]]; then
-            FLAGS+=(--notes-file dist/RELEASE_NOTES.md)
-          else
-            FLAGS+=(--generate-notes)
           fi
           gh release create "${TAG}" "${ZIP_PATH}" "${SUM_PATH}" \
             --title "Pi Browser Translation ${TAG}" \

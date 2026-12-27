@@ -346,4 +346,11 @@ export const ZH_CN_OPTIONS_MESSAGES = Object.freeze({
   metaVersionLabel: "版本",
   metaCatalogLabel: (date) => `内置目录 ${date}`,
   metaRuntime: "Chrome MV3 · 零本地常驻服务",
+  apiKeyLabel: "API Key",
+  shortcutClearPageAria: "清空全页面翻译/原文快捷键",
+  shortcutClearTranslateAria: "清空划词翻译快捷键",
+  shortcutClearSpeakAria: "清空划词朗读快捷键",
+  storageSaveError: (detail) => `保存失败：${detail}`,
+  usageLoadError: "无法加载用量统计，请稍后重试",
+  cacheLoadError: "无法加载缓存状态，请稍后重试",
 });

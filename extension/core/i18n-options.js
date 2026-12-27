@@ -17,49 +17,41 @@ export const TARGET_LANGUAGE_ENTRIES = Object.freeze([
   Object.freeze({
     locale: UI_LOCALES.ZH_CN,
     value: "Simplified Chinese",
-    id: "target-lang-zh-cn",
     nativeLabel: "简体中文",
   }),
   Object.freeze({
     locale: UI_LOCALES.ZH_TW,
     value: "Traditional Chinese",
-    id: "target-lang-zh-tw",
     nativeLabel: "繁體中文",
   }),
   Object.freeze({
     locale: UI_LOCALES.EN,
     value: "English",
-    id: "target-lang-en",
     nativeLabel: "English",
   }),
   Object.freeze({
     locale: UI_LOCALES.JA,
     value: "Japanese",
-    id: "target-lang-ja",
     nativeLabel: "日本語",
   }),
   Object.freeze({
     locale: UI_LOCALES.KO,
     value: "Korean",
-    id: "target-lang-ko",
     nativeLabel: "한국어",
   }),
   Object.freeze({
     locale: UI_LOCALES.FR,
     value: "French",
-    id: "target-lang-fr",
     nativeLabel: "Français",
   }),
   Object.freeze({
     locale: UI_LOCALES.RU,
     value: "Russian",
-    id: "target-lang-ru",
     nativeLabel: "Русский",
   }),
   Object.freeze({
     locale: UI_LOCALES.HI,
     value: "Hindi",
-    id: "target-lang-hi",
     nativeLabel: "हिन्दी",
   }),
 ]);
@@ -98,4 +90,8 @@ export const OPTIONS_MESSAGES = Object.freeze({
 export function getOptionsMessages(locale) {
   const resolved = normalizeUiLocale(locale);
   return OPTIONS_MESSAGES[resolved] ?? OPTIONS_MESSAGES[DEFAULT_UI_LOCALE];
+}
+
+export async function loadOptionsMessages(locale) {
+  return getOptionsMessages(locale);
 }

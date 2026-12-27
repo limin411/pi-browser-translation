@@ -2,13 +2,14 @@
   "manifest_version": 3,
   "default_locale": "en",
   "name": "Pi Browser Translation",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "__MSG_extDescription__",
   "permissions": ["storage", "activeTab", "contextMenus"],
   "host_permissions": [
     "https://*/*",
     "http://127.0.0.1/*",
-    "http://localhost/*"
+    "http://localhost/*",
+    "http://[::1]/*"
   ],
   "background": {
     "service_worker": "background.js",

@@ -12,7 +12,7 @@ export const SPA_CANDIDATE_SELECTOR = "div, article, section, span";
 
 export const NESTED_BOUNDARY_SELECTOR = `${BLOCK_SELECTOR}, ul, ol, pre, table, div, section, article, hr`;
 
-export const SKIP_ANCESTOR_SELECTOR = `pre, code, script, style, noscript, svg, math, textarea, input, select, button, nav, footer, [role='navigation'], [role='menu'], [role='toolbar'], [role='tablist'], [role='tab'], [role='menubar'], [role='listbox'], [contenteditable='true'], [translate='no'], .notranslate, ${SR_SEL}, .pi-trans-node, .pi-trans-error-banner, .pi-trans-selection-popover`;
+export const SKIP_ANCESTOR_SELECTOR = `pre, code, script, style, noscript, svg, math, textarea, input, select, button, nav, footer, [role='navigation'], [role='menu'], [role='toolbar'], [role='tablist'], [role='tab'], [role='menubar'], [role='listbox'], [contenteditable]:not([contenteditable='false']), [translate='no'], .notranslate, ${SR_SEL}, .pi-trans-node, .pi-trans-error-banner, .pi-trans-selection-popover, .pi-trans-speech-bar`;
 
 const SKIP_TBL_SEL =
   "[role='grid'], [role='treegrid'], [role='presentation'], [role='none'], [aria-labelledby='folders-and-files']";
@@ -22,8 +22,9 @@ const SPA_FORBID_SEL = `${BLOCK_SELECTOR}, table, ul, ol, pre, form, nav, footer
 const HEADING_LABEL_RE = /^(?:H[1-6]|TH|DT|SUMMARY|FIGCAPTION|CAPTION|LEGEND)$/;
 const PHRASING_TAG_RE =
   /^(?:SPAN|A|EM|STRONG|B|I|U|S|MARK|SMALL|SUB|SUP|ABBR|TIME|CODE|BR|WBR)$/;
-const ATOMIC_VOID_RE =
-  /^(?:BR|WBR|IMG|SVG|MATH|CANVAS|PICTURE|VIDEO|AUDIO|IFRAME|INPUT|BUTTON|SELECT)$/;
+const ATOMIC_VOID_RE = /^(?:BR|WBR|IMG|SVG|MATH|PICTURE)$/;
+const UNSAFE_EMBED_RE =
+  /^(?:IFRAME|VIDEO|AUDIO|CANVAS|INPUT|BUTTON|SELECT|OBJECT|EMBED)$/;
 const ATOMIC_CODE_RE = /^(?:CODE|KBD|SAMP|VAR)$/;
 const INLINE_WRAPPER_RE =
   /^(?:A|STRONG|B|EM|I|U|S|DEL|INS|MARK|SMALL|SUB|SUP|ABBR|Q|CITE|DFN|TIME|SPAN)$/;
@@ -166,13 +167,41 @@ function isCtrlOnly(el, min = MIN_PROSE_CHARS) {
 
 const HIDE_CHILD_SEL = `.pi-trans-node, [aria-hidden='true'], [role='tooltip'], ${SR_SEL}`;
 
+function walkCleanText(node) {
+  if (!node) return "";
+  if (node.nodeType === 3) return node.nodeValue ?? "";
+  if (node.nodeType !== 1) return "";
+  if (node.matches?.(HIDE_CHILD_SEL)) return "";
+  const children = node.childNodes;
+  if (
+    !children ||
+    typeof children.length !== "number" ||
+    children.length === 0
+  ) {
+    return node.textContent ?? "";
+  }
+  let buf = "";
+  for (let i = 0; i < children.length; i += 1) {
+    buf += walkCleanText(children[i]);
+  }
+  return buf;
+}
+
 export function extractCleanText(el) {
   if (!el) return "";
-  let raw = el.textContent ?? "";
-  if (el.querySelector?.(HIDE_CHILD_SEL) && el.cloneNode) {
-    const clone = el.cloneNode(true);
-    removeAll(clone.querySelectorAll?.(HIDE_CHILD_SEL) ?? []);
-    raw = clone.textContent ?? "";
+  let raw;
+  if (el.querySelector?.(HIDE_CHILD_SEL)) {
+    if (el.childNodes?.length > 0) {
+      raw = walkCleanText(el);
+    } else if (typeof el.cloneNode === "function") {
+      const clone = el.cloneNode(true);
+      removeAll(clone.querySelectorAll?.(HIDE_CHILD_SEL) ?? []);
+      raw = clone.textContent ?? "";
+    } else {
+      raw = el.textContent ?? "";
+    }
+  } else {
+    raw = el.textContent ?? "";
   }
   return String(raw).replace(/\s+/g, " ").trim();
 }
@@ -214,6 +243,19 @@ export const extractBlockText = (el) =>
       ? extractLeadingText(el)
       : extractCleanText(el);
 
+function containsUnsafeEmbedOrCustomEl(node) {
+  if (node?.nodeType !== 1) return false;
+  const tag = String(node.tagName || "");
+  if (UNSAFE_EMBED_RE.test(tag) || tag.includes("-")) return true;
+  if (typeof node.querySelectorAll === "function") {
+    for (const child of node.querySelectorAll("*")) {
+      const cTag = String(child?.tagName || "");
+      if (UNSAFE_EMBED_RE.test(cTag) || cTag.includes("-")) return true;
+    }
+  }
+  return false;
+}
+
 export function extractTaggedBlock(element) {
   const plainText = extractBlockText(element);
   if (
@@ -224,11 +266,13 @@ export function extractTaggedBlock(element) {
     return { plainText, sendText: plainText, slots: null, skip: false };
   }
   const slots = [];
+  let unsafeAbort = false;
   const push = (kind, node, emitted = true) =>
     slots.push({ kind, node, emitted }) - 1;
   const walk = (nodes, stopAtBlock) => {
     let out = "";
     for (const n of nodes) {
+      if (unsafeAbort) return "";
       if (!n) continue;
       if (n.nodeType === 3) {
         out += n.nodeValue ?? "";
@@ -236,14 +280,19 @@ export function extractTaggedBlock(element) {
       }
       if (n.nodeType !== 1) continue;
       if (stopAtBlock && n.matches?.(NESTED_BOUNDARY_SELECTOR)) break;
-      const tag = n.tagName;
+      const tag = String(n.tagName || "");
       if (
         INLINE_SKIP_RE.test(tag) ||
         n.hidden ||
         n.hasAttribute?.("hidden") ||
         n.matches?.(INLINE_HIDDEN_SEL)
-      )
+      ) {
         continue;
+      }
+      if (UNSAFE_EMBED_RE.test(tag) || tag.includes("-")) {
+        unsafeAbort = true;
+        return "";
+      }
       if (ATOMIC_VOID_RE.test(tag)) {
         out += `<v${push("v", n)}/>`;
         continue;
@@ -254,6 +303,10 @@ export function extractTaggedBlock(element) {
         n.getAttribute?.("translate") === "no" ||
         n.classList?.contains?.("notranslate")
       ) {
+        if (containsUnsafeEmbedOrCustomEl(n)) {
+          unsafeAbort = true;
+          return "";
+        }
         const raw = extractCleanText(n);
         out += raw
           ? `<c${push("c", n)}>${raw}</c${slots.length - 1}>`
@@ -280,6 +333,7 @@ export function extractTaggedBlock(element) {
   const sendText = walk(element.childNodes, true).replace(/\s+/g, " ").trim();
   const emitted = slots.filter((s) => s.emitted);
   if (
+    unsafeAbort ||
     !emitted.length ||
     slots.length > MAX_INLINE_SLOTS ||
     sendText.length > MAX_SEGMENT_CHARS ||
@@ -440,6 +494,7 @@ export function shouldTranslateElement(el, options = {}) {
   if (
     st === "pending" ||
     st === "done" ||
+    el.isContentEditable ||
     el.getAttribute?.("data-pi-trans-has-node") === "1" ||
     el.closest?.(SKIP_ANCESTOR_SELECTOR)
   ) {
@@ -508,6 +563,13 @@ export function splitLongSegment(text, maxChars = MAX_SEGMENT_CHARS) {
       }
     }
     cut = cut > off ? cut : end;
+    // Never split a UTF-16 surrogate pair into lone surrogates.
+    if (cut > off && cut < src.length) {
+      const prevCode = src.charCodeAt(cut - 1);
+      if (prevCode >= 0xd800 && prevCode <= 0xdbff) {
+        cut = cut - 1 > off ? cut - 1 : Math.min(src.length, cut + 1);
+      }
+    }
     chunks.push(src.slice(off, cut));
     off = cut;
   }

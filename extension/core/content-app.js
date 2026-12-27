@@ -1,5 +1,9 @@
 import { assertContentAdapter } from "./adapter.js";
-import { playBase64Audio, unlockAudioContext } from "./audio-player.js";
+import {
+  closeAudioContext,
+  playBase64Audio,
+  unlockAudioContext,
+} from "./audio-player.js";
 import {
   combineChunkResults,
   createBatchQueue,
@@ -33,6 +37,7 @@ import {
   HIDDEN_CLASS,
   injectStyles,
   isStashedTextMutation,
+  pruneDisconnectedHosts,
   registerShadowRoot,
   renderTranslation,
   restoreHostDirectText,
@@ -50,8 +55,9 @@ import {
 } from "./selection-popover.js";
 
 const OWN_SEL =
-  ".pi-trans-node, .pi-trans-error-banner, .pi-trans-selection-popover, .pi-trans-speech-bar, #pi-pure-trans-style";
+  ".pi-trans-node, .pi-trans-error-banner, .pi-trans-selection-popover, .pi-trans-speech-bar, #pi-pure-trans-style, #pi-pure-trans-shadow-state";
 const OBS_CFG = { childList: true, subtree: true, characterData: true };
+const MUTATION_MAX_WAIT_MS = 1500;
 const isFn = (v) => typeof v === "function";
 const toArr = (v) => Array.from(v ?? []);
 const has = Object.hasOwn;
@@ -75,6 +81,17 @@ function isInView(el, doc) {
   }
 }
 
+function dedupeRoots(roots) {
+  if (roots.length <= 1) return roots;
+  const set = new Set(roots);
+  return roots.filter((el) => {
+    for (let cur = el?.parentElement; cur; cur = cur.parentElement) {
+      if (set.has(cur)) return false;
+    }
+    return true;
+  });
+}
+
 export function initContentApp(adapter, rootDocument, deps = {}) {
   assertContentAdapter(adapter);
   const doc = rootDocument;
@@ -90,16 +107,20 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   const getCopy = () => getContentMessages(loc());
   let enabled = false;
   let hasActivated = false;
+  let uiInjected = false;
 
   let io = null;
   let mo = null;
   let mutTimer = null;
+  let mutFirstAt = 0;
   let fullScan = false;
   const mutRoots = new Set();
   const rechecks = new Set();
+  let pendingDirty = new WeakSet();
   const shadowObs = new Map();
-  let obsEls = new Set();
+  let obsEls = new WeakSet();
   let initSettled = false;
+  const storageUpdatedKeys = new Set();
 
   let streamPort = null;
   let streamSeq = 0;
@@ -108,8 +129,12 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   let stopTts = null;
   const streams = new Map();
 
-  injectStyles(doc);
-  applyTargetScript(doc, targetLang);
+  function ensureUiInjected() {
+    if (uiInjected) return;
+    uiInjected = true;
+    injectStyles(doc);
+    applyTargetScript(doc, targetLang);
+  }
 
   const failStreams = (pred, error) => {
     for (const [id, e] of toArr(streams.entries())) {
@@ -213,15 +238,17 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   function stopObs() {
     if (mutTimer !== null) clearTimeout(mutTimer);
     mutTimer = null;
+    mutFirstAt = 0;
     mutRoots.clear();
     rechecks.clear();
+    pendingDirty = new WeakSet();
     fullScan = false;
     safeCall(() => io?.disconnect?.());
     safeCall(() => mo?.disconnect?.());
     io = mo = null;
     for (const o of shadowObs.values()) safeCall(() => o?.disconnect?.());
     shadowObs.clear();
-    obsEls = new Set();
+    obsEls = new WeakSet();
   }
 
   function unobs(el) {
@@ -286,17 +313,30 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
 
   function findShadows(root, seen = new Set()) {
     if (!enabled || !root) return;
-    const all = isFn(root.querySelectorAll)
-      ? toArr(root.querySelectorAll("*"))
-      : [];
-    if (root.shadowRoot) all.unshift(root);
-    for (const el of all) {
+    const visitHost = (el) => {
       const sr = el?.shadowRoot;
-      if (!sr || seen.has(sr) || isOwn(el)) continue;
+      if (!sr || seen.has(sr) || isOwn(el)) return;
       seen.add(sr);
       const isNew = !shadowObs.has(sr);
       obsShadow(sr);
       if (isNew) scanTree(sr, seen);
+    };
+    if (root.shadowRoot) visitHost(root);
+    if (isFn(doc?.createTreeWalker)) {
+      try {
+        const walker = doc.createTreeWalker(root, 1 /* SHOW_ELEMENT */);
+        let cur = walker.nextNode();
+        while (cur) {
+          if (cur.shadowRoot) visitHost(cur);
+          cur = walker.nextNode();
+        }
+        return;
+      } catch {}
+    }
+    if (isFn(root.querySelectorAll)) {
+      for (const el of toArr(root.querySelectorAll("*"))) {
+        if (el?.shadowRoot) visitHost(el);
+      }
     }
   }
 
@@ -308,12 +348,76 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
 
   const scanDoc = () => enabled && isFn(doc?.querySelectorAll) && scanTree(doc);
 
+  function clearAllTranslations() {
+    const clearIn = (root) => {
+      if (!isFn(root?.querySelectorAll)) return;
+      for (const el of toArr(root.querySelectorAll("[data-pi-trans-state]"))) {
+        clearElementTranslation(el);
+        unobs(el);
+      }
+    };
+    clearIn(doc);
+    for (const sr of shadowObs.keys()) clearIn(sr);
+  }
+
   function qMut(el) {
     if (!el || isOwn(el)) return false;
     const doneHost = el.closest?.("[data-pi-trans-state='done']");
-    if (doneHost && !isOwn(doneHost)) rechecks.add(doneHost);
-    else mutRoots.add(el);
+    if (doneHost && !isOwn(doneHost)) {
+      rechecks.add(doneHost);
+      return true;
+    }
+    const pendingHost = el.closest?.("[data-pi-trans-state='pending']");
+    if (pendingHost && !isOwn(pendingHost)) {
+      pendingDirty.add(pendingHost);
+      return true;
+    }
+    mutRoots.add(el);
     return true;
+  }
+
+  function flushMutations() {
+    mutTimer = null;
+    mutFirstAt = 0;
+    if (!enabled) return;
+
+    // Periodically prune detached shadow observers and replaced hosts on long-lived SPAs.
+    for (const [sr, obs] of toArr(shadowObs.entries())) {
+      if (sr.host?.isConnected === false) {
+        safeCall(() => obs?.disconnect?.());
+        shadowObs.delete(sr);
+      }
+    }
+    pruneDisconnectedHosts(doc);
+
+    const fs = fullScan;
+    const rc = toArr(rechecks);
+    const rt = toArr(mutRoots);
+    fullScan = false;
+    rechecks.clear();
+    mutRoots.clear();
+    for (const h of rc) {
+      if (
+        !h ||
+        h.isConnected === false ||
+        attr(h, "data-pi-trans-state") !== "done"
+      ) {
+        continue;
+      }
+      const had = restoreHostDirectText(h);
+      if (
+        computeTextSignature(extractBlockText(h)) !==
+        attr(h, "data-pi-trans-src")
+      ) {
+        clearElementTranslation(h);
+        unobs(h);
+        rt.push(h);
+      } else if (had) {
+        syncHostReplaceText(doc, h);
+      }
+    }
+    if (fs) scanDoc();
+    else for (const root of dedupeRoots(rt)) scanTree(root);
   }
 
   function onMut(records) {
@@ -336,44 +440,29 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
           if (!n || isOwn(n)) continue;
           ext = true;
           if (n.nodeType === 3) {
-            if (r.target && !isOwn(r.target)) mutRoots.add(r.target);
-          } else if (n.nodeType !== 8) mutRoots.add(n);
+            if (r.target && !isOwn(r.target)) qMut(r.target);
+          } else if (n.nodeType !== 8) {
+            qMut(n);
+          }
         }
         if (!ext && rem.some((n) => n && !isOwn(n))) ext = true;
         if (ext && qMut(r.target)) rel = true;
       }
       if (!rel && !fullScan && !rechecks.size) return;
     }
+    const now = Date.now();
+    if (mutFirstAt === 0) mutFirstAt = now;
+    const elapsed = now - mutFirstAt;
     if (mutTimer !== null) clearTimeout(mutTimer);
-    mutTimer = setTimeout(() => {
-      mutTimer = null;
-      if (!enabled) return;
-      const fs = fullScan;
-      const rc = toArr(rechecks);
-      const rt = toArr(mutRoots);
-      fullScan = false;
-      rechecks.clear();
-      mutRoots.clear();
-      for (const h of rc) {
-        if (
-          !h ||
-          h.isConnected === false ||
-          attr(h, "data-pi-trans-state") !== "done"
-        )
-          continue;
-        const had = restoreHostDirectText(h);
-        if (
-          computeTextSignature(extractBlockText(h)) !==
-          attr(h, "data-pi-trans-src")
-        ) {
-          clearElementTranslation(h);
-          unobs(h);
-          rt.push(h);
-        } else if (had) syncHostReplaceText(doc, h);
-      }
-      if (fs) scanDoc();
-      else for (const root of rt) scanTree(root);
-    }, MUTATION_DEBOUNCE_MS);
+    if (elapsed >= MUTATION_MAX_WAIT_MS) {
+      flushMutations();
+      return;
+    }
+    const delay = Math.min(
+      MUTATION_DEBOUNCE_MS,
+      Math.max(0, MUTATION_MAX_WAIT_MS - elapsed),
+    );
+    mutTimer = setTimeout(flushMutations, delay);
   }
 
   function startObs() {
@@ -439,8 +528,18 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     let t = typeof rawText === "string" ? rawText.trim() : "";
     if (!t) {
       try {
+        let root = doc;
+        let active = doc?.activeElement;
+        for (let d = 0; d < 6 && active?.shadowRoot; d += 1) {
+          root = active.shadowRoot;
+          active = root.activeElement;
+        }
+        const shadowSel =
+          root !== doc && isFn(root?.getSelection) ? root.getSelection() : null;
         t = String(
-          doc?.defaultView?.getSelection?.()?.toString?.() ?? "",
+          shadowSel?.toString?.() ||
+            doc?.defaultView?.getSelection?.()?.toString?.() ||
+            "",
         ).trim();
       } catch {}
     }
@@ -448,6 +547,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   };
   const errOf = (e) =>
     e instanceof Error ? e.message : getCopy().errorDefaultMessage;
+
   function stopSpeech() {
     ttsSeq += 1;
     const stop = stopTts;
@@ -455,11 +555,12 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     safeCall(stop);
     clearSpeechBar(doc);
   }
+
   async function speakSel(rawText) {
+    ensureUiInjected();
     stopSpeech();
     const id = ttsSeq;
     const win = doc?.defaultView ?? globalThis;
-    const ctx = unlockAudioContext(win);
     const bar = (p, extra) =>
       showSpeechBar(doc, p, {
         locale: loc(),
@@ -475,6 +576,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       bar({ status: "error", text: getCopy().selSpeakEmpty }, openOpt);
       return { ok: false, code: "EMPTY_SELECTION" };
     }
+    const ctx = unlockAudioContext(win);
     bar({ status: "loading" });
     let r;
     try {
@@ -496,6 +598,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       let stop = null;
       stop = await playBase64Audio(win, r.audioBase64, {
         ctx,
+        isAborted: () => id !== ttsSeq,
         onEnded: () => {
           ended = true;
           if (id === ttsSeq) {
@@ -522,6 +625,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   }
 
   async function transSel(rawText) {
+    ensureUiInjected();
     const reqId = ++selSeq;
     const anchorRect = captureSelectionRect(doc);
     const pos = {};
@@ -536,15 +640,15 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
         ...extra,
       });
     const text = readSelText(rawText);
-    if (!text) {
-      showPop({ status: "error", text: getCopy().selEmpty }, openOpt);
-      return { ok: false, code: "EMPTY_SELECTION" };
-    }
-    const cand = isStudySelectionCandidate(text);
+    const cand = text ? isStudySelectionCandidate(text) : false;
     const ctx = cand ? captureSelectionContext(doc, text) : "";
     if (!initSettled) {
       await ready;
       if (reqId !== selSeq) return { ok: false, code: "STALE" };
+    }
+    if (!text) {
+      showPop({ status: "error", text: getCopy().selEmpty }, openOpt);
+      return { ok: false, code: "EMPTY_SELECTION" };
     }
     showPop({ status: "loading" });
     const isSt = selMode === SELECTION_MODES.STUDY && cand;
@@ -596,8 +700,34 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       sendBg({ type: MESSAGE_TYPES.TRANSLATE_BATCH, texts }),
     translateBatchStream: isFn(adapter.messaging.openPort) ? streamBatch : null,
     getLocale: loc,
-    onRender: renderTranslation,
-    onError: (e) => showErrorBanner(doc, e, { locale: loc(), ...openOpt }),
+    onRender: (el, orig, tr, opts) => {
+      if (!el || el.isConnected === false) return null;
+      if (pendingDirty.has(el)) {
+        pendingDirty.delete(el);
+        el.removeAttribute?.("data-pi-trans-state");
+        unobs(el);
+        if (enabled) tryEnq(el, "normal");
+        return null;
+      }
+      const rendered = renderTranslation(el, orig, tr, {
+        ...opts,
+        verifyLiveText: true,
+      });
+      if (
+        rendered === null &&
+        enabled &&
+        !attr(el, "data-pi-trans-state") &&
+        el.isConnected !== false
+      ) {
+        unobs(el);
+        tryEnq(el, "normal");
+      }
+      return rendered;
+    },
+    onError: (e) => {
+      ensureUiInjected();
+      showErrorBanner(doc, e, { locale: loc(), ...openOpt });
+    },
     onCircuitBreak: () => {
       stopObs();
       closePort();
@@ -606,6 +736,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   });
 
   const start = () => {
+    ensureUiInjected();
     clearErrorBanner(doc);
     setHidden(false);
     if (!enabled) {
@@ -614,8 +745,13 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     }
     hasActivated = true;
     startObs();
-    scanDoc();
-    if (!initSettled) void ready.then(() => enabled && scanDoc());
+    if (initSettled) {
+      scanDoc();
+    } else {
+      void ready.then(() => {
+        if (enabled) scanDoc();
+      });
+    }
     return true;
   };
   const hide = (keep = false) => {
@@ -628,12 +764,17 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   };
   const toggle = () => (enabled ? hide() : start());
   const applyPrefs = (c) => {
-    targetLang = c.targetLang;
-    selMode = c.selectionMode;
-    keyPage = c.shortcutTogglePage;
-    keyTrans = c.shortcutTranslateSelection;
-    keySpeak = c.shortcutSpeakSelection;
-    applyTargetScript(doc, targetLang);
+    if (!storageUpdatedKeys.has("targetLang")) {
+      targetLang = c.targetLang;
+      if (uiInjected) applyTargetScript(doc, targetLang);
+    }
+    if (!storageUpdatedKeys.has("selectionMode")) selMode = c.selectionMode;
+    if (!storageUpdatedKeys.has("shortcutTogglePage"))
+      keyPage = c.shortcutTogglePage;
+    if (!storageUpdatedKeys.has("shortcutTranslateSelection"))
+      keyTrans = c.shortcutTranslateSelection;
+    if (!storageUpdatedKeys.has("shortcutSpeakSelection"))
+      keySpeak = c.shortcutSpeakSelection;
   };
   const ready = (async () => {
     try {
@@ -641,28 +782,47 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
         normalizeContentPrefs(await adapter.storage.get(DEFAULT_CONTENT_PREFS)),
       );
     } catch {
+      // Keep default prefs if storage read fails.
     } finally {
       initSettled = true;
     }
-    if (enabled) scanDoc();
   })();
 
   const isEditable = (n) =>
     Boolean(
       n &&
+        (n.nodeType === undefined || n.nodeType === 1) &&
         (n.isContentEditable ||
           /^(?:INPUT|TEXTAREA|SELECT)$/.test(n.tagName || "") ||
-          n.closest?.("[contenteditable='true']")),
+          n.closest?.("[contenteditable]:not([contenteditable='false'])")),
     );
   const onKey = (e) => {
-    if (!e || e.repeat || e.isComposing || isEditable(e.target)) return;
-    if (keyPage && matchesShortcut(e, keyPage)) {
+    if (
+      !e ||
+      e.defaultPrevented ||
+      e.repeat ||
+      e.isComposing ||
+      e.key === "Dead" ||
+      e.key === "Process" ||
+      e.keyCode === 229
+    ) {
+      return;
+    }
+    const path = isFn(e.composedPath) ? e.composedPath() : [e.target];
+    if (path.some(isEditable)) return;
+    const isAltGr = Boolean(e.getModifierState?.("AltGraph"));
+    const match = (combo) => {
+      if (!combo) return false;
+      if (isAltGr && combo.includes("Ctrl+Alt+")) return false;
+      return matchesShortcut(e, combo);
+    };
+    if (match(keyPage)) {
       e.preventDefault?.();
       toggle();
       return;
     }
-    const hT = keyTrans && matchesShortcut(e, keyTrans);
-    const hS = !hT && keySpeak && matchesShortcut(e, keySpeak);
+    const hT = match(keyTrans);
+    const hS = !hT && match(keySpeak);
     if (!hT && !hS) return;
     const text = readSelText();
     if (!text) return;
@@ -676,29 +836,53 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     if (!ch || typeof ch !== "object") return;
     const g = (k) => normPref(k, ch[k]?.newValue);
     if (has(ch, "targetLang")) {
-      targetLang = g("targetLang");
-      applyTargetScript(doc, targetLang);
+      const nextLang = g("targetLang");
+      storageUpdatedKeys.add("targetLang");
+      if (nextLang !== targetLang) {
+        targetLang = nextLang;
+        if (uiInjected) applyTargetScript(doc, targetLang);
+        clearAllTranslations();
+        if (enabled) scanDoc();
+      }
     }
-    if (has(ch, "selectionMode")) selMode = g("selectionMode");
-    if (has(ch, "shortcutTogglePage")) keyPage = g("shortcutTogglePage");
-    if (has(ch, "shortcutTranslateSelection"))
+    if (has(ch, "selectionMode")) {
+      storageUpdatedKeys.add("selectionMode");
+      selMode = g("selectionMode");
+    }
+    if (has(ch, "shortcutTogglePage")) {
+      storageUpdatedKeys.add("shortcutTogglePage");
+      keyPage = g("shortcutTogglePage");
+    }
+    if (has(ch, "shortcutTranslateSelection")) {
+      storageUpdatedKeys.add("shortcutTranslateSelection");
       keyTrans = g("shortcutTranslateSelection");
-    if (has(ch, "shortcutSpeakSelection"))
+    }
+    if (has(ch, "shortcutSpeakSelection")) {
+      storageUpdatedKeys.add("shortcutSpeakSelection");
       keySpeak = g("shortcutSpeakSelection");
+    }
   });
   const offMessage = adapter.messaging.onMessage?.((m) => {
     const t = m?.type;
     if (t === MESSAGE_TYPES.TOGGLE_TRANSLATE)
       return { ok: true, enabled: toggle() };
-    if (t === MESSAGE_TYPES.TRANSLATE_SELECTION) void transSel(m.selectionText);
-    if (t === MESSAGE_TYPES.SPEAK_SELECTION) void speakSel(m.selectionText);
-    return { ok: true };
+    if (t === MESSAGE_TYPES.TRANSLATE_SELECTION) {
+      void transSel(m.selectionText);
+      return { ok: true };
+    }
+    if (t === MESSAGE_TYPES.SPEAK_SELECTION) {
+      void speakSel(m.selectionText);
+      return { ok: true };
+    }
+    return undefined;
   });
 
   function destroy() {
     selSeq += 1;
     clearSelectionPopover(doc);
+    clearErrorBanner(doc);
     stopSpeech();
+    closeAudioContext(doc?.defaultView ?? globalThis);
     hide(true);
     doc.removeEventListener?.("keydown", onKey);
     safeCall(offStorage);

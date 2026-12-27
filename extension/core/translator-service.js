@@ -1,6 +1,8 @@
+import { createDeferred, LRUCache, Semaphore } from "./concurrency.js";
 import { DEFAULT_UI_LOCALE, formatErrorMessage } from "./i18n-errors.js";
 import { getStudySectionLabels } from "./i18n-study.js";
 import {
+  CUSTOM_THINKING_MODES,
   classifyStudyKind,
   DEFAULT_CACHE_CAPACITY,
   DEFAULT_MAX_CONCURRENCY,
@@ -8,13 +10,27 @@ import {
   MAX_SEGMENT_CHARS,
   MAX_STUDY_SELECTION_CHARS,
   MAX_TEXTS_PER_BATCH,
+  normalizeCustomThinkingMode,
   normalizeStudyContext,
+  redactErrorText,
   validateAiConfig,
   validateTargetLang,
 } from "./protocol.js";
 
-export function buildCacheKey(aiConfig, targetLang, text) {
-  return `${aiConfig.provider}/${aiConfig.model}::${aiConfig.baseUrl || ""}::${targetLang}::${text}`;
+export { LRUCache, Semaphore };
+
+function thinkingSuffix(aiConfig) {
+  const mode = normalizeCustomThinkingMode(aiConfig?.customThinkingMode);
+  return mode && mode !== CUSTOM_THINKING_MODES.AUTO ? `::tm=${mode}` : "";
+}
+
+function originSuffix(origin) {
+  const clean = typeof origin === "string" ? origin.trim() : "";
+  return clean ? `::o=${clean}` : "";
+}
+
+export function buildCacheKey(aiConfig, targetLang, text, origin = "") {
+  return `${aiConfig.provider}/${aiConfig.model}::${aiConfig.baseUrl || ""}::${targetLang}${thinkingSuffix(aiConfig)}${originSuffix(origin)}::${text}`;
 }
 
 function hashContext(text) {
@@ -26,8 +42,14 @@ function hashContext(text) {
   return `${text.length}:${(hash >>> 0).toString(16)}`;
 }
 
-export function buildStudyCacheKey(aiConfig, targetLang, text, context = "") {
-  const base = `study::${aiConfig.provider}/${aiConfig.model}::${aiConfig.baseUrl || ""}::${targetLang}::${text}`;
+export function buildStudyCacheKey(
+  aiConfig,
+  targetLang,
+  text,
+  context = "",
+  origin = "",
+) {
+  const base = `study::${aiConfig.provider}/${aiConfig.model}::${aiConfig.baseUrl || ""}::${targetLang}${thinkingSuffix(aiConfig)}${originSuffix(origin)}::${text}`;
   const cleanCtx = normalizeStudyContext(context, text);
   return cleanCtx ? `${base}::ctx=${hashContext(cleanCtx)}` : base;
 }
@@ -128,85 +150,8 @@ function parseCachedStudyEntry(raw) {
   return null;
 }
 
-export class LRUCache {
-  constructor(capacity = DEFAULT_CACHE_CAPACITY) {
-    if (!Number.isInteger(capacity) || capacity < 1) {
-      throw new RangeError(
-        `LRUCache capacity must be a positive integer, got ${String(capacity)}`,
-      );
-    }
-    this.capacity = capacity;
-    this.entries = new Map();
-  }
-
-  get size() {
-    return this.entries.size;
-  }
-
-  get(key) {
-    const value = this.entries.get(key);
-    if (value === undefined) return undefined;
-    this.entries.delete(key);
-    this.entries.set(key, value);
-    return value;
-  }
-
-  set(key, value) {
-    if (this.entries.has(key)) {
-      this.entries.delete(key);
-    }
-    this.entries.set(key, value);
-    while (this.entries.size > this.capacity) {
-      const oldest = this.entries.keys().next();
-      if (oldest.done) break;
-      this.entries.delete(oldest.value);
-    }
-  }
-
-  clear() {
-    this.entries.clear();
-  }
-}
-
-export class Semaphore {
-  constructor(limit = DEFAULT_MAX_CONCURRENCY) {
-    if (!Number.isInteger(limit) || limit < 1) {
-      throw new RangeError(
-        `Semaphore limit must be a positive integer, got ${String(limit)}`,
-      );
-    }
-    this.limit = limit;
-    this.active = 0;
-    this.waiters = [];
-  }
-
-  async acquire() {
-    if (this.active < this.limit) {
-      this.active += 1;
-      return;
-    }
-    await new Promise((resolve) => {
-      this.waiters.push(resolve);
-    });
-  }
-
-  release() {
-    if (this.active <= 0) return;
-    const next = this.waiters.shift();
-    if (next) {
-      next();
-    } else {
-      this.active -= 1;
-    }
-  }
-}
-
-function createDeferred() {
-  let resolve;
-  const promise = new Promise((res) => {
-    resolve = res;
-  });
-  return { promise, resolve };
+function isImplausibleTranslationLength(sourceText, translatedText) {
+  return translatedText.length > Math.max(200, sourceText.length * 8 + 120);
 }
 
 export function createTranslatorService(options) {
@@ -228,6 +173,7 @@ export function createTranslatorService(options) {
     validatedAiConfig,
     validatedLang,
     normalizedTexts,
+    origin = "",
   ) {
     const hits = new Array(normalizedTexts.length).fill(null);
     const missingKeys = [];
@@ -236,7 +182,7 @@ export function createTranslatorService(options) {
     for (let i = 0; i < normalizedTexts.length; i += 1) {
       const text = normalizedTexts[i];
       if (!text) continue;
-      const key = buildCacheKey(validatedAiConfig, validatedLang, text);
+      const key = buildCacheKey(validatedAiConfig, validatedLang, text, origin);
       const mem = cache.get(key);
       if (mem !== undefined) {
         hits[i] = mem;
@@ -271,6 +217,7 @@ export function createTranslatorService(options) {
     aiConfig,
     targetLang,
     texts,
+    origin = "",
     locale = DEFAULT_UI_LOCALE,
   }) {
     const aiCheck = validateAiConfig(aiConfig, { locale });
@@ -284,13 +231,23 @@ export function createTranslatorService(options) {
         error: "Invalid request payload: texts must be an array",
       };
     }
-    const normalizedTexts = texts
-      .slice(0, MAX_TEXTS_PER_BATCH)
-      .map((item) => (typeof item === "string" ? item.trim() : ""));
+    if (texts.length > MAX_TEXTS_PER_BATCH) {
+      return {
+        ok: false,
+        code: "BAD_REQUEST",
+        error: formatErrorMessage(locale, "batchTooLarge", {
+          max: MAX_TEXTS_PER_BATCH,
+        }),
+      };
+    }
+    const normalizedTexts = texts.map((item) =>
+      typeof item === "string" ? item.trim() : "",
+    );
     const hits = await resolveCachedValues(
       aiCheck.aiConfig,
       langCheck.targetLang,
       normalizedTexts,
+      origin,
     );
     let cacheHits = 0;
     for (const hit of hits) {
@@ -342,6 +299,7 @@ export function createTranslatorService(options) {
     aiConfig,
     targetLang,
     texts,
+    origin = "",
     timeoutMs,
     locale = DEFAULT_UI_LOCALE,
     onItem,
@@ -363,10 +321,19 @@ export function createTranslatorService(options) {
         error: "Invalid request payload: texts must be an array",
       };
     }
+    if (texts.length > MAX_TEXTS_PER_BATCH) {
+      return {
+        ok: false,
+        code: "BAD_REQUEST",
+        error: formatErrorMessage(locale, "batchTooLarge", {
+          max: MAX_TEXTS_PER_BATCH,
+        }),
+      };
+    }
 
-    const normalizedTexts = texts
-      .slice(0, MAX_TEXTS_PER_BATCH)
-      .map((item) => (typeof item === "string" ? item.trim() : ""));
+    const normalizedTexts = texts.map((item) =>
+      typeof item === "string" ? item.trim() : "",
+    );
 
     for (const text of normalizedTexts) {
       if (text.length > MAX_SEGMENT_CHARS) {
@@ -403,6 +370,7 @@ export function createTranslatorService(options) {
       validatedAiConfig,
       validatedLang,
       normalizedTexts,
+      origin,
     );
 
     if (signal?.aborted) {
@@ -433,7 +401,7 @@ export function createTranslatorService(options) {
         continue;
       }
 
-      const key = buildCacheKey(validatedAiConfig, validatedLang, text);
+      const key = buildCacheKey(validatedAiConfig, validatedLang, text, origin);
       let group = missesByKey.get(key);
       if (group) {
         group.indices.push(i);
@@ -442,7 +410,7 @@ export function createTranslatorService(options) {
       }
 
       const existingGroup = inFlight.get(key);
-      if (existingGroup) {
+      if (existingGroup && !existingGroup.aborted && !existingGroup.settled) {
         dedupedInFlight += 1;
         awaitingInFlight.push({ index: i, key, group: existingGroup });
         continue;
@@ -454,6 +422,7 @@ export function createTranslatorService(options) {
         indices: [i],
         deferred: createDeferred(),
         settled: false,
+        aborted: false,
         activeWaiters: 0,
         onWaiterReleased: null,
       };
@@ -479,6 +448,13 @@ export function createTranslatorService(options) {
         (group) => !group.settled && group.activeWaiters > 0,
       );
       if (!hasActiveWaiters) {
+        // Immediately detach from `inFlight` so concurrent tabs never join an aborting batch.
+        for (const group of uniqueMisses) {
+          group.aborted = true;
+          if (inFlight.get(group.key) === group) {
+            inFlight.delete(group.key);
+          }
+        }
         upstreamController.abort();
       }
     };
@@ -494,7 +470,9 @@ export function createTranslatorService(options) {
     const settleGroup = (group, value, errorPayload = null) => {
       if (group.settled) return;
       group.settled = true;
-      inFlight.delete(group.key);
+      if (inFlight.get(group.key) === group) {
+        inFlight.delete(group.key);
+      }
       group.deferred.resolve({ value, error: errorPayload });
     };
 
@@ -570,9 +548,13 @@ export function createTranslatorService(options) {
       }),
     );
 
+    const secrets = validatedAiConfig.apiKey ? [validatedAiConfig.apiKey] : [];
     let thinkingLevel = "off";
     let upstreamError = null;
     const toPersist = [];
+    let batchSuspicious = false;
+    const seenStreamIds = new Set();
+    const seenFinalIds = new Set();
 
     try {
       if (uniqueMisses.length > 0) {
@@ -583,14 +565,35 @@ export function createTranslatorService(options) {
           return { id: batchId, t: group.text };
         });
 
-        const handleStreamItem = (row) => {
+        const handleStreamItem = (row, fromStream = true) => {
           if (!row || typeof row.t !== "string") return;
-          const trimmed = row.t.trim();
-          if (!trimmed) return;
           const group = groupByBatchId.get(row.id);
-          if (!group || group.settled) return;
-          cache.set(group.key, trimmed);
-          toPersist.push({ key: group.key, value: trimmed });
+          if (!group) {
+            batchSuspicious = true;
+            return;
+          }
+          if (fromStream) {
+            if (seenStreamIds.has(row.id)) {
+              batchSuspicious = true;
+              return;
+            }
+            seenStreamIds.add(row.id);
+          } else {
+            if (seenFinalIds.has(row.id)) {
+              batchSuspicious = true;
+              return;
+            }
+            seenFinalIds.add(row.id);
+            if (seenStreamIds.has(row.id)) return;
+          }
+          const trimmed = row.t.trim();
+          if (!trimmed || group.settled) return;
+          if (isImplausibleTranslationLength(group.text, trimmed)) {
+            batchSuspicious = true;
+          } else {
+            cache.set(group.key, trimmed);
+            toPersist.push({ key: group.key, value: trimmed });
+          }
           settleGroup(group, trimmed);
           if (!ownerAborted) {
             for (const index of group.indices) {
@@ -608,37 +611,45 @@ export function createTranslatorService(options) {
             error: formatErrorMessage(locale, "aborted"),
           };
         } else {
-          await semaphore.acquire();
-          try {
-            maybeAbortUpstream();
-            if (upstreamController.signal.aborted) {
-              result = {
-                ok: false,
-                code: "ABORTED",
-                error: formatErrorMessage(locale, "aborted"),
-              };
-            } else {
-              result = await translator.translateItems({
-                aiConfig: validatedAiConfig,
-                targetLang: validatedLang,
-                items: batchItems,
-                timeoutMs,
-                locale,
-                signal: upstreamController.signal,
-                onItem: handleStreamItem,
-              });
-            }
-          } catch (err) {
+          const acquired = await semaphore.acquire(upstreamController.signal);
+          if (!acquired) {
             result = {
               ok: false,
-              code: "UPSTREAM_ERROR",
-              error:
-                err instanceof Error
-                  ? err.message
-                  : formatErrorMessage(locale, "translateFailed"),
+              code: "ABORTED",
+              error: formatErrorMessage(locale, "aborted"),
             };
-          } finally {
-            semaphore.release();
+          } else {
+            try {
+              maybeAbortUpstream();
+              if (upstreamController.signal.aborted) {
+                result = {
+                  ok: false,
+                  code: "ABORTED",
+                  error: formatErrorMessage(locale, "aborted"),
+                };
+              } else {
+                result = await translator.translateItems({
+                  aiConfig: validatedAiConfig,
+                  targetLang: validatedLang,
+                  items: batchItems,
+                  timeoutMs,
+                  locale,
+                  signal: upstreamController.signal,
+                  onItem: (row) => handleStreamItem(row, true),
+                });
+              }
+            } catch (err) {
+              result = {
+                ok: false,
+                code: "UPSTREAM_ERROR",
+                error:
+                  err instanceof Error
+                    ? redactErrorText(err.message, secrets)
+                    : formatErrorMessage(locale, "translateFailed"),
+              };
+            } finally {
+              semaphore.release();
+            }
           }
         }
 
@@ -661,15 +672,31 @@ export function createTranslatorService(options) {
             }
           }
           for (const row of result.items || []) {
-            handleStreamItem(row);
+            handleStreamItem(row, false);
           }
-          for (const group of uniqueMisses) {
-            settleGroup(group, "");
+          if (
+            uniqueMisses.length > 0 &&
+            uniqueMisses.every((group) => !group.settled)
+          ) {
+            upstreamError = {
+              code: "UPSTREAM_ERROR",
+              error: formatErrorMessage(locale, "invalidJsonOutput"),
+            };
+            for (const group of uniqueMisses) {
+              settleGroup(group, "", upstreamError);
+            }
+          } else {
+            for (const group of uniqueMisses) {
+              settleGroup(group, "");
+            }
           }
         }
 
-        if (persistentCache && toPersist.length > 0) {
-          void persistentCache.setMany(toPersist);
+        // Refuse to persist suspicious batches (duplicate/unknown IDs or blowup lengths) to L2 cache.
+        if (persistentCache && !batchSuspicious && toPersist.length > 0) {
+          void Promise.resolve(persistentCache.setMany(toPersist)).catch(
+            () => {},
+          );
         }
       }
     } finally {
@@ -738,7 +765,14 @@ export function createTranslatorService(options) {
     const langCheck = validateTargetLang(targetLang, { locale });
     if (!langCheck.ok) return langCheck;
 
-    await semaphore.acquire();
+    const acquired = await semaphore.acquire();
+    if (!acquired) {
+      return {
+        ok: false,
+        code: "ABORTED",
+        error: formatErrorMessage(locale, "aborted"),
+      };
+    }
     let result;
     try {
       result = await translator.translateItems({
@@ -788,6 +822,7 @@ export function createTranslatorService(options) {
     targetLang,
     text,
     context,
+    origin = "",
     timeoutMs,
     locale = DEFAULT_UI_LOCALE,
     signal,
@@ -825,6 +860,7 @@ export function createTranslatorService(options) {
       validatedLang,
       cleanText,
       cleanContext,
+      origin,
     );
     const makeSuccess = (parsed, { cacheHit, thinkingLevel = "off" }) => ({
       ok: true,
@@ -867,130 +903,174 @@ export function createTranslatorService(options) {
       };
     }
 
-    const existing = studyInFlight.get(key);
-    if (existing) {
-      const settled = await existing.promise;
-      if (signal?.aborted) {
-        return {
-          ok: false,
-          code: "ABORTED",
-          error: formatErrorMessage(locale, "aborted"),
-        };
-      }
-      if (!settled?.ok) {
-        return {
-          ok: false,
-          code: settled?.code || "UPSTREAM_ERROR",
-          error:
-            settled?.error || formatErrorMessage(locale, "translateFailed"),
-        };
-      }
-      return makeSuccess(settled.study, {
-        cacheHit: true,
-        thinkingLevel: settled.thinkingLevel,
-      });
-    }
+    let entry = studyInFlight.get(key);
+    if (!entry || entry.aborted || entry.settled) {
+      const controller = new AbortController();
+      entry = {
+        key,
+        controller,
+        deferred: createDeferred(),
+        waiters: 0,
+        settled: false,
+        aborted: false,
+      };
+      studyInFlight.set(key, entry);
 
-    const deferred = createDeferred();
-    studyInFlight.set(key, deferred);
-
-    let settled;
-    try {
-      await semaphore.acquire();
-      try {
-        if (signal?.aborted) {
-          settled = {
-            ok: false,
-            code: "ABORTED",
-            error: formatErrorMessage(locale, "aborted"),
-          };
-        } else if (typeof translator.translateStudy === "function") {
-          settled = await translator.translateStudy({
-            aiConfig: validatedAiConfig,
-            targetLang: validatedLang,
-            text: cleanText,
-            context: cleanContext,
-            kind,
-            timeoutMs,
-            locale,
-            signal,
-          });
-        } else {
-          const fallback = await translator.translateItems({
-            aiConfig: validatedAiConfig,
-            targetLang: validatedLang,
-            items: [{ id: 0, t: cleanText }],
-            timeoutMs,
-            locale,
-            signal,
-          });
-          if (!fallback?.ok) {
-            settled = fallback;
+      const secrets = validatedAiConfig.apiKey
+        ? [validatedAiConfig.apiKey]
+        : [];
+      const currentEntry = entry;
+      void (async () => {
+        let settled;
+        try {
+          const acquired = await semaphore.acquire(controller.signal);
+          if (!acquired) {
+            settled = {
+              ok: false,
+              code: "ABORTED",
+              error: formatErrorMessage(locale, "aborted"),
+            };
           } else {
-            const translatedText =
-              fallback.items?.find((row) => row.id === 0)?.t ??
-              fallback.items?.[0]?.t ??
-              "";
-            if (!translatedText.trim()) {
+            try {
+              if (controller.signal.aborted) {
+                settled = {
+                  ok: false,
+                  code: "ABORTED",
+                  error: formatErrorMessage(locale, "aborted"),
+                };
+              } else if (typeof translator.translateStudy === "function") {
+                settled = await translator.translateStudy({
+                  aiConfig: validatedAiConfig,
+                  targetLang: validatedLang,
+                  text: cleanText,
+                  context: cleanContext,
+                  kind,
+                  timeoutMs,
+                  locale,
+                  signal: controller.signal,
+                });
+              } else {
+                const fallback = await translator.translateItems({
+                  aiConfig: validatedAiConfig,
+                  targetLang: validatedLang,
+                  items: [{ id: 0, t: cleanText }],
+                  timeoutMs,
+                  locale,
+                  signal: controller.signal,
+                });
+                if (!fallback?.ok) {
+                  settled = fallback;
+                } else {
+                  const translatedText =
+                    fallback.items?.find((row) => row.id === 0)?.t ??
+                    fallback.items?.[0]?.t ??
+                    "";
+                  if (!translatedText.trim()) {
+                    settled = {
+                      ok: false,
+                      code: "UPSTREAM_ERROR",
+                      error: formatErrorMessage(locale, "emptyResponse"),
+                    };
+                  } else {
+                    settled = {
+                      ok: true,
+                      thinkingLevel: fallback.thinkingLevel || "off",
+                      usage: fallback.usage ?? null,
+                      study: {
+                        t: translatedText.trim(),
+                        p: "",
+                        pos: "",
+                        lemma: "",
+                        structure: "",
+                        expressions: [],
+                        parts: "",
+                        nuance: "",
+                        collocations: [],
+                        example: "",
+                        exampleT: "",
+                        related: [],
+                      },
+                    };
+                  }
+                }
+              }
+            } catch (err) {
               settled = {
                 ok: false,
                 code: "UPSTREAM_ERROR",
-                error: formatErrorMessage(locale, "emptyResponse"),
+                error:
+                  err instanceof Error
+                    ? redactErrorText(err.message, secrets)
+                    : formatErrorMessage(locale, "translateFailed"),
               };
-            } else {
-              settled = {
-                ok: true,
-                thinkingLevel: fallback.thinkingLevel || "off",
-                usage: fallback.usage ?? null,
-                study: {
-                  t: translatedText.trim(),
-                  p: "",
-                  pos: "",
-                  lemma: "",
-                  structure: "",
-                  expressions: [],
-                  parts: "",
-                  nuance: "",
-                  collocations: [],
-                  example: "",
-                  exampleT: "",
-                  related: [],
-                },
-              };
+            } finally {
+              semaphore.release();
             }
           }
-        }
-      } catch (err) {
-        settled = {
-          ok: false,
-          code: "UPSTREAM_ERROR",
-          error:
-            err instanceof Error
-              ? err.message
-              : formatErrorMessage(locale, "translateFailed"),
-        };
-      } finally {
-        semaphore.release();
-      }
 
-      if (settled?.ok && settled.study) {
-        if (onUsage) {
-          try {
-            onUsage(settled.usage ?? null);
-          } catch {
-            // Ignore usage recording failures.
+          if (settled?.ok && settled.study) {
+            if (onUsage) {
+              try {
+                onUsage(settled.usage ?? null);
+              } catch {
+                // Ignore usage recording failures.
+              }
+            }
+            const serialized = JSON.stringify(settled.study);
+            cache.set(key, serialized);
+            if (persistentCache) {
+              void Promise.resolve(
+                persistentCache.setMany([{ key, value: serialized }]),
+              ).catch(() => {});
+            }
           }
+        } finally {
+          currentEntry.settled = true;
+          if (studyInFlight.get(key) === currentEntry) {
+            studyInFlight.delete(key);
+          }
+          currentEntry.deferred.resolve(settled);
         }
-        const serialized = JSON.stringify(settled.study);
-        cache.set(key, serialized);
-        if (persistentCache) {
-          void persistentCache.setMany([{ key, value: serialized }]);
-        }
-      }
-    } finally {
-      studyInFlight.delete(key);
-      deferred.resolve(settled);
+      })();
     }
+
+    const isOwner = entry.waiters === 0;
+    entry.waiters += 1;
+    let released = false;
+    const releaseWaiter = () => {
+      if (released) return;
+      released = true;
+      entry.waiters = Math.max(0, entry.waiters - 1);
+      if (entry.waiters === 0 && !entry.settled && !entry.aborted) {
+        entry.aborted = true;
+        if (studyInFlight.get(key) === entry) {
+          studyInFlight.delete(key);
+        }
+        entry.controller.abort();
+      }
+    };
+
+    const settled = await new Promise((resolve) => {
+      let done = false;
+      const onAbort = () => {
+        if (done) return;
+        done = true;
+        releaseWaiter();
+        resolve({
+          ok: false,
+          code: "ABORTED",
+          error: formatErrorMessage(locale, "aborted"),
+        });
+      };
+      signal?.addEventListener?.("abort", onAbort, { once: true });
+      entry.deferred.promise.then((res) => {
+        if (done) return;
+        done = true;
+        signal?.removeEventListener?.("abort", onAbort);
+        releaseWaiter();
+        resolve(res);
+      });
+    });
 
     if (!settled?.ok || !settled.study) {
       return {
@@ -1001,7 +1081,7 @@ export function createTranslatorService(options) {
     }
 
     return makeSuccess(settled.study, {
-      cacheHit: false,
+      cacheHit: !isOwner,
       thinkingLevel: settled.thinkingLevel || "off",
     });
   }

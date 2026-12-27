@@ -9,6 +9,11 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
+  packBuiltinCatalogSnapshot,
+  unpackBuiltinCatalogSnapshot,
+} from "../extension/core/catalog-packer.js";
+import { loadBuiltinCatalogSnapshot } from "../extension/core/provider-catalog-source.js";
+import {
   resolveManifestVersion,
   SUPPORTED_TARGETS,
 } from "../scripts/build-extension.ts";
@@ -71,10 +76,10 @@ function runBuildCli(args: readonly string[]) {
 }
 
 describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () => {
-  test("static boundaries: zero chrome/browser globals in extension/core, zero hardcoded home paths, zero unsafe HTML sinks, zero local bridge remnants", () => {
+  test("static boundaries: zero chrome/browser globals in extension/core, zero hardcoded home/LAN paths, zero unsafe HTML/eval sinks, zero local bridge remnants", () => {
     const coreOffenders = scanFiles(
       path.join(repoRoot, "extension", "core"),
-      /\b(chrome|browser)\./,
+      /\b(?:chrome|browser)\.|globalThis\.(?:chrome|browser)\b|globalThis\[["'](?:chrome|browser)["']\]|\btypeof\s+(?:chrome|browser)\b|=\s*(?:chrome|browser)\b/,
     );
     expect(coreOffenders).toEqual([]);
 
@@ -90,8 +95,11 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
     ).toBe(false);
     expect(existsSync(path.join(repoRoot, "docs", "tasks"))).toBe(false);
 
-    const forbiddenHomePattern = new RegExp("/" + "Users/");
-    const homeOffenders = ["extension", "scripts", "tests", "docs"]
+    const forbiddenHomePattern = new RegExp(
+      "(?:/" +
+        "Users/|/home/[A-Za-z0-9._-]+/|C:\\\\Users\\\\|\\b192\\.168\\.\\d{1,3}\\.\\d{1,3}\\b|\\b10\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\b|\\b172\\.(?:1[6-9]|2\\d|3[0-1])\\.\\d{1,3}\\.\\d{1,3}\\b)",
+    );
+    const homeOffenders = ["extension", "scripts", "tests", "docs", ".github"]
       .map((dir) => path.join(repoRoot, dir))
       .flatMap((root) => scanFiles(root, forbiddenHomePattern));
     for (const rootDoc of [
@@ -109,6 +117,7 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
       "SECURITY.md",
       "PRIVACY.md",
       "LICENSE",
+      path.join("assets", "logo", "README.md"),
     ]) {
       const fullPath = path.join(repoRoot, rootDoc);
       if (existsSync(fullPath)) {
@@ -125,9 +134,32 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
       path.join(repoRoot, dir),
     );
     const htmlSinkOffenders = productionRoots.flatMap((root) =>
-      scanFiles(root, /\b(innerHTML|outerHTML|insertAdjacentHTML)\b/),
+      scanFiles(
+        root,
+        /\b(?:innerHTML|outerHTML|insertAdjacentHTML|DOMParser|setHTMLUnsafe|createContextualFragment|srcdoc|eval)\b|\bdocument\.write(?:ln)?\b|\bnew\s+Function\b/,
+      ),
     );
     expect(htmlSinkOffenders).toEqual([]);
+  });
+
+  test("catalog-packer preserves full parity with loadBuiltinCatalogSnapshot including per-model api overrides", () => {
+    const original = loadBuiltinCatalogSnapshot() as any;
+    const packed = packBuiltinCatalogSnapshot(original);
+    const unpacked = unpackBuiltinCatalogSnapshot(packed) as any;
+    expect(unpacked.generatedAt).toBe(original.generatedAt);
+    expect(unpacked.providers.length).toBe(original.providers.length);
+    for (let i = 0; i < original.providers.length; i += 1) {
+      expect(unpacked.providers[i].id).toBe(original.providers[i].id);
+      expect(unpacked.providers[i].defaultApi).toBe(
+        original.providers[i].defaultApi,
+      );
+      expect(unpacked.providers[i].defaultBaseUrl).toBe(
+        original.providers[i].defaultBaseUrl,
+      );
+      expect(unpacked.providers[i].models).toEqual(
+        original.providers[i].models,
+      );
+    }
   });
 
   test("Chrome MV3 build bundles @earendil-works/pi-ai cleanly, injects SemVer manifest, copies root assets/logo icons, and produces valid --zip", async () => {
@@ -138,6 +170,11 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
       version_name: "0.2.0-rc.1",
     });
     expect(() => resolveManifestVersion("not-a-semver")).toThrow();
+    expect(() => resolveManifestVersion("01.0.0")).toThrow();
+    expect(() => resolveManifestVersion("65536.0.0")).toThrow();
+
+    const unsafeBuild = runBuildCli(["--target", "chrome", "--out", repoRoot]);
+    expect(unsafeBuild.exitCode).toBe(1);
 
     const packageJson = JSON.parse(
       readFileSync(path.join(repoRoot, "package.json"), "utf8"),
@@ -217,6 +254,7 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
         "https://*/*",
         "http://127.0.0.1/*",
         "http://localhost/*",
+        "http://[::1]/*",
       ]);
       expect("commands" in manifest).toBe(false);
 
@@ -227,9 +265,11 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
       expect(contentJs).not.toContain("OPTIONS_MESSAGES");
       expect(contentJs).not.toContain("STUDY_SECTION_LABELS");
       expect(contentJs).not.toContain("ERROR_TEMPLATES");
+      expect(contentJs).not.toContain("VALIDATION_ERROR_TEMPLATES");
       expect(contentJs).not.toContain("CHROME_UI_MESSAGES");
       expect(contentJs).not.toContain("TARGET_LANGUAGE_ENTRIES");
       expect(contentJs).not.toContain("CUSTOM_THINKING_MODES");
+      expect(contentJs).not.toContain("PROVIDER_CATALOG");
       expect(contentJs).not.toContain("chromeApi?.contextMenus");
       expect(contentJs).not.toContain("openOptionsPage");
       expect(contentJs).not.toContain("onActionClicked");
@@ -239,19 +279,39 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
       expect(contentJs).not.toContain("speechSynthesis");
       expect(contentJs).not.toContain("SpeechSynthesisUtterance");
 
-      // options.js must ship only the slimmed browser-compatible catalog snapshot.
+      // options.js must ship only the slimmed catalog snapshot + lazy locale chunks and zero runtime SDK.
       const optionsJs = readFileSync(path.join(outDir, "options.js"), "utf8");
-      expect(Buffer.byteLength(optionsJs, "utf8")).toBeLessThan(350_000);
+      expect(Buffer.byteLength(optionsJs, "utf8")).toBeLessThan(260_000);
       expect(optionsJs).not.toContain("amazon-bedrock");
       expect(optionsJs).not.toContain("openai-codex");
       expect(optionsJs).not.toContain("speechSynthesis");
+      expect(optionsJs).not.toContain("createPiAiTranslator");
+      expect(optionsJs).not.toContain("segments_json");
+      for (const localeFile of [
+        "zh-tw.js",
+        "en.js",
+        "ja.js",
+        "ko.js",
+        "fr.js",
+        "ru.js",
+        "hi.js",
+      ]) {
+        expect(existsSync(path.join(outDir, "locales", localeFile))).toBe(true);
+      }
 
-      // background.js must have zero static node: imports.
+      // background.js must stay within budget and have zero static/direct node: imports.
       const backgroundJs = readFileSync(
         path.join(outDir, "background.js"),
         "utf8",
       );
-      expect(/from\s*["']node:[^"']+["']/.test(backgroundJs)).toBe(false);
+      expect(Buffer.byteLength(backgroundJs, "utf8")).toBeLessThan(3_000_000);
+      expect(
+        /\bfrom\s*["']node:[^"']+["']|\bimport\s+["']node:[^"']+["']|\bimport\s*\(\s*"node:[^"]+"\s*\)|\brequire\s*\(\s*["']node:[^"']+["']\s*\)/.test(
+          backgroundJs,
+        ),
+      ).toBe(false);
+      expect(backgroundJs).not.toContain("speechSynthesis");
+      expect(backgroundJs).not.toContain("OPTIONS_MESSAGES");
 
       const prereleaseOutDir = path.join(tempRoot, "chrome-rc");
       const prereleaseBuild = runBuildCli([

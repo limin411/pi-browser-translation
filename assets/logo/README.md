@@ -7,7 +7,7 @@
 ## 1. Design Concept
 
 - **Core Motif**: A minimal geometric mushroom (rounded dome cap + gently curved negative-space gap + subtly flared rounded stem) with a single curved highlight cutout on the left, ensuring immediate legibility from the `16px` Chrome toolbar icon up to the `128px` extension card.
-- **Dual-Layer Metaphor**: A crisp negative-space breathing gap separates the cap and stem (`~8.5px` on a `128px` badge), paired with a light two-tone palette ("pure white cap + pale ice-blue stem") echoing the stacked "original / translation" reading rhythm. The sky-blue to cobalt gradient aligns with the settings page accent palette while remaining crisp on both light and dark toolbars.
+- **Dual-Layer Metaphor**: A crisp negative-space breathing gap separates the cap and stem (`~8.5px` on a `128px` badge), paired with a light two-tone palette ("pure white cap + pale ice-blue stem") echoing clean, uncluttered readability. The sky-blue to cobalt gradient aligns with the settings page accent palette while remaining crisp on both light and dark toolbars.
 - **Technical Cleanliness**: Every SVG uses closed `fill-rule="evenodd"` cutout paths—**no `<mask>` elements and no cross-document ID collisions**—with zero external fonts or dependencies, ready for inline embedding, `<img>` references, and offline rasterization.
 
 ## 2. Asset Inventory

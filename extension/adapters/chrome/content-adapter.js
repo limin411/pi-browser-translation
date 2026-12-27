@@ -20,7 +20,10 @@ const toErr = (v, fb) =>
     : new Error(
         (typeof v?.message === "string" && v.message) || String(v ?? "") || fb,
       );
-const errMsg = (v) => (v instanceof Error ? v.message : String(v));
+const errMsg = (v) =>
+  (v instanceof Error ? v.message : String(v))
+    .replace(/\bsk-[A-Za-z0-9_-]{8,}\b/g, "[REDACTED]")
+    .replace(/\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, "[REDACTED]");
 function invoke(api, start) {
   return new Promise((res, rej) => {
     let done = false;
@@ -73,6 +76,7 @@ export function wrapChromePort(p) {
   });
   return {
     name: String(p?.name ?? ""),
+    sender: p?.sender ?? null,
     postMessage(m) {
       if (off || !isFn(p?.postMessage))
         throw new Error("Chrome message port is disconnected");
@@ -100,24 +104,15 @@ export function wrapChromePort(p) {
     },
   };
 }
-export function createChromeStorage(api) {
-  return {
+export function createChromeStorage(api, opts = {}) {
+  const readOnly = Boolean(opts?.readOnly);
+  const storage = {
     async get(def) {
       const fb = def && typeof def === "object" ? { ...def } : {};
       const area = api?.storage?.local;
       if (!isFn(area?.get)) return fb;
-      try {
-        const r = await invoke(api, (cb) => area.get(def, cb));
-        return r && typeof r === "object" ? r : fb;
-      } catch {
-        return fb;
-      }
-    },
-    async set(part) {
-      const area = api?.storage?.local;
-      if (!isFn(area?.set))
-        throw new Error("chrome.storage.local.set is unavailable");
-      await invoke(api, (cb) => area.set(part, cb));
+      const r = await invoke(api, (cb) => area.get(def, cb));
+      return r && typeof r === "object" ? r : fb;
     },
     onChanged: (cb) =>
       isFn(cb)
@@ -126,6 +121,15 @@ export function createChromeStorage(api) {
           })
         : () => {},
   };
+  if (!readOnly) {
+    storage.set = async function set(part) {
+      const area = api?.storage?.local;
+      if (!isFn(area?.set))
+        throw new Error("chrome.storage.local.set is unavailable");
+      await invoke(api, (cb) => area.set(part, cb));
+    };
+  }
+  return storage;
 }
 export function createChromeContentMessaging(api) {
   return {
@@ -176,7 +180,7 @@ export function createChromeContentMessaging(api) {
 export function createChromeContentAdapter() {
   const api = getChromeApi();
   return {
-    storage: createChromeStorage(api),
+    storage: createChromeStorage(api, { readOnly: true }),
     messaging: createChromeContentMessaging(api),
   };
 }

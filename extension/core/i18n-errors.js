@@ -41,6 +41,10 @@ const RUNTIME_ERROR_TEMPLATES = Object.freeze({
     ttsInvalidAudio: () => "语音接口未返回有效的音频数据",
     ttsEmptyText: () => "未检测到可朗读的选中文本",
     ttsTextTooLong: ({ max }) => `选中文本超过朗读上限（最多 ${max} 字符）`,
+    forbiddenRequest: () => "当前上下文无权执行该操作",
+    invalidStudyJsonOutput: () => "学习模式输出格式异常，无法解析为 JSON 对象",
+    ttsTestPhrase: () => "你好，语音朗读已准备就绪。",
+    batchTooLarge: ({ max }) => `单次翻译片段数量超过上限（最多 ${max} 条）`,
   }),
 
   [UI_LOCALES.ZH_TW]: Object.freeze({
@@ -77,6 +81,10 @@ const RUNTIME_ERROR_TEMPLATES = Object.freeze({
     ttsInvalidAudio: () => "語音介面未回傳有效的音訊資料",
     ttsEmptyText: () => "未偵測到可朗讀的選取文字",
     ttsTextTooLong: ({ max }) => `選取文字超過朗讀上限（最多 ${max} 字元）`,
+    forbiddenRequest: () => "目前內容環境無權執行此操作",
+    invalidStudyJsonOutput: () => "學習模式輸出格式異常，無法解析為 JSON 物件",
+    ttsTestPhrase: () => "你好，語音朗讀已準備就緒。",
+    batchTooLarge: ({ max }) => `單次翻譯片段數量超過上限（最多 ${max} 則）`,
   }),
 
   [UI_LOCALES.EN]: Object.freeze({
@@ -134,6 +142,13 @@ const RUNTIME_ERROR_TEMPLATES = Object.freeze({
     ttsEmptyText: () => "No selected text to read aloud.",
     ttsTextTooLong: ({ max }) =>
       `Selected text exceeds the read-aloud limit (max ${max} characters).`,
+    forbiddenRequest: () =>
+      "This context is not allowed to perform that action.",
+    invalidStudyJsonOutput: () =>
+      "Study mode output format is invalid and could not be parsed as a JSON object.",
+    ttsTestPhrase: () => "Hello! Voice playback is ready.",
+    batchTooLarge: ({ max }) =>
+      `Batch size exceeds the maximum limit (${max} segments).`,
   }),
 
   [UI_LOCALES.JA]: Object.freeze({
@@ -179,6 +194,12 @@ const RUNTIME_ERROR_TEMPLATES = Object.freeze({
     ttsEmptyText: () => "読み上げる選択テキストがありません",
     ttsTextTooLong: ({ max }) =>
       `選択テキストが読み上げ上限（最大 ${max} 文字）を超えています`,
+    forbiddenRequest: () => "このコンテキストではこの操作を実行できません",
+    invalidStudyJsonOutput: () =>
+      "学習モードの出力形式が無効で、JSON オブジェクトとして解析できませんでした",
+    ttsTestPhrase: () => "こんにちは、音声読み上げの準備ができました。",
+    batchTooLarge: ({ max }) =>
+      `一度に翻訳できるセグメント数が上限（最大 ${max} 件）を超えています`,
   }),
 
   [UI_LOCALES.KO]: Object.freeze({
@@ -237,6 +258,12 @@ const RUNTIME_ERROR_TEMPLATES = Object.freeze({
     ttsEmptyText: () => "읽을 선택 텍스트가 없습니다.",
     ttsTextTooLong: ({ max }) =>
       `선택한 텍스트가 읽기 제한(최대 ${max}자)을 초과했습니다.`,
+    forbiddenRequest: () => "이 컨텍스트에서는 해당 작업을 수행할 수 없습니다.",
+    invalidStudyJsonOutput: () =>
+      "학습 모드 출력 형식이 올바르지 않아 JSON 객체로 파싱할 수 없습니다.",
+    ttsTestPhrase: () => "안녕하세요, 음성 읽기가 준비되었습니다.",
+    batchTooLarge: ({ max }) =>
+      `한 번에 번역할 수 있는 항목 수(최대 ${max}개)를 초과했습니다.`,
   }),
 
   [UI_LOCALES.FR]: Object.freeze({
@@ -295,6 +322,13 @@ const RUNTIME_ERROR_TEMPLATES = Object.freeze({
     ttsEmptyText: () => "Aucun texte sélectionné à lire.",
     ttsTextTooLong: ({ max }) =>
       `Le texte sélectionné dépasse la limite de lecture (${max} caractères max.).`,
+    forbiddenRequest: () =>
+      "Ce contexte n’est pas autorisé à effectuer cette action.",
+    invalidStudyJsonOutput: () =>
+      "Le format de sortie du mode étude est invalide et ne peut pas être analysé en objet JSON.",
+    ttsTestPhrase: () => "Bonjour, la lecture vocale est prête.",
+    batchTooLarge: ({ max }) =>
+      `La taille du lot dépasse la limite maximale (${max} segments).`,
   }),
 
   [UI_LOCALES.RU]: Object.freeze({
@@ -353,6 +387,13 @@ const RUNTIME_ERROR_TEMPLATES = Object.freeze({
     ttsEmptyText: () => "Нет выделенного текста для озвучивания.",
     ttsTextTooLong: ({ max }) =>
       `Выделенный текст превышает лимит озвучивания (макс. ${max} символов).`,
+    forbiddenRequest: () =>
+      "В этом контексте выполнение данного действия запрещено.",
+    invalidStudyJsonOutput: () =>
+      "Неверный формат ответа режима обучения: не удалось разобрать объект JSON.",
+    ttsTestPhrase: () => "Здравствуйте, воспроизведение речи готово.",
+    batchTooLarge: ({ max }) =>
+      `Размер пакета превышает максимальный лимит (${max} сегментов).`,
   }),
 
   [UI_LOCALES.HI]: Object.freeze({
@@ -409,6 +450,11 @@ const RUNTIME_ERROR_TEMPLATES = Object.freeze({
     ttsEmptyText: () => "सुनने के लिए कोई चयनित पाठ नहीं है।",
     ttsTextTooLong: ({ max }) =>
       `चयनित पाठ वाचन सीमा (अधिकतम ${max} वर्ण) से अधिक है।`,
+    forbiddenRequest: () => "इस संदर्भ में यह क्रिया अनुमत नहीं है।",
+    invalidStudyJsonOutput: () =>
+      "अध्ययन मोड आउटपुट प्रारूप अमान्य है और इसे JSON ऑब्जेक्ट के रूप में पार्स नहीं किया जा सका।",
+    ttsTestPhrase: () => "नमस्ते, वॉइस प्लेबैक तैयार है।",
+    batchTooLarge: ({ max }) => `बैच आकार अधिकतम सीमा (${max} खंड) से अधिक है।`,
   }),
 });
 

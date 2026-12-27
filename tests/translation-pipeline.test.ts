@@ -60,6 +60,7 @@ import {
   captureSelectionContext,
   SPEECH_BAR_CLASS,
   showSelectionPopover,
+  showSpeechBar,
 } from "../extension/core/selection-popover.js";
 import {
   buildStudyCacheKey,
@@ -2481,8 +2482,8 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     expect(loadPop.style.getPropertyValue("left")).toBe("404px");
     expect(loadPop.style.getPropertyValue("top")).toBe("552px");
 
-    // Ready popover is taller -> keeps left and clamps top inside viewport.
-    nextPopHeight = 260;
+    // Ready popover is taller -> reuses node in place, keeps left, and clamps top inside viewport.
+    loadPop.offsetHeight = 260;
     resolvers[0]({ ok: true, translations: ["拖拽后的译文"] });
     await waitFor(
       () =>
@@ -2493,6 +2494,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       "dragged ready popover",
     );
     const readyPop = doc.querySelector(".pi-trans-selection-popover")!;
+    expect(readyPop).toBe(loadPop);
     expect(readyPop.style.getPropertyValue("right")).toBe("");
     expect(readyPop.style.getPropertyValue("left")).toBe("404px");
     expect(readyPop.style.getPropertyValue("top")).toBe("432px");
@@ -2906,5 +2908,428 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     // Teardown detaches keydown listener.
     ctrl.destroy();
     expect(listeners.get("keydown")?.size ?? 0).toBe(0);
+  });
+
+  test("regression: renderTranslation unclosed tag fallback, unsafe attr stripping, SVG ID remapping, and detached stashed-host safety", () => {
+    const doc = createDomStub() as any;
+    doc.createTextNode = (value: string) => ({
+      nodeType: 3,
+      nodeValue: value,
+      textContent: value,
+    });
+    const origCreate = doc.createElement.bind(doc);
+    doc.createElement = (tag: string) => {
+      const el = origCreate(tag) as any;
+      Object.defineProperty(el, "childNodes", {
+        get() {
+          return el.children;
+        },
+        configurable: true,
+      });
+      return el;
+    };
+
+    const makeNamedAttrNode = (
+      tag: string,
+      attrs: Record<string, string>,
+      children: any[] = [],
+      text = "",
+    ) => {
+      const el = doc.createElement(tag) as any;
+      el.nodeType = 1;
+      for (const [k, v] of Object.entries(attrs)) {
+        el.setAttribute(k, v);
+      }
+      const attrArr = () =>
+        Array.from(el.attributes.entries()).map(([name, value]: any) => ({
+          name,
+          value,
+        }));
+      const wrapClone = (deep: boolean): any => {
+        const cloneAttrs: Record<string, string> = {};
+        for (const [k, v] of el.attributes.entries()) cloneAttrs[k] = v;
+        const clonedChildren = deep
+          ? children.map((c: any) =>
+              typeof c.cloneNode === "function" ? c.cloneNode(true) : { ...c },
+            )
+          : [];
+        return makeNamedAttrNode(tag, cloneAttrs, clonedChildren, text);
+      };
+      const node: any = {
+        nodeType: 1,
+        tagName: tag.toUpperCase(),
+        attributes: {
+          [Symbol.iterator]() {
+            return attrArr()[Symbol.iterator]();
+          },
+          get length() {
+            return el.attributes.size;
+          },
+        },
+        getAttribute: (k: string) => el.getAttribute(k),
+        setAttribute: (k: string, v: string) => el.setAttribute(k, v),
+        removeAttribute: (k: string) => el.removeAttribute(k),
+        hasAttribute: (k: string) => el.hasAttribute(k),
+        appendChild(c: any) {
+          el.appendChild(c);
+          return c;
+        },
+        cloneNode: wrapClone,
+        get childNodes() {
+          return children;
+        },
+        get textContent() {
+          return (
+            text ||
+            children
+              .map((c: any) => c.textContent ?? c.nodeValue ?? "")
+              .join("")
+          );
+        },
+        closest(sel: string) {
+          let cur: any = node;
+          while (cur) {
+            if (sel === "svg" && cur.tagName === "SVG") return cur;
+            cur = cur.parentNode;
+          }
+          return null;
+        },
+        querySelectorAll(sel: string) {
+          const out: any[] = [];
+          const walk = (arr: any[]) => {
+            for (const c of arr) {
+              if (c?.nodeType !== 1) continue;
+              if (
+                sel === "*" ||
+                (sel === "[id]" && c.getAttribute?.("id")) ||
+                (sel === "svg" && c.tagName === "SVG")
+              ) {
+                out.push(c);
+              }
+              if (Array.isArray(c.childNodes)) walk(c.childNodes);
+            }
+          };
+          walk(children);
+          return out;
+        },
+      };
+      for (const c of children) {
+        if (c && typeof c === "object") c.parentNode = node;
+      }
+      return node;
+    };
+
+    // Unclosed <i0> falls back to plain text without swallowing or crashing.
+    const hostUnclosed = doc.createElement("p");
+    hostUnclosed.textContent = "Original lead text";
+    const strongNode = makeNamedAttrNode("strong", {
+      onclick: "alert(1)",
+      autofocus: "",
+      name: "dup",
+      form: "evil",
+    });
+    const spanUnclosed = renderTranslation(
+      hostUnclosed,
+      "Original lead text",
+      "Lead <i0>unclosed text",
+      {
+        slots: [{ kind: "i", node: strongNode, emitted: true }],
+      },
+    );
+    expect(spanUnclosed?.textContent).toBe("Lead unclosed text");
+
+    // Closed <i0> strips on*/autofocus/name/form and <v1/> remaps SVG internal IDs & url(#...).
+    const defsGrad = makeNamedAttrNode("linearGradient", { id: "g1" });
+    const rectShape = makeNamedAttrNode("rect", { fill: "url(#g1)" });
+    const useEl = makeNamedAttrNode("use", { href: "#g1" });
+    const svgEl = makeNamedAttrNode("svg", { id: "icon-1" }, [
+      defsGrad,
+      rectShape,
+      useEl,
+    ]);
+    const hostSafe = doc.createElement("p");
+    hostSafe.textContent = "Click here";
+    const spanSafe = renderTranslation(
+      hostSafe,
+      "Click here",
+      "<i0>点击</i0><v1/>",
+      {
+        slots: [
+          { kind: "i", node: strongNode, emitted: true },
+          { kind: "v", node: svgEl, emitted: true },
+        ],
+      },
+    );
+    expect(spanSafe).not.toBeNull();
+    const clonedStrong = spanSafe!.children[0] as any;
+    expect(clonedStrong.getAttribute("onclick")).toBeNull();
+    expect(clonedStrong.getAttribute("autofocus")).toBeNull();
+    expect(clonedStrong.getAttribute("name")).toBeNull();
+    expect(clonedStrong.getAttribute("form")).toBeNull();
+    const clonedSvg = spanSafe!.children[1] as any;
+    const remappedSvgId = clonedSvg.getAttribute("id");
+    expect(remappedSvgId).not.toBe("icon-1");
+    expect(remappedSvgId).toMatch(/^pi-svg-\d+-icon-1$/);
+    const clonedGrad = clonedSvg.childNodes[0];
+    const clonedRect = clonedSvg.childNodes[1];
+    const clonedUse = clonedSvg.childNodes[2];
+    const newGradId = clonedGrad.getAttribute("id");
+    expect(newGradId).not.toBe("g1");
+    expect(clonedRect.getAttribute("fill")).toBe(`url(#${newGradId})`);
+    expect(clonedUse.getAttribute("href")).toBe(`#${newGradId}`);
+
+    // Detached stashed-host safety: restoring or checking unrelated text nodes never throws.
+    const hostDetached = doc.createElement("p");
+    hostDetached.textContent = "Hello world";
+    expect(isStashedTextMutation({ parentElement: hostDetached } as any)).toBe(
+      false,
+    );
+    restoreHostDirectText(hostDetached);
+  });
+
+  test("regression: Shadow DOM editable composedPath blocks shortcuts, single Escape closes overlays LIFO, and loading->ready reuses popover node", async () => {
+    const doc = createDomStub() as any;
+    const docListeners = new Map<string, Set<(e: any) => void>>();
+    doc.addEventListener = (t: string, fn: (e: any) => void) => {
+      if (!docListeners.has(t)) docListeners.set(t, new Set());
+      docListeners.get(t)!.add(fn);
+    };
+    doc.removeEventListener = (t: string, fn: (e: any) => void) => {
+      docListeners.get(t)?.delete(fn);
+    };
+    doc.dispatchEvent = (e: any) => {
+      for (const fn of Array.from(docListeners.get(e.type) ?? [])) fn(e);
+    };
+    doc.defaultView = {
+      innerWidth: 1000,
+      innerHeight: 700,
+      getSelection: () => ({ toString: () => "selected term", rangeCount: 0 }),
+    };
+
+    const sent: any[] = [];
+    let resolveBatch!: (v: any) => void;
+    const mock = createMockAdapter(
+      { targetLang: "Simplified Chinese", selectionMode: "fast" },
+      {
+        sendToBackground: async (msg: any) => {
+          sent.push(msg);
+          if (msg.type === MESSAGE_TYPES.TRANSLATE_BATCH) {
+            return await new Promise((resolve) => {
+              resolveBatch = resolve;
+            });
+          }
+          return { ok: true };
+        },
+      },
+    );
+    const ctrl = initContentApp(mock.adapter, doc);
+    await ctrl.ready;
+
+    // Shadow DOM <input> or contenteditable="" / plaintext-only inside composedPath blocks shortcut.
+    const shadowInput = doc.createElement("input");
+    const shadowEditor = doc.createElement("div");
+    shadowEditor.setAttribute("contenteditable", "");
+    shadowEditor.isContentEditable = true;
+    const shadowPlain = doc.createElement("div");
+    shadowPlain.setAttribute("contenteditable", "plaintext-only");
+    shadowPlain.isContentEditable = true;
+    for (const target of [shadowInput, shadowEditor, shadowPlain]) {
+      let prevented = false;
+      doc.dispatchEvent({
+        type: "keydown",
+        code: "KeyT",
+        key: "†",
+        altKey: true,
+        target: doc.body,
+        composedPath: () => [target, doc.body],
+        preventDefault: () => {
+          prevented = true;
+        },
+      });
+      expect(prevented).toBe(false);
+    }
+    expect(sent.length).toBe(0);
+
+    // Loading -> ready reuses popover node in place.
+    const pMsg = mock.listeners.message[0]({
+      type: MESSAGE_TYPES.TRANSLATE_SELECTION,
+      selectionText: "hello",
+    });
+    const loadPop = doc.querySelector(".pi-trans-selection-popover")!;
+    expect(loadPop).not.toBeNull();
+    resolveBatch({ ok: true, translations: ["你好"] });
+    await pMsg;
+    await waitFor(
+      () =>
+        doc.querySelector(".pi-trans-selection-popover .pi-sel-body")
+          ?.textContent === "你好",
+    );
+    expect(doc.querySelector(".pi-trans-selection-popover")).toBe(loadPop);
+
+    // Single Escape stack closes speech bar first, then popover on second Escape.
+    showSpeechBar(doc, { status: "loading" }, { locale: "zh-CN" });
+    expect(doc.querySelector(`.${SPEECH_BAR_CLASS}`)).not.toBeNull();
+    expect(doc.querySelector(".pi-trans-selection-popover")).not.toBeNull();
+    doc.dispatchEvent({ type: "keydown", key: "Escape" });
+    expect(doc.querySelector(`.${SPEECH_BAR_CLASS}`)).toBeNull();
+    expect(doc.querySelector(".pi-trans-selection-popover")).not.toBeNull();
+    doc.dispatchEvent({ type: "keydown", key: "Escape" });
+    expect(doc.querySelector(".pi-trans-selection-popover")).toBeNull();
+    ctrl.destroy();
+  });
+
+  test("regression: batch-queue survives onRender throw and rapid reset/restart; targetLang switch clears stale translations; MutationObserver respects maxWait cap", async () => {
+    // batch-queue: onRender throw must not kill the worker; disable/enable clears queued work cleanly.
+    const qDoc = createDomStub();
+    const el1 = makeTextElement(qDoc, "first paragraph", "p");
+    const el2 = makeTextElement(qDoc, "second paragraph", "p");
+    const el3 = makeTextElement(qDoc, "third paragraph", "p");
+    const rendered: string[] = [];
+    let threw = false;
+    const queue = createBatchQueue({
+      batchMaxItems: 1,
+      batchDelayMs: 1,
+      concurrency: 1,
+      translateBatch: async (texts: string[]) => ({
+        ok: true,
+        translations: texts.map((t) => `T:${t}`),
+      }),
+      onRender: (_el: any, orig: string, text: string) => {
+        if (!threw) {
+          threw = true;
+          throw new Error("render boom");
+        }
+        rendered.push(`${orig}=${text}`);
+      },
+    });
+    queue.enable();
+    queue.enqueueElement(el1, "first paragraph");
+    queue.enqueueElement(el2, "second paragraph");
+    await queue.flush();
+    expect(rendered).toContain("second paragraph=T:second paragraph");
+    queue.disable();
+    queue.enable();
+    queue.enqueueElement(el3, "third paragraph");
+    await queue.flush();
+    expect(rendered).toContain("third paragraph=T:third paragraph");
+    queue.disable();
+
+    // targetLang switch clears stale translations; pending mutation stale-render guard & detached skip.
+    const doc = createDomStub() as any;
+    const p1 = makeTextElement(doc, "Alpha paragraph to translate.", "p");
+    p1.isConnected = true;
+    (p1 as any).getBoundingClientRect = () => ({
+      top: 10,
+      bottom: 30,
+      left: 0,
+      width: 400,
+      height: 20,
+    });
+    doc.body.appendChild(p1);
+
+    // verifyLiveText skips rendering and clears pending when live text mutated in flight.
+    const mutatedPending = makeTextElement(doc, "New mutated content.", "p");
+    mutatedPending.isConnected = true;
+    mutatedPending.setAttribute("data-pi-trans-state", "pending");
+    doc.body.appendChild(mutatedPending);
+    expect(
+      renderTranslation(mutatedPending, "Original content.", "旧译文", {
+        verifyLiveText: true,
+      }),
+    ).toBeNull();
+    expect(mutatedPending.getAttribute("data-pi-trans-state")).toBeNull();
+
+    // Detached element is skipped cleanly.
+    const detached = makeTextElement(doc, "Detached paragraph.", "p");
+    detached.isConnected = false;
+    expect(
+      renderTranslation(detached, "Detached paragraph.", "译文"),
+    ).toBeNull();
+
+    let mutCb: ((records: any[]) => void) | null = null;
+    doc.defaultView.innerWidth = 1000;
+    doc.defaultView.innerHeight = 800;
+    doc.defaultView.MutationObserver = class {
+      constructor(cb: (records: any[]) => void) {
+        mutCb = cb;
+      }
+      observe() {}
+      disconnect() {}
+    };
+    let currentTag = "ZH";
+    const mock = createMockAdapter(
+      { targetLang: "Simplified Chinese" },
+      {
+        sendToBackground: async (msg: any) => {
+          if (msg.type === MESSAGE_TYPES.TRANSLATE_BATCH) {
+            return {
+              ok: true,
+              translations: msg.texts.map((t: string) => `${currentTag}:${t}`),
+            };
+          }
+          return { ok: true };
+        },
+      },
+    );
+    const ctrl = initContentApp(mock.adapter, doc);
+    await ctrl.ready;
+    await mock.listeners.message[0]({ type: MESSAGE_TYPES.TOGGLE_TRANSLATE });
+    await waitFor(
+      () =>
+        p1
+          .querySelector(`.${TRANS_NODE_CLASS}`)
+          ?.textContent.startsWith("ZH:") ?? false,
+      1000,
+    );
+
+    // Toggle OFF, switch targetLang -> stale translation nodes cleared deterministically.
+    await mock.listeners.message[0]({ type: MESSAGE_TYPES.TOGGLE_TRANSLATE });
+    currentTag = "JA";
+    await mock.adapter.storage.set({ targetLang: "Japanese" });
+    await waitFor(
+      () => p1.querySelector(`.${TRANS_NODE_CLASS}`) === null,
+      1000,
+    );
+
+    // Toggle back ON -> re-translates under new targetLang.
+    await mock.listeners.message[0]({ type: MESSAGE_TYPES.TOGGLE_TRANSLATE });
+    await waitFor(
+      () =>
+        p1
+          .querySelector(`.${TRANS_NODE_CLASS}`)
+          ?.textContent.startsWith("JA:") ?? false,
+      1000,
+    );
+
+    // Continuous mutations still flush within MUTATION_MAX_WAIT_MS (1500ms).
+    let batchCountAfterMut = 0;
+    const origSend = mock.adapter.messaging.sendToBackground;
+    mock.adapter.messaging.sendToBackground = async (msg: any) => {
+      if (msg.type === MESSAGE_TYPES.TRANSLATE_BATCH) batchCountAfterMut += 1;
+      return origSend(msg);
+    };
+    const p2 = makeTextElement(
+      doc,
+      "Fresh dynamic sentence to translate.",
+      "p",
+    );
+    p2.isConnected = true;
+    (p2 as any).getBoundingClientRect = () => ({
+      top: 40,
+      bottom: 60,
+      left: 0,
+      width: 400,
+      height: 20,
+    });
+    doc.body.appendChild(p2);
+    const interval = setInterval(() => {
+      mutCb?.([{ type: "childList", target: doc.body, addedNodes: [p2] }]);
+    }, 100);
+    try {
+      await waitFor(() => batchCountAfterMut > 0, 2500, "maxWait flush");
+    } finally {
+      clearInterval(interval);
+    }
+    ctrl.destroy();
   });
 });

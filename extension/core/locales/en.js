@@ -366,4 +366,11 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
   metaVersionLabel: "Version",
   metaCatalogLabel: (date) => `Catalog ${date}`,
   metaRuntime: "Chrome MV3 · Zero local daemon",
+  apiKeyLabel: "API Key",
+  shortcutClearPageAria: "Clear whole-page translate/original shortcut",
+  shortcutClearTranslateAria: "Clear translate selection shortcut",
+  shortcutClearSpeakAria: "Clear read aloud selection shortcut",
+  storageSaveError: (detail) => `Save failed: ${detail}`,
+  usageLoadError: "Unable to load usage statistics. Please try again.",
+  cacheLoadError: "Unable to load cache status. Please try again.",
 });

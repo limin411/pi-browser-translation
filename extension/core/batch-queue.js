@@ -21,15 +21,21 @@ export function combineChunkResults(results) {
     const next = results[i] ?? "";
     if (!next) continue;
     const last = out.slice(-1);
-    const sp = last !== "" && !cjk.test(last) && !cjk.test(next[0]);
+    const sp =
+      last !== "" &&
+      !/\s/.test(last) &&
+      !/\s/.test(next[0]) &&
+      !cjk.test(last) &&
+      !cjk.test(next[0]);
     out += (sp ? " " : "") + next;
   }
   return out;
 }
 
 const resetPending = (el) => {
-  if (el?.getAttribute?.("data-pi-trans-state") === "pending")
+  if (el?.getAttribute?.("data-pi-trans-state") === "pending") {
     el.removeAttribute?.("data-pi-trans-state");
+  }
 };
 
 export function createBatchQueue(options = {}) {
@@ -76,14 +82,16 @@ export function createBatchQueue(options = {}) {
   let gen = 0;
   let firstSent = false;
   let highQ = [];
+  let highHead = 0;
   let normQ = [];
+  let normHead = 0;
   let qChars = 0;
   let timer = null;
-  const workers = new Set();
+  let workers = new Set();
   const groups = new Set();
   const waiters = new Set();
 
-  const qCount = () => highQ.length + normQ.length;
+  const qCount = () => highQ.length - highHead + (normQ.length - normHead);
   const limits = () =>
     firstSent
       ? { maxItems, maxChars, delayMs }
@@ -109,8 +117,13 @@ export function createBatchQueue(options = {}) {
     firstSent = false;
     clearTimer();
     highQ = [];
+    highHead = 0;
     normQ = [];
+    normHead = 0;
     qChars = 0;
+    // Partition workers per generation so abandoned unabortable IPCs cannot
+    // starve concurrency slots after a rapid toggle off -> on.
+    workers = new Set();
     for (const g of groups) g && resetPending(g.element);
     groups.clear();
     for (const r of waiters) r();
@@ -147,8 +160,26 @@ export function createBatchQueue(options = {}) {
     return true;
   }
 
-  const peek = () => highQ[0] ?? normQ[0] ?? null;
-  const shift = () => (highQ.length ? highQ.shift() : normQ.shift());
+  const peek = () => highQ[highHead] ?? normQ[normHead] ?? null;
+  const shift = () => {
+    if (highHead < highQ.length) {
+      const item = highQ[highHead++];
+      if (highHead === highQ.length) {
+        highQ = [];
+        highHead = 0;
+      }
+      return item;
+    }
+    if (normHead < normQ.length) {
+      const item = normQ[normHead++];
+      if (normHead === normQ.length) {
+        normQ = [];
+        normHead = 0;
+      }
+      return item;
+    }
+    return null;
+  };
 
   function takeBatch(limItems, limChars) {
     const batch = [];
@@ -178,19 +209,27 @@ export function createBatchQueue(options = {}) {
       g.completed ||
       typeof text !== "string" ||
       !text.trim()
-    )
+    ) {
       return false;
+    }
     if (g.results[task.chunkIndex] !== undefined) return true;
     g.results[task.chunkIndex] = text.trim();
     if (++g.received === g.total && !g.failed) {
-      g.completed = true;
-      groups.delete(g);
-      onRender(
-        g.element,
-        g.plainText,
-        combineChunkResults(g.results),
-        g.slots ? { slots: g.slots } : undefined,
-      );
+      try {
+        onRender(
+          g.element,
+          g.plainText,
+          combineChunkResults(g.results),
+          g.slots ? { slots: g.slots } : undefined,
+        );
+        g.completed = true;
+        groups.delete(g);
+      } catch {
+        g.failed = true;
+        groups.delete(g);
+        resetPending(g.element);
+        return false;
+      }
     }
     return true;
   }
@@ -207,70 +246,88 @@ export function createBatchQueue(options = {}) {
     const code = res?.code || "UPSTREAM_ERROR";
     const error = res?.error || defErr();
     const fatal = FATAL_ERROR_CODES.has(code);
-    for (const t of batch)
+    for (const t of batch) {
       if (t.group?.results[t.chunkIndex] === undefined) failTask(t);
+    }
     if (fatal) {
       disable();
       onError({ code, error, fatal: true });
       onCircuitBreak?.({ code, error });
-    } else onError({ code, error, fatal: false });
+    } else {
+      onError({ code, error, fatal: false });
+    }
   }
 
   async function processBatch(batch, g) {
-    let rem = batch;
-    if (typeof lookupCache === "function" && rem.length) {
-      let res = null;
-      try {
-        res = await lookupCache(rem.map((t) => t.text));
-      } catch {}
-      if (!enabled || g !== gen) return;
-      if (res?.ok && Array.isArray(res.hits))
-        rem = rem.filter((t, i) =>
-          typeof res.hits[i] === "string" && res.hits[i].trim()
-            ? !applyResult(t, res.hits[i])
-            : true,
-        );
-    }
-    if (!rem.length) return;
-    const done = new Array(rem.length).fill(false);
-    let res;
     try {
-      const texts = rem.map((t) => t.text);
-      res =
-        typeof translateBatchStream === "function"
-          ? await translateBatchStream(texts, {
-              onItem: ({ index, text }) => {
-                if (
-                  enabled &&
-                  g === gen &&
-                  index >= 0 &&
-                  index < rem.length &&
-                  applyResult(rem[index], text)
-                )
-                  done[index] = true;
-              },
-            })
-          : await translateBatch(texts);
+      let rem = batch;
+      if (typeof lookupCache === "function" && rem.length) {
+        let res = null;
+        try {
+          res = await lookupCache(rem.map((t) => t.text));
+        } catch {}
+        if (!enabled || g !== gen) return;
+        if (res?.ok && Array.isArray(res.hits)) {
+          rem = rem.filter((t, i) =>
+            typeof res.hits[i] === "string" && res.hits[i].trim()
+              ? !applyResult(t, res.hits[i])
+              : true,
+          );
+        }
+      }
+      if (!rem.length) return;
+      const done = new Array(rem.length).fill(false);
+      let res;
+      try {
+        const texts = rem.map((t) => t.text);
+        res =
+          typeof translateBatchStream === "function"
+            ? await translateBatchStream(texts, {
+                onItem: ({ index, text }) => {
+                  if (
+                    enabled &&
+                    g === gen &&
+                    index >= 0 &&
+                    index < rem.length &&
+                    applyResult(rem[index], text)
+                  ) {
+                    done[index] = true;
+                  }
+                },
+              })
+            : await translateBatch(texts);
+      } catch (err) {
+        res = {
+          ok: false,
+          code: "UPSTREAM_ERROR",
+          error: err instanceof Error ? err.message : defErr(),
+        };
+      }
+      if (!enabled || g !== gen) return;
+      if (!res?.ok) {
+        handleBatchError(
+          rem.filter((_, i) => !done[i]),
+          res,
+        );
+        return;
+      }
+      const list = Array.isArray(res.translations) ? res.translations : null;
+      rem.forEach((t, i) => {
+        if (done[i]) return;
+        const v = list?.[i];
+        if (typeof v === "string" && v.trim()) applyResult(t, v);
+        else failTask(t);
+      });
     } catch (err) {
-      res = {
-        ok: false,
-        code: "UPSTREAM_ERROR",
-        error: err instanceof Error ? err.message : defErr(),
-      };
+      if (enabled && g === gen) {
+        for (const t of batch) failTask(t);
+        onError({
+          code: "UPSTREAM_ERROR",
+          error: err instanceof Error ? err.message : defErr(),
+          fatal: false,
+        });
+      }
     }
-    if (!enabled || g !== gen) return;
-    if (!res?.ok)
-      return handleBatchError(
-        rem.filter((_, i) => !done[i]),
-        res,
-      );
-    const list = Array.isArray(res.translations) ? res.translations : null;
-    rem.forEach((t, i) => {
-      if (done[i]) return;
-      const v = list?.[i];
-      if (typeof v === "string" && v.trim()) applyResult(t, v);
-      else failTask(t);
-    });
   }
 
   const canSend = (lim) =>
@@ -285,15 +342,18 @@ export function createBatchQueue(options = {}) {
       if (!batch.length) break;
       firstSent = true;
       const rg = gen;
+      const genWorkers = workers;
       const w = processBatch(batch, rg).finally(() => {
-        workers.delete(w);
-        if (enabled && qCount() > 0) {
-          if (waiters.size > 0) dispatch({ fullOnly: false });
-          else scheduleFlush();
+        if (rg === gen) {
+          genWorkers.delete(w);
+          if (enabled && qCount() > 0) {
+            if (waiters.size > 0) dispatch({ fullOnly: false });
+            else scheduleFlush();
+          }
+          settleIdle();
         }
-        settleIdle();
       });
-      workers.add(w);
+      genWorkers.add(w);
     }
     settleIdle();
   }
@@ -311,8 +371,9 @@ export function createBatchQueue(options = {}) {
     if (canSend(lim)) {
       clearTimer();
       dispatch({ fullOnly: lim.delayMs > 0 });
-      if (enabled && qCount() > 0 && workers.size < conc && timer === null)
+      if (enabled && qCount() > 0 && workers.size < conc && timer === null) {
         startTimer(limits().delayMs);
+      }
       return;
     }
     if (timer === null) startTimer(lim.delayMs);

@@ -7,6 +7,7 @@ import {
   createProvider,
 } from "@earendil-works/pi-ai/models";
 import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
+import { combineAbortSignals } from "./http-utils.js";
 import { DEFAULT_UI_LOCALE, formatErrorMessage } from "./i18n-errors.js";
 import {
   buildStudySystemPrompt,
@@ -18,24 +19,24 @@ import {
   DEFAULT_TIMEOUT_MS,
   formatSegmentsUserMessage,
   formatStudyUserMessage,
+  MAX_STREAM_BUFFER_CHARS,
   normalizeCustomThinkingMode,
   normalizeStudyContext,
   parseStudyResult,
   parseTranslationArray,
   redactErrorText,
 } from "./protocol.js";
-import {
-  getProviderCatalogEntry,
-  isUnsupportedBrowserProvider,
-} from "./provider-catalog.js";
+import { isUnsupportedBrowserProvider } from "./provider-catalog-source.js";
+import { getProviderMeta } from "./provider-lookup.js";
 
 const AUTH_ERROR_PATTERN =
-  /no api key|invalid api key|incorrect api key|unauthorized|authentication|invalid x-api-key|permission denied|\b401\b|\b403\b/i;
+  /no api key|invalid api key|incorrect api key|unauthorized|authentication|invalid x-api-key|permission denied|provider is not configured|(?:http|status|code|error)[\s:=]*40[13]\b|(?:^|[\s:(])40[13](?:\s+(?:unauthorized|forbidden)\b|\s|$)/i;
 const MODEL_UNAVAILABLE_PATTERN =
-  /model[\s\S]*not found|unknown model|unsupported model|model[\s\S]*unavailable|does not exist|not_found_error|\b404\b/i;
+  /model[\s\S]*not found|unknown model|unsupported model|model[\s\S]*unavailable|does not exist|not_found_error|(?:http|status|code|error)[\s:=]*404\b|(?:^|[\s:(])404(?:\s+(?:not found|model)\b|\s|$)/i;
 const RATE_LIMIT_PATTERN =
-  /rate.?limit|too many requests|quota exceeded|insufficient.?quota|\b429\b/i;
-const TIMEOUT_PATTERN = /timeout|timed out|aborted|abort/i;
+  /rate.?limit|too many requests|quota exceeded|insufficient.?quota|(?:http|status|code|error)[\s:=]*429\b|(?:^|[\s:(])429(?:\s+(?:too many|rate)\b|\s|$)/i;
+const TIMEOUT_PATTERN = /timeout|timed out/i;
+const CLOUDFLARE_ACCOUNT_ID_RE = /\/accounts\/([^/?#]+)/i;
 
 function makeCustomProvider(id, name, api) {
   return createProvider({
@@ -170,7 +171,7 @@ export function resolveModelForConfig(models, aiConfig) {
     return null;
   }
 
-  const catalogEntry = getProviderCatalogEntry(providerId);
+  const catalogEntry = getProviderMeta(providerId);
   const builtIn = models.getModel(providerId, modelId);
   if (builtIn) {
     if (aiConfig.baseUrl) {
@@ -189,7 +190,11 @@ export function resolveModelForConfig(models, aiConfig) {
   const fallbackBaseUrl =
     aiConfig.baseUrl || catalogEntry?.defaultBaseUrl || provider.baseUrl || "";
 
-  if (!fallbackBaseUrl && !providerId.startsWith("faux")) {
+  if (
+    !fallbackBaseUrl &&
+    fallbackApi !== "google-vertex" &&
+    !providerId.startsWith("faux")
+  ) {
     return null;
   }
 
@@ -218,31 +223,33 @@ export function classifyUpstreamError(
 ) {
   const raw = String(rawMessage ?? "");
   const secrets = aiConfig?.apiKey ? [aiConfig.apiKey] : [];
+  // Match classification regexes AFTER redacting echoed sourceTexts so webpage
+  // prose containing "403", "404", or "unauthorized" never trips the circuit breaker.
   const detail = redactErrorText(raw, secrets, sourceTexts);
   const label = `${aiConfig?.provider || "unknown"}/${aiConfig?.model || "unknown"}`;
 
-  if (timedOut || TIMEOUT_PATTERN.test(raw)) {
+  if (timedOut || TIMEOUT_PATTERN.test(detail)) {
     return {
       ok: false,
       code: "TIMEOUT",
       error: formatErrorMessage(locale, "timeout"),
     };
   }
-  if (AUTH_ERROR_PATTERN.test(raw)) {
+  if (AUTH_ERROR_PATTERN.test(detail)) {
     return {
       ok: false,
       code: "AUTH_ERROR",
       error: formatErrorMessage(locale, "authError", { label, detail }),
     };
   }
-  if (MODEL_UNAVAILABLE_PATTERN.test(raw)) {
+  if (MODEL_UNAVAILABLE_PATTERN.test(detail)) {
     return {
       ok: false,
       code: "MODEL_UNAVAILABLE",
       error: formatErrorMessage(locale, "modelUnavailable", { label, detail }),
     };
   }
-  if (RATE_LIMIT_PATTERN.test(raw)) {
+  if (RATE_LIMIT_PATTERN.test(detail)) {
     return {
       ok: false,
       code: "RATE_LIMITED",
@@ -290,28 +297,6 @@ function extractTextFromAssistantMessage(message) {
     .join("\n");
 }
 
-function combineAbortSignals(timeoutMs, externalSignal) {
-  const timeoutSignal = AbortSignal.timeout(timeoutMs);
-  if (!externalSignal) {
-    return { signal: timeoutSignal, timeoutSignal };
-  }
-  if (typeof AbortSignal.any === "function") {
-    return {
-      signal: AbortSignal.any([timeoutSignal, externalSignal]),
-      timeoutSignal,
-    };
-  }
-  const controller = new AbortController();
-  const onAbort = () => controller.abort();
-  if (timeoutSignal.aborted || externalSignal.aborted) {
-    controller.abort();
-  } else {
-    timeoutSignal.addEventListener("abort", onAbort, { once: true });
-    externalSignal.addEventListener("abort", onAbort, { once: true });
-  }
-  return { signal: controller.signal, timeoutSignal };
-}
-
 export function createPiAiTranslator(options = {}) {
   const models = options.models ?? createBrowserModels(options.extraProviders);
   const defaultTimeoutMs =
@@ -348,49 +333,11 @@ export function createPiAiTranslator(options = {}) {
     onDelta,
   }) {
     const { model, isCustomDisabled, lowestThinking } = prepared;
-    const { signal, timeoutSignal } = combineAbortSignals(
+    const { signal, timeoutSignal, cleanup } = combineAbortSignals(
       timeoutMs,
       externalSignal,
     );
-    if (externalSignal?.aborted && !timeoutSignal.aborted) {
-      return {
-        ok: false,
-        code: "ABORTED",
-        error: formatErrorMessage(locale, "aborted"),
-      };
-    }
-
-    const requestOptions = {
-      apiKey: aiConfig.apiKey || "not-needed",
-      signal,
-    };
-    if (model.reasoning && !isCustomDisabled && lowestThinking !== "off") {
-      requestOptions.reasoning = lowestThinking;
-    }
-
-    let response;
-    let rawStreamText = "";
     try {
-      if (typeof models.streamSimple === "function") {
-        const eventStream = models.streamSimple(model, context, requestOptions);
-        for await (const event of eventStream) {
-          if (!event) continue;
-          if (event.type === "text_delta" && typeof event.delta === "string") {
-            rawStreamText += event.delta;
-            onDelta?.(event.delta);
-          } else if (event.type === "done" && event.message) {
-            response = event.message;
-          } else if (event.type === "error" && event.error) {
-            response = event.error;
-          }
-        }
-        if (!response && typeof eventStream.result === "function") {
-          response = await eventStream.result();
-        }
-      } else {
-        response = await models.completeSimple(model, context, requestOptions);
-      }
-    } catch (err) {
       if (externalSignal?.aborted && !timeoutSignal.aborted) {
         return {
           ok: false,
@@ -398,63 +345,136 @@ export function createPiAiTranslator(options = {}) {
           error: formatErrorMessage(locale, "aborted"),
         };
       }
-      return classifyUpstreamError(
-        err instanceof Error ? err.message : String(err),
-        aiConfig,
-        sourceTexts,
-        timeoutSignal.aborted,
-        locale,
-      );
-    }
 
-    if (timeoutSignal.aborted) {
-      return classifyUpstreamError(
-        "Request timed out",
-        aiConfig,
-        sourceTexts,
-        true,
-        locale,
-      );
-    }
-
-    if (externalSignal?.aborted) {
-      return {
-        ok: false,
-        code: "ABORTED",
-        error: formatErrorMessage(locale, "aborted"),
+      const requestOptions = {
+        apiKey: aiConfig.apiKey || "not-needed",
+        signal,
       };
-    }
+      if (aiConfig.provider === "cloudflare-workers-ai") {
+        const accountMatch = CLOUDFLARE_ACCOUNT_ID_RE.exec(
+          String(aiConfig.baseUrl || ""),
+        );
+        requestOptions.env = {
+          CLOUDFLARE_ACCOUNT_ID: accountMatch?.[1] || "custom",
+        };
+      }
+      if (model.reasoning && !isCustomDisabled && lowestThinking !== "off") {
+        requestOptions.reasoning = lowestThinking;
+      }
 
-    if (!response) {
-      return {
-        ok: false,
-        code: "UPSTREAM_ERROR",
-        error: formatErrorMessage(locale, "emptyResponse"),
-      };
-    }
+      let response;
+      let rawStreamText = "";
+      try {
+        if (typeof models.streamSimple === "function") {
+          const eventStream = models.streamSimple(
+            model,
+            context,
+            requestOptions,
+          );
+          for await (const event of eventStream) {
+            if (!event) continue;
+            if (
+              event.type === "text_delta" &&
+              typeof event.delta === "string"
+            ) {
+              rawStreamText += event.delta;
+              if (rawStreamText.length > MAX_STREAM_BUFFER_CHARS) {
+                return {
+                  ok: false,
+                  code: "UPSTREAM_ERROR",
+                  error: formatErrorMessage(locale, "upstreamCallFailed", {
+                    label: `${aiConfig.provider}/${aiConfig.model}`,
+                  }),
+                };
+              }
+              onDelta?.(event.delta);
+            } else if (event.type === "done" && event.message) {
+              response = event.message;
+            } else if (event.type === "error" && event.error) {
+              response = event.error;
+            }
+          }
+          if (!response && typeof eventStream.result === "function") {
+            response = await eventStream.result();
+          }
+        } else {
+          response = await models.completeSimple(
+            model,
+            context,
+            requestOptions,
+          );
+        }
+      } catch (err) {
+        if (externalSignal?.aborted && !timeoutSignal.aborted) {
+          return {
+            ok: false,
+            code: "ABORTED",
+            error: formatErrorMessage(locale, "aborted"),
+          };
+        }
+        return classifyUpstreamError(
+          err instanceof Error ? err.message : String(err),
+          aiConfig,
+          sourceTexts,
+          timeoutSignal.aborted,
+          locale,
+        );
+      }
 
-    if (response.stopReason === "error" || response.stopReason === "aborted") {
-      if (
-        response.stopReason === "aborted" &&
-        externalSignal?.aborted &&
-        !timeoutSignal.aborted
-      ) {
+      if (timeoutSignal.aborted) {
+        return classifyUpstreamError(
+          "Request timed out",
+          aiConfig,
+          sourceTexts,
+          true,
+          locale,
+        );
+      }
+
+      if (externalSignal?.aborted) {
         return {
           ok: false,
           code: "ABORTED",
           error: formatErrorMessage(locale, "aborted"),
         };
       }
-      return classifyUpstreamError(
-        response.errorMessage || `stopReason=${response.stopReason}`,
-        aiConfig,
-        sourceTexts,
-        response.stopReason === "aborted" && timeoutSignal.aborted,
-        locale,
-      );
-    }
 
-    return { ok: true, response, rawStreamText };
+      if (!response) {
+        return {
+          ok: false,
+          code: "UPSTREAM_ERROR",
+          error: formatErrorMessage(locale, "emptyResponse"),
+        };
+      }
+
+      if (
+        response.stopReason === "error" ||
+        response.stopReason === "aborted"
+      ) {
+        if (
+          response.stopReason === "aborted" &&
+          externalSignal?.aborted &&
+          !timeoutSignal.aborted
+        ) {
+          return {
+            ok: false,
+            code: "ABORTED",
+            error: formatErrorMessage(locale, "aborted"),
+          };
+        }
+        return classifyUpstreamError(
+          response.errorMessage || `stopReason=${response.stopReason}`,
+          aiConfig,
+          sourceTexts,
+          response.stopReason === "aborted" && timeoutSignal.aborted,
+          locale,
+        );
+      }
+
+      return { ok: true, response, rawStreamText };
+    } finally {
+      cleanup();
+    }
   }
 
   async function translateItems({
@@ -616,7 +636,7 @@ export function createPiAiTranslator(options = {}) {
       return {
         ok: false,
         code: "UPSTREAM_ERROR",
-        error: formatErrorMessage(locale, "invalidJsonOutput"),
+        error: formatErrorMessage(locale, "invalidStudyJsonOutput"),
       };
     }
 

@@ -139,16 +139,50 @@ describe("8-language full-stack i18n offline tests", () => {
         baseUrlOverrideKeys,
       );
 
-      // Non-CJK locales must not leak Han characters in settings copy (except the native language list).
+      // Non-CJK locales must not leak Han characters across strings, template functions, or nested objects.
       if (["en", "ko", "fr", "ru", "hi"].includes(locale)) {
+        const checkNoHan = (val: unknown, label: string) => {
+          if (typeof val === "string") {
+            expect(/[\u4e00-\u9fff]/.test(val), `${locale}.${label}`).toBe(
+              false,
+            );
+          } else if (typeof val === "function") {
+            const sample = String(val("A", "B", "C", "D"));
+            expect(/[\u4e00-\u9fff]/.test(sample), `${locale}.${label}()`).toBe(
+              false,
+            );
+          } else if (val && typeof val === "object") {
+            for (const [subKey, subVal] of Object.entries(val)) {
+              checkNoHan(subVal, `${label}.${subKey}`);
+            }
+          }
+        };
         for (const [key, value] of Object.entries(opts)) {
           if (key === "targetLangHelp") {
             continue;
           }
-          if (typeof value === "string") {
-            expect(/[\u4e00-\u9fff]/.test(value)).toBe(false);
-          }
+          checkNoHan(value, key);
         }
+      }
+
+      // Verify Chrome MV3 `_locales/*/messages.json` parity with `CHROME_UI_MESSAGES`.
+      const chromeLocDir = locale.replace("-", "_");
+      const manifestMsgFile = new URL(
+        `../extension/adapters/chrome/_locales/${chromeLocDir}/messages.json`,
+        import.meta.url,
+      );
+      const manifestMessages = await Bun.file(manifestMsgFile).json();
+      expect(manifestMessages.actionTitle?.message).toBe(chromeUi.actionTitle);
+      expect(
+        manifestMessages.extDescription?.message?.trim().length,
+      ).toBeGreaterThan(0);
+      if (["en", "ko", "fr", "ru", "hi"].includes(locale)) {
+        expect(
+          /[\u4e00-\u9fff]/.test(manifestMessages.actionTitle.message),
+        ).toBe(false);
+        expect(
+          /[\u4e00-\u9fff]/.test(manifestMessages.extDescription.message),
+        ).toBe(false);
       }
     }
 

@@ -284,7 +284,7 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
     "텍스트를 선택한 뒤 단축키를 누르면 번역 또는 학습 팝업을 엽니다.",
   shortcutSpeakLabel: "선택한 텍스트 읽기",
   shortcutSpeakDesc:
-    "텍스트를 선택한 뒤 단축키를 누르면 바로 읽습니다(‘선택 읽기’에서 TTS 활성화 필요).",
+    "텍스트를 선택한 뒤 단축키를 누르면 바로 읽습니다(‘음성 읽기’에서 TTS 활성화 필요).",
   shortcutRecording: "단축키를 누르세요…",
   shortcutUnset: "미설정",
   shortcutClearBtn: "지우기",
@@ -363,4 +363,12 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
   metaVersionLabel: "버전",
   metaCatalogLabel: (date) => `내장 카탈로그 ${date}`,
   metaRuntime: "Chrome MV3 · 로컬 데몬 불필요",
+  apiKeyLabel: "API Key",
+  shortcutClearPageAria: "전체 페이지 번역/원문 단축키 지우기",
+  shortcutClearTranslateAria: "선택한 텍스트 번역 단축키 지우기",
+  shortcutClearSpeakAria: "선택한 텍스트 읽기 단축키 지우기",
+  storageSaveError: (detail) => `저장 실패: ${detail}`,
+  usageLoadError:
+    "사용량 통계를 불러올 수 없습니다. 잠시 후 다시 시도해 주세요.",
+  cacheLoadError: "캐시 상태를 불러올 수 없습니다. 잠시 후 다시 시도해 주세요.",
 });

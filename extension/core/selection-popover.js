@@ -4,25 +4,29 @@ import { MAX_STUDY_CONTEXT_CHARS } from "./protocol-constants.js";
 
 export const SELECTION_POPOVER_CLASS = "pi-trans-selection-popover";
 export const SPEECH_BAR_CLASS = "pi-trans-speech-bar";
-export const SELECTION_POPOVER_STYLES = `.pi-trans-selection-popover,.pi-trans-speech-bar{position:fixed;z-index:2147483647;padding:12px 14px;border-radius:10px;border:1px solid #0f172a24;background:#fff;color:#0f172a;box-shadow:0 12px 32px #0f172a2e;font:13px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-align:left;letter-spacing:normal;box-sizing:border-box;& .pi-sel-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font:700 12px/1.4 inherit;color:#334155}& .pi-sel-body{max-height:240px;overflow-y:auto;white-space:pre-wrap;word-break:break-word;margin:0 0 8px;&.is-muted{color:#64748b}&.is-error{color:#7f1d1d}}& .pi-sel-code{display:inline-block;margin-bottom:8px;padding:1px 6px;border-radius:4px;background:#b91c1c1f;color:#7f1d1d;font:11px ui-monospace,SFMono-Regular,Menlo,monospace}& .pi-sel-actions{display:flex;gap:8px;justify-content:flex-end}& button{padding:4px 10px;border-radius:6px;border:1px solid #0f172a29;background:#f8fafc;color:#0f172a;font:12px inherit;cursor:pointer}}.pi-trans-selection-popover{width:min(380px,calc(100vw - 24px));& .pi-sel-head{margin:-12px -14px 6px;padding:10px 14px 4px;cursor:grab;user-select:none;touch-action:none;&::after{content:"⋮⋮";color:#94a3b8;font-weight:400;letter-spacing:1px}}&.is-dragging{user-select:none;& .pi-sel-head{cursor:grabbing}}& .pi-sel-meta{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;margin:0 0 4px}& .pi-sel-term{font-size:13.5px;font-weight:700}& .pi-sel-phon{font-size:12px;color:#64748b}& .pi-sel-pos,.pi-sel-k{padding:0 6px;border-radius:4px;font-size:11px;font-weight:600}& .pi-sel-pos{background:#eff6ff;color:#1d4ed8}& .pi-sel-study{max-height:220px;overflow-y:auto;margin:0 0 8px;padding-top:8px;border-top:1px solid #0f172a14;display:flex;flex-direction:column;gap:6px}& .pi-sel-sec{display:flex;gap:8px;align-items:baseline;font-size:12.5px;line-height:1.5}& .pi-sel-k{flex-shrink:0;padding:1px 6px;background:#f1f5f9;color:#475569}& .pi-sel-v{flex:1;min-width:0;color:#334155;white-space:pre-wrap;word-break:break-word}}.pi-trans-speech-bar{bottom:16px;right:16px;max-width:min(360px,calc(100vw - 24px));&.is-row{display:flex;align-items:center;gap:10px;padding:8px 12px}&.is-error{border-color:#b91c1c59;background:#fef2f2;color:#7f1d1d}& .pi-tts-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;background:#94a3b8;&.is-playing{background:#2563eb}}& .pi-tts-msg{font-weight:500;white-space:nowrap}}`;
+export const SELECTION_POPOVER_STYLES = `.pi-trans-selection-popover,.pi-trans-speech-bar{position:fixed;z-index:2147483647;padding:12px 14px;border-radius:10px;border:1px solid #0f172a24;background:#fff;color:#0f172a;box-shadow:0 12px 32px #0f172a2e;font:13px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-align:left;letter-spacing:normal;direction:ltr;text-transform:none;font-style:normal;font-weight:400;text-shadow:none;box-sizing:border-box;& .pi-sel-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-weight:700;font-size:12px;line-height:1.4;font-family:inherit;color:#334155}& .pi-sel-body{max-height:240px;overflow-y:auto;white-space:pre-wrap;word-break:break-word;margin:0 0 8px;&.is-muted{color:#64748b}&.is-error{color:#7f1d1d}}& .pi-sel-code{display:inline-block;margin-bottom:8px;padding:1px 6px;border-radius:4px;background:#b91c1c1f;color:#7f1d1d;font:11px ui-monospace,SFMono-Regular,Menlo,monospace}& .pi-sel-actions{display:flex;gap:8px;justify-content:flex-end}& button{padding:4px 10px;border-radius:6px;border:1px solid #0f172a29;background:#f8fafc;color:#0f172a;font-size:12px;font-family:inherit;cursor:pointer}}.pi-trans-selection-popover{width:min(380px,calc(100vw - 24px));& .pi-sel-head{margin:-12px -14px 6px;padding:10px 14px 4px;cursor:grab;user-select:none;touch-action:none;&::after{content:"⋮⋮";color:#94a3b8;font-weight:400;letter-spacing:1px}}&.is-dragging{user-select:none;& .pi-sel-head{cursor:grabbing}}& .pi-sel-meta{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;margin:0 0 4px}& .pi-sel-term{font-size:13.5px;font-weight:700}& .pi-sel-phon{font-size:12px;color:#64748b}& .pi-sel-pos,.pi-sel-k{padding:0 6px;border-radius:4px;font-size:11px;font-weight:600}& .pi-sel-pos{background:#eff6ff;color:#1d4ed8}& .pi-sel-study{max-height:220px;overflow-y:auto;margin:0 0 8px;padding-top:8px;border-top:1px solid #0f172a14;display:flex;flex-direction:column;gap:6px}& .pi-sel-sec{display:flex;gap:8px;align-items:baseline;font-size:12.5px;line-height:1.5}& .pi-sel-k{flex-shrink:0;padding:1px 6px;background:#f1f5f9;color:#475569}& .pi-sel-v{flex:1;min-width:0;color:#334155;white-space:pre-wrap;word-break:break-word}}.pi-trans-speech-bar{bottom:16px;right:16px;max-width:min(360px,calc(100vw - 24px));&.is-row{display:flex;align-items:center;gap:10px;padding:8px 12px}&.is-error{border-color:#b91c1c59;background:#fef2f2;color:#7f1d1d}& .pi-tts-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;background:#94a3b8;&.is-playing{background:#2563eb}}& .pi-tts-msg{font-weight:500;white-space:nowrap}}`;
 
 const OWN_SEL =
-  ".pi-trans-node,.pi-trans-error-banner,.pi-trans-selection-popover,.pi-trans-speech-bar,#pi-pure-trans-style";
+  ".pi-trans-node,.pi-trans-error-banner,.pi-trans-selection-popover,.pi-trans-speech-bar,#pi-pure-trans-style,#pi-pure-trans-shadow-state";
 const CTX_TAG_RE =
   /^(?:P|LI|H[1-6]|BLOCKQUOTE|DD|DT|SUMMARY|FIGCAPTION|CAPTION|LEGEND|TD|TH|DIV|ARTICLE|SECTION|MAIN|ASIDE)$/;
 const ABBR_RE = /(?:^|[\s(])(?:e\.g|i\.e|mr|mrs|ms|dr|vs|etc)$/i;
 const CLOSE_Q_RE = /["'”’)\]]/;
 
-const cleanupByDoc = new WeakMap();
+const popoverStateByDoc = new WeakMap();
 const speechCleanupByDoc = new WeakMap();
+const escapeStackByDoc = new WeakMap();
+
 export const removeEl = (n) =>
   n?.remove ? n.remove() : n?.parentNode?.removeChild?.(n);
+
 export const makeEl = (doc, tag, cls, txt) => {
   const n = doc.createElement(tag);
   if (cls) n.className = cls;
   if (txt !== undefined) n.textContent = txt;
   return n;
 };
+
 export const addBtn = (doc, p, lbl, fn, cls) => {
   const b = makeEl(doc, "button", cls, lbl);
   b.setAttribute("type", "button");
@@ -30,21 +34,45 @@ export const addBtn = (doc, p, lbl, fn, cls) => {
   p.appendChild(b);
   return b;
 };
+
 export const removeByClass = (doc, cls) => {
   const q = `.${cls}`;
   const list = doc.querySelectorAll?.(q);
   if (list) for (const el of Array.from(list)) removeEl(el);
   else removeEl(doc.querySelector?.(q));
 };
-const clearUi = (doc, map, cls) => {
-  if (!doc) return;
-  const fn = map.get(doc);
-  if (fn) {
-    map.delete(doc);
-    fn();
+
+function pushEscapeHandler(doc, id, onEscape) {
+  let state = escapeStackByDoc.get(doc);
+  if (!state) {
+    const stack = [];
+    const listener = (e) => {
+      if (e?.key !== "Escape" || stack.length === 0) return;
+      const top = stack[stack.length - 1];
+      e.preventDefault?.();
+      e.stopPropagation?.();
+      top.onEscape();
+    };
+    state = { stack, listener };
+    escapeStackByDoc.set(doc, state);
+    doc.addEventListener?.("keydown", listener);
   }
-  removeByClass(doc, cls);
-};
+  const existingIdx = state.stack.findIndex((item) => item.id === id);
+  if (existingIdx !== -1) state.stack.splice(existingIdx, 1);
+  state.stack.push({ id, onEscape });
+}
+
+function removeEscapeHandler(doc, id) {
+  const state = escapeStackByDoc.get(doc);
+  if (!state) return;
+  const idx = state.stack.findIndex((item) => item.id === id);
+  if (idx !== -1) state.stack.splice(idx, 1);
+  if (state.stack.length === 0) {
+    doc.removeEventListener?.("keydown", state.listener);
+    escapeStackByDoc.delete(doc);
+  }
+}
+
 const initCard = (doc, cls, role, label) => {
   const el = makeEl(doc, "div", cls);
   el.setAttribute("translate", "no");
@@ -52,6 +80,7 @@ const initCard = (doc, cls, role, label) => {
   el.setAttribute("aria-label", label);
   return el;
 };
+
 export const appendErrActs = (
   doc,
   box,
@@ -62,19 +91,36 @@ export const appendErrActs = (
   alwaysOpen = false,
 ) => {
   const acts = makeEl(doc, "div", cls);
-  if (alwaysOpen || typeof actions.onOpenOptions === "function")
+  if (alwaysOpen || typeof actions.onOpenOptions === "function") {
     addBtn(doc, acts, copy.errorBannerOpenSettings, () =>
       safeOpen(actions.onOpenOptions),
     );
+  }
   addBtn(doc, acts, copy.errorBannerClose, close);
   box.appendChild(acts);
   return acts;
 };
+
 const safeOpen = (fn) => {
   try {
     fn()?.catch?.(() => {});
   } catch {}
 };
+
+function resolveActiveSelection(doc) {
+  let root = doc;
+  let active = doc?.activeElement;
+  for (let d = 0; d < 6 && active?.shadowRoot; d += 1) {
+    root = active.shadowRoot;
+    active = root.activeElement;
+  }
+  const shadowSel =
+    root !== doc && typeof root?.getSelection === "function"
+      ? root.getSelection()
+      : null;
+  if (shadowSel && shadowSel.rangeCount > 0) return shadowSel;
+  return doc?.defaultView?.getSelection?.() ?? null;
+}
 
 const isSentEnd = (s, i) => {
   const ch = s[i];
@@ -119,7 +165,7 @@ const sliceCtx = (full, q, idx) => {
 
 export function captureSelectionContext(doc, selectedText) {
   try {
-    const sel = doc?.defaultView?.getSelection?.();
+    const sel = resolveActiveSelection(doc);
     const q = String(selectedText ?? "")
       .replace(/\s+/g, " ")
       .trim();
@@ -136,7 +182,6 @@ export function captureSelectionContext(doc, selectedText) {
       if (!CTX_TAG_RE.test(cur.tagName)) continue;
       const blk = extractBlockText(cur);
       const t = blk.toLowerCase().includes(lq) ? blk : extractCleanText(cur);
-      if (t.length > 4000 && full) break;
       if (t.length > q.length + 4) {
         box = cur;
         full = t;
@@ -147,8 +192,9 @@ export function captureSelectionContext(doc, selectedText) {
     const hay = full.includes(q) ? full : full.toLowerCase();
     const ndl = hay === full ? q : lq;
     const hits = [];
-    for (let p = hay.indexOf(ndl); p !== -1; p = hay.indexOf(ndl, p + 1))
+    for (let p = hay.indexOf(ndl); p !== -1; p = hay.indexOf(ndl, p + 1)) {
       hits.push(p);
+    }
     if (!hits.length) return "";
     let idx = hits[0];
     if (hits.length > 1 && doc.createRange) {
@@ -207,6 +253,7 @@ function positionPopover(doc, el, rect, pos) {
   }
   const [vw, vh] = getViewSize(doc);
   if (!rect || (!rect.width && !rect.height) || vw <= 0 || vh <= 0) {
+    st.removeProperty?.("left");
     st.setProperty("top", "16px");
     return st.setProperty("right", "16px");
   }
@@ -217,7 +264,7 @@ function positionPopover(doc, el, rect, pos) {
   setPopPos(doc, el, rect.left, top, 12);
 }
 
-function bindDrag(doc, pop, head, pos) {
+function bindDrag(doc, pop, head, getPos) {
   const win = doc?.defaultView;
   let drag = null;
   const cap = (m, id) => {
@@ -237,8 +284,9 @@ function bindDrag(doc, pop, head, pos) {
       ["pointermove", move],
       ["pointerup", end],
       ["pointercancel", end],
-    ])
+    ]) {
       doc[m]?.(ev, fn);
+    }
     win?.[m]?.("blur", end);
   };
   const end = (e) => {
@@ -252,6 +300,7 @@ function bindDrag(doc, pop, head, pos) {
   const move = (e) => {
     if (!drag || wrongId(e) || !okXY(e)) return;
     const p = setPopPos(doc, pop, e.clientX + drag.ox, e.clientY + drag.oy);
+    const pos = getPos();
     if (p && pos) Object.assign(pos, p);
   };
   const onDown = (e) => {
@@ -259,8 +308,9 @@ function bindDrag(doc, pop, head, pos) {
       (e?.button !== undefined && e.button !== 0) ||
       e?.isPrimary === false ||
       !okXY(e)
-    )
+    ) {
       return;
+    }
     e.preventDefault?.();
     end();
     const r = pop.getBoundingClientRect?.();
@@ -280,11 +330,27 @@ function bindDrag(doc, pop, head, pos) {
   };
 }
 
-export const clearSelectionPopover = (doc) =>
-  clearUi(doc, cleanupByDoc, SELECTION_POPOVER_CLASS);
+export function clearSelectionPopover(doc) {
+  if (!doc) return;
+  const state = popoverStateByDoc.get(doc);
+  if (state) {
+    popoverStateByDoc.delete(doc);
+    state.cleanup();
+  }
+  removeEscapeHandler(doc, "popover");
+  removeByClass(doc, SELECTION_POPOVER_CLASS);
+}
 
-export const clearSpeechBar = (doc) =>
-  clearUi(doc, speechCleanupByDoc, SPEECH_BAR_CLASS);
+export function clearSpeechBar(doc) {
+  if (!doc) return;
+  const fn = speechCleanupByDoc.get(doc);
+  if (fn) {
+    speechCleanupByDoc.delete(doc);
+    fn();
+  }
+  removeEscapeHandler(doc, "speech");
+  removeByClass(doc, SPEECH_BAR_CLASS);
+}
 
 export function showSpeechBar(doc, payload, actions = {}) {
   if (!doc?.createElement) return null;
@@ -313,8 +379,9 @@ export function showSpeechBar(doc, payload, actions = {}) {
         String(payload?.text ?? "") || copy.errorDefaultMessage,
       ),
     );
-    if (typeof payload?.code === "string" && payload.code)
+    if (typeof payload?.code === "string" && payload.code) {
       bar.appendChild(makeEl(doc, "span", "pi-sel-code", payload.code));
+    }
     appendErrActs(doc, bar, copy, actions, () => close(false));
   } else {
     const p = st === "playing";
@@ -338,29 +405,46 @@ export function showSpeechBar(doc, payload, actions = {}) {
     ).setAttribute("aria-busy", p ? "false" : "true");
   }
   (doc.body || doc.documentElement)?.appendChild(bar);
-  const onKey = (e) => e?.key === "Escape" && close(!isErr);
-  doc.addEventListener?.("keydown", onKey);
-  speechCleanupByDoc.set(doc, () =>
-    doc.removeEventListener?.("keydown", onKey),
-  );
+  pushEscapeHandler(doc, "speech", () => close(!isErr));
+  speechCleanupByDoc.set(doc, () => {});
   return bar;
 }
 
 export function captureSelectionRect(doc) {
   try {
-    const sel = doc?.defaultView?.getSelection?.();
+    const sel = resolveActiveSelection(doc);
     const r = sel?.rangeCount
       ? sel.getRangeAt(0)?.getBoundingClientRect?.()
-      : 0;
-    return r && (r.width || r.height)
-      ? {
-          top: r.top,
-          bottom: r.bottom,
-          left: r.left,
-          width: r.width,
-          height: r.height,
-        }
       : null;
+    if (r && (r.width || r.height)) {
+      return {
+        top: r.top,
+        bottom: r.bottom,
+        left: r.left,
+        width: r.width,
+        height: r.height,
+      };
+    }
+    if (typeof sel?.getComposedRanges === "function") {
+      const ranges = sel.getComposedRanges();
+      const first = ranges?.[0];
+      if (first && doc.createRange) {
+        const cr = doc.createRange();
+        cr.setStart(first.startContainer, first.startOffset);
+        cr.setEnd(first.endContainer, first.endOffset);
+        const crRect = cr.getBoundingClientRect?.();
+        if (crRect && (crRect.width || crRect.height)) {
+          return {
+            top: crRect.top,
+            bottom: crRect.bottom,
+            left: crRect.left,
+            width: crRect.width,
+            height: crRect.height,
+          };
+        }
+      }
+    }
+    return null;
   } catch {
     return null;
   }
@@ -368,7 +452,6 @@ export function captureSelectionRect(doc) {
 
 export function showSelectionPopover(doc, payload, actions = {}) {
   if (!doc?.createElement) return null;
-  clearSelectionPopover(doc);
   const copy = getContentMessages(actions.locale ?? DEFAULT_UI_LOCALE);
   const status = payload?.status || "loading";
   const text = String(payload?.text ?? "");
@@ -381,24 +464,83 @@ export function showSelectionPopover(doc, payload, actions = {}) {
     ? study.sections.filter((s) => s?.label && s?.text)
     : [];
   const mk = (tag, cls, txt) => makeEl(doc, tag, cls, txt);
-  const pop = initCard(
-    doc,
-    SELECTION_POPOVER_CLASS,
-    status === "error" ? "alert" : "dialog",
-    copy.selTitle,
+
+  // Reuse an existing live popover element when updating `loading` -> `ready`/`error`
+  // so an in-progress header drag is never interrupted.
+  let existing = popoverStateByDoc.get(doc);
+  const canReuse = Boolean(
+    existing &&
+      existing.pop?.isConnected !== false &&
+      existing.head &&
+      existing.pop?.parentNode,
   );
-  const head = mk("div", "pi-sel-head", copy.selTitle);
-  pop.appendChild(head);
-  const showTerm = Boolean(payload.sourceText && !study?.hideTerm);
+  if (existing && !canReuse) {
+    clearSelectionPopover(doc);
+    existing = null;
+  }
+
+  let pop;
+  let head;
+  let state;
+  if (canReuse) {
+    state = existing;
+    pop = state.pop;
+    head = state.head;
+    if (state.copyTimer !== null) {
+      clearTimeout(state.copyTimer);
+      state.copyTimer = null;
+    }
+    pop.setAttribute("role", status === "error" ? "alert" : "dialog");
+    pop.setAttribute("aria-label", copy.selTitle);
+    head.textContent = copy.selTitle;
+    state.pos = actions.pos;
+    // Remove previous content nodes while keeping `head` intact.
+    const existingChildren =
+      pop.childNodes?.length > 0 ? pop.childNodes : (pop.children ?? []);
+    for (const child of Array.from(existingChildren)) {
+      if (child !== head) removeEl(child);
+    }
+  } else {
+    pop = initCard(
+      doc,
+      SELECTION_POPOVER_CLASS,
+      status === "error" ? "alert" : "dialog",
+      copy.selTitle,
+    );
+    head = mk("div", "pi-sel-head", copy.selTitle);
+    pop.appendChild(head);
+    state = {
+      pop,
+      head,
+      pos: actions.pos,
+      copyTimer: null,
+      endDrag: null,
+      cleanup() {
+        state.endDrag?.();
+        if (state.copyTimer !== null) {
+          clearTimeout(state.copyTimer);
+          state.copyTimer = null;
+        }
+      },
+    };
+    (doc.body || doc.documentElement)?.appendChild(pop);
+    state.endDrag = bindDrag(doc, pop, head, () => state.pos);
+    popoverStateByDoc.set(doc, state);
+  }
+
+  const showTerm = Boolean(payload?.sourceText && !study?.hideTerm);
   if (study && (study.phonetic || study.pos || (secs.length && showTerm))) {
     const meta = mk("div", "pi-sel-meta");
-    if (showTerm)
+    if (showTerm) {
       meta.appendChild(mk("span", "pi-sel-term", payload.sourceText));
-    if (study.phonetic)
+    }
+    if (study.phonetic) {
       meta.appendChild(mk("span", "pi-sel-phon", study.phonetic));
+    }
     if (study.pos) meta.appendChild(mk("span", "pi-sel-pos", study.pos));
     pop.appendChild(meta);
   }
+
   const bodyCls =
     status === "loading" ? "is-muted" : status === "error" ? "is-error" : "";
   pop.appendChild(
@@ -420,22 +562,23 @@ export function showSelectionPopover(doc, payload, actions = {}) {
     }
     pop.appendChild(list);
   }
-  if (status === "error" && code)
+  if (status === "error" && code) {
     pop.appendChild(mk("span", "pi-sel-code", code));
+  }
+
   const dismiss = () => {
     clearSelectionPopover(doc);
     actions.onDismiss?.();
   };
-  let timer = null;
   const acts = mk("div", "pi-sel-actions");
   if (status === "ready" && text) {
     const cp = addBtn(doc, acts, copy.selCopy, () => {
       const done = () => {
         cp.textContent = copy.selCopied;
-        if (timer !== null) clearTimeout(timer);
-        timer = setTimeout(() => {
+        if (state.copyTimer !== null) clearTimeout(state.copyTimer);
+        state.copyTimer = setTimeout(() => {
           cp.textContent = copy.selCopy;
-          timer = null;
+          state.copyTimer = null;
         }, 1200);
       };
       try {
@@ -447,22 +590,15 @@ export function showSelectionPopover(doc, payload, actions = {}) {
       } catch {}
     });
   }
-  if (status === "error" && typeof actions.onOpenOptions === "function")
+  if (status === "error" && typeof actions.onOpenOptions === "function") {
     addBtn(doc, acts, copy.errorBannerOpenSettings, () =>
       safeOpen(actions.onOpenOptions),
     );
+  }
   addBtn(doc, acts, copy.errorBannerClose, dismiss);
   pop.appendChild(acts);
-  (doc.body || doc.documentElement)?.appendChild(pop);
-  positionPopover(doc, pop, actions.anchorRect ?? null, actions.pos);
-  const endDrag = bindDrag(doc, pop, head, actions.pos);
 
-  const onKey = (e) => e?.key === "Escape" && dismiss();
-  doc.addEventListener?.("keydown", onKey);
-  cleanupByDoc.set(doc, () => {
-    endDrag();
-    if (timer !== null) clearTimeout(timer);
-    doc.removeEventListener?.("keydown", onKey);
-  });
+  positionPopover(doc, pop, actions.anchorRect ?? null, actions.pos);
+  pushEscapeHandler(doc, "popover", dismiss);
   return pop;
 }

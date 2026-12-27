@@ -375,4 +375,11 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
   metaVersionLabel: "Version",
   metaCatalogLabel: (date) => `Catalogue ${date}`,
   metaRuntime: "Chrome MV3 · Zéro démon local",
+  apiKeyLabel: "Clé API",
+  shortcutClearPageAria: "Effacer le raccourci Traduire / Original",
+  shortcutClearTranslateAria: "Effacer le raccourci Traduire la sélection",
+  shortcutClearSpeakAria: "Effacer le raccourci Lire la sélection",
+  storageSaveError: (detail) => `Échec de l’enregistrement : ${detail}`,
+  usageLoadError: "Impossible de charger les statistiques d’utilisation.",
+  cacheLoadError: "Impossible de charger l’état du cache.",
 });

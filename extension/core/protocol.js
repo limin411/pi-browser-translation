@@ -3,6 +3,13 @@ import {
   formatValidationError as formatErrorMessage,
 } from "./i18n-validation-errors.js";
 import {
+  createIncrementalTranslationParser,
+  extractFirstJsonObject,
+  MAX_STREAM_BUFFER_CHARS,
+  parseStudyResult,
+  parseTranslationArray,
+} from "./output-parsers.js";
+import {
   CONTENT_MESSAGE_TYPES,
   DEFAULT_CONTENT_PREFS,
   DEFAULT_SELECTION_MODE,
@@ -24,6 +31,15 @@ import {
   SELECTION_MODES,
   STREAM_EVENT_TYPES,
 } from "./protocol-constants.js";
+import {
+  CUSTOM_PROVIDERS,
+  isCustomProvider,
+  PROVIDERS_REQUIRING_BASE_URL,
+} from "./provider-lookup.js";
+import {
+  isReservedBrowserShortcut,
+  validateShortcutsConfig,
+} from "./shortcuts.js";
 
 export const MODIFIER_KEY_RE = /^(?:Control|Alt|Shift|Meta)(?:Left|Right)?$/;
 
@@ -40,6 +56,8 @@ export const MESSAGE_TYPES = Object.freeze({
 
 export {
   CONTENT_MESSAGE_TYPES,
+  CUSTOM_PROVIDERS,
+  createIncrementalTranslationParser,
   DEFAULT_CONTENT_PREFS,
   DEFAULT_SELECTION_MODE,
   DEFAULT_SHORTCUT_SPEAK_SELECTION,
@@ -47,8 +65,12 @@ export {
   DEFAULT_SHORTCUT_TRANSLATE_SELECTION,
   DEFAULT_TARGET_LANG,
   eventToShortcut,
+  extractFirstJsonObject,
   FATAL_ERROR_CODES,
+  isCustomProvider,
+  isReservedBrowserShortcut,
   isStudySelectionCandidate,
+  MAX_STREAM_BUFFER_CHARS,
   MAX_STUDY_CONTEXT_CHARS,
   MAX_STUDY_SELECTION_CHARS,
   MAX_TTS_TEXT_CHARS,
@@ -57,134 +79,13 @@ export {
   normalizeSelectionMode,
   normalizeShortcut,
   PORT_NAMES,
+  PROVIDERS_REQUIRING_BASE_URL,
+  parseStudyResult,
+  parseTranslationArray,
   SELECTION_MODES,
   STREAM_EVENT_TYPES,
+  validateShortcutsConfig,
 };
-
-const RESERVED_PRIMARY_KEYS = new Set([
-  "KeyC",
-  "KeyV",
-  "KeyX",
-  "KeyA",
-  "KeyZ",
-  "KeyY",
-  "KeyT",
-  "KeyW",
-  "KeyN",
-  "KeyQ",
-  "KeyR",
-  "KeyL",
-  "KeyF",
-  "KeyP",
-  "KeyS",
-  "KeyO",
-  "KeyH",
-  "KeyM",
-  "KeyD",
-  "KeyG",
-  "KeyU",
-  "Equal",
-  "Minus",
-  "Digit0",
-  "Digit1",
-  "Digit2",
-  "Digit3",
-  "Digit4",
-  "Digit5",
-  "Digit6",
-  "Digit7",
-  "Digit8",
-  "Digit9",
-]);
-const RESERVED_MAC_NAV_KEYS = new Set([
-  "BracketLeft",
-  "BracketRight",
-  "ArrowLeft",
-  "ArrowRight",
-]);
-const RESERVED_PRIMARY_SHIFT_KEYS = new Set([
-  "KeyT",
-  "KeyW",
-  "KeyN",
-  "KeyR",
-  "KeyZ",
-  "KeyV",
-  "KeyQ",
-  "KeyI",
-  "KeyC",
-]);
-
-export function isReservedBrowserShortcut(rawCombo, { isMac = false } = {}) {
-  const combo = normalizeShortcut(rawCombo, "");
-  if (!combo) return false;
-  const parts = combo.split("+");
-  const code = parts.pop();
-  const mods = new Set(parts);
-  const ctrl = mods.has("Ctrl");
-  const alt = mods.has("Alt");
-  const shift = mods.has("Shift");
-  const meta = mods.has("Meta");
-  if (!ctrl && !alt && !shift && !meta) {
-    return code === "F5" || code === "F11" || code === "F12";
-  }
-  if (!ctrl && alt && !shift && !meta) {
-    if (code === "F4") return true;
-    if (!isMac && (code === "ArrowLeft" || code === "ArrowRight")) return true;
-  }
-  if (ctrl && !alt && !shift && !meta && code === "F5") return true;
-  const prim = isMac ? meta : ctrl;
-  const other = isMac ? ctrl : meta;
-  if (prim && !other && !alt) {
-    if (!shift) {
-      return (
-        RESERVED_PRIMARY_KEYS.has(code) ||
-        (isMac && RESERVED_MAC_NAV_KEYS.has(code))
-      );
-    }
-    return RESERVED_PRIMARY_SHIFT_KEYS.has(code);
-  }
-  return false;
-}
-
-export function validateShortcutsConfig(raw, options = {}) {
-  const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
-  const isMac = Boolean(options?.isMac);
-  const p =
-    src.shortcutTogglePage === undefined
-      ? DEFAULT_SHORTCUT_TOGGLE_PAGE
-      : normalizeShortcut(src.shortcutTogglePage, null);
-  const t = normalizeShortcut(src.shortcutTranslateSelection, null);
-  const s = normalizeShortcut(src.shortcutSpeakSelection, null);
-  if (p === null || t === null || s === null) {
-    return { ok: false, code: "INVALID_CONFIG", reason: "invalid" };
-  }
-  const list = [p, t, s];
-  if (list.some((c) => isReservedBrowserShortcut(c, { isMac }))) {
-    return { ok: false, code: "INVALID_CONFIG", reason: "reserved" };
-  }
-  const seen = new Set();
-  for (const c of list) {
-    if (!c) continue;
-    if (seen.has(c)) {
-      return { ok: false, code: "INVALID_CONFIG", reason: "conflict" };
-    }
-    seen.add(c);
-  }
-  return {
-    ok: true,
-    shortcuts: {
-      shortcutTogglePage: p,
-      shortcutTranslateSelection: t,
-      shortcutSpeakSelection: s,
-    },
-  };
-}
-
-export const CUSTOM_PROVIDERS = Object.freeze({
-  OPENAI: "custom-openai",
-  ANTHROPIC: "custom-anthropic",
-  GOOGLE: "custom-google",
-});
 
 export const CUSTOM_THINKING_MODES = Object.freeze({
   AUTO: "auto",
@@ -238,18 +139,6 @@ export const TOKEN_USAGE_RETENTION_DAYS = 7;
 export const MAX_FETCHED_MODEL_SCOPES = 30;
 export const MAX_FETCHED_MODELS_PER_SCOPE = 500;
 
-export const PROVIDERS_REQUIRING_BASE_URL = Object.freeze(
-  new Set(["azure", "cloudflare-workers-ai"]),
-);
-
-export function isCustomProvider(providerId) {
-  return (
-    providerId === CUSTOM_PROVIDERS.OPENAI ||
-    providerId === CUSTOM_PROVIDERS.ANTHROPIC ||
-    providerId === CUSTOM_PROVIDERS.GOOGLE
-  );
-}
-
 export function providerRequiresBaseUrl(providerId, explicitRequiresBaseUrl) {
   if (typeof explicitRequiresBaseUrl === "boolean") {
     return explicitRequiresBaseUrl;
@@ -274,7 +163,10 @@ export function normalizeAiConfig(raw) {
     provider: typeof source.provider === "string" ? source.provider.trim() : "",
     model: typeof source.model === "string" ? source.model.trim() : "",
     apiKey: typeof source.apiKey === "string" ? source.apiKey.trim() : "",
-    baseUrl: typeof source.baseUrl === "string" ? source.baseUrl.trim() : "",
+    baseUrl:
+      typeof source.baseUrl === "string"
+        ? source.baseUrl.trim().replace(/\/+$/, "")
+        : "",
     customThinkingMode: normalizeCustomThinkingMode(source.customThinkingMode),
   };
 }
@@ -285,7 +177,9 @@ export function normalizeTtsConfig(raw) {
   return {
     ttsEnabled: Boolean(source.ttsEnabled),
     ttsBaseUrl:
-      typeof source.ttsBaseUrl === "string" ? source.ttsBaseUrl.trim() : "",
+      typeof source.ttsBaseUrl === "string"
+        ? source.ttsBaseUrl.trim().replace(/\/+$/, "")
+        : "",
     ttsApiKey:
       typeof source.ttsApiKey === "string" ? source.ttsApiKey.trim() : "",
     ttsModel: typeof source.ttsModel === "string" ? source.ttsModel.trim() : "",
@@ -309,7 +203,13 @@ const CONTROL_OR_NEWLINE_PATTERN = /[\r\n\x00-\x1F\x7F]/;
 export function isValidHttpUrl(rawUrl) {
   try {
     const parsed = new URL(rawUrl);
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return false;
+    }
+    if (parsed.username || parsed.password) {
+      return false;
+    }
+    return true;
   } catch {
     return false;
   }
@@ -850,312 +750,6 @@ export function formatStudyUserMessage(text, context = "") {
   return `${ctxBlock}<selection_text>\n${escapeTag(text)}\n</selection_text>\n\nTranslate and provide only genuinely useful study notes for the <selection_text> above in JSON format now.`;
 }
 
-const STUDY_PLACEHOLDER_PATTERN =
-  /^(?:n\/a|none|null|nil|undefined|[-–—]+|无|無|なし|없음|aucun|нет)$/i;
-
-function cleanStudyText(raw, maxLen) {
-  if (typeof raw !== "string") return "";
-  const cleaned = raw.trim();
-  if (!cleaned || STUDY_PLACEHOLDER_PATTERN.test(cleaned)) return "";
-  return cleaned.length > maxLen ? `${cleaned.slice(0, maxLen - 1)}…` : cleaned;
-}
-
-function cleanStudyList(
-  raw,
-  maxItems = 4,
-  maxLen = 80,
-  splitPattern = /[,;；、·\n]/,
-) {
-  let candidates = [];
-  if (Array.isArray(raw)) {
-    candidates = raw;
-  } else if (typeof raw === "string") {
-    candidates = raw.split(splitPattern);
-  }
-  const seen = new Set();
-  const result = [];
-  for (const item of candidates) {
-    const cleaned = cleanStudyText(item, maxLen);
-    if (!cleaned) continue;
-    const key = cleaned.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    result.push(cleaned);
-    if (result.length >= maxItems) break;
-  }
-  return result;
-}
-
-function stripCodeFences(raw) {
-  let text = String(raw ?? "").trim();
-  if (text.startsWith("```")) {
-    const firstNewline = text.indexOf("\n");
-    if (firstNewline === -1) {
-      text = text
-        .replace(/^```[A-Za-z0-9_-]*\s*/, "")
-        .replace(/\s*```$/, "")
-        .trim();
-    } else {
-      text = text.slice(firstNewline + 1).trim();
-      if (text.endsWith("```")) {
-        text = text.slice(0, -3).trim();
-      }
-    }
-  }
-  return text;
-}
-
-function extractFirstJsonObject(text) {
-  let start = -1;
-  let depth = 0;
-  let inString = false;
-  let escaped = false;
-  for (let i = 0; i < text.length; i += 1) {
-    const ch = text[i];
-    if (start === -1) {
-      if (ch === "{") {
-        start = i;
-        depth = 1;
-        inString = false;
-        escaped = false;
-      }
-      continue;
-    }
-    if (inString) {
-      if (escaped) {
-        escaped = false;
-      } else if (ch === "\\") {
-        escaped = true;
-      } else if (ch === '"') {
-        inString = false;
-      }
-      continue;
-    }
-    if (ch === '"') {
-      inString = true;
-      continue;
-    }
-    if (ch === "{") {
-      depth += 1;
-      continue;
-    }
-    if (ch === "}") {
-      depth -= 1;
-      if (depth === 0) {
-        return text.slice(start, i + 1);
-      }
-    }
-  }
-  return null;
-}
-
-export function parseStudyResult(rawOutput) {
-  const text = stripCodeFences(rawOutput);
-  const rawJson = extractFirstJsonObject(text);
-  if (!rawJson) {
-    throw new Error("Model study output is missing valid translation");
-  }
-  let parsed;
-  try {
-    parsed = JSON.parse(rawJson);
-  } catch {
-    throw new Error("Model study output is not valid JSON");
-  }
-  if (
-    !parsed ||
-    typeof parsed !== "object" ||
-    Array.isArray(parsed) ||
-    typeof parsed.t !== "string" ||
-    !parsed.t.trim()
-  ) {
-    throw new Error("Model study output is missing valid translation");
-  }
-
-  const example = cleanStudyText(parsed.example, 240);
-  const rawExampleT = cleanStudyText(parsed.exampleT, 240);
-  const exampleT = example && rawExampleT !== example ? rawExampleT : "";
-
-  return {
-    t: parsed.t.trim(),
-    p: cleanStudyText(parsed.p, 80),
-    pos: cleanStudyText(parsed.pos, 32),
-    lemma: cleanStudyText(parsed.lemma, 64),
-    structure: cleanStudyText(parsed.structure, 360),
-    expressions: cleanStudyList(parsed.expressions, 4, 120, /[;；\n]/),
-    parts: cleanStudyText(parsed.parts, 240),
-    nuance: cleanStudyText(parsed.nuance, 320),
-    collocations: cleanStudyList(parsed.collocations),
-    example,
-    exampleT,
-    related: cleanStudyList(parsed.related),
-  };
-}
-
-function normalizeParsedItem(row) {
-  if (typeof row !== "object" || row === null || Array.isArray(row))
-    return null;
-  if (
-    typeof row.id === "number" &&
-    Number.isInteger(row.id) &&
-    typeof row.t === "string"
-  ) {
-    return { id: row.id, t: row.t };
-  }
-  return null;
-}
-
-/**
- * Incrementally extracts completed {"id":number,"t":string} JSON objects from
- * streamed NDJSON/JSONL or JSON-array text (even inside Markdown code fences).
- */
-export function createIncrementalTranslationParser(onItem) {
-  const items = [];
-  let buffer = "";
-  let scanPos = 0;
-  let objectStart = -1;
-  let braceDepth = 0;
-  let inString = false;
-  let escaped = false;
-
-  function emitObject(rawJson) {
-    let parsed;
-    try {
-      parsed = JSON.parse(rawJson);
-    } catch {
-      return;
-    }
-    const item = normalizeParsedItem(parsed);
-    if (!item) return;
-    items.push(item);
-    if (typeof onItem === "function") {
-      onItem(item);
-    }
-  }
-
-  function scan() {
-    while (scanPos < buffer.length) {
-      const ch = buffer[scanPos];
-      if (objectStart === -1) {
-        if (ch === "{") {
-          objectStart = scanPos;
-          braceDepth = 1;
-          inString = false;
-          escaped = false;
-        }
-        scanPos += 1;
-        continue;
-      }
-
-      if (inString) {
-        if (escaped) {
-          escaped = false;
-        } else if (ch === "\\") {
-          escaped = true;
-        } else if (ch === '"') {
-          inString = false;
-        }
-        scanPos += 1;
-        continue;
-      }
-
-      if (ch === '"') {
-        inString = true;
-        scanPos += 1;
-        continue;
-      }
-
-      if (ch === "{") {
-        braceDepth += 1;
-        scanPos += 1;
-        continue;
-      }
-
-      if (ch === "}") {
-        braceDepth -= 1;
-        if (braceDepth === 0) {
-          const rawJson = buffer.slice(objectStart, scanPos + 1);
-          buffer = buffer.slice(scanPos + 1);
-          scanPos = 0;
-          objectStart = -1;
-          emitObject(rawJson);
-          continue;
-        }
-      }
-
-      scanPos += 1;
-    }
-
-    if (objectStart === -1 && buffer.length > 0) {
-      buffer = "";
-      scanPos = 0;
-    }
-  }
-
-  return {
-    push(chunk) {
-      if (typeof chunk !== "string" || chunk.length === 0) return;
-      buffer += chunk;
-      scan();
-    },
-    getItems() {
-      return items;
-    },
-  };
-}
-
-export function parseTranslationArray(rawOutput) {
-  const text = stripCodeFences(rawOutput);
-
-  const firstObj = text.indexOf("{");
-  const start = text.indexOf("[");
-  const end = text.lastIndexOf("]");
-
-  const parseBracketArray = () => {
-    if (start === -1 || end === -1 || end <= start) return null;
-    let parsed;
-    try {
-      parsed = JSON.parse(text.slice(start, end + 1));
-    } catch {
-      return null;
-    }
-    if (!Array.isArray(parsed)) return null;
-    const items = [];
-    for (const row of parsed) {
-      const item = normalizeParsedItem(row);
-      if (item) items.push(item);
-    }
-    return items;
-  };
-
-  // If text begins with `[` before any `{`, parse directly as a JSON array.
-  if (firstObj === -1 || (start !== -1 && start < firstObj)) {
-    const arrItems = parseBracketArray();
-    if (arrItems !== null) return arrItems;
-  }
-
-  // Otherwise try incremental NDJSON/JSONL object extraction first so JSONL lines
-  // whose "t" values contain `[...]` are not mistaken for an outer JSON array.
-  const parser = createIncrementalTranslationParser();
-  parser.push(text);
-  const extracted = parser.getItems();
-  if (extracted.length > 0) {
-    return extracted;
-  }
-
-  // Fallback for wrapper objects like {"translations":[{"id":0,"t":"..."}]}.
-  const fallbackArr = parseBracketArray();
-  if (fallbackArr !== null && fallbackArr.length > 0) {
-    return fallbackArr;
-  }
-
-  if (start === -1 || end === -1 || end < start) {
-    throw new Error(
-      "Model output does not contain a JSON array or JSONL objects",
-    );
-  }
-  throw new Error("Model output is not valid JSON");
-}
-
 export function redactErrorText(raw, secrets = [], sourceTexts = []) {
   let text = String(raw ?? "")
     // biome-ignore lint/suspicious/noControlCharactersInRegex: strips ANSI escape sequences from upstream error output
@@ -1165,6 +759,14 @@ export function redactErrorText(raw, secrets = [], sourceTexts = []) {
   for (const secret of secrets) {
     if (typeof secret === "string" && secret.length >= 4) {
       text = text.split(secret).join("[REDACTED]");
+      try {
+        const encoded = encodeURIComponent(secret);
+        if (encoded && encoded !== secret) {
+          text = text.split(encoded).join("[REDACTED]");
+        }
+      } catch {
+        // Ignore URI encoding edge cases.
+      }
     }
   }
   for (const source of sourceTexts) {
@@ -1174,7 +776,18 @@ export function redactErrorText(raw, secrets = [], sourceTexts = []) {
   }
 
   text = text
+    .replace(/:\/\/[^/\s@]+:[^/\s@]+@/g, "://[REDACTED]@")
+    .replace(
+      /([?&](?:key|api_key|apikey|token|access_token)=)[^&\s&#]+/gi,
+      "$1[REDACTED]",
+    )
     .replace(/\bsk-[A-Za-z0-9_-]{8,}\b/g, "[REDACTED]")
+    .replace(/\bAIza[0-9A-Za-z_-]{20,}\b/g, "[REDACTED]")
+    .replace(/\bgsk_[A-Za-z0-9_-]{16,}\b/g, "[REDACTED]")
+    .replace(/\bhf_[A-Za-z0-9_-]{16,}\b/g, "[REDACTED]")
+    .replace(/\bgh[puos]_[A-Za-z0-9_-]{16,}\b/g, "[REDACTED]")
+    .replace(/\bnvapi-[A-Za-z0-9_-]{16,}\b/g, "[REDACTED]")
+    .replace(/\bxai-[A-Za-z0-9_-]{16,}\b/g, "[REDACTED]")
     .replace(/\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, "[REDACTED]")
     .replace(
       /((?:api[_-]?key|apikey|access[_-]?token|auth[_-]?token|token|secret|password|authorization|x-api-key)"?\s*[:=]\s*"?)[^\s,;"']+/gi,

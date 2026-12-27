@@ -151,6 +151,7 @@ export function createCustomSelect(doc, rootEl, config = {}) {
   let footerAction = null;
   let isOpen = false;
   let disabled = false;
+  let isComposing = false;
   let query = "";
   let highlightedIndex = -1;
   let visibleEntries = [];
@@ -165,6 +166,7 @@ export function createCustomSelect(doc, rootEl, config = {}) {
 
   const listboxId = `${idPrefix}-listbox`;
   const triggerId = `${idPrefix}-trigger`;
+  const valueId = `${idPrefix}-value`;
   const searchId = `${idPrefix}-search`;
 
   // Trigger button
@@ -177,7 +179,7 @@ export function createCustomSelect(doc, rootEl, config = {}) {
   trigger.setAttribute("aria-expanded", "false");
   trigger.setAttribute("aria-controls", listboxId);
   if (config.labelledBy) {
-    trigger.setAttribute("aria-labelledby", config.labelledBy);
+    trigger.setAttribute("aria-labelledby", `${config.labelledBy} ${valueId}`);
   } else {
     trigger.setAttribute("aria-label", ariaLabel);
   }
@@ -186,6 +188,7 @@ export function createCustomSelect(doc, rootEl, config = {}) {
   triggerMain.className = "cselect-trigger-main";
 
   const valueText = doc.createElement("span");
+  valueText.setAttribute("id", valueId);
   valueText.className = "cselect-value is-placeholder";
   valueText.textContent = placeholder;
 
@@ -224,6 +227,8 @@ export function createCustomSelect(doc, rootEl, config = {}) {
     searchInput.setAttribute("type", "text");
     searchInput.setAttribute("id", searchId);
     searchInput.className = "cselect-search";
+    searchInput.setAttribute("role", "combobox");
+    searchInput.setAttribute("aria-expanded", "false");
     searchInput.setAttribute("placeholder", searchPlaceholder);
     searchInput.setAttribute("autocomplete", "off");
     searchInput.setAttribute("spellcheck", "false");
@@ -409,8 +414,13 @@ export function createCustomSelect(doc, rootEl, config = {}) {
 
     const activeEntry = visibleEntries[clamped];
     if (activeEntry?.id) {
-      trigger.setAttribute("aria-activedescendant", activeEntry.id);
-      searchInput?.setAttribute("aria-activedescendant", activeEntry.id);
+      // Only attach `aria-activedescendant` to whichever control owns focus.
+      if (searchInput) {
+        trigger.removeAttribute?.("aria-activedescendant");
+        searchInput.setAttribute("aria-activedescendant", activeEntry.id);
+      } else {
+        trigger.setAttribute("aria-activedescendant", activeEntry.id);
+      }
     }
     if (shouldScroll && activeEntry?.el) {
       scrollOptionIntoView(activeEntry.el, centerScroll);
@@ -527,14 +537,8 @@ export function createCustomSelect(doc, rootEl, config = {}) {
       btn.appendChild(aside);
 
       const entry = { kind: "option", id: optId, el: btn, option: opt };
+      btn.setAttribute("data-entry-index", String(itemIndex));
       visibleEntries.push(entry);
-
-      btn.addEventListener("mouseenter", () => {
-        applyHighlight(itemIndex, false);
-      });
-      btn.addEventListener("click", () => {
-        selectEntry(entry);
-      });
 
       container.appendChild(btn);
     }
@@ -577,14 +581,8 @@ export function createCustomSelect(doc, rootEl, config = {}) {
             el: btn,
             createValue: customSpec.createValue,
           };
+          btn.setAttribute("data-entry-index", String(itemIndex));
           visibleEntries.push(entry);
-
-          btn.addEventListener("mouseenter", () => {
-            applyHighlight(itemIndex, false);
-          });
-          btn.addEventListener("click", () => {
-            selectEntry(entry);
-          });
 
           container.appendChild(btn);
         }
@@ -621,6 +619,7 @@ export function createCustomSelect(doc, rootEl, config = {}) {
 
   function updatePlacement() {
     let placement = "bottom";
+    let maxListHeight = 276;
     if (typeof trigger.getBoundingClientRect === "function") {
       try {
         const rect = trigger.getBoundingClientRect();
@@ -629,18 +628,54 @@ export function createCustomSelect(doc, rootEl, config = {}) {
           doc.documentElement?.clientHeight ??
           0;
         if (viewHeight > 0) {
-          const spaceBelow = viewHeight - rect.bottom;
-          const spaceAbove = rect.top;
-          if (spaceBelow < 280 && spaceAbove > spaceBelow) {
+          const spaceBelow = Math.max(0, viewHeight - rect.bottom - 12);
+          const spaceAbove = Math.max(0, rect.top - 12);
+          if (spaceBelow < 380 && spaceAbove > spaceBelow) {
             placement = "top";
           }
+          const avail = placement === "top" ? spaceAbove : spaceBelow;
+          const chromeHeight =
+            (searchInput ? 44 : 0) + (footerAction ? 50 : 0) + 16;
+          maxListHeight = Math.max(
+            120,
+            Math.min(276, Math.floor(avail - chromeHeight)),
+          );
         }
       } catch {
         placement = "bottom";
+        maxListHeight = 276;
       }
     }
     rootEl.setAttribute("data-placement", placement);
+    listEl.style?.setProperty?.("max-height", `${maxListHeight}px`);
   }
+
+  const onViewportChange = () => {
+    if (isOpen) updatePlacement();
+  };
+
+  const onDocumentKeyDown = (event) => {
+    if (!isOpen || event?.key !== "Escape") return;
+    if (event?.isComposing || isComposing || event?.keyCode === 229) return;
+    event.preventDefault?.();
+    event.stopPropagation?.();
+    close(true);
+  };
+
+  const onPopoverMouseDown = (event) => {
+    // Keep focus on `searchInput` / `trigger` when clicking list padding, scrollbars, or group labels.
+    if (event?.target !== searchInput) {
+      event?.preventDefault?.();
+    }
+  };
+
+  const toggleOpenListeners = (on) => {
+    const win = doc.defaultView;
+    const method = on ? "addEventListener" : "removeEventListener";
+    doc[method]?.("keydown", onDocumentKeyDown);
+    win?.[method]?.("resize", onViewportChange);
+    win?.[method]?.("scroll", onViewportChange, true);
+  };
 
   function open() {
     if (destroyed || disabled || isOpen) return;
@@ -660,11 +695,13 @@ export function createCustomSelect(doc, rootEl, config = {}) {
 
     rootEl.setAttribute("data-open", "true");
     trigger.setAttribute("aria-expanded", "true");
+    searchInput?.setAttribute("aria-expanded", "true");
     popover.removeAttribute?.("hidden");
     popover.hidden = false;
 
     renderList();
     renderFooter();
+    toggleOpenListeners(true);
 
     if (searchInput && typeof searchInput.focus === "function") {
       try {
@@ -679,11 +716,14 @@ export function createCustomSelect(doc, rootEl, config = {}) {
     if (!isOpen) return;
     isOpen = false;
     query = "";
+    isComposing = false;
     if (searchInput) searchInput.value = "";
     updateSearchClearVisibility();
+    toggleOpenListeners(false);
 
     rootEl.setAttribute("data-open", "false");
     trigger.setAttribute("aria-expanded", "false");
+    searchInput?.setAttribute("aria-expanded", "false");
     trigger.removeAttribute?.("aria-activedescendant");
     searchInput?.removeAttribute?.("aria-activedescendant");
     popover.setAttribute("hidden", "");
@@ -702,6 +742,7 @@ export function createCustomSelect(doc, rootEl, config = {}) {
   }
 
   function handleKeyDown(event) {
+    if (event?.isComposing || isComposing || event?.keyCode === 229) return;
     const key = event?.key;
     if (!key) return;
 
@@ -734,7 +775,19 @@ export function createCustomSelect(doc, rootEl, config = {}) {
       applyHighlight(highlightedIndex - 1, true);
       return;
     }
-    if (key === "Enter") {
+    if (key === "Home") {
+      event.preventDefault?.();
+      applyHighlight(0, true);
+      return;
+    }
+    if (key === "End") {
+      event.preventDefault?.();
+      if (visibleEntries.length > 0) {
+        applyHighlight(visibleEntries.length - 1, true);
+      }
+      return;
+    }
+    if (key === "Enter" || (key === " " && !searchable)) {
       event.preventDefault?.();
       if (highlightedIndex >= 0 && visibleEntries[highlightedIndex]) {
         selectEntry(visibleEntries[highlightedIndex]);
@@ -744,13 +797,72 @@ export function createCustomSelect(doc, rootEl, config = {}) {
       return;
     }
     if (key === "Tab") {
+      if (
+        !event?.shiftKey &&
+        footerAction &&
+        event?.target !== footerEl.firstChild &&
+        typeof footerEl.firstChild?.focus === "function"
+      ) {
+        event.preventDefault?.();
+        footerEl.firstChild.focus();
+        return;
+      }
       close(false);
     }
   }
 
+  const onFooterKeyDown = (event) => {
+    if (event?.key === "Escape") {
+      event.preventDefault?.();
+      event.stopPropagation?.();
+      close(true);
+    } else if (event?.key === "Tab" && !event?.shiftKey) {
+      close(false);
+    }
+  };
+
+  const findDelegatedEntry = (target) => {
+    const btn =
+      target?.closest?.("[data-entry-index]") ??
+      (target?.getAttribute?.("data-entry-index") !== undefined &&
+      target?.getAttribute?.("data-entry-index") !== null
+        ? target
+        : null);
+    if (!btn) return -1;
+    const raw = btn.getAttribute?.("data-entry-index");
+    if (raw === null || raw === undefined || raw === "") return -1;
+    const idx = Number(raw);
+    return Number.isInteger(idx) && idx >= 0 && idx < visibleEntries.length
+      ? idx
+      : -1;
+  };
+
+  const onListClick = (event) => {
+    const idx = findDelegatedEntry(event?.target);
+    if (idx >= 0) selectEntry(visibleEntries[idx]);
+  };
+
+  const onListMouseOver = (event) => {
+    const idx = findDelegatedEntry(event?.target);
+    if (idx >= 0 && idx !== highlightedIndex) {
+      applyHighlight(idx, false);
+    }
+  };
+
   const onTriggerClick = () => {
     if (isOpen) close(true);
     else open();
+  };
+
+  const onCompositionStart = () => {
+    isComposing = true;
+  };
+
+  const onCompositionEnd = () => {
+    isComposing = false;
+    query = String(searchInput?.value ?? "");
+    updateSearchClearVisibility();
+    renderList();
   };
 
   const onSearchInput = () => {
@@ -778,9 +890,15 @@ export function createCustomSelect(doc, rootEl, config = {}) {
 
   trigger.addEventListener("click", onTriggerClick);
   trigger.addEventListener("keydown", handleKeyDown);
+  searchInput?.addEventListener("compositionstart", onCompositionStart);
+  searchInput?.addEventListener("compositionend", onCompositionEnd);
   searchInput?.addEventListener("input", onSearchInput);
   searchInput?.addEventListener("keydown", handleKeyDown);
   searchClearBtn?.addEventListener("click", onClearClick);
+  popover.addEventListener?.("mousedown", onPopoverMouseDown);
+  listEl.addEventListener?.("click", onListClick);
+  listEl.addEventListener?.("mouseover", onListMouseOver);
+  footerEl.addEventListener?.("keydown", onFooterKeyDown);
   doc.addEventListener?.("mousedown", onDocumentMouseDown);
 
   const api = {
@@ -861,6 +979,7 @@ export function createCustomSelect(doc, rootEl, config = {}) {
     },
     setDisabled(nextDisabled) {
       disabled = Boolean(nextDisabled);
+      trigger.disabled = disabled;
       if (disabled) {
         close(false);
         rootEl.setAttribute("data-disabled", "true");
@@ -876,11 +995,21 @@ export function createCustomSelect(doc, rootEl, config = {}) {
     destroy() {
       destroyed = true;
       close(false);
+      toggleOpenListeners(false);
       trigger.removeEventListener?.("click", onTriggerClick);
       trigger.removeEventListener?.("keydown", handleKeyDown);
+      searchInput?.removeEventListener?.(
+        "compositionstart",
+        onCompositionStart,
+      );
+      searchInput?.removeEventListener?.("compositionend", onCompositionEnd);
       searchInput?.removeEventListener?.("input", onSearchInput);
       searchInput?.removeEventListener?.("keydown", handleKeyDown);
       searchClearBtn?.removeEventListener?.("click", onClearClick);
+      popover.removeEventListener?.("mousedown", onPopoverMouseDown);
+      listEl.removeEventListener?.("click", onListClick);
+      listEl.removeEventListener?.("mouseover", onListMouseOver);
+      footerEl.removeEventListener?.("keydown", onFooterKeyDown);
       doc.removeEventListener?.("mousedown", onDocumentMouseDown);
     },
   };

@@ -24,12 +24,28 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
       const stats = await adapter.messaging.sendToBackground({
         type: MESSAGE_TYPES.GET_USAGE_STATS,
       });
-      if (stats?.ok && !state.destroyed) {
+      if (state.destroyed) return null;
+      if (stats?.ok) {
         state.lastUsageStats = stats;
+        if (
+          state.lastUsageStatus?.kind === "loadError" ||
+          (state.lastUsageStatus?.kind === "cleared" &&
+            (stats.totals?.requests ?? 0) > 0)
+        ) {
+          state.lastUsageStatus = null;
+        }
         callbacks.renderUsageStats();
+        callbacks.renderFeedbackStates();
+      } else {
+        state.lastUsageStatus = { kind: "loadError" };
+        callbacks.renderFeedbackStates();
       }
       return stats;
     } catch {
+      if (!state.destroyed) {
+        state.lastUsageStatus = { kind: "loadError" };
+        callbacks.renderFeedbackStates();
+      }
       return null;
     }
   }
@@ -55,7 +71,7 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
         callbacks.renderFeedbackStates();
         return res;
       }
-      const errMsg = res?.error || dict.usageClearFailed("UNKNOWN");
+      const errMsg = res?.error || dict.usageClearFailed(res?.code || "ERROR");
       state.lastUsageStatus = { kind: "failed", error: errMsg };
       callbacks.renderFeedbackStates();
       return res || { ok: false, error: errMsg };
@@ -79,12 +95,27 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
       const stats = await adapter.messaging.sendToBackground({
         type: MESSAGE_TYPES.GET_CACHE_STATS,
       });
-      if (stats?.ok && !state.destroyed) {
+      if (state.destroyed) return;
+      if (stats?.ok) {
         state.lastCacheStats = stats;
+        if (
+          state.lastCacheStatus?.kind === "loadError" ||
+          (state.lastCacheStatus?.kind === "cleared" &&
+            ((stats.persistentCount ?? 0) > 0 || (stats.memoryCount ?? 0) > 0))
+        ) {
+          state.lastCacheStatus = null;
+        }
         callbacks.renderCacheStats();
+        callbacks.renderFeedbackStates();
+      } else {
+        state.lastCacheStatus = { kind: "loadError" };
+        callbacks.renderFeedbackStates();
       }
     } catch {
-      // Ignore cache stats failures.
+      if (!state.destroyed) {
+        state.lastCacheStatus = { kind: "loadError" };
+        callbacks.renderFeedbackStates();
+      }
     }
   }
 
@@ -122,7 +153,7 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
         callbacks.renderFeedbackStates();
         return res;
       }
-      const errMsg = res?.error || dict.cacheClearFailed("UNKNOWN");
+      const errMsg = res?.error || dict.cacheClearFailed(res?.code || "ERROR");
       state.lastCacheStatus = { kind: "failed", error: errMsg };
       callbacks.renderFeedbackStates();
       return res || { ok: false, error: errMsg };
@@ -295,6 +326,8 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
 
   function resetAiFormToSaved() {
     state.lastModelFetchFeedback = null;
+    callbacks.clearProviderDrafts?.();
+    callbacks.maskApiKeys?.();
     callbacks.applyConfigToForm();
     state.lastTestResult = null;
     dom.testResult.textContent = "";
@@ -304,6 +337,14 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
   }
 
   async function saveConfig() {
+    if (state.destroyed) {
+      return {
+        ok: false,
+        code: "BAD_REQUEST",
+        error: callbacks.t().destroyedError,
+      };
+    }
+    await callbacks.waitReady?.();
     if (state.destroyed) {
       return {
         ok: false,
@@ -328,15 +369,39 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
     }
 
     const saved = validation.aiConfig;
-    state.config = normalizeConfig({ ...state.config, ...saved });
-    await adapter.storage.set({
-      provider: saved.provider,
-      model: saved.model,
-      apiKey: saved.apiKey,
-      baseUrl: saved.baseUrl,
-      customThinkingMode: saved.customThinkingMode,
-    });
+    try {
+      await adapter.storage.set({
+        provider: saved.provider,
+        model: saved.model,
+        apiKey: saved.apiKey,
+        baseUrl: saved.baseUrl,
+        customThinkingMode: saved.customThinkingMode,
+      });
+    } catch (err) {
+      const error = err instanceof Error ? err.message : String(err);
+      if (!state.destroyed) {
+        state.lastConfigError = { kind: "storageError", error };
+        callbacks.renderFeedbackStates();
+      }
+      return { ok: false, code: "STORAGE_ERROR", error };
+    }
+    if (state.destroyed) {
+      return {
+        ok: false,
+        code: "BAD_REQUEST",
+        error: callbacks.t().destroyedError,
+      };
+    }
 
+    state.config = normalizeConfig({ ...state.config, ...saved });
+    // Sync normalized values back to DOM inputs so trailing-slash / whitespace diffs never leave `dirty = true`.
+    if (dom.baseUrlInput) dom.baseUrlInput.value = saved.baseUrl;
+    if (dom.apiKeyInput) dom.apiKeyInput.value = saved.apiKey;
+    if (state.customModelMode && dom.customModelInput) {
+      dom.customModelInput.value = saved.model;
+    }
+    callbacks.syncSavedProviderDraft?.(saved);
+    callbacks.maskApiKeys?.();
     callbacks.updateDirtyState();
     callbacks.updateStatusViews();
     callbacks.updateBaseUrlUi();
@@ -349,6 +414,7 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
     return { ok: true, aiConfig: saved, config: state.config };
   }
 
+  let testSeq = 0;
   async function testConnection() {
     if (state.destroyed) {
       return {
@@ -376,6 +442,8 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
       return validation;
     }
 
+    const reqId = ++testSeq;
+    const testedProvider = validation.aiConfig.provider;
     state.testing = true;
     dom.testConnectionBtn.setAttribute?.("disabled", "");
     dom.testConnectionBtn.disabled = true;
@@ -401,10 +469,20 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
             : formatErrorMessage(state.currentLocale, "testFailed"),
       };
     } finally {
-      state.testing = false;
-      dom.testConnectionBtn.removeAttribute?.("disabled");
-      dom.testConnectionBtn.disabled = false;
-      dom.testConnectionBtn.removeAttribute?.("data-loading");
+      if (reqId === testSeq) {
+        state.testing = false;
+        dom.testConnectionBtn.removeAttribute?.("disabled");
+        dom.testConnectionBtn.disabled = false;
+        dom.testConnectionBtn.removeAttribute?.("data-loading");
+      }
+    }
+
+    if (
+      state.destroyed ||
+      reqId !== testSeq ||
+      state.selectedProviderId !== testedProvider
+    ) {
+      return { ok: false, code: "STALE", error: "" };
     }
 
     if (!response?.ok) {
@@ -441,6 +519,14 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
         error: callbacks.t().destroyedError,
       };
     }
+    await callbacks.waitReady?.();
+    if (state.destroyed) {
+      return {
+        ok: false,
+        code: "BAD_REQUEST",
+        error: callbacks.t().destroyedError,
+      };
+    }
     state.lastTargetLangError = null;
     state.lastPrefsStatus = null;
     callbacks.renderFeedbackStates();
@@ -457,16 +543,32 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
     }
 
     const selectionMode = callbacks.readSelectedSelectionMode();
+    try {
+      await adapter.storage.set({
+        targetLang: langCheck.targetLang,
+        selectionMode,
+      });
+    } catch (err) {
+      const error = err instanceof Error ? err.message : String(err);
+      if (!state.destroyed) {
+        state.lastPrefsStatus = { kind: "storageError", error };
+        callbacks.renderFeedbackStates();
+      }
+      return { ok: false, code: "STORAGE_ERROR", error };
+    }
+    if (state.destroyed) {
+      return {
+        ok: false,
+        code: "BAD_REQUEST",
+        error: callbacks.t().destroyedError,
+      };
+    }
     state.config = normalizeConfig({
       ...state.config,
       targetLang: langCheck.targetLang,
       selectionMode,
     });
-    await adapter.storage.set({
-      targetLang: langCheck.targetLang,
-      selectionMode: state.config.selectionMode,
-    });
-    callbacks.applyLocale(state.config.targetLang);
+    await callbacks.applyLocale(state.config.targetLang);
     state.lastPrefsStatus = { kind: "saved" };
     callbacks.renderFeedbackStates();
     return { ok: true, config: state.config };
@@ -480,12 +582,20 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
         error: callbacks.t().destroyedError,
       };
     }
+    await callbacks.waitReady?.();
+    if (state.destroyed) {
+      return {
+        ok: false,
+        code: "BAD_REQUEST",
+        error: callbacks.t().destroyedError,
+      };
+    }
     state.lastTtsError = null;
     state.lastTtsStatus = null;
     callbacks.renderFeedbackStates();
 
     const ttsDraft = callbacks.readTtsDraft();
-    let savedTts = ttsDraft;
+    let payloadToSave;
     if (ttsDraft.ttsEnabled) {
       const ttsCheck = validateTtsConfig(ttsDraft, {
         locale: state.currentLocale,
@@ -497,26 +607,60 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
         callbacks.renderFeedbackStates();
         return ttsCheck;
       }
-      savedTts = ttsCheck.ttsConfig;
+      const savedTts = ttsCheck.ttsConfig;
+      payloadToSave = {
+        ttsEnabled: true,
+        ttsBaseUrl: savedTts.ttsBaseUrl,
+        ttsApiKey: savedTts.ttsApiKey,
+        ttsModel: savedTts.ttsModel,
+        ttsVoice: savedTts.ttsVoice,
+      };
+    } else {
+      // Preserve previously saved TTS endpoint & credentials when simply toggling TTS off.
+      payloadToSave = { ttsEnabled: false };
+    }
+
+    try {
+      await adapter.storage.set(payloadToSave);
+    } catch (err) {
+      const error = err instanceof Error ? err.message : String(err);
+      if (!state.destroyed) {
+        state.lastTtsError = { kind: "storageError", error };
+        state.lastTtsStatus = { kind: "storageError", error };
+        callbacks.renderFeedbackStates();
+      }
+      return { ok: false, code: "STORAGE_ERROR", error };
+    }
+    if (state.destroyed) {
+      return {
+        ok: false,
+        code: "BAD_REQUEST",
+        error: callbacks.t().destroyedError,
+      };
     }
 
     state.config = normalizeConfig({
       ...state.config,
-      ...savedTts,
+      ...payloadToSave,
     });
-    await adapter.storage.set({
-      ttsEnabled: state.config.ttsEnabled,
-      ttsBaseUrl: state.config.ttsBaseUrl,
-      ttsApiKey: state.config.ttsApiKey,
-      ttsModel: state.config.ttsModel,
-      ttsVoice: state.config.ttsVoice,
-    });
+    if (ttsDraft.ttsEnabled && dom.ttsBaseUrlInput) {
+      dom.ttsBaseUrlInput.value = state.config.ttsBaseUrl;
+    }
+    callbacks.maskApiKeys?.();
     state.lastTtsStatus = { kind: "saved" };
     callbacks.renderFeedbackStates();
     return { ok: true, config: state.config };
   }
 
   async function saveShortcuts() {
+    if (state.destroyed) {
+      return {
+        ok: false,
+        code: "BAD_REQUEST",
+        error: callbacks.t().destroyedError,
+      };
+    }
+    await callbacks.waitReady?.();
     if (state.destroyed) {
       return {
         ok: false,
@@ -551,14 +695,32 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
       };
     }
 
+    try {
+      await adapter.storage.set({
+        shortcutTogglePage: check.shortcuts.shortcutTogglePage,
+        shortcutTranslateSelection: check.shortcuts.shortcutTranslateSelection,
+        shortcutSpeakSelection: check.shortcuts.shortcutSpeakSelection,
+      });
+    } catch (err) {
+      const error = err instanceof Error ? err.message : String(err);
+      if (!state.destroyed) {
+        state.lastShortcutsError = { kind: "storageError", error };
+        state.lastShortcutsStatus = { kind: "storageError", error };
+        callbacks.renderFeedbackStates();
+      }
+      return { ok: false, code: "STORAGE_ERROR", error };
+    }
+    if (state.destroyed) {
+      return {
+        ok: false,
+        code: "BAD_REQUEST",
+        error: callbacks.t().destroyedError,
+      };
+    }
+
     state.config = normalizeConfig({
       ...state.config,
       ...check.shortcuts,
-    });
-    await adapter.storage.set({
-      shortcutTogglePage: state.config.shortcutTogglePage,
-      shortcutTranslateSelection: state.config.shortcutTranslateSelection,
-      shortcutSpeakSelection: state.config.shortcutSpeakSelection,
     });
     callbacks.populateShortcuts?.();
     state.lastShortcutsStatus = { kind: "saved" };
@@ -566,6 +728,7 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
     return { ok: true, config: state.config };
   }
 
+  let ttsTestSeq = 0;
   async function testTts() {
     if (state.destroyed) {
       return {
@@ -591,6 +754,7 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
       return validation;
     }
 
+    const reqId = ++ttsTestSeq;
     const win = dom.ttsPanel?.ownerDocument?.defaultView ?? globalThis;
     const ctx = unlockAudioContext(win);
 
@@ -622,18 +786,20 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
               }),
       };
     } finally {
-      state.testingTts = false;
-      if (dom.ttsTestBtn) {
-        dom.ttsTestBtn.removeAttribute?.("disabled");
-        dom.ttsTestBtn.disabled = false;
+      if (reqId === ttsTestSeq) {
+        state.testingTts = false;
+        if (dom.ttsTestBtn) {
+          dom.ttsTestBtn.removeAttribute?.("disabled");
+          dom.ttsTestBtn.disabled = false;
+        }
       }
     }
 
-    if (state.destroyed) {
+    if (state.destroyed || reqId !== ttsTestSeq) {
       return {
         ok: false,
-        code: "BAD_REQUEST",
-        error: callbacks.t().destroyedError,
+        code: "STALE",
+        error: "",
       };
     }
 
@@ -654,23 +820,30 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
     }
 
     try {
+      let ended = false;
       let stop = null;
       stop = await playBase64Audio(win, response.audioBase64, {
         ctx,
-        onEnded: () => callbacks.clearTtsAudioStop?.(stop),
+        isAborted: () => state.destroyed || reqId !== ttsTestSeq,
+        onEnded: () => {
+          ended = true;
+          callbacks.clearTtsAudioStop?.(stop);
+        },
       });
-      if (state.destroyed) {
+      if (state.destroyed || reqId !== ttsTestSeq) {
         stop();
         return {
           ok: false,
-          code: "BAD_REQUEST",
-          error: callbacks.t().destroyedError,
+          code: "STALE",
+          error: "",
         };
       }
-      callbacks.setTtsAudioStop?.(stop);
+      if (!ended) {
+        callbacks.setTtsAudioStop?.(stop);
+      }
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : String(err);
-      if (state.destroyed) {
+      if (state.destroyed || reqId !== ttsTestSeq) {
         return { ok: false, code: "PLAYBACK_ERROR", error: errMsg };
       }
       state.lastTtsTestResult = { kind: "playFail", error: errMsg };

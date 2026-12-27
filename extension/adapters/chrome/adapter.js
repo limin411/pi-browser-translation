@@ -8,44 +8,44 @@ import {
   wrapChromePort,
 } from "./content-adapter.js";
 
-function invokeOptional(api, start, fallbackMs = 200) {
+function invokeOptional(api, start, fallbackMs = 1500) {
   return new Promise((resolve) => {
     let settled = false;
     let timer = null;
-    const finish = () => {
+    const finish = (ok = true) => {
       if (settled) return;
       settled = true;
       if (timer !== null) clearTimeout(timer);
       timer = null;
-      resolve();
+      resolve(ok);
     };
 
-    timer = setTimeout(finish, fallbackMs);
+    timer = setTimeout(() => finish(false), fallbackMs);
     let returned;
     try {
       returned = start(() => {
-        if (!getRuntimeLastError(api)) {
-          finish();
-        } else {
-          finish();
-        }
+        finish(!getRuntimeLastError(api));
       });
     } catch {
-      finish();
+      finish(false);
       return;
     }
 
     if (returned && typeof returned.then === "function") {
       try {
-        returned.then(finish, finish);
+        returned.then(
+          () => finish(true),
+          () => finish(false),
+        );
       } catch {
-        finish();
+        finish(false);
       }
-    } else if (typeof returned === "string" || typeof returned === "number") {
-      finish();
     } else if (typeof returned === "boolean") {
-      finish();
+      finish(true);
     }
+    // Note: Do NOT resolve early on string/number return — Chrome MV3
+    // `contextMenus.create()` synchronously returns the menuItemId string
+    // before the asynchronous callback runs.
   });
 }
 
@@ -89,8 +89,10 @@ export function createChromeAdapter() {
         const tabs = chromeApi?.tabs;
         if (!tabs || typeof tabs.sendMessage !== "function") return;
         try {
-          await invokeOptional(chromeApi, (cb) =>
-            tabs.sendMessage(tabId, message, cb),
+          await invokeOptional(
+            chromeApi,
+            (cb) => tabs.sendMessage(tabId, message, cb),
+            500,
           );
         } catch {
           // Built-in pages and tabs without the content script are expected.
@@ -105,7 +107,7 @@ export function createChromeAdapter() {
           if (!menus) return;
 
           if (typeof menus.removeAll === "function") {
-            await invokeOptional(chromeApi, (cb) => menus.removeAll(cb));
+            await invokeOptional(chromeApi, (cb) => menus.removeAll(cb), 1500);
           }
 
           const list = Array.isArray(items) ? items : [];
@@ -114,7 +116,7 @@ export function createChromeAdapter() {
             await invokeOptional(
               chromeApi,
               (cb) => menus.create(item, cb),
-              200,
+              1500,
             );
           }
         };
@@ -122,10 +124,26 @@ export function createChromeAdapter() {
         setupChain = setupChain.then(run, run).catch(() => {});
         return setupChain;
       },
-      async update(id, props) {
-        const menus = chromeApi?.contextMenus;
-        if (!menus || typeof menus.update !== "function") return;
-        await invokeOptional(chromeApi, (cb) => menus.update(id, props, cb));
+      update(id, props) {
+        let succeeded = false;
+        const run = async () => {
+          const menus = chromeApi?.contextMenus;
+          if (!menus || typeof menus.update !== "function") {
+            succeeded = true;
+            return;
+          }
+          succeeded = await invokeOptional(
+            chromeApi,
+            (cb) => menus.update(id, props, cb),
+            1500,
+          );
+        };
+        setupChain = setupChain.then(run, run);
+        return setupChain.then(() => {
+          if (!succeeded) {
+            throw new Error(`contextMenus.update failed for ${String(id)}`);
+          }
+        });
       },
       onClicked(callback) {
         const event = chromeApi?.contextMenus?.onClicked;
@@ -188,8 +206,10 @@ export function createChromeAdapter() {
       async setActionTitle(title) {
         const action = chromeApi?.action;
         if (!action || typeof action.setTitle !== "function") return;
-        await invokeOptional(chromeApi, (cb) =>
-          action.setTitle({ title: String(title ?? "") }, cb),
+        await invokeOptional(
+          chromeApi,
+          (cb) => action.setTitle({ title: String(title ?? "") }, cb),
+          500,
         );
       },
     },

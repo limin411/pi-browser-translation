@@ -24,6 +24,8 @@ jobs:
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.14"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -35,7 +37,12 @@ jobs:
           cat model-audit.json
 
       - name: Publish workflow summary
+        if: always()
         run: |
+          if [[ ! -f model-audit.json ]]; then
+            echo "No model-audit.json generated."
+            exit 0
+          fi
           bun -e '
             import { appendFileSync, readFileSync } from "node:fs";
             const report = JSON.parse(readFileSync("model-audit.json", "utf8"));
@@ -86,7 +93,7 @@ jobs:
               "bun run build:chrome",
               "```",
               "",
-              "Browser-compatible API-key providers from `@earendil-works/pi-ai/providers/all` are synced automatically. If `bun run check:models -- --offline` flags a new OAuth-only or non-browser provider, add it to `UNSUPPORTED_BROWSER_PROVIDERS` in `extension/core/provider-catalog.js`.",
+              "Browser-compatible API-key providers from `@earendil-works/pi-ai/providers/all` are synced automatically. If `bun run check:models -- --offline` flags a new OAuth-only or non-browser provider, add it to `UNSUPPORTED_BROWSER_PROVIDERS` in `extension/core/provider-catalog-source.js`.",
             ].join("\n");
 
             const openIssues = await github.rest.issues.listForRepo({

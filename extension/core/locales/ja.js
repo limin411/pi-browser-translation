@@ -288,7 +288,7 @@ export const JA_OPTIONS_MESSAGES = Object.freeze({
     "テキストを選択して押すと、翻訳・学習ポップアップを開きます。",
   shortcutSpeakLabel: "選択テキストを読み上げ",
   shortcutSpeakDesc:
-    "テキストを選択して押すと読み上げます（「選択読み上げ」で TTS の有効化・設定が必要）。",
+    "テキストを選択して押すと読み上げます（「読み上げ」で TTS の有効化・設定が必要）。",
   shortcutRecording: "キーを入力…",
   shortcutUnset: "未設定",
   shortcutClearBtn: "クリア",
@@ -368,4 +368,13 @@ export const JA_OPTIONS_MESSAGES = Object.freeze({
   metaVersionLabel: "バージョン",
   metaCatalogLabel: (date) => `内蔵カタログ ${date}`,
   metaRuntime: "Chrome MV3 · ローカル常駐サービス不要",
+  apiKeyLabel: "API Key",
+  shortcutClearPageAria: "ページ全体 翻訳/原文ショートカットをクリア",
+  shortcutClearTranslateAria: "選択テキスト翻訳ショートカットをクリア",
+  shortcutClearSpeakAria: "選択テキスト読み上げショートカットをクリア",
+  storageSaveError: (detail) => `保存に失敗しました: ${detail}`,
+  usageLoadError:
+    "使用量統計を読み込めません。しばらくしてから再試行してください",
+  cacheLoadError:
+    "キャッシュ状態を読み込めません。しばらくしてから再試行してください",
 });

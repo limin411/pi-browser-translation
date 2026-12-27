@@ -292,7 +292,7 @@ export const RU_OPTIONS_MESSAGES = Object.freeze({
     "Нажмите после выделения текста, чтобы открыть окно перевода или изучения.",
   shortcutSpeakLabel: "Озвучить выделенный текст",
   shortcutSpeakDesc:
-    "Нажмите после выделения текста для озвучивания (сначала включите TTS в разделе «Озвучивание»).",
+    "Нажмите после выделения текста для озвучивания (сначала включите TTS в разделе «Озвучка»).",
   shortcutRecording: "Нажмите сочетание…",
   shortcutUnset: "Не задано",
   shortcutClearBtn: "Очистить",
@@ -372,4 +372,11 @@ export const RU_OPTIONS_MESSAGES = Object.freeze({
   metaVersionLabel: "Версия",
   metaCatalogLabel: (date) => `Каталог ${date}`,
   metaRuntime: "Chrome MV3 · Без локального демона",
+  apiKeyLabel: "API Key",
+  shortcutClearPageAria: "Очистить сочетание для всей страницы",
+  shortcutClearTranslateAria: "Очистить сочетание для перевода выделения",
+  shortcutClearSpeakAria: "Очистить сочетание для озвучивания выделения",
+  storageSaveError: (detail) => `Ошибка сохранения: ${detail}`,
+  usageLoadError: "Не удалось загрузить статистику использования.",
+  cacheLoadError: "Не удалось загрузить состояние кэша.",
 });

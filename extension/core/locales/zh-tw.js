@@ -350,4 +350,11 @@ export const ZH_TW_OPTIONS_MESSAGES = Object.freeze({
   metaVersionLabel: "版本",
   metaCatalogLabel: (date) => `內建目錄 ${date}`,
   metaRuntime: "Chrome MV3 · 零本機常駐服務",
+  apiKeyLabel: "API Key",
+  shortcutClearPageAria: "清空全頁面翻譯/原文快捷鍵",
+  shortcutClearTranslateAria: "清空劃詞翻譯快捷鍵",
+  shortcutClearSpeakAria: "清空劃詞朗讀快捷鍵",
+  storageSaveError: (detail) => `儲存失敗：${detail}`,
+  usageLoadError: "無法載入用量統計，請稍後重試",
+  cacheLoadError: "無法載入快取狀態，請稍後重試",
 });

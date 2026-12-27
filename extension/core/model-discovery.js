@@ -1,3 +1,9 @@
+import {
+  cancelResponseBody,
+  combineAbortSignals,
+  readResponseJsonWithLimit,
+  readResponseTextWithLimit,
+} from "./http-utils.js";
 import { DEFAULT_UI_LOCALE, formatErrorMessage } from "./i18n-errors.js";
 import {
   MAX_FETCHED_MODELS_PER_SCOPE,
@@ -9,6 +15,9 @@ import {
   getCatalogModel,
   getProviderCatalogEntry,
 } from "./provider-catalog.js";
+
+const MAX_MODELS_RESPONSE_BYTES = 2 * 1024 * 1024;
+const MAX_MODELS_ERROR_BYTES = 16 * 1024;
 
 export const DEFAULT_LIST_MODELS_TIMEOUT_MS = 15_000;
 
@@ -131,7 +140,7 @@ export function buildModelsRequestSpec({
   // OpenAI-compatible protocols (openai-completions / openai-responses / azure / mistral)
   let url;
   let fallbackUrl = null;
-  if (!customBase && (provider === "mistral" || provider === "fireworks")) {
+  if (!customBase && provider === "mistral") {
     url = `${effectiveBase}/v1/models`;
   } else {
     url = `${effectiveBase}/models`;
@@ -269,38 +278,19 @@ export function parseModelsPayload(protocol, payload) {
     if (!entry || seen.has(entry.id)) continue;
     seen.add(entry.id);
     normalized.push(entry);
-    if (normalized.length >= MAX_FETCHED_MODELS_PER_SCOPE) break;
   }
 
+  // Sort BEFORE truncating so results are deterministic across API response ordering.
   normalized.sort((a, b) => a.id.localeCompare(b.id));
-  return normalized;
-}
-
-function combineAbortSignals(timeoutMs, externalSignal) {
-  const timeoutSignal = AbortSignal.timeout(timeoutMs);
-  if (!externalSignal) {
-    return { signal: timeoutSignal, timeoutSignal };
-  }
-  if (typeof AbortSignal.any === "function") {
-    return {
-      signal: AbortSignal.any([timeoutSignal, externalSignal]),
-      timeoutSignal,
-    };
-  }
-  const controller = new AbortController();
-  const onAbort = () => controller.abort();
-  if (timeoutSignal.aborted || externalSignal.aborted) {
-    controller.abort();
-  } else {
-    timeoutSignal.addEventListener("abort", onAbort, { once: true });
-    externalSignal.addEventListener("abort", onAbort, { once: true });
-  }
-  return { signal: controller.signal, timeoutSignal };
+  return normalized.slice(0, MAX_FETCHED_MODELS_PER_SCOPE);
 }
 
 async function readErrorBodySnippet(response, secrets) {
   try {
-    const text = await response.text();
+    const text = await readResponseTextWithLimit(
+      response,
+      MAX_MODELS_ERROR_BYTES,
+    );
     if (!text) return "";
     try {
       const json = JSON.parse(text);
@@ -369,7 +359,7 @@ export async function fetchProviderModels({
   }
 
   const secrets = apiKey ? [apiKey] : [];
-  const { signal, timeoutSignal } = combineAbortSignals(
+  const { signal, timeoutSignal, cleanup } = combineAbortSignals(
     timeoutMs,
     externalSignal,
   );
@@ -383,135 +373,157 @@ export async function fetchProviderModels({
     return { url, response };
   };
 
-  let attempt;
   try {
-    attempt = await attemptFetch(spec.url);
-    if (attempt.response.status === 404 && spec.fallbackUrl) {
-      attempt = await attemptFetch(spec.fallbackUrl);
-    }
-  } catch (err) {
-    if (timeoutSignal.aborted) {
+    let attempt;
+    try {
+      attempt = await attemptFetch(spec.url);
+      if (attempt.response.status === 404 && spec.fallbackUrl) {
+        await cancelResponseBody(attempt.response);
+        attempt = await attemptFetch(spec.fallbackUrl);
+      }
+    } catch (err) {
+      if (timeoutSignal.aborted) {
+        return {
+          ok: false,
+          code: "TIMEOUT",
+          error: formatErrorMessage(locale, "modelListTimeout"),
+        };
+      }
+      if (externalSignal?.aborted) {
+        return {
+          ok: false,
+          code: "ABORTED",
+          error: formatErrorMessage(locale, "aborted"),
+        };
+      }
+      const detail = redactErrorText(
+        err instanceof Error ? err.message : String(err),
+        secrets,
+      );
       return {
         ok: false,
-        code: "TIMEOUT",
-        error: formatErrorMessage(locale, "modelListTimeout"),
+        code: "UPSTREAM_ERROR",
+        error: formatErrorMessage(locale, "modelListFailed", {
+          provider,
+          detail,
+        }),
       };
     }
-    if (externalSignal?.aborted) {
+
+    const { response, url: resolvedEndpoint } = attempt;
+    if (!response.ok) {
+      const detail = await readErrorBodySnippet(response, secrets);
+      const statusText = detail
+        ? `HTTP ${response.status}: ${detail}`
+        : `HTTP ${response.status}`;
+
+      if (AUTH_STATUS_CODES.has(response.status)) {
+        return {
+          ok: false,
+          code: "AUTH_ERROR",
+          error: formatErrorMessage(locale, "modelListAuthError", {
+            provider,
+            detail: statusText,
+          }),
+        };
+      }
+      if (response.status === 429) {
+        return {
+          ok: false,
+          code: "RATE_LIMITED",
+          error: formatErrorMessage(locale, "modelListRateLimited", {
+            provider,
+            detail: statusText,
+          }),
+        };
+      }
+      if (UNSUPPORTED_STATUS_CODES.has(response.status)) {
+        return {
+          ok: false,
+          code: "MODEL_LIST_UNSUPPORTED",
+          error: formatErrorMessage(locale, "modelListUnsupported", {
+            provider,
+          }),
+        };
+      }
       return {
         ok: false,
-        code: "ABORTED",
-        error: formatErrorMessage(locale, "aborted"),
-      };
-    }
-    const detail = redactErrorText(
-      err instanceof Error ? err.message : String(err),
-      secrets,
-    );
-    return {
-      ok: false,
-      code: "UPSTREAM_ERROR",
-      error: formatErrorMessage(locale, "modelListFailed", {
-        provider,
-        detail,
-      }),
-    };
-  }
-
-  const { response, url: resolvedEndpoint } = attempt;
-  if (!response.ok) {
-    const detail = await readErrorBodySnippet(response, secrets);
-    const statusText = detail
-      ? `HTTP ${response.status}: ${detail}`
-      : `HTTP ${response.status}`;
-
-    if (AUTH_STATUS_CODES.has(response.status)) {
-      return {
-        ok: false,
-        code: "AUTH_ERROR",
-        error: formatErrorMessage(locale, "modelListAuthError", {
+        code: "UPSTREAM_ERROR",
+        error: formatErrorMessage(locale, "modelListFailed", {
           provider,
           detail: statusText,
         }),
       };
     }
-    if (response.status === 429) {
+
+    let payload;
+    try {
+      payload = await readResponseJsonWithLimit(
+        response,
+        MAX_MODELS_RESPONSE_BYTES,
+      );
+    } catch (err) {
+      if (timeoutSignal.aborted) {
+        return {
+          ok: false,
+          code: "TIMEOUT",
+          error: formatErrorMessage(locale, "modelListTimeout"),
+        };
+      }
+      if (externalSignal?.aborted) {
+        return {
+          ok: false,
+          code: "ABORTED",
+          error: formatErrorMessage(locale, "aborted"),
+        };
+      }
+      const detail = redactErrorText(
+        err instanceof Error ? err.message : String(err),
+        secrets,
+      );
       return {
         ok: false,
-        code: "RATE_LIMITED",
-        error: formatErrorMessage(locale, "modelListRateLimited", {
+        code: "UPSTREAM_ERROR",
+        error: formatErrorMessage(locale, "modelListFailed", {
           provider,
-          detail: statusText,
+          detail: detail || "Invalid JSON payload",
         }),
       };
     }
-    if (UNSUPPORTED_STATUS_CODES.has(response.status)) {
+
+    const parsed = parseModelsPayload(spec.protocol, payload);
+    if (parsed.length === 0) {
       return {
         ok: false,
-        code: "MODEL_LIST_UNSUPPORTED",
-        error: formatErrorMessage(locale, "modelListUnsupported", {
-          provider,
-        }),
+        code: "MODEL_LIST_EMPTY",
+        error: formatErrorMessage(locale, "modelListEmpty", { provider }),
       };
     }
+
+    let newCount = 0;
+    const models = parsed.map((entry) => {
+      const builtin = getCatalogModel(provider, entry.id);
+      if (!builtin) newCount += 1;
+      return {
+        id: entry.id,
+        name: entry.name || builtin?.name || entry.id,
+        contextWindow: entry.contextWindow || builtin?.contextWindow || 0,
+        maxTokens: entry.maxTokens || 0,
+        isNew: !builtin,
+      };
+    });
+
     return {
-      ok: false,
-      code: "UPSTREAM_ERROR",
-      error: formatErrorMessage(locale, "modelListFailed", {
-        provider,
-        detail: statusText,
-      }),
+      ok: true,
+      provider,
+      baseUrl,
+      endpoint: resolvedEndpoint,
+      fetchedAt: Date.now(),
+      models,
+      totalCount: models.length,
+      newCount,
     };
+  } finally {
+    cleanup();
   }
-
-  let payload;
-  try {
-    payload = await response.json();
-  } catch (err) {
-    const detail = redactErrorText(
-      err instanceof Error ? err.message : String(err),
-      secrets,
-    );
-    return {
-      ok: false,
-      code: "UPSTREAM_ERROR",
-      error: formatErrorMessage(locale, "modelListFailed", {
-        provider,
-        detail: detail || "Invalid JSON payload",
-      }),
-    };
-  }
-
-  const parsed = parseModelsPayload(spec.protocol, payload);
-  if (parsed.length === 0) {
-    return {
-      ok: false,
-      code: "MODEL_LIST_EMPTY",
-      error: formatErrorMessage(locale, "modelListEmpty", { provider }),
-    };
-  }
-
-  let newCount = 0;
-  const models = parsed.map((entry) => {
-    const builtin = getCatalogModel(provider, entry.id);
-    if (!builtin) newCount += 1;
-    return {
-      id: entry.id,
-      name: entry.name || builtin?.name || entry.id,
-      contextWindow: entry.contextWindow || builtin?.contextWindow || 0,
-      maxTokens: entry.maxTokens || builtin?.maxTokens || 0,
-      isNew: !builtin,
-    };
-  });
-
-  return {
-    ok: true,
-    provider,
-    baseUrl,
-    endpoint: resolvedEndpoint,
-    fetchedAt: Date.now(),
-    models,
-    totalCount: models.length,
-    newCount,
-  };
 }

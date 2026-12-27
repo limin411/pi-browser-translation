@@ -1,7 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import path from "node:path";
 import { createPiAiTranslator } from "../extension/core/pi-ai-client.js";
 import { createTranslatorService } from "../extension/core/translator-service.js";
 
@@ -9,32 +6,16 @@ const runLiveTest = process.env.PI_LIVE_TEST === "1";
 const LIVE_PROVIDER = process.env.PI_LIVE_PROVIDER || "minimax-cn";
 const LIVE_MODEL = process.env.PI_LIVE_MODEL || "MiniMax-M3.1-Flash";
 
-function resolveTestApiKey(provider: string): string {
-  if (process.env.PI_LIVE_API_KEY?.trim()) {
-    return process.env.PI_LIVE_API_KEY.trim();
-  }
-  // Test-harness-only convenience: read existing local developer auth.json
-  // without ever bundling credentials into the extension.
-  const authPath = path.join(homedir(), ".pi", "agent", "auth.json");
-  if (!existsSync(authPath)) return "";
-  try {
-    const auth = JSON.parse(readFileSync(authPath, "utf8"));
-    const entry = auth?.[provider];
-    if (typeof entry === "string") return entry.trim();
-    if (entry && typeof entry.key === "string") return entry.key.trim();
-    if (entry && typeof entry.apiKey === "string") return entry.apiKey.trim();
-  } catch {
-    return "";
-  }
-  return "";
-}
-
 describe.skipIf(!runLiveTest)(
   "live direct @earendil-works/pi-ai integration",
   () => {
     test("calls real provider directly via @earendil-works/pi-ai with lowest thinking, prompt-injection resilience, cache hits, and zero-fallback errors", async () => {
-      const apiKey = resolveTestApiKey(LIVE_PROVIDER);
-      expect(apiKey.length).toBeGreaterThan(0);
+      const apiKey = process.env.PI_LIVE_API_KEY?.trim() || "";
+      if (!apiKey) {
+        throw new Error(
+          "PI_LIVE_API_KEY must be explicitly set when running PI_LIVE_TEST=1",
+        );
+      }
 
       const translator = createPiAiTranslator({ timeoutMs: 60_000 });
       const service = createTranslatorService({ translator });
@@ -122,20 +103,6 @@ describe.skipIf(!runLiveTest)(
       expect(authFailure.ok).toBe(false);
       expect(authFailure.code).toBe("AUTH_ERROR");
       expect(authFailure.error).not.toContain(badKey);
-
-      console.log(
-        "[LIVE-PI-AI-METRICS]",
-        JSON.stringify({
-          provider: LIVE_PROVIDER,
-          model: LIVE_MODEL,
-          thinkingLevel: ping.thinkingLevel,
-          pingMs: ping.latencyMs,
-          batch1Ms: batch1.meta.durationMs,
-          batch2Ms: batch2.meta.durationMs,
-          cacheHitMs: cached.meta.durationMs,
-          authFailureCode: authFailure.code,
-        }),
-      );
     }, 120_000);
   },
 );

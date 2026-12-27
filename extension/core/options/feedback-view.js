@@ -241,6 +241,8 @@ export function renderFeedbackStatesView({
       requiresBaseUrl: entry ? Boolean(entry.requiresBaseUrl) : undefined,
     });
     dom.configError.textContent = check.ok ? "" : check.error;
+  } else if (lastConfigError.kind === "storageError") {
+    dom.configError.textContent = dict.storageSaveError(lastConfigError.error);
   }
 
   if (!lastTestResult) {
@@ -302,6 +304,8 @@ export function renderFeedbackStatesView({
   if (dom.ttsError) {
     if (!lastTtsError) {
       dom.ttsError.textContent = "";
+    } else if (lastTtsError.kind === "storageError") {
+      dom.ttsError.textContent = dict.storageSaveError(lastTtsError.error);
     } else {
       const check = validateTtsConfig(lastTtsError.draft, {
         locale,
@@ -356,6 +360,9 @@ export function renderFeedbackStatesView({
     } else if (lastTtsStatus.kind === "saved") {
       setTone(dom.ttsStatus, "ok");
       dom.ttsStatus.textContent = dict.ttsSaved;
+    } else if (lastTtsStatus.kind === "storageError") {
+      setTone(dom.ttsStatus, "error");
+      dom.ttsStatus.textContent = dict.storageSaveError(lastTtsStatus.error);
     } else if (lastTtsStatus.kind === "invalid") {
       const check = validateTtsConfig(lastTtsStatus.draft, {
         locale,
@@ -375,6 +382,10 @@ export function renderFeedbackStatesView({
       dom.shortcutsError.textContent = dict.shortcutsConflict;
     } else if (lastShortcutsError.kind === "reserved") {
       dom.shortcutsError.textContent = dict.shortcutsReserved;
+    } else if (lastShortcutsError.kind === "storageError") {
+      dom.shortcutsError.textContent = dict.storageSaveError(
+        lastShortcutsError.error,
+      );
     } else {
       dom.shortcutsError.textContent = dict.shortcutsInvalidKey;
     }
@@ -387,6 +398,11 @@ export function renderFeedbackStatesView({
     } else if (lastShortcutsStatus.kind === "saved") {
       setTone(dom.shortcutsStatus, "ok");
       dom.shortcutsStatus.textContent = dict.shortcutsSaved;
+    } else if (lastShortcutsStatus.kind === "storageError") {
+      setTone(dom.shortcutsStatus, "error");
+      dom.shortcutsStatus.textContent = dict.storageSaveError(
+        lastShortcutsStatus.error,
+      );
     } else if (lastShortcutsStatus.kind === "failed") {
       const reasonText =
         lastShortcutsStatus.reason === "conflict"
@@ -405,6 +421,9 @@ export function renderFeedbackStatesView({
   } else if (lastPrefsStatus.kind === "saved") {
     setTone(dom.prefsStatus, "ok");
     dom.prefsStatus.textContent = dict.prefsSaved;
+  } else if (lastPrefsStatus.kind === "storageError") {
+    setTone(dom.prefsStatus, "error");
+    dom.prefsStatus.textContent = dict.storageSaveError(lastPrefsStatus.error);
   } else if (lastPrefsStatus.kind === "failed") {
     const check = validateTargetLang(lastPrefsStatus.rawValue, {
       locale,
@@ -425,6 +444,9 @@ export function renderFeedbackStatesView({
     } else if (lastCacheStatus.kind === "cleared") {
       setTone(dom.cacheStatus, "ok");
       dom.cacheStatus.textContent = dict.cacheCleared;
+    } else if (lastCacheStatus.kind === "loadError") {
+      setTone(dom.cacheStatus, "error");
+      dom.cacheStatus.textContent = dict.cacheLoadError;
     } else if (lastCacheStatus.kind === "failed") {
       setTone(dom.cacheStatus, "error");
       dom.cacheStatus.textContent = dict.cacheClearFailed(
@@ -443,6 +465,9 @@ export function renderFeedbackStatesView({
     } else if (lastUsageStatus.kind === "cleared") {
       setTone(dom.usageStatus, "ok");
       dom.usageStatus.textContent = dict.usageCleared;
+    } else if (lastUsageStatus.kind === "loadError") {
+      setTone(dom.usageStatus, "error");
+      dom.usageStatus.textContent = dict.usageLoadError;
     } else if (lastUsageStatus.kind === "failed") {
       setTone(dom.usageStatus, "error");
       dom.usageStatus.textContent = dict.usageClearFailed(

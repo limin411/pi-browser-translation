@@ -261,7 +261,7 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
   ttsVoiceLabel: "आवाज़",
   ttsVoicePlaceholder: "alloy",
   ttsHelp:
-    "ऑडियो Web Audio द्वारा मेमोरी में डिकोड व चलाया जाता है और अंतिम 150 क्लिप स्थानीय रूप से कैश होते हैं।",
+    "ऑडियो Web Audio द्वारा मेमोरी में डिकोड व चलाया जाता है और अंतिम 150 क्लिप स्थानीय रूप से कैश होते हैं, बिना OS वॉइस पैक पर निर्भर हुए।",
   ttsTestBtn: "आवाज़ जाँचें",
   ttsTestLoading: "नमूना तैयार हो रहा है…",
   ttsTestSuccess: (latencyMs) => `आवाज़ तैयार · ${latencyMs}ms`,
@@ -361,4 +361,11 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
   metaVersionLabel: "संस्करण",
   metaCatalogLabel: (date) => `कैटलॉग ${date}`,
   metaRuntime: "Chrome MV3 · कोई स्थानीय डेमन नहीं",
+  apiKeyLabel: "API Key",
+  shortcutClearPageAria: "पूरा पृष्ठ अनुवाद/मूल शॉर्टकट हटाएँ",
+  shortcutClearTranslateAria: "चयनित पाठ अनुवाद शॉर्टकट हटाएँ",
+  shortcutClearSpeakAria: "चयनित पाठ वाचन शॉर्टकट हटाएँ",
+  storageSaveError: (detail) => `सहेजने में विफल: ${detail}`,
+  usageLoadError: "उपयोग आँकड़े लोड नहीं हो सके। कृपया पुनः प्रयास करें।",
+  cacheLoadError: "कैश स्थिति लोड नहीं हो सकी। कृपया पुनः प्रयास करें।",
 });

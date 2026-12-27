@@ -7,8 +7,16 @@
  * @property {string} apiKey
  * @property {string} baseUrl
  * @property {string} customThinkingMode
+ * @property {boolean} ttsEnabled
+ * @property {string} ttsBaseUrl
+ * @property {string} ttsApiKey
+ * @property {string} ttsModel
+ * @property {string} ttsVoice
  * @property {string} targetLang
  * @property {string} selectionMode
+ * @property {string} shortcutTogglePage
+ * @property {string} shortcutTranslateSelection
+ * @property {string} shortcutSpeakSelection
  *
  * @typedef {Object} MessagePort
  * @property {string} [name]
@@ -63,7 +71,7 @@
  * }} meta
  */
 
-export const REQUIRED_CONTENT_ADAPTER_DOMAINS = Object.freeze([
+export const REQUIRED_CONTENT_ADAPTER_DOMAINS = /* @__PURE__ */ Object.freeze([
   "storage",
   "messaging",
 ]);
@@ -83,7 +91,27 @@ export function assertContentAdapter(adapter) {
   return adapter;
 }
 
-export const REQUIRED_ADAPTER_DOMAINS = Object.freeze([
+export const REQUIRED_OPTIONS_ADAPTER_DOMAINS = /* @__PURE__ */ Object.freeze([
+  "storage",
+  "messaging",
+]);
+
+/**
+ * @param {Partial<BrowserAdapter>} adapter
+ */
+export function assertOptionsAdapter(adapter) {
+  if (!adapter || typeof adapter !== "object") {
+    throw new TypeError("Options adapter instance is required");
+  }
+  for (const domain of REQUIRED_OPTIONS_ADAPTER_DOMAINS) {
+    if (!adapter[domain] || typeof adapter[domain] !== "object") {
+      throw new TypeError(`Options adapter missing required domain: ${domain}`);
+    }
+  }
+  return adapter;
+}
+
+export const REQUIRED_ADAPTER_DOMAINS = /* @__PURE__ */ Object.freeze([
   "storage",
   "messaging",
   "tabs",
