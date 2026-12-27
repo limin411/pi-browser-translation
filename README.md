@@ -8,7 +8,7 @@
 
 - **彻底零本地常驻服务**：无需运行任何本机 HTTP 桥接端口、`pi` CLI 或 `launchd` 后台进程；Chrome MV3 Service Worker 内直接打包 `@earendil-works/pi-ai` 浏览器子包，开箱即用。
 - **多协议内置服务商 + 自定义端点**：内置 20 个浏览器安全 Provider（MiniMax CN/Global、DeepSeek、Moonshot CN/Global、Z.AI CN/Global、Qwen CN、Xiaomi、OpenAI、Anthropic、Google Gemini、OpenRouter、xAI、Groq、Mistral、Together、Fireworks、Cerebras、NVIDIA），并支持 `custom-openai` / `custom-anthropic` / `custom-google` 自定义 Base URL（兼容 Ollama / LM Studio / 自建网关）。
-- **单套简洁 AI 配置**：在带左侧导航的设置页直接配置「服务商 + 模型 + API Key + 可选 Base URL」，支持连接测试与未保存变更提示；坚持显式选模、零静默回退。
+- **单套简洁 AI 配置**：在居中单栏设置页中通过自定义可搜索下拉选择器直接配置「服务商 + 模型 + API Key + 可折叠 Base URL」，支持连接测试与未保存变更提示；坚持显式选模、零静默回退。
 - **最低强制思考强度**：通过 `@earendil-works/pi-ai/models` 的 `clampThinkingLevel(model, "off")` 自动将每次翻译收敛至该模型最低支持档位（支持 `off` 的模型彻底关闭思考，强制推理模型自动钳位至 `low` 等最低档）。
 - **非破坏性双显示模式**：支持「双语对照」与「仅译文（覆盖原文）」，纯 CSS 0ms 无损切换，不移动或删除原始 DOM 节点，兼容 React / Vue 等 SPA 页面并自动还原原字号行高。
 - **纯右键菜单触发，零全局快捷键**：不注册任何 `commands` 全局快捷键，全部页面操作收口于网页右键菜单 `Pi 网页翻译`，点击工具栏图标直达设置页。
@@ -33,7 +33,7 @@ bun run build:chrome
 
 ### 3. 配置并测试 AI 模型
 
-1. 点击 Chrome 工具栏中的扩展图标，直达设置页（左侧导航：`模型配置` / `翻译偏好` / `使用与隐私`）；
+1. 点击 Chrome 工具栏中的扩展图标，直达设置页（顶部胶囊导航：`模型配置` / `翻译偏好` / `使用与隐私`）；
 2. 在「模型配置」选择服务商与具体模型（或切换为自定义模型 ID）、填写 API Key（自定义本机 Ollama 端点可留空）；
 3. 点击「测试连接」验证连通性、延迟与最低思考档位，再点击「保存设置」生效。
 

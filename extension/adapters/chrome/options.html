@@ -8,131 +8,59 @@
     <style>
       :root {
         color-scheme: light;
-        --bg-canvas: #eef2f7;
-        --bg-sidebar: #f8fafd;
+
+        --bg-page: #f6f7f9;
         --bg-surface: #ffffff;
-        --bg-card-head: linear-gradient(180deg, #fafcff 0%, #f3f6fb 100%);
-        --bg-card-foot: #f7f9fc;
-        --bg-inset: #f2f5fa;
-        --bg-control: #ffffff;
-        --bg-hover: rgba(15, 23, 42, 0.045);
+        --bg-subtle: #f2f4f7;
+        --bg-track: #eceff4;
+        --bg-hover: #f3f5f8;
 
-        --border-hairline: rgba(15, 23, 42, 0.08);
-        --border-strong: rgba(15, 23, 42, 0.16);
-        --border-specular: rgba(255, 255, 255, 0.92);
+        --border-subtle: #e6e8ec;
+        --border-control: #d5dae2;
+        --border-hover: #b8c1ce;
 
-        --text-primary: #0f172a;
-        --text-secondary: #334155;
-        --text-muted: #64748b;
+        --text-primary: #111827;
+        --text-secondary: #4b5563;
+        --text-muted: #7c8594;
 
         --accent: #2563eb;
         --accent-hover: #1d4ed8;
-        --accent-soft: rgba(37, 99, 235, 0.09);
-        --accent-border: rgba(37, 99, 235, 0.24);
-        --accent-ring: rgba(37, 99, 235, 0.22);
+        --accent-soft: #eff6ff;
+        --accent-border: #bfdbfe;
+        --accent-ring: rgba(37, 99, 235, 0.16);
 
-        --success: #047857;
-        --success-bg: #ecfdf5;
-        --success-border: rgba(4, 120, 87, 0.22);
-        --warn: #b45309;
+        --ok-text: #047857;
+        --ok-dot: #10b981;
+        --ok-bg: #ecfdf5;
+        --ok-border: #a7f3d0;
+
+        --warn-text: #b45309;
+        --warn-dot: #f59e0b;
         --warn-bg: #fffbeb;
-        --warn-border: rgba(180, 83, 9, 0.26);
-        --danger: #b91c1c;
+        --warn-border: #fde68a;
+
+        --danger-text: #b91c1c;
         --danger-solid: #dc2626;
         --danger-bg: #fef2f2;
-        --danger-border: rgba(185, 28, 28, 0.28);
+        --danger-border: #fecaca;
 
-        --shadow-sidebar: 1px 0 0 rgba(15, 23, 42, 0.06),
-          6px 0 24px -18px rgba(15, 23, 42, 0.2);
-        --shadow-card: 0 1px 0 var(--border-specular) inset,
-          0 1px 2px rgba(15, 23, 42, 0.05),
-          0 14px 32px -20px rgba(15, 23, 42, 0.2);
-        --shadow-tile: 0 1px 0 var(--border-specular) inset,
-          0 1px 2px rgba(15, 23, 42, 0.04),
-          0 6px 16px -12px rgba(15, 23, 42, 0.16);
-        --shadow-nav-active: 0 1px 0 rgba(255, 255, 255, 0.95) inset,
-          0 1px 2px rgba(15, 23, 42, 0.06),
-          0 6px 14px -8px rgba(37, 99, 235, 0.28);
-        --shadow-btn: 0 1px 0 rgba(255, 255, 255, 0.9) inset,
-          0 1px 2px rgba(15, 23, 42, 0.06);
-        --shadow-btn-primary: 0 1px 0 rgba(255, 255, 255, 0.24) inset,
-          0 2px 6px rgba(37, 99, 235, 0.3),
-          0 8px 18px -10px rgba(37, 99, 235, 0.55);
-        --shadow-control: 0 1px 2px rgba(15, 23, 42, 0.04) inset;
-        --shadow-menu: 0 1px 0 rgba(255, 255, 255, 0.9) inset,
-          0 10px 28px -12px rgba(15, 23, 42, 0.26),
-          0 2px 6px rgba(15, 23, 42, 0.06);
+        --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04);
+        --shadow-seg: 0 1px 2px rgba(16, 24, 40, 0.08),
+          0 0 0 1px rgba(16, 24, 40, 0.04);
+        --shadow-popover: 0 12px 32px -6px rgba(15, 23, 42, 0.12),
+          0 2px 8px -2px rgba(15, 23, 42, 0.06);
 
         --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text",
           "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui,
           sans-serif;
         --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco,
           Consolas, monospace;
-        --radius-xl: 16px;
-        --radius-lg: 13px;
-        --radius-md: 10px;
-        --radius-sm: 8px;
+
+        --radius-card: 14px;
+        --radius-lg: 11px;
+        --radius-md: 9px;
+        --radius-sm: 7px;
         --radius-pill: 999px;
-      }
-
-      @media (prefers-color-scheme: dark) {
-        :root {
-          color-scheme: dark;
-          --bg-canvas: #0b0f17;
-          --bg-sidebar: #101622;
-          --bg-surface: #161d2b;
-          --bg-card-head: linear-gradient(
-            180deg,
-            rgba(255, 255, 255, 0.035) 0%,
-            rgba(255, 255, 255, 0.012) 100%
-          );
-          --bg-card-foot: #121826;
-          --bg-inset: #0f1520;
-          --bg-control: #0e141f;
-          --bg-hover: rgba(148, 163, 184, 0.09);
-
-          --border-hairline: rgba(148, 163, 184, 0.14);
-          --border-strong: rgba(148, 163, 184, 0.25);
-          --border-specular: rgba(255, 255, 255, 0.06);
-
-          --text-primary: #f1f5f9;
-          --text-secondary: #cbd5e1;
-          --text-muted: #94a3b8;
-
-          --accent: #3b82f6;
-          --accent-hover: #2563eb;
-          --accent-soft: rgba(59, 130, 246, 0.17);
-          --accent-border: rgba(96, 165, 250, 0.34);
-          --accent-ring: rgba(96, 165, 250, 0.32);
-
-          --success: #34d399;
-          --success-bg: rgba(16, 185, 129, 0.13);
-          --success-border: rgba(52, 211, 153, 0.28);
-          --warn: #fbbf24;
-          --warn-bg: rgba(245, 158, 11, 0.13);
-          --warn-border: rgba(251, 191, 36, 0.3);
-          --danger: #f87171;
-          --danger-solid: #ef4444;
-          --danger-bg: rgba(239, 68, 68, 0.13);
-          --danger-border: rgba(248, 113, 113, 0.34);
-
-          --shadow-sidebar: 1px 0 0 rgba(148, 163, 184, 0.1),
-            8px 0 28px -14px rgba(0, 0, 0, 0.65);
-          --shadow-card: 0 1px 0 var(--border-specular) inset,
-            0 16px 36px -22px rgba(0, 0, 0, 0.85),
-            0 2px 6px rgba(0, 0, 0, 0.35);
-          --shadow-tile: 0 1px 0 var(--border-specular) inset,
-            0 8px 20px -14px rgba(0, 0, 0, 0.72);
-          --shadow-nav-active: 0 1px 0 rgba(255, 255, 255, 0.08) inset,
-            0 4px 14px -6px rgba(0, 0, 0, 0.6);
-          --shadow-btn: 0 1px 0 rgba(255, 255, 255, 0.07) inset,
-            0 2px 6px rgba(0, 0, 0, 0.32);
-          --shadow-btn-primary: 0 1px 0 rgba(255, 255, 255, 0.22) inset,
-            0 4px 14px -4px rgba(59, 130, 246, 0.55);
-          --shadow-control: 0 1px 2px rgba(0, 0, 0, 0.28) inset;
-          --shadow-menu: 0 1px 0 rgba(255, 255, 255, 0.08) inset,
-            0 18px 36px -14px rgba(0, 0, 0, 0.85);
-        }
       }
 
       *,
@@ -146,27 +74,17 @@
         margin: 0;
         padding: 0;
         min-height: 100%;
+        background: var(--bg-page);
+        color: var(--text-primary);
         font-family: var(--font-sans);
         font-size: 14px;
         line-height: 1.5;
-        color: var(--text-primary);
-        background: radial-gradient(
-            ellipse 70% 50% at 85% -10%,
-            rgba(37, 99, 235, 0.09),
-            transparent 60%
-          ),
-          radial-gradient(
-            ellipse 50% 40% at 25% 100%,
-            rgba(99, 102, 241, 0.06),
-            transparent 60%
-          ),
-          var(--bg-canvas);
         -webkit-font-smoothing: antialiased;
+        text-rendering: optimizeLegibility;
       }
 
       button,
-      input,
-      select {
+      input {
         font: inherit;
         color: inherit;
       }
@@ -175,320 +93,105 @@
         display: none !important;
       }
 
-      /* ===== App Frame: Two-pane layout ===== */
-      .app-layout {
-        min-height: 100vh;
-        display: grid;
-        grid-template-columns: 260px minmax(0, 1fr);
-      }
-
-      /* ===== Left Sidebar ===== */
-      .sidebar {
-        position: sticky;
-        top: 0;
-        height: 100vh;
-        display: flex;
-        flex-direction: column;
-        padding: 20px 14px 16px;
-        background: var(--bg-sidebar);
-        border-right: 1px solid var(--border-hairline);
-        box-shadow: var(--shadow-sidebar);
-        z-index: 10;
-      }
-
-      .sidebar-brand {
-        display: flex;
-        align-items: center;
-        gap: 11px;
-        padding: 4px 6px 18px;
-        margin-bottom: 12px;
-        border-bottom: 1px solid var(--border-hairline);
-      }
-
-      .brand-logo {
-        width: 36px;
-        height: 36px;
-        border-radius: 10px;
-        flex-shrink: 0;
-        display: block;
-        box-shadow: 0 6px 16px -6px rgba(29, 78, 216, 0.45);
-      }
-
-      .brand-copy {
-        min-width: 0;
-      }
-
-      .brand-name {
-        font-size: 14.5px;
-        font-weight: 700;
-        letter-spacing: -0.02em;
-        line-height: 1.25;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-
-      .brand-meta {
-        margin-top: 2px;
-        display: flex;
-        align-items: center;
-        gap: 6px;
-      }
-
-      .badge {
-        display: inline-flex;
-        align-items: center;
-        padding: 1px 6px;
-        border-radius: var(--radius-pill);
-        font-family: var(--font-mono);
-        font-size: 10.5px;
-        font-weight: 550;
-        color: var(--text-secondary);
-        background: var(--bg-surface);
-        border: 1px solid var(--border-hairline);
-        box-shadow: 0 1px 1px rgba(15, 23, 42, 0.03);
-      }
-
-      .badge:empty {
-        display: none;
-      }
-
-      .badge-warn {
-        color: var(--warn);
-        background: var(--warn-bg);
-        border-color: var(--warn-border);
-      }
-
-      .sidebar-nav {
-        display: flex;
-        flex-direction: column;
-        gap: 18px;
-        flex: 1;
-        overflow-y: auto;
-      }
-
-      .nav-group {
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-      }
-
-      .nav-group-label {
-        padding: 0 10px 4px;
-        font-size: 11px;
-        font-weight: 650;
-        letter-spacing: 0.04em;
-        color: var(--text-muted);
-      }
-
-      .nav-item {
-        position: relative;
-        display: flex;
-        align-items: center;
-        gap: 11px;
-        width: 100%;
-        padding: 9px 10px;
-        border-radius: var(--radius-md);
-        border: 1px solid transparent;
-        background: transparent;
-        color: var(--text-secondary);
-        text-align: left;
-        cursor: pointer;
-        transition: background 0.16s ease, color 0.16s ease,
-          border-color 0.16s ease, box-shadow 0.16s ease;
-      }
-
-      .nav-item:hover:not(.is-active) {
-        background: var(--bg-hover);
-        color: var(--text-primary);
-      }
-
-      .nav-item:focus-visible {
-        outline: none;
-        box-shadow: 0 0 0 3px var(--accent-ring);
-      }
-
-      .nav-item.is-active {
-        background: var(--bg-surface);
-        color: var(--text-primary);
-        border-color: var(--border-hairline);
-        box-shadow: var(--shadow-nav-active);
-      }
-
-      .nav-item.is-active::before {
-        content: "";
+      .sr-only {
         position: absolute;
-        left: 3px;
-        top: 50%;
-        transform: translateY(-50%);
-        width: 3px;
-        height: 18px;
-        border-radius: 999px;
-        background: var(--accent);
-      }
-
-      .nav-icon {
-        width: 30px;
-        height: 30px;
-        border-radius: 8px;
-        flex-shrink: 0;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        background: var(--bg-inset);
-        color: var(--text-muted);
-        border: 1px solid var(--border-hairline);
-        transition: background 0.16s ease, color 0.16s ease,
-          border-color 0.16s ease;
-      }
-
-      .nav-icon svg {
-        width: 15px;
-        height: 15px;
-      }
-
-      .nav-item.is-active .nav-icon {
-        background: var(--accent-soft);
-        color: var(--accent);
-        border-color: var(--accent-border);
-      }
-
-      .nav-text {
-        display: flex;
-        flex-direction: column;
-        min-width: 0;
-      }
-
-      .nav-label {
-        font-size: 13.5px;
-        font-weight: 600;
-        line-height: 1.25;
-      }
-
-      .nav-caption {
-        font-size: 11.5px;
-        color: var(--text-muted);
-        line-height: 1.3;
-        white-space: nowrap;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
         overflow: hidden;
-        text-overflow: ellipsis;
-      }
-
-      .sidebar-footer {
-        margin-top: 16px;
-        padding-top: 14px;
-        border-top: 1px solid var(--border-hairline);
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-      }
-
-      .sidebar-status {
-        padding: 10px 12px;
-        border-radius: var(--radius-md);
-        background: var(--bg-surface);
-        border: 1px solid var(--border-hairline);
-        box-shadow: var(--shadow-tile);
-      }
-
-      .sidebar-status-head {
-        display: flex;
-        align-items: center;
-        gap: 7px;
-        font-size: 12px;
-        font-weight: 650;
-        color: var(--text-primary);
-      }
-
-      .status-dot {
-        width: 7px;
-        height: 7px;
-        border-radius: 50%;
-        background: var(--text-muted);
-        flex-shrink: 0;
-      }
-
-      .sidebar-status[data-tone="ok"] .status-dot {
-        background: var(--success);
-        box-shadow: 0 0 0 3px var(--success-bg);
-      }
-
-      .sidebar-status[data-tone="warn"] .status-dot {
-        background: var(--warn);
-        box-shadow: 0 0 0 3px var(--warn-bg);
-      }
-
-      .sidebar-status-detail {
-        margin-top: 3px;
-        font-family: var(--font-mono);
-        font-size: 11px;
-        color: var(--text-muted);
-        overflow: hidden;
-        text-overflow: ellipsis;
+        clip: rect(0, 0, 0, 0);
         white-space: nowrap;
+        border: 0;
       }
 
-      .sidebar-note {
-        padding: 0 4px;
-        font-size: 11px;
-        color: var(--text-muted);
-        text-align: center;
-      }
-
-      /* ===== Right Content Workspace ===== */
-      .workspace {
-        min-width: 0;
-        padding: 28px 36px 56px;
-      }
-
-      .workspace-inner {
-        max-width: 780px;
+      /* ===== Centered Single-Column Shell ===== */
+      .page-shell {
+        max-width: 680px;
         margin: 0 auto;
+        padding: 36px 20px 72px;
         display: flex;
         flex-direction: column;
         gap: 20px;
       }
 
-      .page-header {
+      /* ===== Top Bar ===== */
+      .topbar {
         display: flex;
-        align-items: flex-start;
+        align-items: center;
         justify-content: space-between;
-        gap: 16px;
+        gap: 12px;
         flex-wrap: wrap;
-        padding-bottom: 16px;
-        border-bottom: 1px solid var(--border-hairline);
       }
 
-      .page-header h1 {
-        margin: 0;
-        font-size: 22px;
-        font-weight: 700;
-        letter-spacing: -0.025em;
-        line-height: 1.25;
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
       }
 
-      .page-subtitle {
-        margin: 4px 0 0;
-        font-size: 13px;
+      .brand-logo {
+        width: 28px;
+        height: 28px;
+        border-radius: 7px;
+        display: block;
+        flex-shrink: 0;
+      }
+
+      .brand-name {
+        font-size: 15.5px;
+        font-weight: 650;
+        letter-spacing: -0.02em;
+        color: var(--text-primary);
+        white-space: nowrap;
+      }
+
+      .version-tag {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        font-weight: 500;
         color: var(--text-muted);
+        background: var(--bg-track);
+        padding: 2px 7px;
+        border-radius: var(--radius-pill);
+      }
+
+      .version-tag:empty {
+        display: none;
       }
 
       .status-pill {
         display: inline-flex;
         align-items: center;
         gap: 7px;
-        padding: 6px 12px;
+        max-width: 300px;
+        height: 30px;
+        padding: 0 11px;
         border-radius: var(--radius-pill);
-        font-size: 12px;
-        font-weight: 600;
-        border: 1px solid var(--border-hairline);
+        border: 1px solid var(--border-subtle);
         background: var(--bg-surface);
         color: var(--text-secondary);
-        box-shadow: var(--shadow-tile);
-        max-width: 100%;
+        font-size: 12px;
+        font-weight: 550;
+        cursor: pointer;
+        transition: border-color 0.15s ease, background 0.15s ease;
+      }
+
+      .status-pill-text {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+        min-width: 0;
+      }
+
+      .status-pill:hover {
+        border-color: var(--border-control);
+      }
+
+      .status-pill:focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 3px var(--accent-ring);
       }
 
       .status-pill::before {
@@ -501,160 +204,198 @@
       }
 
       .status-pill[data-tone="ok"] {
-        color: var(--success);
-        background: var(--success-bg);
-        border-color: var(--success-border);
+        background: var(--ok-bg);
+        border-color: var(--ok-border);
+        color: var(--ok-text);
       }
 
       .status-pill[data-tone="ok"]::before {
-        background: var(--success);
+        background: var(--ok-dot);
       }
 
       .status-pill[data-tone="warn"] {
-        color: var(--warn);
         background: var(--warn-bg);
         border-color: var(--warn-border);
+        color: var(--warn-text);
       }
 
       .status-pill[data-tone="warn"]::before {
-        background: var(--warn);
+        background: var(--warn-dot);
       }
 
-      /* ===== Sections & Layered Cards ===== */
-      .view-section {
-        display: flex;
-        flex-direction: column;
-        gap: 18px;
-      }
-
-      .summary-grid {
+      /* ===== Segmented Pill Navigation ===== */
+      .segmented-nav {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 12px;
-      }
-
-      .summary-tile {
-        padding: 13px 15px;
+        gap: 4px;
+        padding: 4px;
         border-radius: var(--radius-lg);
-        background: var(--bg-surface);
-        border: 1px solid var(--border-hairline);
-        box-shadow: var(--shadow-tile);
-        min-width: 0;
+        background: var(--bg-track);
+        border: 1px solid rgba(17, 24, 39, 0.04);
       }
 
-      .summary-label {
-        font-size: 11.5px;
-        font-weight: 600;
-        color: var(--text-muted);
-        margin-bottom: 4px;
-      }
-
-      .summary-value {
-        display: flex;
+      .seg-tab {
+        display: inline-flex;
         align-items: center;
-        min-height: 22px;
-        font-size: 14px;
-        font-weight: 650;
-        line-height: 1.3;
-        color: var(--text-primary);
-        overflow: hidden;
-        text-overflow: ellipsis;
+        justify-content: center;
+        gap: 7px;
+        height: 34px;
+        padding: 0 12px;
+        border: none;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--text-secondary);
+        font-size: 13.5px;
+        font-weight: 550;
+        cursor: pointer;
         white-space: nowrap;
+        transition: background 0.15s ease, color 0.15s ease,
+          box-shadow 0.15s ease;
       }
 
-      .summary-value.mono {
-        font-size: 13px;
-      }
-
-      .card {
-        background: var(--bg-surface);
-        border: 1px solid var(--border-hairline);
-        border-radius: var(--radius-xl);
-        box-shadow: var(--shadow-card);
-        overflow: hidden;
-      }
-
-      .card-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        flex-wrap: wrap;
-        padding: 14px 20px;
-        border-bottom: 1px solid var(--border-hairline);
-        background: var(--bg-card-head);
-      }
-
-      .card-head-title {
-        display: flex;
-        align-items: center;
-        gap: 9px;
-        flex-wrap: wrap;
-      }
-
-      .card-head h2 {
-        margin: 0;
-        font-size: 14.5px;
-        font-weight: 650;
-        letter-spacing: -0.01em;
-      }
-
-      .card-hint {
-        font-size: 12px;
+      .seg-tab svg {
+        width: 15px;
+        height: 15px;
         color: var(--text-muted);
+        flex-shrink: 0;
+        transition: color 0.15s ease;
       }
 
-      .card-body {
-        padding: 20px;
+      .seg-tab:hover:not(.is-active) {
+        color: var(--text-primary);
+      }
+
+      .seg-tab:hover:not(.is-active) svg {
+        color: var(--text-secondary);
+      }
+
+      .seg-tab.is-active {
+        background: var(--bg-surface);
+        color: var(--text-primary);
+        font-weight: 600;
+        box-shadow: var(--shadow-seg);
+      }
+
+      .seg-tab.is-active svg {
+        color: var(--accent);
+      }
+
+      .seg-tab:focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 3px var(--accent-ring);
+      }
+
+      /* ===== Sections & Surface Card ===== */
+      .view-section {
         display: flex;
         flex-direction: column;
         gap: 16px;
       }
 
-      .card-foot {
+      .surface-card {
+        background: var(--bg-surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-card);
+        box-shadow: var(--shadow-card);
+        overflow: visible;
+      }
+
+      .card-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 18px 24px 16px;
+        border-bottom: 1px solid #eef0f4;
+      }
+
+      .card-header-copy {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .card-title {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 650;
+        letter-spacing: -0.015em;
+        color: var(--text-primary);
+      }
+
+      .card-desc {
+        margin: 0;
+        font-size: 12.5px;
+        color: var(--text-muted);
+      }
+
+      .dirty-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 9px;
+        border-radius: var(--radius-pill);
+        background: var(--warn-bg);
+        border: 1px solid var(--warn-border);
+        color: var(--warn-text);
+        font-size: 11.5px;
+        font-weight: 550;
+        flex-shrink: 0;
+      }
+
+      .dirty-pill::before {
+        content: "";
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--warn-dot);
+      }
+
+      .card-body {
+        padding: 22px 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      .card-divider {
+        height: 1px;
+        background: #eef0f4;
+        margin: 2px 0;
+      }
+
+      .card-footer {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 12px;
         flex-wrap: wrap;
-        padding: 13px 20px;
-        border-top: 1px solid var(--border-hairline);
-        background: var(--bg-card-foot);
+        padding: 15px 24px;
+        border-top: 1px solid #eef0f4;
+        border-bottom-left-radius: var(--radius-card);
+        border-bottom-right-radius: var(--radius-card);
       }
 
-      .card-foot .btn-primary {
+      .footer-right {
+        display: flex;
+        align-items: center;
+        gap: 8px;
         margin-left: auto;
       }
 
-      .form-panel {
-        padding: 16px;
-        border-radius: var(--radius-lg);
-        background: var(--bg-inset);
-        border: 1px solid var(--border-hairline);
-        display: flex;
-        flex-direction: column;
-        gap: 14px;
-      }
-
-      .panel-title {
-        margin: 0;
-        font-size: 11.5px;
-        font-weight: 700;
-        letter-spacing: 0.03em;
-        color: var(--text-muted);
-      }
-
-      .grid-2 {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 14px;
-      }
-
+      /* ===== Form Controls ===== */
       .field {
         display: flex;
         flex-direction: column;
-        gap: 6px;
+        gap: 7px;
         min-width: 0;
+      }
+
+      .field-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
       }
 
       .field-label {
@@ -668,7 +409,21 @@
 
       .req {
         color: var(--danger-solid);
-        font-weight: 700;
+        font-weight: 600;
+      }
+
+      .optional-tag {
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--text-muted);
+        background: var(--bg-subtle);
+        padding: 1px 6px;
+        border-radius: 5px;
+      }
+
+      .field-aside-hint {
+        font-size: 12px;
+        color: var(--text-muted);
       }
 
       .field-help {
@@ -680,26 +435,23 @@
 
       .control {
         width: 100%;
-        height: 39px;
+        height: 40px;
         padding: 0 12px;
-        border-radius: var(--radius-sm);
-        border: 1px solid var(--border-strong);
-        background-color: var(--bg-control);
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-control);
+        background: var(--bg-surface);
         color: var(--text-primary);
         font-size: 13.5px;
-        box-shadow: var(--shadow-control);
         outline: none;
         transition: border-color 0.15s ease, box-shadow 0.15s ease;
       }
 
-      select.control {
-        appearance: none;
-        padding-right: 34px;
-        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-        background-repeat: no-repeat;
-        background-position: right 10px center;
-        background-size: 16px 16px;
-        cursor: pointer;
+      .control::placeholder {
+        color: #9aa3b2;
+      }
+
+      .control:hover {
+        border-color: var(--border-hover);
       }
 
       .control:focus-visible {
@@ -712,15 +464,599 @@
         font-size: 13px;
       }
 
-      .inline-row {
+      .custom-model-input {
+        margin-top: 2px;
+      }
+
+      /* Embedded API Key Toggle */
+      .input-wrap {
+        position: relative;
+        display: flex;
+        align-items: center;
+      }
+
+      .input-wrap .control {
+        padding-right: 42px;
+      }
+
+      .input-icon-btn {
+        position: absolute;
+        right: 5px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 30px;
+        height: 30px;
+        padding: 0;
+        border: none;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: var(--text-muted);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: background 0.14s ease, color 0.14s ease;
+      }
+
+      .input-icon-btn:hover {
+        background: var(--bg-subtle);
+        color: var(--text-primary);
+      }
+
+      .input-icon-btn:focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 2px var(--accent-ring);
+      }
+
+      .input-icon-btn svg {
+        width: 16px;
+        height: 16px;
+      }
+
+      .input-icon-btn .icon-eye-off {
+        display: none;
+      }
+
+      .input-icon-btn[data-visible="true"] .icon-eye {
+        display: none;
+      }
+
+      .input-icon-btn[data-visible="true"] .icon-eye-off {
+        display: block;
+      }
+
+      /* Inline Thinking Note */
+      .thinking-note {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 12px;
+        color: var(--text-muted);
+        line-height: 1.45;
+        padding-top: 1px;
+      }
+
+      .thinking-note::before {
+        content: "";
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #cbd2dc;
+        flex-shrink: 0;
+      }
+
+      .thinking-note[data-tone="ok"] {
+        color: var(--text-secondary);
+      }
+
+      .thinking-note[data-tone="ok"]::before {
+        background: var(--ok-dot);
+      }
+
+      .thinking-note[data-tone="accent"] {
+        color: var(--text-secondary);
+      }
+
+      .thinking-note[data-tone="accent"]::before {
+        background: var(--accent);
+      }
+
+      /* Collapsible Base URL */
+      .disclosure-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .disclosure-btn {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 9px 12px;
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-subtle);
+        background: #fafbfd;
+        color: var(--text-secondary);
+        font-size: 13px;
+        font-weight: 550;
+        cursor: pointer;
+        text-align: left;
+        transition: background 0.14s ease, border-color 0.14s ease,
+          color 0.14s ease;
+      }
+
+      .disclosure-btn:hover {
+        background: var(--bg-hover);
+        border-color: var(--border-control);
+        color: var(--text-primary);
+      }
+
+      .disclosure-btn:focus-visible {
+        outline: none;
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px var(--accent-ring);
+      }
+
+      .disclosure-left {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        min-width: 0;
+      }
+
+      .disclosure-chevron {
+        width: 15px;
+        height: 15px;
+        color: var(--text-muted);
+        flex-shrink: 0;
+        transition: transform 0.16s ease;
+      }
+
+      .disclosure-btn.is-open .disclosure-chevron {
+        transform: rotate(90deg);
+        color: var(--text-secondary);
+      }
+
+      .disclosure-meta {
+        font-family: var(--font-mono);
+        font-size: 11.5px;
+        font-weight: 500;
+        color: var(--text-muted);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 240px;
+      }
+
+      .disclosure-meta[data-tone="accent"] {
+        font-family: var(--font-sans);
+        color: var(--accent-hover);
+        background: var(--accent-soft);
+        padding: 2px 8px;
+        border-radius: var(--radius-pill);
+      }
+
+      .disclosure-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+      }
+
+      /* ===== Custom Searchable Combobox ===== */
+      .cselect {
+        position: relative;
+        width: 100%;
+      }
+
+      .cselect-trigger {
+        width: 100%;
+        min-height: 40px;
+        padding: 6px 12px;
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-control);
+        background: var(--bg-surface);
+        color: var(--text-primary);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        text-align: left;
+        cursor: pointer;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease,
+          background 0.15s ease;
+      }
+
+      .cselect-trigger:hover:not(:disabled) {
+        border-color: var(--border-hover);
+      }
+
+      .cselect-trigger:focus-visible,
+      .cselect[data-open="true"] .cselect-trigger {
+        outline: none;
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px var(--accent-ring);
+      }
+
+      .cselect-trigger-main {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex: 1;
+        min-width: 0;
+      }
+
+      .cselect-value {
+        font-size: 13.5px;
+        font-weight: 500;
+        color: var(--text-primary);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .cselect.is-mono .cselect-value:not(.is-placeholder) {
+        font-family: var(--font-mono);
+        font-size: 13px;
+      }
+
+      .cselect-value.is-placeholder {
+        color: #9aa3b2;
+        font-weight: 450;
+      }
+
+      .cselect-trigger-tags {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        flex-shrink: 0;
+      }
+
+      .cselect-chevron {
+        width: 18px;
+        height: 18px;
+        color: var(--text-muted);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        transition: transform 0.16s ease, color 0.16s ease;
+      }
+
+      .cselect-chevron svg {
+        width: 16px;
+        height: 16px;
+      }
+
+      .cselect[data-open="true"] .cselect-chevron {
+        transform: rotate(180deg);
+        color: var(--accent);
+      }
+
+      .cselect-popover {
+        position: absolute;
+        left: 0;
+        right: 0;
+        z-index: 80;
+        background: var(--bg-surface);
+        border: 1px solid #dce1e8;
+        border-radius: 12px;
+        box-shadow: var(--shadow-popover);
+        overflow: hidden;
+        animation: cselectIn 0.12s ease-out;
+      }
+
+      .cselect[data-placement="bottom"] .cselect-popover {
+        top: calc(100% + 6px);
+      }
+
+      .cselect[data-placement="top"] .cselect-popover {
+        bottom: calc(100% + 6px);
+      }
+
+      @keyframes cselectIn {
+        from {
+          opacity: 0;
+          transform: translateY(-3px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      .cselect-search-wrap {
         display: flex;
         align-items: center;
         gap: 8px;
+        padding: 9px 11px;
+        border-bottom: 1px solid #eef0f4;
+        background: #fafbfd;
       }
 
-      .inline-row .control {
+      .cselect-search-icon {
+        width: 15px;
+        height: 15px;
+        color: var(--text-muted);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+
+      .cselect-search-icon svg {
+        width: 15px;
+        height: 15px;
+      }
+
+      .cselect-search {
         flex: 1;
         min-width: 0;
+        border: none;
+        background: transparent;
+        outline: none;
+        font-size: 13px;
+        color: var(--text-primary);
+      }
+
+      .cselect-search::placeholder {
+        color: #9aa3b2;
+      }
+
+      .cselect-search-clear {
+        width: 22px;
+        height: 22px;
+        padding: 0;
+        border: none;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--text-muted);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        flex-shrink: 0;
+      }
+
+      .cselect-search-clear:hover {
+        background: var(--bg-track);
+        color: var(--text-primary);
+      }
+
+      .cselect-search-clear svg {
+        width: 14px;
+        height: 14px;
+      }
+
+      .cselect-list {
+        position: relative;
+        max-height: 276px;
+        overflow-y: auto;
+        padding: 6px;
+        overscroll-behavior: contain;
+      }
+
+      .cselect-list::-webkit-scrollbar {
+        width: 6px;
+      }
+
+      .cselect-list::-webkit-scrollbar-track {
+        background: transparent;
+      }
+
+      .cselect-list::-webkit-scrollbar-thumb {
+        background: #d5dae2;
+        border-radius: 999px;
+      }
+
+      .cselect-list::-webkit-scrollbar-thumb:hover {
+        background: #b8c1ce;
+      }
+
+      .cselect-group-label {
+        padding: 6px 10px 4px;
+        font-size: 11px;
+        font-weight: 650;
+        letter-spacing: 0.02em;
+        color: var(--text-muted);
+      }
+
+      .cselect-option + .cselect-group-label {
+        margin-top: 6px;
+        padding-top: 10px;
+        border-top: 1px solid #f0f2f5;
+      }
+
+      .cselect-option {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 8px 10px;
+        border: none;
+        border-radius: 8px;
+        background: transparent;
+        text-align: left;
+        cursor: pointer;
+        transition: background 0.1s ease;
+      }
+
+      .cselect-option.is-highlighted {
+        background: #f3f5f9;
+      }
+
+      .cselect-option.is-selected {
+        background: var(--accent-soft);
+      }
+
+      .cselect-option.is-selected.is-highlighted {
+        background: #e4efff;
+      }
+
+      .cselect-option-main {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        flex: 1;
+      }
+
+      .cselect-option-label {
+        font-size: 13.5px;
+        font-weight: 500;
+        color: var(--text-primary);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .cselect.is-mono .cselect-option-label {
+        font-family: var(--font-mono);
+        font-size: 12.5px;
+      }
+
+      .cselect-option.is-selected .cselect-option-label {
+        color: var(--accent-hover);
+        font-weight: 600;
+      }
+
+      .cselect-option-sub {
+        font-size: 11.5px;
+        color: var(--text-muted);
+        margin-top: 1px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .cselect-option-aside {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+
+      .cselect-tag {
+        display: inline-flex;
+        align-items: center;
+        height: 20px;
+        padding: 0 7px;
+        border-radius: 5px;
+        font-family: var(--font-sans);
+        font-size: 11px;
+        font-weight: 550;
+        white-space: nowrap;
+        background: var(--bg-subtle);
+        color: var(--text-secondary);
+      }
+
+      .cselect-tag.is-accent {
+        background: var(--accent-soft);
+        color: var(--accent-hover);
+      }
+
+      .cselect-check {
+        width: 16px;
+        height: 16px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--accent);
+        flex-shrink: 0;
+      }
+
+      .cselect-check svg {
+        width: 15px;
+        height: 15px;
+      }
+
+      .cselect-option-create {
+        justify-content: flex-start;
+        gap: 8px;
+        color: var(--accent-hover);
+      }
+
+      .cselect-option-create .cselect-option-label {
+        font-family: var(--font-sans);
+        font-size: 13px;
+        color: var(--accent-hover);
+        font-weight: 550;
+      }
+
+      .cselect-create-icon {
+        width: 16px;
+        height: 16px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--accent);
+        flex-shrink: 0;
+      }
+
+      .cselect-create-icon svg {
+        width: 15px;
+        height: 15px;
+      }
+
+      .cselect-empty {
+        padding: 20px 12px;
+        text-align: center;
+        font-size: 12.5px;
+        color: var(--text-muted);
+      }
+
+      .cselect-footer {
+        border-top: 1px solid #eef0f4;
+        padding: 6px;
+        background: #fafbfd;
+      }
+
+      .cselect-footer-btn {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 10px;
+        border: none;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--text-secondary);
+        font-size: 12.5px;
+        font-weight: 550;
+        cursor: pointer;
+        text-align: left;
+        transition: background 0.12s ease, color 0.12s ease;
+      }
+
+      .cselect-footer-btn:hover {
+        background: var(--accent-soft);
+        color: var(--accent-hover);
+      }
+
+      .cselect-footer-btn.is-active {
+        background: var(--accent-soft);
+        color: var(--accent-hover);
+      }
+
+      .cselect-footer-icon {
+        width: 15px;
+        height: 15px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--accent);
+        flex-shrink: 0;
+      }
+
+      .cselect-footer-icon svg {
+        width: 15px;
+        height: 15px;
+      }
+
+      .cselect-footer-label {
+        flex: 1;
       }
 
       /* ===== Buttons ===== */
@@ -731,25 +1067,21 @@
         gap: 6px;
         height: 36px;
         padding: 0 14px;
-        border-radius: var(--radius-sm);
-        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-control);
         background: var(--bg-surface);
         color: var(--text-primary);
         font-size: 13px;
-        font-weight: 600;
-        box-shadow: var(--shadow-btn);
+        font-weight: 550;
         cursor: pointer;
         white-space: nowrap;
-        transition: background 0.15s ease, border-color 0.15s ease,
-          transform 0.1s ease;
+        transition: background 0.14s ease, border-color 0.14s ease,
+          color 0.14s ease, opacity 0.14s ease;
       }
 
       .btn:hover:not(:disabled) {
-        background: var(--bg-inset);
-      }
-
-      .btn:active:not(:disabled) {
-        transform: translateY(0.5px);
+        background: var(--bg-hover);
+        border-color: var(--border-hover);
       }
 
       .btn:focus-visible {
@@ -757,68 +1089,36 @@
         box-shadow: 0 0 0 3px var(--accent-ring);
       }
 
-      .btn-sm {
-        height: 39px;
-        padding: 0 12px;
-        font-size: 12.5px;
+      .btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
       }
 
       .btn-primary {
-        background: linear-gradient(
-          180deg,
-          var(--accent) 0%,
-          var(--accent-hover) 100%
-        );
-        border-color: var(--accent-hover);
+        background: var(--accent);
+        border-color: var(--accent);
         color: #ffffff;
-        box-shadow: var(--shadow-btn-primary);
+        font-weight: 600;
       }
 
       .btn-primary:hover:not(:disabled) {
         background: var(--accent-hover);
+        border-color: var(--accent-hover);
       }
 
       .btn-ghost {
-        background: transparent;
         border-color: transparent;
-        box-shadow: none;
+        background: transparent;
         color: var(--text-secondary);
       }
 
       .btn-ghost:hover:not(:disabled) {
-        background: var(--bg-hover);
+        background: var(--bg-subtle);
+        border-color: transparent;
         color: var(--text-primary);
       }
 
-      .action-btns {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        flex-wrap: wrap;
-      }
-
-      /* ===== Callout & Feedback ===== */
-      .callout {
-        display: flex;
-        align-items: flex-start;
-        gap: 10px;
-        padding: 11px 14px;
-        border-radius: var(--radius-md);
-        background: var(--accent-soft);
-        border: 1px solid var(--accent-border);
-        color: var(--text-secondary);
-        font-size: 12.5px;
-        line-height: 1.5;
-      }
-
-      .callout svg {
-        width: 16px;
-        height: 16px;
-        color: var(--accent);
-        flex-shrink: 0;
-        margin-top: 2px;
-      }
-
+      /* ===== Feedback & Validation ===== */
       .field-error,
       .feedback {
         margin: 0;
@@ -828,7 +1128,7 @@
       }
 
       .field-error {
-        color: var(--danger);
+        color: var(--danger-text);
         font-weight: 550;
       }
 
@@ -839,169 +1139,214 @@
 
       .feedback {
         padding: 10px 13px;
-        border-radius: var(--radius-sm);
-        border: 1px solid var(--border-hairline);
-        background: var(--bg-inset);
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-subtle);
+        background: #fafbfd;
         color: var(--text-secondary);
       }
 
       .feedback[data-tone="ok"] {
-        background: var(--success-bg);
-        border-color: var(--success-border);
-        color: var(--success);
+        background: var(--ok-bg);
+        border-color: var(--ok-border);
+        color: var(--ok-text);
         font-weight: 550;
       }
 
       .feedback[data-tone="error"] {
         background: var(--danger-bg);
         border-color: var(--danger-border);
-        color: var(--danger);
+        color: var(--danger-text);
         font-weight: 550;
       }
 
       .feedback[data-tone="loading"] {
         background: var(--accent-soft);
         border-color: var(--accent-border);
-        color: var(--accent);
+        color: var(--accent-hover);
       }
 
-      /* ===== Display Mode Cards with Visual Preview ===== */
+      .footer-status {
+        font-size: 12.5px;
+        font-weight: 550;
+        color: var(--text-secondary);
+      }
+
+      .footer-status:empty {
+        display: none;
+      }
+
+      .footer-status[data-tone="ok"] {
+        color: var(--ok-text);
+      }
+
+      .footer-status[data-tone="error"] {
+        color: var(--danger-text);
+      }
+
+      /* ===== Display Mode Cards with Live Text Preview ===== */
       .mode-grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 14px;
+        gap: 12px;
       }
 
       .mode-card {
+        position: relative;
         display: flex;
         flex-direction: column;
         gap: 12px;
-        padding: 15px;
+        padding: 14px;
         border-radius: var(--radius-lg);
-        border: 1px solid var(--border-strong);
-        background: var(--bg-control);
-        box-shadow: var(--shadow-tile);
+        border: 1px solid var(--border-subtle);
+        background: var(--bg-surface);
         cursor: pointer;
-        transition: border-color 0.15s ease, box-shadow 0.15s ease,
-          background 0.15s ease;
+        transition: border-color 0.15s ease, background 0.15s ease,
+          box-shadow 0.15s ease;
       }
 
       .mode-card:hover {
-        border-color: var(--accent-border);
+        border-color: var(--border-hover);
+      }
+
+      .mode-card:has(input:focus-visible) {
+        box-shadow: 0 0 0 3px var(--accent-ring);
       }
 
       .mode-card:has(input:checked) {
         border-color: var(--accent);
-        background: var(--accent-soft);
-        box-shadow: 0 0 0 2px var(--accent-ring), var(--shadow-tile);
+        background: #fafcff;
+        box-shadow: 0 0 0 1px var(--accent);
       }
 
-      .mode-preview {
-        padding: 10px 12px;
-        border-radius: var(--radius-sm);
-        background: var(--bg-surface);
-        border: 1px solid var(--border-hairline);
+      .mode-demo {
+        padding: 11px 12px;
+        border-radius: 8px;
+        background: #f7f8fa;
+        border: 1px solid #eceef2;
+        min-height: 76px;
         display: flex;
         flex-direction: column;
+        justify-content: center;
         gap: 6px;
       }
 
-      .preview-line {
-        height: 7px;
-        border-radius: 4px;
-        background: var(--border-strong);
+      .demo-orig {
+        font-size: 11.5px;
+        line-height: 1.45;
+        color: #374151;
       }
 
-      .preview-line.short {
-        width: 68%;
-      }
-
-      .preview-trans {
+      .demo-trans {
+        font-size: 11.5px;
+        line-height: 1.45;
+        color: #4b5563;
         padding-left: 8px;
-        border-left: 2px solid var(--accent);
-        display: flex;
-        flex-direction: column;
-        gap: 5px;
+        border-left: 2px solid rgba(100, 149, 237, 0.75);
       }
 
-      .preview-trans .preview-line {
-        background: var(--accent);
-        opacity: 0.55;
-      }
-
-      .preview-replace .preview-line {
-        background: var(--accent);
-        opacity: 0.72;
-      }
-
-      .mode-choice {
-        display: flex;
-        align-items: flex-start;
-        gap: 9px;
-      }
-
-      .mode-choice input[type="radio"] {
-        margin: 3px 0 0;
-        accent-color: var(--accent);
-        flex-shrink: 0;
-      }
-
-      .mode-title {
-        display: block;
-        font-size: 13.5px;
-        font-weight: 650;
-      }
-
-      .mode-desc {
-        display: block;
-        margin-top: 3px;
+      .demo-replace-main {
         font-size: 12px;
+        line-height: 1.5;
+        color: var(--text-primary);
+        font-weight: 500;
+      }
+
+      .demo-replace-sub {
+        font-size: 11px;
+        line-height: 1.4;
         color: var(--text-muted);
       }
 
-      .mode-note {
-        display: block;
-        margin-top: 5px;
-        font-size: 11.5px;
-        color: var(--text-secondary);
+      .mode-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
       }
 
-      /* ===== Chips ===== */
+      .mode-title {
+        font-size: 13.5px;
+        font-weight: 600;
+        color: var(--text-primary);
+      }
+
+      .radio-dot {
+        width: 17px;
+        height: 17px;
+        border-radius: 50%;
+        border: 1.5px solid #cbd2dc;
+        background: var(--bg-surface);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        transition: border-color 0.14s ease, background 0.14s ease;
+      }
+
+      .radio-dot::after {
+        content: "";
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #ffffff;
+        transform: scale(0);
+        transition: transform 0.14s ease;
+      }
+
+      .mode-card:has(input:checked) .radio-dot {
+        border-color: var(--accent);
+        background: var(--accent);
+      }
+
+      .mode-card:has(input:checked) .radio-dot::after {
+        transform: scale(1);
+      }
+
+      .mode-desc {
+        margin: -6px 0 0;
+        font-size: 12px;
+        color: var(--text-muted);
+        line-height: 1.5;
+      }
+
+      /* ===== Language Presets ===== */
       .chip-row {
         display: flex;
         flex-wrap: wrap;
         gap: 7px;
+        margin-top: 2px;
       }
 
       .chip {
-        border: 1px solid var(--border-hairline);
+        height: 28px;
+        padding: 0 11px;
+        border-radius: var(--radius-pill);
+        border: 1px solid var(--border-subtle);
         background: var(--bg-surface);
         color: var(--text-secondary);
-        padding: 4px 12px;
-        border-radius: var(--radius-pill);
         font-size: 12px;
         font-weight: 550;
-        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
         cursor: pointer;
-        transition: background 0.15s ease, color 0.15s ease,
-          border-color 0.15s ease;
+        transition: background 0.14s ease, border-color 0.14s ease,
+          color 0.14s ease;
       }
 
       .chip:hover {
-        background: var(--bg-inset);
+        background: var(--bg-hover);
+        border-color: var(--border-control);
         color: var(--text-primary);
       }
 
       .chip.is-active {
         background: var(--accent-soft);
         border-color: var(--accent-border);
-        color: var(--accent);
+        color: var(--accent-hover);
       }
 
-      /* ===== Guide View ===== */
+      /* ===== Guide & Privacy ===== */
       .menu-showcase {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) 240px;
+        grid-template-columns: minmax(0, 1fr) 224px;
         gap: 20px;
         align-items: center;
       }
@@ -1012,722 +1357,681 @@
         list-style: none;
         display: flex;
         flex-direction: column;
-        gap: 10px;
+        gap: 11px;
       }
 
       .step-item {
         display: flex;
         align-items: flex-start;
-        gap: 11px;
+        gap: 10px;
         font-size: 13px;
         color: var(--text-secondary);
+        line-height: 1.55;
+      }
+
+      .step-item strong {
+        color: var(--text-primary);
+        font-weight: 600;
       }
 
       .step-num {
-        width: 22px;
-        height: 22px;
+        width: 20px;
+        height: 20px;
         border-radius: 50%;
         flex-shrink: 0;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        font-size: 11.5px;
-        font-weight: 700;
+        font-size: 11px;
+        font-weight: 650;
         background: var(--accent-soft);
-        color: var(--accent);
-        border: 1px solid var(--accent-border);
-        margin-top: 1px;
+        color: var(--accent-hover);
+        margin-top: 2px;
       }
 
       .context-mock {
-        border-radius: var(--radius-md);
-        padding: 6px;
+        border-radius: 10px;
+        padding: 5px;
         background: var(--bg-surface);
-        border: 1px solid var(--border-strong);
-        box-shadow: var(--shadow-menu);
+        border: 1px solid #dce1e8;
+        box-shadow: var(--shadow-popover);
         display: flex;
         flex-direction: column;
-        gap: 2px;
+        gap: 1px;
       }
 
       .context-mock-title {
-        padding: 5px 10px;
+        padding: 5px 9px;
         font-size: 11.5px;
-        font-weight: 700;
-        color: var(--accent);
+        font-weight: 650;
+        color: var(--text-primary);
         display: flex;
         align-items: center;
         justify-content: space-between;
       }
 
       .context-mock-item {
-        padding: 5px 10px;
+        padding: 5px 9px;
         border-radius: 6px;
         font-size: 12px;
         color: var(--text-secondary);
         display: flex;
         align-items: center;
-        gap: 7px;
+        gap: 6px;
       }
 
       .context-mock-item.is-selected {
-        background: var(--accent-soft);
-        color: var(--accent);
-        font-weight: 600;
+        background: var(--accent);
+        color: #ffffff;
+        font-weight: 550;
       }
 
       .context-mock-sep {
         height: 1px;
         margin: 4px 6px;
-        background: var(--border-hairline);
+        background: #eef0f4;
       }
 
-      .feature-grid {
+      .capability-grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 14px;
       }
 
-      .feature-card {
-        padding: 16px 18px;
-        border-radius: var(--radius-lg);
-        background: var(--bg-surface);
-        border: 1px solid var(--border-hairline);
-        box-shadow: var(--shadow-tile);
+      .capability-item {
+        padding: 18px 22px;
         display: flex;
         flex-direction: column;
+        gap: 6px;
+      }
+
+      .capability-item:nth-child(odd) {
+        border-right: 1px solid #eef0f4;
+      }
+
+      .capability-item:nth-child(n + 3) {
+        border-top: 1px solid #eef0f4;
+      }
+
+      .capability-head {
+        display: flex;
+        align-items: center;
         gap: 8px;
       }
 
-      .feature-icon {
-        width: 32px;
-        height: 32px;
-        border-radius: 9px;
+      .capability-icon {
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        background: var(--accent-soft);
-        color: var(--accent);
-        border: 1px solid var(--accent-border);
+        background: var(--bg-subtle);
+        color: var(--text-secondary);
+        flex-shrink: 0;
       }
 
-      .feature-icon svg {
-        width: 16px;
-        height: 16px;
+      .capability-icon svg {
+        width: 14px;
+        height: 14px;
       }
 
-      .feature-card h3 {
+      .capability-item h3 {
         margin: 0;
         font-size: 13.5px;
-        font-weight: 650;
+        font-weight: 600;
+        color: var(--text-primary);
       }
 
-      .feature-card p {
+      .capability-item p {
         margin: 0;
         font-size: 12.5px;
         color: var(--text-muted);
         line-height: 1.55;
       }
 
-      .runtime-grid {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 12px;
-      }
-
-      .runtime-item {
-        padding: 12px 14px;
-        border-radius: var(--radius-md);
-        background: var(--bg-inset);
-        border: 1px solid var(--border-hairline);
-      }
-
-      .runtime-label {
-        font-size: 11px;
+      .meta-strip {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        padding: 4px 0;
+        font-size: 12px;
         color: var(--text-muted);
-        margin-bottom: 3px;
       }
 
-      .runtime-value {
-        font-size: 12.5px;
-        font-weight: 650;
-        color: var(--text-primary);
+      .meta-dot {
+        color: #cbd2dc;
       }
 
-      /* ===== Responsive Collapse ===== */
-      @media (max-width: 860px) {
-        .app-layout {
-          grid-template-columns: 1fr;
+      /* ===== Responsive ===== */
+      @media (max-width: 620px) {
+        .page-shell {
+          padding: 20px 14px 48px;
         }
 
-        .sidebar {
-          position: sticky;
-          height: auto;
-          padding: 14px 16px 12px;
-          border-right: none;
-          border-bottom: 1px solid var(--border-hairline);
-          box-shadow: 0 4px 16px -12px rgba(15, 23, 42, 0.18);
-          gap: 10px;
+        .card-header,
+        .card-body,
+        .card-footer {
+          padding-left: 16px;
+          padding-right: 16px;
         }
 
-        .sidebar-brand {
-          padding: 0 0 10px;
-          margin-bottom: 0;
-        }
-
-        .sidebar-nav {
-          flex-direction: row;
-          gap: 6px;
-          overflow-x: auto;
-          padding-bottom: 2px;
-        }
-
-        .nav-group {
-          flex-direction: row;
-          gap: 6px;
-        }
-
-        .nav-group-label,
-        .nav-caption,
-        .sidebar-footer {
-          display: none;
-        }
-
-        .nav-item {
-          width: auto;
-          padding: 7px 12px;
-        }
-
-        .nav-item.is-active::before {
-          display: none;
-        }
-
-        .workspace {
-          padding: 20px 16px 40px;
-        }
-
-        .menu-showcase {
-          grid-template-columns: 1fr;
-        }
-      }
-
-      @media (max-width: 640px) {
-        .summary-grid,
-        .grid-2,
         .mode-grid,
-        .feature-grid,
-        .runtime-grid {
+        .menu-showcase,
+        .capability-grid {
           grid-template-columns: 1fr;
+        }
+
+        .capability-item:nth-child(odd) {
+          border-right: none;
+        }
+
+        .capability-item:nth-child(n + 2) {
+          border-top: 1px solid #eef0f4;
+        }
+
+        .seg-tab {
+          font-size: 12.5px;
+          padding: 0 8px;
+        }
+
+        .status-pill {
+          max-width: 100%;
         }
       }
     </style>
   </head>
   <body>
-    <div id="app" class="app-layout" data-pi-options-root>
-      <aside class="sidebar" aria-label="设置导航">
-        <div class="sidebar-brand">
+    <div id="app" class="page-shell" data-pi-options-root>
+      <header class="topbar">
+        <div class="brand">
           <img
             src="icons/icon-48.png"
             alt="Pi Pure Translator"
-            width="36"
-            height="36"
+            width="28"
+            height="28"
             class="brand-logo"
           />
-          <div class="brand-copy">
-            <div class="brand-name">Pi Pure Translator</div>
-            <div class="brand-meta">
-              <span id="ext-version-badge" class="badge"></span>
-              <span class="badge">MV3</span>
-            </div>
-          </div>
+          <span class="brand-name">Pi Pure Translator</span>
+          <span id="ext-version-badge" class="version-tag"></span>
         </div>
 
-        <nav class="sidebar-nav" aria-label="设置分类">
-          <div class="nav-group">
-            <span class="nav-group-label">配置</span>
-            <button
-              type="button"
-              class="nav-item is-active"
-              data-nav-target="ai"
-              aria-current="page"
-            >
-              <span class="nav-icon" aria-hidden="true">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path
-                    d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48 2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48 2.83-2.83"
-                  />
-                  <circle cx="12" cy="12" r="3" />
-                </svg>
-              </span>
-              <span class="nav-text">
-                <span class="nav-label">模型配置</span>
-                <span class="nav-caption">服务商、模型与密钥</span>
-              </span>
-            </button>
+        <button
+          id="ai-status-pill"
+          type="button"
+          class="status-pill"
+          data-tone="warn"
+          aria-live="polite"
+        >
+          <span id="ai-status-text" class="status-pill-text">加载中…</span>
+        </button>
+      </header>
 
-            <button
-              type="button"
-              class="nav-item"
-              data-nav-target="preferences"
-            >
-              <span class="nav-icon" aria-hidden="true">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M5 8h14M5 12h10M5 16h6" />
-                  <circle cx="17" cy="16" r="3" />
-                </svg>
-              </span>
-              <span class="nav-text">
-                <span class="nav-label">翻译偏好</span>
-                <span class="nav-caption">显示模式与目标语言</span>
-              </span>
-            </button>
-          </div>
-
-          <div class="nav-group">
-            <span class="nav-group-label">说明</span>
-            <button type="button" class="nav-item" data-nav-target="guide">
-              <span class="nav-icon" aria-hidden="true">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path
-                    d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"
-                  />
-                  <path d="m9 12 2 2 4-4" />
-                </svg>
-              </span>
-              <span class="nav-text">
-                <span class="nav-label">使用与隐私</span>
-                <span class="nav-caption">触发方式与安全边界</span>
-              </span>
-            </button>
-          </div>
-        </nav>
-
-        <div class="sidebar-footer">
-          <div id="sidebar-status-card" class="sidebar-status" data-tone="warn">
-            <div class="sidebar-status-head">
-              <span class="status-dot" aria-hidden="true"></span>
-              <span id="sidebar-status-label">等待配置</span>
-            </div>
-            <div id="sidebar-status-detail" class="sidebar-status-detail">
-              请先填写服务商与模型
-            </div>
-          </div>
-          <div class="sidebar-note">零本地常驻服务 · 密钥仅存本机</div>
-        </div>
-      </aside>
-
-      <main class="workspace">
-        <div class="workspace-inner">
-          <header class="page-header">
-            <div>
-              <h1 id="page-title">模型配置</h1>
-              <p id="page-subtitle" class="page-subtitle">
-                直连 @earendil-works/pi-ai 多协议服务商 · 显式选模、零隐式回退
-              </p>
-            </div>
-            <span
-              id="ai-status-pill"
-              class="status-pill"
-              data-tone="warn"
-              aria-live="polite"
-              >加载中…</span
-            >
-          </header>
-
-          <!-- View 1: Single AI Config -->
-          <section
-            id="ai-section"
-            class="view-section"
-            data-section="ai"
-            aria-labelledby="page-title"
+      <nav
+        class="segmented-nav"
+        role="tablist"
+        aria-label="设置分类"
+      >
+        <button
+          type="button"
+          class="seg-tab is-active"
+          role="tab"
+          aria-selected="true"
+          aria-current="page"
+          data-nav-target="ai"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
           >
-            <div class="summary-grid" aria-label="当前生效配置摘要">
-              <div class="summary-tile">
-                <div class="summary-label">当前服务商</div>
-                <div id="summary-provider" class="summary-value">未配置</div>
-              </div>
-              <div class="summary-tile">
-                <div class="summary-label">当前模型</div>
-                <div id="summary-model" class="summary-value mono">未选择</div>
-              </div>
-              <div class="summary-tile">
-                <div class="summary-label">思考档位策略</div>
-                <div id="summary-thinking" class="summary-value">—</div>
-              </div>
+            <path d="M12 3v3m0 12v3M4.93 4.93l2.12 2.12m9.9 9.9 2.12 2.12M3 12h3m12 0h3M4.93 19.07l2.12-2.12m9.9-9.9 2.12-2.12" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+          <span>模型配置</span>
+        </button>
+
+        <button
+          type="button"
+          class="seg-tab"
+          role="tab"
+          aria-selected="false"
+          data-nav-target="preferences"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M5 7h14M5 12h10M5 17h6" />
+            <circle cx="17.5" cy="16.5" r="2.5" />
+          </svg>
+          <span>翻译偏好</span>
+        </button>
+
+        <button
+          type="button"
+          class="seg-tab"
+          role="tab"
+          aria-selected="false"
+          data-nav-target="guide"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12 21s7-3.6 7-9V5.5L12 3 5 5.5V12c0 5.4 7 9 7 9z" />
+            <path d="m9.2 12.2 1.9 1.9 3.8-4" />
+          </svg>
+          <span>使用与隐私</span>
+        </button>
+      </nav>
+
+      <!-- Section 1: AI Model Config -->
+      <section
+        id="ai-section"
+        class="view-section"
+        data-section="ai"
+        role="tabpanel"
+        aria-label="模型配置"
+      >
+        <div class="surface-card">
+          <div class="card-header">
+            <div class="card-header-copy">
+              <h1 class="card-title">AI 模型连接</h1>
+              <p class="card-desc">选择服务商与具体模型，密钥仅保存在本机浏览器</p>
+            </div>
+            <span id="config-dirty-badge" class="dirty-pill" hidden>
+              未保存修改
+            </span>
+          </div>
+
+          <div class="card-body">
+            <div class="field">
+              <label id="provider-field-label" class="field-label" for="provider-picker-trigger">
+                服务商 <span class="req">*</span>
+              </label>
+              <div id="provider-picker" class="cselect"></div>
             </div>
 
-            <div class="card">
-              <div class="card-head">
-                <div class="card-head-title">
-                  <h2>AI 连接参数</h2>
-                  <span
-                    id="config-dirty-badge"
-                    class="badge badge-warn"
-                    hidden
-                    >有未保存修改</span
-                  >
-                </div>
-                <span class="card-hint">单套全局配置 · 无静默回退</span>
-              </div>
+            <div class="field">
+              <label id="model-field-label" class="field-label" for="model-picker-trigger">
+                模型 <span class="req">*</span>
+              </label>
+              <div id="model-picker" class="cselect is-mono"></div>
+              <input
+                id="custom-model-input"
+                class="control mono custom-model-input"
+                type="text"
+                placeholder="输入模型 ID，例如 qwen2.5:14b 或 claude-sonnet-4-5"
+                autocomplete="off"
+                spellcheck="false"
+                hidden
+              />
+              <div id="thinking-info" class="thinking-note" data-tone="muted"></div>
+            </div>
 
-              <div class="card-body">
-                <div class="form-panel">
-                  <h3 class="panel-title">服务商与模型</h3>
-                  <div class="grid-2">
-                    <div class="field">
-                      <label class="field-label" for="provider-select"
-                        >服务商（Provider） <span class="req">*</span></label
-                      >
-                      <select id="provider-select" class="control"></select>
-                    </div>
-
-                    <div class="field">
-                      <label class="field-label" for="model-select"
-                        >模型（Model） <span class="req">*</span></label
-                      >
-                      <select id="model-select" class="control mono"></select>
-                    </div>
-                  </div>
-
-                  <input
-                    id="custom-model-input"
-                    class="control mono"
-                    type="text"
-                    placeholder="输入自定义模型 ID，例如 qwen2.5:14b 或 claude-sonnet-4-5"
-                    autocomplete="off"
-                    hidden
-                  />
-                </div>
-
-                <div class="form-panel">
-                  <h3 class="panel-title">鉴权与端点</h3>
-                  <div class="field">
-                    <label class="field-label" for="apikey-input"
-                      >API Key</label
-                    >
-                    <div class="inline-row">
-                      <input
-                        id="apikey-input"
-                        class="control mono"
-                        type="password"
-                        placeholder="sk-..."
-                        autocomplete="off"
-                      />
-                      <button
-                        id="toggle-apikey-btn"
-                        type="button"
-                        class="btn btn-sm"
-                      >
-                        显示
-                      </button>
-                    </div>
-                    <div id="apikey-hint" class="field-help"></div>
-                  </div>
-
-                  <div class="field">
-                    <label class="field-label" for="baseurl-input"
-                      >Base URL（自定义或代理覆盖）</label
-                    >
-                    <input
-                      id="baseurl-input"
-                      class="control mono"
-                      type="url"
-                      placeholder="留空则使用官方默认地址"
-                      autocomplete="off"
-                    />
-                    <p class="field-help">
-                      内置服务商留空即走官方地址；自定义协议端点（如本机
-                      Ollama / 网关）必填。
-                    </p>
-                  </div>
-                </div>
-
-                <div class="callout" role="note">
+            <div class="field">
+              <label class="field-label" for="apikey-input">
+                API Key
+                <span id="apikey-req-mark" class="req">*</span>
+                <span id="apikey-optional-tag" class="optional-tag" hidden>可选</span>
+              </label>
+              <div class="input-wrap">
+                <input
+                  id="apikey-input"
+                  class="control mono"
+                  type="password"
+                  placeholder="sk-..."
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+                <button
+                  id="toggle-apikey-btn"
+                  type="button"
+                  class="input-icon-btn"
+                  data-visible="false"
+                  aria-label="显示 API Key"
+                  aria-pressed="false"
+                >
                   <svg
+                    class="icon-eye"
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
-                    stroke-width="2"
+                    stroke-width="1.8"
                     stroke-linecap="round"
                     stroke-linejoin="round"
                     aria-hidden="true"
                   >
-                    <circle cx="12" cy="12" r="10" />
-                    <path d="M12 16v-4M12 8h.01" />
+                    <path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z" />
+                    <circle cx="12" cy="12" r="3" />
                   </svg>
-                  <div id="thinking-info"></div>
-                </div>
-
-                <div id="config-error" class="field-error" role="alert"></div>
-                <div
-                  id="test-result"
-                  class="feedback"
-                  role="status"
-                  aria-live="polite"
-                ></div>
-              </div>
-
-              <div class="card-foot">
-                <div class="action-btns">
-                  <button id="test-connection-btn" type="button" class="btn">
-                    测试连接
-                  </button>
-                  <button id="reset-config-btn" type="button" class="btn">
-                    恢复已保存
-                  </button>
-                </div>
-                <button
-                  id="save-config-btn"
-                  type="button"
-                  class="btn btn-primary"
-                >
-                  保存设置
+                  <svg
+                    class="icon-eye-off"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M3 3l18 18" />
+                    <path d="M10.6 10.6a3 3 0 0 0 4.2 4.2" />
+                    <path d="M9.9 5.2A9.8 9.8 0 0 1 12 5c6 0 9.5 7 9.5 7a16.8 16.8 0 0 1-3.3 4.3" />
+                    <path d="M6.4 6.4A16.7 16.7 0 0 0 2.5 12s3.5 7 9.5 7c1.6 0 3.1-.4 4.4-1" />
+                  </svg>
                 </button>
               </div>
-            </div>
-          </section>
-
-          <!-- View 2: Translation Preferences -->
-          <section
-            id="preferences-section"
-            class="view-section"
-            data-section="preferences"
-            aria-labelledby="page-title"
-            hidden
-          >
-            <div class="card">
-              <div class="card-head">
-                <div class="card-head-title">
-                  <h2>显示模式</h2>
-                </div>
-                <span class="card-hint">纯 CSS 驱动 · 0ms 无损切换</span>
-              </div>
-              <div class="card-body">
-                <div class="mode-grid" role="radiogroup" aria-label="显示模式">
-                  <label class="mode-card" for="display-mode-bilingual">
-                    <div class="mode-preview" aria-hidden="true">
-                      <div class="preview-line"></div>
-                      <div class="preview-line short"></div>
-                      <div class="preview-trans">
-                        <div class="preview-line"></div>
-                        <div class="preview-line short"></div>
-                      </div>
-                    </div>
-                    <div class="mode-choice">
-                      <input
-                        id="display-mode-bilingual"
-                        type="radio"
-                        name="displayMode"
-                        value="bilingual"
-                        checked
-                      />
-                      <span>
-                        <span class="mode-title">双语对照（默认）</span>
-                        <span class="mode-desc"
-                          >原文下方追加左边框译文，便于对照核验与直接点击原链接。</span
-                        >
-                      </span>
-                    </div>
-                  </label>
-
-                  <label class="mode-card" for="display-mode-replace">
-                    <div class="mode-preview preview-replace" aria-hidden="true">
-                      <div class="preview-line"></div>
-                      <div class="preview-line"></div>
-                      <div class="preview-line short"></div>
-                    </div>
-                    <div class="mode-choice">
-                      <input
-                        id="display-mode-replace"
-                        type="radio"
-                        name="displayMode"
-                        value="replace"
-                      />
-                      <span>
-                        <span class="mode-title">仅译文（覆盖原文）</span>
-                        <span class="mode-desc"
-                          >纯 CSS 无损隐藏原文并还原原字号行高，不移动或删除原始节点。</span
-                        >
-                        <span class="mode-note"
-                          >提示：启用期间会隐藏段内行内 &lt;a&gt; 链接；切回双语对照或隐藏翻译后 100% 恢复。</span
-                        >
-                      </span>
-                    </div>
-                  </label>
-                </div>
-              </div>
+              <div id="apikey-hint" class="field-help"></div>
             </div>
 
-            <div class="card">
-              <div class="card-head">
-                <div class="card-head-title">
-                  <h2>目标语言</h2>
-                </div>
-                <span class="card-hint">中文目标自动跳过纯中文段落</span>
-              </div>
-              <div class="card-body">
-                <div class="field">
-                  <label class="field-label" for="target-lang-input"
-                    >翻译目标语言</label
+            <div class="disclosure-wrap">
+              <button
+                id="baseurl-toggle-btn"
+                type="button"
+                class="disclosure-btn"
+                aria-expanded="false"
+                aria-controls="baseurl-panel"
+              >
+                <span class="disclosure-left">
+                  <svg
+                    class="disclosure-chevron"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
                   >
+                    <path d="M8 6l4 4-4 4" />
+                  </svg>
+                  <span>自定义代理 / Base URL</span>
+                </span>
+                <span id="baseurl-toggle-meta" class="disclosure-meta"></span>
+              </button>
+
+              <div id="baseurl-panel" class="disclosure-panel" hidden>
+                <label
+                  id="baseurl-required-label"
+                  class="field-label"
+                  for="baseurl-input"
+                  hidden
+                >
+                  Base URL <span class="req">*</span>
+                </label>
+                <input
+                  id="baseurl-input"
+                  class="control mono"
+                  type="url"
+                  placeholder="留空则使用官方默认地址"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+                <div id="baseurl-hint" class="field-help"></div>
+              </div>
+            </div>
+
+            <div id="config-error" class="field-error" role="alert"></div>
+            <div
+              id="test-result"
+              class="feedback"
+              role="status"
+              aria-live="polite"
+            ></div>
+          </div>
+
+          <div class="card-footer">
+            <button id="test-connection-btn" type="button" class="btn">
+              测试连接
+            </button>
+            <div class="footer-right">
+              <button
+                id="reset-config-btn"
+                type="button"
+                class="btn btn-ghost"
+                disabled
+              >
+                放弃修改
+              </button>
+              <button
+                id="save-config-btn"
+                type="button"
+                class="btn btn-primary"
+              >
+                保存设置
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 2: Translation Preferences -->
+      <section
+        id="preferences-section"
+        class="view-section"
+        data-section="preferences"
+        role="tabpanel"
+        aria-label="翻译偏好"
+        hidden
+      >
+        <div class="surface-card">
+          <div class="card-header">
+            <div class="card-header-copy">
+              <h2 class="card-title">翻译偏好</h2>
+              <p class="card-desc">全局默认显示样式与目标语言，支持右键菜单随时无损切换</p>
+            </div>
+          </div>
+
+          <div class="card-body">
+            <div class="field">
+              <div class="field-head">
+                <span class="field-label">显示模式</span>
+                <span class="field-aside-hint">纯 CSS 驱动 · 0ms 无损切换</span>
+              </div>
+
+              <div class="mode-grid" role="radiogroup" aria-label="显示模式">
+                <label class="mode-card" for="display-mode-bilingual">
                   <input
-                    id="target-lang-input"
-                    class="control"
-                    type="text"
-                    value="Simplified Chinese"
-                    placeholder="Simplified Chinese"
-                    autocomplete="off"
+                    id="display-mode-bilingual"
+                    class="sr-only"
+                    type="radio"
+                    name="displayMode"
+                    value="bilingual"
+                    checked
                   />
-                  <div
-                    class="chip-row"
-                    role="group"
-                    aria-label="目标语言快捷预设"
-                  >
-                    <button
-                      type="button"
-                      class="chip"
-                      data-lang-preset="Simplified Chinese"
-                    >
-                      简体中文
-                    </button>
-                    <button
-                      type="button"
-                      class="chip"
-                      data-lang-preset="Traditional Chinese"
-                    >
-                      繁体中文
-                    </button>
-                    <button
-                      type="button"
-                      class="chip"
-                      data-lang-preset="English"
-                    >
-                      English
-                    </button>
-                    <button
-                      type="button"
-                      class="chip"
-                      data-lang-preset="Japanese"
-                    >
-                      日本語
-                    </button>
+                  <div class="mode-demo" aria-hidden="true">
+                    <div class="demo-orig">
+                      Good design is as little design as possible.
+                    </div>
+                    <div class="demo-trans">好的设计是尽可能少的设计。</div>
                   </div>
-                  <p class="field-help">
-                    支持填写英文或中文语言名；修改后对后续新扫描的段落生效。
+                  <div class="mode-head">
+                    <span class="mode-title">双语对照（默认）</span>
+                    <span class="radio-dot" aria-hidden="true"></span>
+                  </div>
+                  <p class="mode-desc">
+                    原文下方展示译文，便于对照核验与直接点击原链接。
                   </p>
-                  <div
-                    id="target-lang-error"
-                    class="field-error"
-                    role="alert"
-                  ></div>
-                </div>
-              </div>
+                </label>
 
-              <div class="card-foot">
-                <div
-                  id="prefs-status"
-                  class="feedback"
-                  role="status"
-                  aria-live="polite"
-                ></div>
+                <label class="mode-card" for="display-mode-replace">
+                  <input
+                    id="display-mode-replace"
+                    class="sr-only"
+                    type="radio"
+                    name="displayMode"
+                    value="replace"
+                  />
+                  <div class="mode-demo" aria-hidden="true">
+                    <div class="demo-replace-main">好的设计是尽可能少的设计。</div>
+                    <div class="demo-replace-sub">
+                      纯 CSS 无损替换，随时一键还原原文。
+                    </div>
+                  </div>
+                  <div class="mode-head">
+                    <span class="mode-title">仅译文（覆盖原文）</span>
+                    <span class="radio-dot" aria-hidden="true"></span>
+                  </div>
+                  <p class="mode-desc">
+                    无损隐藏原文并还原原排版；启用期间段内链接随原文隐藏。
+                  </p>
+                </label>
+              </div>
+            </div>
+
+            <div class="card-divider"></div>
+
+            <div class="field">
+              <div class="field-head">
+                <label class="field-label" for="target-lang-input">目标语言</label>
+                <span class="field-aside-hint">中文目标自动跳过纯中文段落</span>
+              </div>
+              <input
+                id="target-lang-input"
+                class="control"
+                type="text"
+                value="Simplified Chinese"
+                placeholder="Simplified Chinese"
+                autocomplete="off"
+              />
+              <div class="chip-row" role="group" aria-label="目标语言快捷预设">
                 <button
-                  id="save-prefs-btn"
                   type="button"
-                  class="btn btn-primary"
+                  class="chip"
+                  data-lang-preset="Simplified Chinese"
                 >
-                  保存翻译偏好
+                  简体中文
+                </button>
+                <button
+                  type="button"
+                  class="chip"
+                  data-lang-preset="Traditional Chinese"
+                >
+                  繁体中文
+                </button>
+                <button type="button" class="chip" data-lang-preset="English">
+                  English
+                </button>
+                <button type="button" class="chip" data-lang-preset="Japanese">
+                  日本語
                 </button>
               </div>
+              <p class="field-help">
+                支持填写英文或中文语言名，修改后对后续新扫描的段落生效。
+              </p>
+              <div id="target-lang-error" class="field-error" role="alert"></div>
             </div>
-          </section>
+          </div>
 
-          <!-- View 3: Guide & Privacy -->
-          <section
-            id="guide-section"
-            class="view-section"
-            data-section="guide"
-            aria-labelledby="page-title"
-            hidden
-          >
-            <div class="card">
-              <div class="card-head">
-                <div class="card-head-title">
-                  <h2>右键菜单快速操作</h2>
-                </div>
-                <span class="card-hint">不注册任何全局快捷键</span>
-              </div>
-              <div class="card-body">
-                <div class="menu-showcase">
-                  <ol class="step-list">
-                    <li class="step-item">
-                      <span class="step-num">1</span>
-                      <span
-                        >在任意网页正文或空白处点击右键，展开
-                        <strong>Pi 网页翻译</strong>。</span
-                      >
-                    </li>
-                    <li class="step-item">
-                      <span class="step-num">2</span>
-                      <span
-                        >点击「开启 / 隐藏当前页翻译」即可启停翻译；隐藏时 0ms
-                        还原原文并保留页面译文节点。</span
-                      >
-                    </li>
-                    <li class="step-item">
-                      <span class="step-num">3</span>
-                      <span
-                        >在「双语对照」与「仅译文（覆盖原文）」之间随时切换，菜单状态与设置页实时同步。</span
-                      >
-                    </li>
-                  </ol>
+          <div class="card-footer">
+            <div
+              id="prefs-status"
+              class="footer-status"
+              role="status"
+              aria-live="polite"
+            ></div>
+            <div class="footer-right">
+              <button
+                id="save-prefs-btn"
+                type="button"
+                class="btn btn-primary"
+              >
+                保存偏好
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
 
-                  <div class="context-mock" aria-hidden="true">
-                    <div class="context-mock-title">
-                      <span>Pi 网页翻译</span>
-                      <span>▸</span>
-                    </div>
-                    <div class="context-mock-item">开启 / 隐藏当前页翻译</div>
-                    <div class="context-mock-sep"></div>
-                    <div class="context-mock-item is-selected">
-                      ● 双语对照
-                    </div>
-                    <div class="context-mock-item">○ 仅译文（覆盖原文）</div>
-                    <div class="context-mock-sep"></div>
-                    <div class="context-mock-item">打开翻译设置…</div>
-                  </div>
+      <!-- Section 3: Guide & Privacy -->
+      <section
+        id="guide-section"
+        class="view-section"
+        data-section="guide"
+        role="tabpanel"
+        aria-label="使用与隐私"
+        hidden
+      >
+        <div class="surface-card">
+          <div class="card-header">
+            <div class="card-header-copy">
+              <h2 class="card-title">右键菜单操作</h2>
+              <p class="card-desc">零全局快捷键占用，所有操作收口在网页右键菜单</p>
+            </div>
+          </div>
+
+          <div class="card-body">
+            <div class="menu-showcase">
+              <ol class="step-list">
+                <li class="step-item">
+                  <span class="step-num">1</span>
+                  <span>
+                    在任意网页点击右键，展开 <strong>Pi 网页翻译</strong>。
+                  </span>
+                </li>
+                <li class="step-item">
+                  <span class="step-num">2</span>
+                  <span>
+                    点击「开启 / 隐藏当前页翻译」即可启停，隐藏时 0ms 还原原文并保留已译缓存。
+                  </span>
+                </li>
+                <li class="step-item">
+                  <span class="step-num">3</span>
+                  <span>
+                    随时在「双语对照」与「仅译文」间切换，菜单勾选状态与设置页实时同步。
+                  </span>
+                </li>
+              </ol>
+
+              <div class="context-mock" aria-hidden="true">
+                <div class="context-mock-title">
+                  <span>Pi 网页翻译</span>
+                  <span>▸</span>
                 </div>
+                <div class="context-mock-item">开启 / 隐藏当前页翻译</div>
+                <div class="context-mock-sep"></div>
+                <div class="context-mock-item is-selected">● 双语对照</div>
+                <div class="context-mock-item">○ 仅译文（覆盖原文）</div>
+                <div class="context-mock-sep"></div>
+                <div class="context-mock-item">打开翻译设置…</div>
               </div>
             </div>
+          </div>
+        </div>
 
-            <div class="feature-grid">
-              <div class="feature-card">
-                <span class="feature-icon" aria-hidden="true">
+        <div class="surface-card">
+          <div class="card-header">
+            <div class="card-header-copy">
+              <h2 class="card-title">核心机制与隐私边界</h2>
+            </div>
+          </div>
+
+          <div class="capability-grid">
+            <div class="capability-item">
+              <div class="capability-head">
+                <span class="capability-icon" aria-hidden="true">
                   <svg
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
-                    stroke-width="2"
+                    stroke-width="1.9"
                     stroke-linecap="round"
                     stroke-linejoin="round"
                   >
@@ -1735,109 +2039,91 @@
                   </svg>
                 </span>
                 <h3>智能过滤与长段拆块</h3>
-                <p>
-                  自动跳过代码块、SVG、隐藏节点、短文本与纯数字标点；超过 3000
-                  字符的长段落按句末无损拆块并在译完后重组为单个节点。
-                </p>
               </div>
+              <p>
+                自动跳过代码块、SVG、隐藏节点、短文本与纯数字标点；超过 3000 字符的长段落自动按句末无损拆块并重组。
+              </p>
+            </div>
 
-              <div class="feature-card">
-                <span class="feature-icon" aria-hidden="true">
+            <div class="capability-item">
+              <div class="capability-head">
+                <span class="capability-icon" aria-hidden="true">
                   <svg
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
-                    stroke-width="2"
+                    stroke-width="1.9"
                     stroke-linecap="round"
                     stroke-linejoin="round"
                   >
-                    <path
-                      d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"
-                    />
                     <path d="M12 9v4M12 17h.01" />
+                    <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
                   </svg>
                 </span>
-                <h3>报错条与致命错误熔断</h3>
-                <p>
-                  未配置模型、鉴权失败或模型不可用时立即弹出纯文本报错条并熔断队列，绝不静默切换至其他模型。
-                </p>
+                <h3>致命错误熔断</h3>
               </div>
+              <p>
+                未配置模型、鉴权失败或模型不可用时立即弹出纯文本报错条并暂停后续队列，绝不静默切换其他模型。
+              </p>
+            </div>
 
-              <div class="feature-card">
-                <span class="feature-icon" aria-hidden="true">
+            <div class="capability-item">
+              <div class="capability-head">
+                <span class="capability-icon" aria-hidden="true">
                   <svg
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
-                    stroke-width="2"
+                    stroke-width="1.9"
                     stroke-linecap="round"
                     stroke-linejoin="round"
                   >
-                    <ellipse cx="12" cy="5" rx="9" ry="3" />
-                    <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
-                    <path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3" />
+                    <ellipse cx="12" cy="5.5" rx="8.5" ry="2.8" />
+                    <path d="M3.5 5.5v13c0 1.55 3.8 2.8 8.5 2.8s8.5-1.25 8.5-2.8v-13" />
+                    <path d="M3.5 12c0 1.55 3.8 2.8 8.5 2.8s8.5-1.25 8.5-2.8" />
                   </svg>
                 </span>
-                <h3>缓存隔离与并发控制</h3>
-                <p>
-                  Service Worker 内置 LRU(2000) 缓存（按服务商、模型、Base URL
-                  与目标语言隔离），最大并发上限为 2。
-                </p>
+                <h3>隔离缓存与并发上限</h3>
               </div>
+              <p>
+                内置 2000 条 LRU 缓存（按服务商、模型、地址与目标语言隔离），最大并发请求上限为 2。
+              </p>
+            </div>
 
-              <div class="feature-card">
-                <span class="feature-icon" aria-hidden="true">
+            <div class="capability-item">
+              <div class="capability-head">
+                <span class="capability-icon" aria-hidden="true">
                   <svg
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
-                    stroke-width="2"
+                    stroke-width="1.9"
                     stroke-linecap="round"
                     stroke-linejoin="round"
                   >
-                    <rect x="3" y="11" width="18" height="11" rx="2" />
-                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                    <rect x="4" y="11" width="16" height="10" rx="2" />
+                    <path d="M8 11V7.5a4 4 0 0 1 8 0V11" />
                   </svg>
                 </span>
                 <h3>本地存储与安全渲染</h3>
-                <p>
-                  API Key 仅保存在本机浏览器扩展存储并直连所选服务商，零第三方云端中转；译文与报错全程以纯
-                  textContent 写入防 XSS。
-                </p>
               </div>
+              <p>
+                API Key 仅保存在本机浏览器存储并直连所选接口，零第三方中转；译文与报错全程以纯文本写入防 XSS。
+              </p>
             </div>
-
-            <div class="card">
-              <div class="card-head">
-                <div class="card-head-title">
-                  <h2>运行环境信息</h2>
-                </div>
-              </div>
-              <div class="card-body">
-                <div class="runtime-grid">
-                  <div class="runtime-item">
-                    <div class="runtime-label">扩展版本</div>
-                    <div id="about-version-value" class="runtime-value mono">
-                      —
-                    </div>
-                  </div>
-                  <div class="runtime-item">
-                    <div class="runtime-label">模型运行时</div>
-                    <div class="runtime-value mono">
-                      @earendil-works/pi-ai
-                    </div>
-                  </div>
-                  <div class="runtime-item">
-                    <div class="runtime-label">架构模式</div>
-                    <div class="runtime-value">Chrome MV3 · 零常驻服务</div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
+          </div>
         </div>
-      </main>
+
+        <div class="meta-strip">
+          <span>版本 <span id="about-version-value" class="mono">—</span></span>
+          <span class="meta-dot">·</span>
+          <span class="mono">@earendil-works/pi-ai</span>
+          <span class="meta-dot">·</span>
+          <span>Chrome MV3 · 零本地常驻服务</span>
+        </div>
+      </section>
     </div>
+
     <script type="module" src="options.js"></script>
   </body>
 </html>

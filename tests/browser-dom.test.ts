@@ -1023,7 +1023,7 @@ describe.skipIf(skipBrowserTest)(
         expect(xssState.imgCount).toBe(0);
         expect(xssState.xssUndefined).toBe(true);
 
-        // ===== Test 2: options.html with real built options.js (Single AI Config + Left Sidebar Nav) =====
+        // ===== Test 2: options.html with real built options.js (Centered Single-Column + Custom Searchable Pickers) =====
         await client.navigate(`${baseUrl}/options.html`);
         await waitForValue(
           client,
@@ -1040,10 +1040,10 @@ describe.skipIf(skipBrowserTest)(
             );
           })()`,
           8000,
-          "options page sidebar rendering",
+          "options page rendering",
         );
 
-        // Trigger TEST_CONNECTION XSS-safe error check, then verify sidebar navigation switching.
+        // Trigger TEST_CONNECTION XSS-safe error check, then verify custom dropdown search, Base URL disclosure, and tab nav.
         await evaluate(
           client,
           `(() => {
@@ -1073,22 +1073,18 @@ describe.skipIf(skipBrowserTest)(
               prefNav.click();
               const prefsVisible = !document.getElementById("preferences-section").hidden;
               const aiHiddenOnPrefs = document.getElementById("ai-section").hidden;
-              const prefsTitle = document.getElementById("page-title").textContent;
               guideNav.click();
               const guideVisible = !document.getElementById("guide-section").hidden;
-              const guideTitle = document.getElementById("page-title").textContent;
               aiNav.click();
               const aiVisibleBack = !document.getElementById("ai-section").hidden;
-              return { prefsVisible, aiHiddenOnPrefs, prefsTitle, guideVisible, guideTitle, aiVisibleBack };
+              return { prefsVisible, aiHiddenOnPrefs, guideVisible, aiVisibleBack };
             })())`,
           ),
         );
         expect(navState).toEqual({
           prefsVisible: true,
           aiHiddenOnPrefs: true,
-          prefsTitle: "翻译偏好",
           guideVisible: true,
-          guideTitle: "使用与隐私",
           aiVisibleBack: true,
         });
 
@@ -1100,14 +1096,51 @@ describe.skipIf(skipBrowserTest)(
               const pill = document.getElementById("ai-status-pill");
               const thinking = document.getElementById("thinking-info");
               const testResult = document.getElementById("test-result");
-              const providerCount = document.querySelectorAll("#provider-select option").length;
+              const badgeText = badge ? badge.textContent.trim() : "";
+              const pillText = pill ? pill.textContent : "";
+              const thinkingText = thinking ? thinking.textContent : "";
+              const testResultText = testResult ? testResult.textContent : "";
+              const injectedImgCount = document.querySelectorAll("#test-result img").length;
+              const nativeSelectCount = document.querySelectorAll("select").length;
+              const baseUrlInitiallyHidden = document.getElementById("baseurl-panel").hidden;
+              document.getElementById("baseurl-toggle-btn").click();
+              const baseUrlAfterToggle = !document.getElementById("baseurl-panel").hidden;
+
+              // Open custom provider picker and verify all 23 providers + search filtering.
+              const providerTrigger = document.getElementById("provider-picker-trigger");
+              providerTrigger.click();
+              const providerCount = document.querySelectorAll('#provider-picker [role="option"]').length;
+              const providerSearch = document.getElementById("provider-picker-search");
+              providerSearch.value = "openrouter";
+              providerSearch.dispatchEvent(new Event("input", { bubbles: true }));
+              const filteredProviderCount = document.querySelectorAll('#provider-picker [role="option"]').length;
+              document.querySelector('#provider-picker [data-option-value="openrouter"]').click();
+
+              // Open custom model picker on OpenRouter and verify fast search filtering.
+              document.getElementById("model-picker-trigger").click();
+              const openRouterModelCount = document.querySelectorAll('#model-picker [role="option"]').length;
+              const modelSearch = document.getElementById("model-picker-search");
+              modelSearch.value = "claude";
+              modelSearch.dispatchEvent(new Event("input", { bubbles: true }));
+              const filteredModelCount = document.querySelectorAll('#model-picker [role="option"]').length;
+              modelSearch.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+
+              // Restore saved config cleanly.
+              document.getElementById("reset-config-btn").click();
+
               return {
-                badge: badge ? badge.textContent.trim() : "",
-                pillText: pill ? pill.textContent : "",
-                thinkingText: thinking ? thinking.textContent : "",
-                testResultText: testResult ? testResult.textContent : "",
+                badge: badgeText,
+                pillText,
+                thinkingText,
+                testResultText,
+                nativeSelectCount,
+                baseUrlInitiallyHidden,
+                baseUrlAfterToggle,
                 providerCount,
-                injectedImgCount: document.querySelectorAll("#test-result img").length,
+                filteredProviderCount,
+                openRouterModelCount,
+                filteredModelCount,
+                injectedImgCount,
                 xssUndefined: typeof window.__xss === "undefined",
               };
             })())`,
@@ -1117,7 +1150,14 @@ describe.skipIf(skipBrowserTest)(
         expect(optionsState.pillText).toContain("minimax-cn/MiniMax-M3.1-Flash");
         expect(optionsState.thinkingText).toContain("low");
         expect(optionsState.testResultText).toContain("AUTH_ERROR");
+        expect(optionsState.nativeSelectCount).toBe(0);
+        expect(optionsState.baseUrlInitiallyHidden).toBe(true);
+        expect(optionsState.baseUrlAfterToggle).toBe(true);
         expect(optionsState.providerCount).toBeGreaterThanOrEqual(23);
+        expect(optionsState.filteredProviderCount).toBe(1);
+        expect(optionsState.openRouterModelCount).toBeGreaterThan(100);
+        expect(optionsState.filteredModelCount).toBeGreaterThan(0);
+        expect(optionsState.filteredModelCount).toBeLessThan(optionsState.openRouterModelCount);
         expect(optionsState.injectedImgCount).toBe(0);
         expect(optionsState.xssUndefined).toBe(true);
 

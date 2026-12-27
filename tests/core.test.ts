@@ -727,7 +727,7 @@ describe("batch queue, renderer, single-config background & options offline test
     background.destroy();
   });
 
-  test("options-app manages single AI config, dirty reset, sidebar navigation, testing, and preference sync", async () => {
+  test("options-app manages single AI config via custom searchable pickers, collapsible baseUrl, tab nav, testing, and preference sync", async () => {
     const mock = createMockAdapter(
       {
         provider: "",
@@ -757,14 +757,16 @@ describe("batch queue, renderer, single-config background & options offline test
     const ctrl = initOptionsApp(mock.adapter, doc);
     await ctrl.ready;
 
+    expect(doc.querySelectorAll("select").length).toBe(0);
     expect(doc.getElementById("ext-version-badge")!.textContent).toBe("v0.1.0");
     expect(doc.getElementById("ai-status-pill")!.dataset.tone).toBe("warn");
     expect(ctrl.getActiveSection()).toBe("ai");
     expect(doc.getElementById("ai-section")!.hidden).toBe(false);
     expect(doc.getElementById("preferences-section")!.hidden).toBe(true);
     expect(doc.getElementById("guide-section")!.hidden).toBe(true);
+    expect(ctrl.isBaseUrlExpanded()).toBe(false);
 
-    // Sidebar navigation switches visible section cleanly.
+    // Top segmented navigation switches visible section cleanly.
     ctrl.switchSection("preferences");
     expect(ctrl.getActiveSection()).toBe("preferences");
     expect(doc.getElementById("ai-section")!.hidden).toBe(true);
@@ -781,10 +783,28 @@ describe("batch queue, renderer, single-config background & options offline test
     const badSave = await ctrl.saveConfig();
     expect(badSave.ok).toBe(false);
 
-    // Configure DeepSeek built-in model.
-    doc.getElementById("provider-select")!.value = "deepseek";
-    doc.getElementById("provider-select")!.dispatchEvent({ type: "change" });
-    doc.getElementById("model-select")!.value = "deepseek-flash";
+    // Open custom provider picker, search, and select DeepSeek.
+    const providerTrigger = doc.getElementById("provider-picker-trigger")!;
+    providerTrigger.click();
+    expect(doc.getElementById("provider-picker")!.getAttribute("data-open")).toBe("true");
+    const providerSearch = doc.getElementById("provider-picker-search")!;
+    providerSearch.value = "deepseek";
+    providerSearch.dispatchEvent({ type: "input" });
+    const deepseekOpt = doc.querySelector('#provider-picker [data-option-value="deepseek"]')!;
+    expect(deepseekOpt).not.toBeNull();
+    deepseekOpt.click();
+    expect(doc.getElementById("provider-picker")!.getAttribute("data-value")).toBe("deepseek");
+    expect(doc.getElementById("provider-picker")!.getAttribute("data-open")).toBe("false");
+
+    // Open custom model picker, search, and select deepseek-flash via Enter.
+    const modelTrigger = doc.getElementById("model-picker-trigger")!;
+    modelTrigger.click();
+    const modelSearch = doc.getElementById("model-picker-search")!;
+    modelSearch.value = "deepseek-flash";
+    modelSearch.dispatchEvent({ type: "input" });
+    modelSearch.dispatchEvent({ type: "keydown", key: "Enter" } as any);
+    expect(doc.getElementById("model-picker")!.getAttribute("data-value")).toBe("deepseek-flash");
+
     doc.getElementById("apikey-input")!.value = "sk-deepseek-key";
 
     const testRes = await ctrl.testConnection();
@@ -798,16 +818,28 @@ describe("batch queue, renderer, single-config background & options offline test
     expect(doc.getElementById("ai-status-pill")!.dataset.tone).toBe("ok");
 
     // Edit unsaved draft then revert to saved values.
-    doc.getElementById("provider-select")!.value = CUSTOM_PROVIDERS.OPENAI;
-    doc.getElementById("provider-select")!.dispatchEvent({ type: "change" });
+    ctrl.setProvider(CUSTOM_PROVIDERS.OPENAI);
+    expect(ctrl.isBaseUrlExpanded()).toBe(true);
+    expect(doc.getElementById("model-picker")!.hidden).toBe(true);
+    expect(doc.getElementById("custom-model-input")!.hidden).toBe(false);
     doc.getElementById("custom-model-input")!.value = "qwen2.5:14b";
     ctrl.resetAiFormToSaved();
-    expect(doc.getElementById("provider-select")!.value).toBe("deepseek");
-    expect(doc.getElementById("model-select")!.value).toBe("deepseek-flash");
+    expect(doc.getElementById("provider-picker")!.getAttribute("data-value")).toBe("deepseek");
+    expect(doc.getElementById("model-picker")!.getAttribute("data-value")).toBe("deepseek-flash");
+    expect(ctrl.isBaseUrlExpanded()).toBe(false);
+
+    // Inline custom model creation on built-in provider via search.
+    modelTrigger.click();
+    modelSearch.value = "deepseek-custom-preview";
+    modelSearch.dispatchEvent({ type: "input" });
+    const createOpt = doc.querySelector('#model-picker [data-custom-create="true"]')!;
+    expect(createOpt).not.toBeNull();
+    createOpt.click();
+    expect(doc.getElementById("custom-model-input")!.hidden).toBe(false);
+    expect(doc.getElementById("custom-model-input")!.value).toBe("deepseek-custom-preview");
 
     // Save custom keyless Ollama endpoint.
-    doc.getElementById("provider-select")!.value = CUSTOM_PROVIDERS.OPENAI;
-    doc.getElementById("provider-select")!.dispatchEvent({ type: "change" });
+    ctrl.setProvider(CUSTOM_PROVIDERS.OPENAI);
     doc.getElementById("custom-model-input")!.value = "qwen2.5:14b";
     doc.getElementById("apikey-input")!.value = "";
     doc.getElementById("baseurl-input")!.value = "http://127.0.0.1:11434/v1";

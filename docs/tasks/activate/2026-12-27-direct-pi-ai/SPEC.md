@@ -10,8 +10,8 @@
 
 1. **零本地组件 / 零常驻进程**：彻底移除 `bridge/`、`scripts/install-launchd.ts` 及桥接测试，无需启动任何本地 HTTP 端口或 `launchd` 服务，扩展安装即用。
 2. **引入 `@earendil-works/pi-ai` 浏览器子包**：在 Chrome MV3 Service Worker（`background.js`）内通过 `@earendil-works/pi-ai/models` 与浏览器安全 Provider 工厂（内置 DeepSeek、MiniMax CN/Global、OpenAI、Anthropic、Google Gemini、OpenRouter、xAI、Groq、Mistral、Moonshot CN/Global、Z.AI CN/Global、Qwen CN、Xiaomi、Together、Fireworks、Cerebras、NVIDIA，以及 `custom-openai` / `custom-anthropic` / `custom-google` 自定义协议端点）统一调度多协议上游模型，无需手写多套 HTTP 协议适配。
-3. **单套全局 AI 配置与左侧导航设置页**：
-   - 不维护多 Profile；设置页采用左侧分组导航（`模型配置` / `翻译偏好` / `使用与隐私`），统一管理单套「服务商 + 模型 ID + API Key + 可选 Base URL」及全局显示模式/目标语言；
+3. **单套全局 AI 配置与极简设置页**：
+   - 不维护多 Profile；设置页采用纯浅色单栏居中布局与顶部胶囊导航（`模型配置` / `翻译偏好` / `使用与隐私`），通过自定义可搜索下拉选择器统一管理单套「服务商 + 模型 ID + API Key + 可折叠 Base URL」及全局显示模式/目标语言；
    - **严禁隐式默认模型与静默回退**：未配置返回 `MODEL_NOT_CONFIGURED`，上游鉴权失败返回 `AUTH_ERROR`，模型不存在返回 `MODEL_UNAVAILABLE`，均弹出页面报错条并熔断队列，绝不静默切换其他模型。
 4. **强制最低思考强度**：每次调用通过 `@earendil-works/pi-ai/models` 的 `clampThinkingLevel(model, "off")` 自动收敛至该模型最低支持档位（支持 `off` 则完全关闭思考，强制推理模型收敛至 `low` 等最低档）。
 5. **保留全部前端高标准不变量**：
