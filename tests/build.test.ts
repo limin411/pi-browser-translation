@@ -95,6 +95,7 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
       .map((dir) => path.join(repoRoot, dir))
       .flatMap((root) => scanFiles(root, forbiddenHomePattern));
     for (const rootDoc of [
+      "AGENTS.md",
       "README.md",
       "README.zh-CN.md",
       "CHANGELOG.md",
@@ -284,6 +285,7 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
       expect(checkDryRun.success).toBe(true);
 
       for (const repoFile of [
+        "AGENTS.md",
         "LICENSE",
         "PRIVACY.md",
         "CONTRIBUTING.md",
@@ -315,6 +317,7 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
       if (existsSync(fullPath)) markdownFiles.add(fullPath);
     };
 
+    addMarkdownFile("AGENTS.md");
     addMarkdownFile("README.md");
     addMarkdownFile("README.zh-CN.md");
     addMarkdownFile("CHANGELOG.md");
