@@ -148,7 +148,7 @@ export function formatRelativeTime(timestamp, dict) {
   return dict.timeDaysAgo(days);
 }
 
-export function collectOptionsDom(doc, { displayModes }) {
+export function collectOptionsDom(doc) {
   const body = doc.body || doc.documentElement;
   const shell = findById(doc, "app") || body;
 
@@ -279,28 +279,6 @@ export function collectOptionsDom(doc, { displayModes }) {
     },
   );
 
-  const modeBilingual = ensureElement(
-    doc,
-    "display-mode-bilingual",
-    "input",
-    prefsSection,
-    (el) => {
-      el.setAttribute("type", "radio");
-      el.setAttribute("name", "displayMode");
-      el.setAttribute("value", displayModes.BILINGUAL);
-    },
-  );
-  const modeReplace = ensureElement(
-    doc,
-    "display-mode-replace",
-    "input",
-    prefsSection,
-    (el) => {
-      el.setAttribute("type", "radio");
-      el.setAttribute("name", "displayMode");
-      el.setAttribute("value", displayModes.REPLACE);
-    },
-  );
   const targetLangPickerRoot = ensureElement(
     doc,
     "target-lang-picker",
@@ -375,8 +353,6 @@ export function collectOptionsDom(doc, { displayModes }) {
     testResult,
     resetConfigBtn,
     saveConfigBtn,
-    modeBilingual,
-    modeReplace,
     targetLangPickerRoot,
     targetLangError,
     savePrefsBtn,

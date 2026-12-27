@@ -5,8 +5,8 @@
 <h1 align="center">Pi Browser Translation</h1>
 
 <p align="center">
-  <strong>Zero-daemon, privacy-first bilingual web page translation extension for Chrome MV3</strong><br />
-  Powered directly by <code>@earendil-works/pi-ai</code> · 39+ official providers · forced lowest thinking tier · 0ms lossless bilingual / replace switching
+  <strong>Zero-daemon, privacy-first web page translation extension for Chrome MV3</strong><br />
+  Powered directly by <code>@earendil-works/pi-ai</code> · 39+ official providers · forced lowest thinking tier · lossless translation-only reading with 0ms restore
 </p>
 
 <p align="center">
@@ -24,9 +24,9 @@
 
 ## Preview
 
-| Bilingual Web Reading | Minimal Single-Column Settings |
+| Web Page Translation | Minimal Single-Column Settings |
 | :---: | :---: |
-| ![Bilingual web translation preview](assets/screenshots/bilingual-preview.png) | ![Pi Browser Translation settings page](assets/screenshots/options-en.png) |
+| ![Web translation preview](assets/screenshots/bilingual-preview.png) | ![Pi Browser Translation settings page](assets/screenshots/options-en.png) |
 
 ## Key Features
 
@@ -34,7 +34,7 @@
 - **Full Official `@earendil-works/pi-ai` Catalog + On-Demand Live Discovery**: Dynamically syncs all browser-compatible API-key chat providers from `@earendil-works/pi-ai/providers/all` (**39 built-in providers / 1,400+ chat models**) plus `custom-openai`, `custom-anthropic`, and `custom-google` endpoints (Ollama, LM Studio, self-hosted gateways). Click **Fetch Models** in settings to query `/models` on demand, highlight newly discovered models on top, and cache results locally with zero background polling.
 - **Slim, Accessible Single-Config UI**: Centered single-column settings with 4 tabs (**Model** / **Preferences** / **Usage** / **Guide & Privacy**), searchable provider/model pickers, a custom non-native target-language dropdown, collapsible Base URL, connection testing, unsaved-change tracking, and explicit model selection (zero silent fallback).
 - **Forced Lowest Thinking Tier**: Built-in models clamp via `clampThinkingLevel(model, "off")` (disabling extra reasoning or clamping reasoning-mandatory models to their lowest tier), and custom/unlisted endpoints expose explicit protocol-aware disable-thinking controls.
-- **Non-Destructive Dual Display Modes + Open Shadow DOM**: Pure-CSS `0ms` lossless switching between **Bilingual** and **Translation Only (Replace Original)** across both light DOM and open Shadow DOM without removing or moving original nodes, preserving React/Vue SPAs and inline `<a>` links.
+- **Non-Destructive Translation-Only Mode + Inline Style Preservation**: Replaces visible text in place without removing or moving original nodes across both light DOM and open Shadow DOM — preserving native `em` margins, table padding, CJK typography guardrails, inline formatting (`<a>`, `<strong>`, `<code>`, `<br>`, `<svg>`), and React/Vue SPAs, with `0ms` restore back to the original page.
 - **Selection Context-Menu Translation**: Mutually exclusive right-click menus keep zero submenus — right-clicking blank/link areas shows **Translate / Original**, while selecting text shows **Translate Selection**, opening a lightweight plain-text popover positioned near the selection (with Copy, Close, `Esc`/outside-click dismiss, chunking for long text, and independence from the whole-page toggle).
 - **Local 7-Day Token Usage Stats**: Dedicated **Usage** tab tracks rolling 7-day actual translation token consumption (total, input, output, requests, optional prompt cache-read note, and daily trend bars) strictly in `chrome.storage.local` with one-click reset. Cache hits count as `0` tokens and connection tests are excluded.
 - **Concurrent Streaming, Persistent Cache & Lean Bundles**: Combines an in-memory `LRUCache(2000)` with a 5,000-entry IndexedDB persistent cache (isolated by `provider + model + baseUrl + targetLang + text`), cross-batch in-flight deduplication, `Semaphore(4)` concurrency capping, viewport-prioritized batching, JSONL streaming over `runtime.connect`, incremental DOM mutation scanning, background config caching, and a build-time slimmed `options.js` catalog snapshot (~320 KB, down from 1.24 MB).
@@ -73,7 +73,7 @@ bun run build:chrome
 
 - **Whole-page toggle**: Right-click any article or empty area and click **Translate / Original** (click again to restore original text in `0ms` while retaining cached translations).
 - **Selection translation**: Highlight any word, sentence, or long passage, right-click, and click **Translate Selection** to view a plain-text popover right beside the selection.
-- **Settings & usage**: Open the settings page from the toolbar icon to switch display mode (`Bilingual` / `Translation Only`), pick target language via the custom dropdown, clear local cache, or review/reset 7-day token usage.
+- **Settings & usage**: Open the settings page from the toolbar icon to pick target language via the custom dropdown, clear local cache, or review/reset 7-day token usage.
 
 Built-in protections:
 - **Precision DOM extraction & live updates**: Covers prose blocks (`p`, `li`, `h1`–`h6`, `blockquote`, `dd`, `dt`, `summary`, `figcaption`, `caption`, `legend`), short headings/table headers (`>= 2` chars with letters), ordinary tables (skipping file-tree/grid tables, filenames, and relative times), SPA leaf `div`/`span`/`article`/`section` text blocks (`>= 12` chars outside toolbars/nav), Hacker News headlines, mixed containers (`div.commtext`), open Shadow DOM trees, and in-place DOM text mutations (`characterData`). Skips `pre`/`code`/`svg`, visually hidden nodes (`.sr-only`, `1px` clips), breadcrumbs, control-only items, and same-script paragraphs (without blocking Simplified ↔ Traditional Chinese conversion). Segments over `3000` characters split losslessly at sentence boundaries (including CJK and Devanagari `।`).

@@ -29,7 +29,7 @@ extension/
 │   ├── protocol.js               # Full MESSAGE_TYPES, config validation, JSON/JSONL parsing, redaction
 │   ├── dom-extractor.js          # Visibility/noise filtering, SPA leaf/table/mixed extraction, chunking, text signatures
 │   ├── batch-queue.js            # Viewport-prioritized batching, generation tokens, circuit breaker
-│   ├── renderer.js               # Non-destructive CSS bilingual/replace rendering, Shadow DOM styles & error banner
+│   ├── renderer.js               # Non-destructive translation-only rendering, inline formatting preservation, Shadow DOM styles & error banner
 │   ├── selection-popover.js      # Lightweight plain-text selection translation popover (Copy/Close/Esc)
 │   ├── content-app.js            # Page-side lifecycle, incremental observers, Shadow DOM & selection handling
 │   ├── provider-catalog-source.js # Unslimmed @earendil-works/pi-ai catalog snapshot loader (build-time plugin source)
@@ -86,12 +86,13 @@ assets/
    - **Incremental JSONL rendering**: as the LLM emits translated lines, `pi-ai-client.js` parses items incrementally and streams `ITEM` events back to `renderer.js` for progressive rendering.
 6. Fatal configuration/auth/model errors (`MODEL_NOT_CONFIGURED`, `AUTH_ERROR`, `MODEL_UNAVAILABLE`) display a plain-text top-right banner and immediately trip the queue circuit breaker with **zero silent fallback**.
 
-### 3.2 Non-Destructive Rendering
+### 3.2 Non-Destructive Translation-Only Rendering
 
-`renderer.js` injects a scoped `<style>` sheet and appends `.pi-trans-node` nodes via `textContent` without moving or removing original DOM nodes (preserving React/Vue/SPA references and inline `<a>` links):
+`renderer.js` injects a scoped `<style>` sheet and appends `.pi-trans-node` nodes via pure DOM APIs (`textContent` / `createTextNode` + `cloneNode`, zero `innerHTML`) without moving or removing original DOM nodes (preserving React/Vue/SPA references):
 
-- **Bilingual mode**: displays original and translated text stacked cleanly, softens heading font size, and safely wraps `flex-direction: row` containers.
-- **Translation-only (`replace`) mode**: hides original text via pure CSS while enforcing a readable line-height floor; switching back to bilingual or toggling off restores 100% of original nodes and links in `0ms`.
+- **Translation-only rendering**: stashes direct text nodes in a `WeakMap` and hides original sibling nodes via pure CSS while preserving native `em` margins, table padding, and CJK typography guardrails (`letter-spacing: normal` and readable `line-height` floor).
+- **Inline rich formatting**: single inline wrappers (e.g., `<td><a>...</a></td>`) keep their original element intact; mixed inline segments serialize formatting tags (`<iN>`, `<cN>`, `<vN/>`) and reconstruct shallow/deep clones safely without duplicate `id` attributes while keeping `<code>` verbatim.
+- **0ms restore**: toggling translation off restores 100% of original text nodes, elements, and links instantly in `0ms` (including open Shadow DOM roots).
 
 ### 3.3 Provider Catalog, Lowest Thinking & Live Model Discovery
 

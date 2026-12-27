@@ -235,21 +235,7 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
 
   prefsCardTitle: "Préférences de traduction",
   prefsCardDesc:
-    "Style d’affichage global et langue cible. Synchronisé avec les pages ouvertes après enregistrement.",
-  displayModeLabel: "Mode d’affichage",
-  displayModeAside: "Pur CSS · Bascule sans perte en 0ms",
-  displayModeAriaLabel: "Mode d’affichage",
-  modeBilingualDemoOrig: "Good design is as little design as possible.",
-  modeBilingualDemoTrans: "Le bon design est aussi peu de design que possible.",
-  modeBilingualTitle: "Bilingue (par défaut)",
-  modeBilingualDesc:
-    "Affiche la traduction sous le texte original pour comparer facilement et garder les liens cliquables.",
-  modeReplaceDemoMain: "Le bon design est aussi peu de design que possible.",
-  modeReplaceDemoSub:
-    "Remplacement CSS sans perte ; restaurez l’original en un clic.",
-  modeReplaceTitle: "Traduction seule",
-  modeReplaceDesc:
-    "Masque l’original sans le supprimer et préserve la typographie. Les liens internes sont masqués tant que ce mode est actif.",
+    "Choisissez la langue cible par défaut et gérez le cache local. L’enregistrement synchronise l’interface et le menu contextuel.",
   targetLangLabel: "Langue cible",
   targetLangAside: "Ignore automatiquement les paragraphes de même langue",
   targetLangPickerAriaLabel: "Sélectionner la langue cible",
@@ -302,7 +288,7 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
   guideStep2:
     "Cliquez à nouveau pour masquer la traduction et restaurer l’original en 0ms tout en gardant le cache.",
   guideStep3:
-    "Gérez ici le mode d’affichage, la langue cible et le modèle (cliquez sur l’icône de la barre d’outils).",
+    "Gérez ici la langue cible et le modèle (cliquez sur l’icône de la barre d’outils).",
   guideMockItem: "Traduire / Original",
 
   capsCardTitle: "Fonctionnement & confidentialité",

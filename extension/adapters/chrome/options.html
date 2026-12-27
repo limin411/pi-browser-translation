@@ -370,69 +370,11 @@
           <div class="card-header">
             <div class="card-header-copy">
               <h2 class="card-title" data-i18n="prefsCardTitle">翻译偏好</h2>
-              <p class="card-desc" data-i18n="prefsCardDesc">全局默认显示样式与目标语言，保存后自动同步至已打开页面</p>
+              <p class="card-desc" data-i18n="prefsCardDesc">选择默认目标语言与管理本地缓存，保存后自动同步界面与右键菜单语言</p>
             </div>
           </div>
 
           <div class="card-body">
-            <div class="field">
-              <div class="field-head">
-                <span class="field-label" data-i18n="displayModeLabel">显示模式</span>
-                <span class="field-aside-hint" data-i18n="displayModeAside">纯 CSS 驱动 · 0ms 无损切换</span>
-              </div>
-
-              <div class="mode-grid" role="radiogroup" aria-label="显示模式" data-i18n-aria-label="displayModeAriaLabel">
-                <label class="mode-card" for="display-mode-bilingual">
-                  <input
-                    id="display-mode-bilingual"
-                    class="sr-only"
-                    type="radio"
-                    name="displayMode"
-                    value="bilingual"
-                    checked
-                  />
-                  <div class="mode-demo" aria-hidden="true">
-                    <div class="demo-orig" data-i18n="modeBilingualDemoOrig">
-                      Good design is as little design as possible.
-                    </div>
-                    <div class="demo-trans" data-i18n="modeBilingualDemoTrans">好的设计是尽可能少的设计。</div>
-                  </div>
-                  <div class="mode-head">
-                    <span class="mode-title" data-i18n="modeBilingualTitle">双语对照（默认）</span>
-                    <span class="radio-dot" aria-hidden="true"></span>
-                  </div>
-                  <p class="mode-desc" data-i18n="modeBilingualDesc">
-                    原文下方展示译文，便于对照核验与直接点击原链接。
-                  </p>
-                </label>
-
-                <label class="mode-card" for="display-mode-replace">
-                  <input
-                    id="display-mode-replace"
-                    class="sr-only"
-                    type="radio"
-                    name="displayMode"
-                    value="replace"
-                  />
-                  <div class="mode-demo" aria-hidden="true">
-                    <div class="demo-replace-main" data-i18n="modeReplaceDemoMain">好的设计是尽可能少的设计。</div>
-                    <div class="demo-replace-sub" data-i18n="modeReplaceDemoSub">
-                      纯 CSS 无损替换，随时一键还原原文。
-                    </div>
-                  </div>
-                  <div class="mode-head">
-                    <span class="mode-title" data-i18n="modeReplaceTitle">仅译文（覆盖原文）</span>
-                    <span class="radio-dot" aria-hidden="true"></span>
-                  </div>
-                  <p class="mode-desc" data-i18n="modeReplaceDesc">
-                    无损隐藏原文并还原原排版；启用期间段内链接随原文隐藏。
-                  </p>
-                </label>
-              </div>
-            </div>
-
-            <div class="card-divider"></div>
-
             <div class="field">
               <div class="field-head">
                 <label
@@ -610,7 +552,7 @@
                 <li class="step-item">
                   <span class="step-num">3</span>
                   <span data-i18n="guideStep3">
-                    显示模式、目标语言与模型参数均在本设置页统一管理（点击工具栏图标打开）。
+                    目标语言与模型参数均在本设置页统一管理（点击工具栏图标打开）。
                   </span>
                 </li>
               </ol>

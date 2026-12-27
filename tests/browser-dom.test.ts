@@ -349,7 +349,6 @@ function chromeMockBootstrap() {
         apiKey: "sk-test-minimax",
         baseUrl: "",
         targetLang: "Simplified Chinese",
-        displayMode: "bilingual",
       }
     : {
         provider: "",
@@ -357,7 +356,6 @@ function chromeMockBootstrap() {
         apiKey: "",
         baseUrl: "",
         targetLang: "Simplified Chinese",
-        displayMode: "bilingual",
       };
 
   const runtimeMessageListeners = [];
@@ -720,7 +718,7 @@ const ARTICLE_HTML = `<!doctype html>
 describe.skipIf(skipBrowserTest)(
   "Headless Chrome 159 CDP real-engine verification (W11)",
   () => {
-    test("W11: verifies bilingual display, non-destructive replace typography/links, XSS safety, and options.html rendering via native CDP WebSocket", async () => {
+    test("W11: verifies translation-only display, non-destructive layout/inline styles, XSS safety, and options.html rendering via native CDP WebSocket", async () => {
       if (!existsSync(chromeBinary)) {
         throw new Error(
           `Chrome binary not found at "${chromeBinary}". Install Chrome or set CHROME_BIN, or set PI_SKIP_BROWSER_TEST=1 to skip W11.`,
@@ -945,130 +943,10 @@ describe.skipIf(skipBrowserTest)(
             document.querySelector("#hn-titleline .pi-trans-node")
           )`,
           8000,
-          "bilingual translations",
+          "translation-only translations",
         );
 
-        const bilingualState = JSON.parse(
-          await evaluate(
-            client,
-            `JSON.stringify((() => {
-              const titleTrans = document.querySelector("#title .pi-trans-node");
-              const itemTrans = document.querySelector("#item .pi-trans-node");
-              const flexItem = document.getElementById("flex-item");
-              const flexTrans = document.querySelector("#flex-item .pi-trans-node");
-              const tightLh = document.getElementById("tight-lh");
-              const hnComment = document.getElementById("hn-comment");
-              const hnTrans = document.querySelector("#hn-comment > .pi-trans-node");
-              const hnP2 = document.getElementById("hn-comment-p2");
-              const untranslated = document.getElementById("untranslated");
-              const emParaTrans = document.querySelector("#em-para .pi-trans-node");
-              const emTdTrans = document.querySelector("#em-td-prompt .pi-trans-node");
-              const emTdStyle = emTdTrans ? getComputedStyle(emTdTrans) : null;
-              const shadowPara = document.getElementById("shadow-host")?.shadowRoot?.querySelector("#shadow-para .pi-trans-node");
-              const sent = Array.isArray(window.__sentTexts) ? window.__sentTexts.join(" | ") : "";
-              return {
-                titleDisplay: titleTrans ? getComputedStyle(titleTrans).display : "",
-                titleTransFs: titleTrans ? getComputedStyle(titleTrans).fontSize : "",
-                titleTransFw: titleTrans ? getComputedStyle(titleTrans).fontWeight : "",
-                emTdBorderLeftWidth: emTdStyle ? emTdStyle.borderLeftWidth : "",
-                emTdPaddingLeft: emTdStyle ? emTdStyle.paddingLeft : "",
-                emTdLetterSpacing: emTdStyle ? emTdStyle.letterSpacing : "",
-                emParaLetterSpacing: emParaTrans ? getComputedStyle(emParaTrans).letterSpacing : "",
-                emCellLinkHasTrans: Boolean(document.querySelector("#em-cell-link > .pi-trans-node")),
-                shortHeadingText: document.querySelector("#short-heading .pi-trans-node")?.textContent || "",
-                itemDisplay: itemTrans ? getComputedStyle(itemTrans).display : "",
-                flexRowAttr: flexItem ? flexItem.getAttribute("data-pi-trans-flex-row") : "",
-                flexWrap: flexItem ? getComputedStyle(flexItem).flexWrap : "",
-                flexTransTop: flexTrans ? flexTrans.getBoundingClientRect().top : 0,
-                flexOrigBottom: flexItem && flexItem.firstElementChild ? flexItem.firstElementChild.getBoundingClientRect().bottom : 0,
-                tightOrigLh: tightLh ? tightLh.style.getPropertyValue("--pi-orig-lh") : "",
-                srHasNode: Boolean(document.querySelector("#sr-heading .pi-trans-node")),
-                clipHasNode: Boolean(document.querySelector("#clip-heading .pi-trans-node")),
-                crumbHasNode: Boolean(document.querySelector("#crumb-item .pi-trans-node")),
-                prevHasNode: Boolean(document.querySelector("#prev-item .pi-trans-node")),
-                actionHasNode: Boolean(document.querySelector("#action-item .pi-trans-node")),
-                sentIncludesHidden: /Hidden Navigation|Clipped Repository|JavaScript Guide|Previous Chapter|Notifications/.test(sent),
-                tblShortThText: document.querySelector("#tbl-short-th .pi-trans-node")?.textContent || "",
-                tblNumThHasNode: Boolean(document.querySelector("#tbl-num-th .pi-trans-node")),
-                tblProseTdText: document.querySelector("#tbl-prose-td .pi-trans-node")?.textContent || "",
-                outsideTdText: document.querySelector("#outside-td .pi-trans-node")?.textContent || "",
-                spaCardText: document.querySelector("#spa-card .pi-trans-node")?.textContent || "",
-                shadowParaText: shadowPara ? shadowPara.textContent : "",
-                tblDirTdHasNode: Boolean(document.querySelector("#tbl-dir-td .pi-trans-node")),
-                hnTransBeforeP2: Boolean(hnTrans && hnP2 && hnTrans.nextElementSibling === hnP2),
-                hnCommentHasNodeAttr: hnComment ? hnComment.hasAttribute("data-pi-trans-has-node") : true,
-                hnTransText: hnTrans ? hnTrans.textContent : "",
-                hnTitlelineText: document.querySelector("#hn-titleline .pi-trans-node")?.textContent || "",
-                codeHasNode: Boolean(document.querySelector("#code-block .pi-trans-node")),
-                preHasNode: Boolean(document.querySelector("pre .pi-trans-node")),
-                untranslatedHasNode: Boolean(document.querySelector("#untranslated .pi-trans-node")),
-                untranslatedHasAttr: untranslated ? untranslated.hasAttribute("data-pi-trans-has-node") : true,
-              };
-            })())`,
-          ),
-        );
-        expect(bilingualState.titleDisplay).toBe("block");
-        expect(bilingualState.titleTransFs).toBe("26px");
-        expect(bilingualState.titleTransFw).toBe("500");
-        expect(bilingualState.emTdBorderLeftWidth).toBe("0px");
-        expect(bilingualState.emTdPaddingLeft).toBe("0px");
-        expect(bilingualState.emTdLetterSpacing).toBe("normal");
-        expect(bilingualState.emParaLetterSpacing).toBe("normal");
-        expect(bilingualState.emCellLinkHasTrans).toBe(true);
-        expect(bilingualState.shortHeadingText).toBe("安装配置");
-        expect(bilingualState.itemDisplay).toBe("block");
-        expect(bilingualState.flexRowAttr).toBe("1");
-        expect(bilingualState.flexWrap).toBe("wrap");
-        expect(bilingualState.flexTransTop).toBeGreaterThanOrEqual(
-          bilingualState.flexOrigBottom - 1,
-        );
-        expect(bilingualState.tightOrigLh).toBe("49.7px");
-        expect(bilingualState.srHasNode).toBe(false);
-        expect(bilingualState.clipHasNode).toBe(false);
-        expect(bilingualState.crumbHasNode).toBe(false);
-        expect(bilingualState.prevHasNode).toBe(false);
-        expect(bilingualState.actionHasNode).toBe(false);
-        expect(bilingualState.sentIncludesHidden).toBe(false);
-        expect(bilingualState.tblShortThText).toBe("功能特性");
-        expect(bilingualState.tblNumThHasNode).toBe(false);
-        expect(bilingualState.tblProseTdText).toBe("表格正文单元格译文");
-        expect(bilingualState.outsideTdText).toBe("正文外表格译文");
-        expect(bilingualState.spaCardText).toBe("SPA 叶子 div 译文");
-        expect(bilingualState.shadowParaText).toBe("Shadow DOM 段落译文");
-        expect(bilingualState.tblDirTdHasNode).toBe(false);
-        expect(bilingualState.hnTransBeforeP2).toBe(true);
-        expect(bilingualState.hnCommentHasNodeAttr).toBe(false);
-        expect(bilingualState.hnTransText).toBe("评论首段裸文本译文");
-        expect(bilingualState.hnTitlelineText).toBe("HN 首页标题译文");
-        expect(bilingualState.codeHasNode).toBe(false);
-        expect(bilingualState.preHasNode).toBe(false);
-        expect(bilingualState.untranslatedHasNode).toBe(false);
-        expect(bilingualState.untranslatedHasAttr).toBe(false);
-
-        // Verify in-place DOM text mutation triggers re-translation in real Chrome.
-        await evaluate(
-          client,
-          `document.getElementById("mutable-para").firstChild.nodeValue = "Updated mutable paragraph text.";`,
-        );
-        await waitForValue(
-          client,
-          `document.querySelector("#mutable-para .pi-trans-node")?.textContent === "已更新的可变段落译文"`,
-          5000,
-          "in-place mutable paragraph re-translation",
-        );
-
-        await evaluate(
-          client,
-          `window.__triggerMessage({ type: "SET_DISPLAY_MODE", displayMode: "replace" })`,
-        );
-        await waitForValue(
-          client,
-          `document.documentElement.getAttribute("data-pi-display-mode") === "replace"`,
-          3000,
-          "replace display mode",
-        );
-
-        const replaceState = JSON.parse(
+        const activeState = JSON.parse(
           await evaluate(
             client,
             `JSON.stringify((() => {
@@ -1077,6 +955,7 @@ describe.skipIf(skipBrowserTest)(
               const itemTrans = document.querySelector("#item .pi-trans-node");
               const para = document.getElementById("para");
               const link = document.getElementById("inline-link");
+              const tightLh = document.getElementById("tight-lh");
               const emPara = document.getElementById("em-para");
               const emParaTrans = document.querySelector("#em-para .pi-trans-node");
               const emTdPrompt = document.getElementById("em-td-prompt");
@@ -1090,14 +969,42 @@ describe.skipIf(skipBrowserTest)(
               const richTdHasBr = Boolean(document.querySelector("#rich-code-td .pi-trans-node br"));
               const pureCodeHasTrans = Boolean(document.querySelector("#pure-code-td .pi-trans-node"));
               const pureCodeCount = document.querySelectorAll("#pure-code-td code").length;
+              const hnComment = document.getElementById("hn-comment");
+              const hnTrans = document.querySelector("#hn-comment > .pi-trans-node");
+              const hnP2 = document.getElementById("hn-comment-p2");
               const untranslated = document.getElementById("untranslated");
+              const shadowPara = document.getElementById("shadow-host")?.shadowRoot?.querySelector("#shadow-para .pi-trans-node");
+              const sent = Array.isArray(window.__sentTexts) ? window.__sentTexts.join(" | ") : "";
               const titleStyle = getComputedStyle(titleTrans);
               const itemStyle = getComputedStyle(itemTrans);
               const emParaStyle = getComputedStyle(emPara);
               const emTdStyle = getComputedStyle(emTdPrompt);
               const emCellLinkStyle = getComputedStyle(emCellLink);
-              const shadowTrans = document.getElementById("shadow-host")?.shadowRoot?.querySelector("#shadow-para .pi-trans-node");
               return {
+                shortHeadingText: document.querySelector("#short-heading .pi-trans-node")?.textContent || "",
+                tightOrigLh: tightLh ? tightLh.style.getPropertyValue("--pi-orig-lh") : "",
+                srHasNode: Boolean(document.querySelector("#sr-heading .pi-trans-node")),
+                clipHasNode: Boolean(document.querySelector("#clip-heading .pi-trans-node")),
+                crumbHasNode: Boolean(document.querySelector("#crumb-item .pi-trans-node")),
+                prevHasNode: Boolean(document.querySelector("#prev-item .pi-trans-node")),
+                actionHasNode: Boolean(document.querySelector("#action-item .pi-trans-node")),
+                sentIncludesHidden: /Hidden Navigation|Clipped Repository|JavaScript Guide|Previous Chapter|Notifications/.test(sent),
+                tblShortThText: document.querySelector("#tbl-short-th .pi-trans-node")?.textContent || "",
+                tblNumThHasNode: Boolean(document.querySelector("#tbl-num-th .pi-trans-node")),
+                tblProseTdText: document.querySelector("#tbl-prose-td .pi-trans-node")?.textContent || "",
+                outsideTdText: document.querySelector("#outside-td .pi-trans-node")?.textContent || "",
+                spaCardText: document.querySelector("#spa-card .pi-trans-node")?.textContent || "",
+                shadowParaText: shadowPara ? shadowPara.textContent : "",
+                shadowTransDisplay: shadowPara ? getComputedStyle(shadowPara).display : "",
+                tblDirTdHasNode: Boolean(document.querySelector("#tbl-dir-td .pi-trans-node")),
+                hnTransBeforeP2: Boolean(hnTrans && hnP2 && hnTrans.nextElementSibling === hnP2),
+                hnCommentHasNodeAttr: hnComment ? hnComment.hasAttribute("data-pi-trans-has-node") : true,
+                hnTransText: hnTrans ? hnTrans.textContent : "",
+                hnP2Display: hnP2 ? getComputedStyle(hnP2).display : "",
+                hnCommentHasLeadingOrig: hnComment ? hnComment.textContent.includes("qualms with this app") : true,
+                hnTitlelineText: document.querySelector("#hn-titleline .pi-trans-node")?.textContent || "",
+                codeHasNode: Boolean(document.querySelector("#code-block .pi-trans-node")),
+                preHasNode: Boolean(document.querySelector("pre .pi-trans-node")),
                 titleComputedFs: getComputedStyle(title).fontSize,
                 titleOrigLh: title.style.getPropertyValue("--pi-orig-lh"),
                 titleTransFontSize: titleStyle.fontSize,
@@ -1107,11 +1014,14 @@ describe.skipIf(skipBrowserTest)(
                 emParaFontSize: emParaStyle.fontSize,
                 emParaMarginTop: emParaStyle.marginTop,
                 emParaTransLh: parseFloat(getComputedStyle(emParaTrans).lineHeight),
+                emParaLetterSpacing: getComputedStyle(emParaTrans).letterSpacing,
                 emTdPaddingLeft: emTdStyle.paddingLeft,
                 emTdPaddingTop: emTdStyle.paddingTop,
                 emTdTransLh: parseFloat(getComputedStyle(emTdPromptTrans).lineHeight),
+                emTdLetterSpacing: getComputedStyle(emTdPromptTrans).letterSpacing,
                 emCellLinkDisplay: emCellLinkStyle.display,
                 emCellLinkColor: emCellLinkStyle.color,
+                emCellLinkHasTrans: Boolean(document.querySelector("#em-cell-link > .pi-trans-node")),
                 emTdLinkText: emTdLink.textContent.trim(),
                 richStrongFw: richStrong ? getComputedStyle(richStrong).fontWeight : "",
                 richStrongText: richStrong ? richStrong.textContent : "",
@@ -1128,9 +1038,9 @@ describe.skipIf(skipBrowserTest)(
                 imgCount: document.querySelectorAll("img").length,
                 xssUndefined: typeof window.__xss === "undefined",
                 paraText: para.textContent.trim(),
-                shadowTransDisplay: shadowTrans ? getComputedStyle(shadowTrans).display : "",
                 paraContainsLink: para.contains(link),
                 linkDisplay: getComputedStyle(link).display,
+                untranslatedHasNode: Boolean(document.querySelector("#untranslated .pi-trans-node")),
                 untranslatedFontSize: getComputedStyle(untranslated).fontSize,
                 untranslatedHasAttr: untranslated.hasAttribute("data-pi-trans-has-node"),
                 removeChildCalls: window.__removeChildCalls,
@@ -1138,48 +1048,86 @@ describe.skipIf(skipBrowserTest)(
             })())`,
           ),
         );
-        expect(replaceState.titleComputedFs).toBe("32px");
-        expect(replaceState.titleOrigLh).toBe("45.44px");
-        expect(replaceState.titleTransFontSize).toBe("32px");
-        expect(replaceState.titleTransDisplay).toBe("inline");
-        expect(replaceState.itemTransFontSize).toBe("18px");
-        expect(replaceState.itemTransDisplay).toBe("inline");
-        expect(replaceState.emParaFontSize).toBe("16px");
-        expect(replaceState.emParaMarginTop).toBe("16px");
-        expect(replaceState.emParaTransLh).toBeGreaterThanOrEqual(24);
-        expect(replaceState.emTdPaddingLeft).toBe("10.5px");
-        expect(replaceState.emTdPaddingTop).toBe("7px");
-        expect(replaceState.emTdTransLh).toBeGreaterThanOrEqual(21);
-        expect(replaceState.emCellLinkDisplay).not.toBe("none");
-        expect(replaceState.emCellLinkColor).toBe("rgb(9, 105, 218)");
-        expect(replaceState.emTdLinkText).toBe("散落的鹅卵石");
-        expect(replaceState.richStrongFw).toBe("700");
-        expect(replaceState.richStrongText).toBe("提示词");
-        expect(replaceState.richLinkHref).toBe("https://example.com/mcp");
-        expect(replaceState.richLinkColor).toBe("rgb(9, 105, 218)");
-        expect(replaceState.richLinkId).toBe("");
-        expect(replaceState.richLinkDisplay).not.toBe("none");
-        expect(replaceState.richCodeText).toBe("pebbles");
-        expect(replaceState.richCodeBg).toBe("rgb(241, 245, 249)");
-        expect(replaceState.richTdCodes).toEqual([
+        expect(activeState.shortHeadingText).toBe("安装配置");
+        expect(activeState.tightOrigLh).toBe("49.7px");
+        expect(activeState.srHasNode).toBe(false);
+        expect(activeState.clipHasNode).toBe(false);
+        expect(activeState.crumbHasNode).toBe(false);
+        expect(activeState.prevHasNode).toBe(false);
+        expect(activeState.actionHasNode).toBe(false);
+        expect(activeState.sentIncludesHidden).toBe(false);
+        expect(activeState.tblShortThText).toBe("功能特性");
+        expect(activeState.tblNumThHasNode).toBe(false);
+        expect(activeState.tblProseTdText).toBe("表格正文单元格译文");
+        expect(activeState.outsideTdText).toBe("正文外表格译文");
+        expect(activeState.spaCardText).toBe("SPA 叶子 div 译文");
+        expect(activeState.shadowParaText).toBe("Shadow DOM 段落译文");
+        expect(activeState.shadowTransDisplay).toBe("inline");
+        expect(activeState.tblDirTdHasNode).toBe(false);
+        expect(activeState.hnTransBeforeP2).toBe(true);
+        expect(activeState.hnCommentHasNodeAttr).toBe(false);
+        expect(activeState.hnTransText).toBe("评论首段裸文本译文");
+        expect(activeState.hnP2Display).not.toBe("none");
+        expect(activeState.hnCommentHasLeadingOrig).toBe(false);
+        expect(activeState.hnTitlelineText).toBe("HN 首页标题译文");
+        expect(activeState.codeHasNode).toBe(false);
+        expect(activeState.preHasNode).toBe(false);
+        expect(activeState.titleComputedFs).toBe("32px");
+        expect(activeState.titleOrigLh).toBe("45.44px");
+        expect(activeState.titleTransFontSize).toBe("32px");
+        expect(activeState.titleTransDisplay).toBe("inline");
+        expect(activeState.itemTransFontSize).toBe("18px");
+        expect(activeState.itemTransDisplay).toBe("inline");
+        expect(activeState.emParaFontSize).toBe("16px");
+        expect(activeState.emParaMarginTop).toBe("16px");
+        expect(activeState.emParaTransLh).toBeGreaterThanOrEqual(24);
+        expect(activeState.emParaLetterSpacing).toBe("normal");
+        expect(activeState.emTdPaddingLeft).toBe("10.5px");
+        expect(activeState.emTdPaddingTop).toBe("7px");
+        expect(activeState.emTdTransLh).toBeGreaterThanOrEqual(21);
+        expect(activeState.emTdLetterSpacing).toBe("normal");
+        expect(activeState.emCellLinkDisplay).not.toBe("none");
+        expect(activeState.emCellLinkColor).toBe("rgb(9, 105, 218)");
+        expect(activeState.emCellLinkHasTrans).toBe(true);
+        expect(activeState.emTdLinkText).toBe("散落的鹅卵石");
+        expect(activeState.richStrongFw).toBe("700");
+        expect(activeState.richStrongText).toBe("提示词");
+        expect(activeState.richLinkHref).toBe("https://example.com/mcp");
+        expect(activeState.richLinkColor).toBe("rgb(9, 105, 218)");
+        expect(activeState.richLinkId).toBe("");
+        expect(activeState.richLinkDisplay).not.toBe("none");
+        expect(activeState.richCodeText).toBe("pebbles");
+        expect(activeState.richCodeBg).toBe("rgb(241, 245, 249)");
+        expect(activeState.richTdCodes).toEqual([
           "GEO-pebble",
           "GEO-pebble.001",
         ]);
-        expect(replaceState.richTdHasBr).toBe(true);
-        expect(replaceState.pureCodeHasTrans).toBe(false);
-        expect(replaceState.pureCodeCount).toBe(2);
-        expect(replaceState.imgCount).toBe(0);
-        expect(replaceState.xssUndefined).toBe(true);
-        expect(replaceState.paraText).toContain("译文内容");
-        expect(replaceState.paraText).not.toContain("Read the");
-        expect(replaceState.shadowTransDisplay).toBe("inline");
-        expect(replaceState.paraContainsLink).toBe(true);
-        expect(replaceState.linkDisplay).toBe("none");
-        expect(replaceState.untranslatedFontSize).toBe("16px");
-        expect(replaceState.untranslatedHasAttr).toBe(false);
-        expect(replaceState.removeChildCalls).toBe(0);
+        expect(activeState.richTdHasBr).toBe(true);
+        expect(activeState.pureCodeHasTrans).toBe(false);
+        expect(activeState.pureCodeCount).toBe(2);
+        expect(activeState.imgCount).toBe(0);
+        expect(activeState.xssUndefined).toBe(true);
+        expect(activeState.paraText).toContain("译文内容");
+        expect(activeState.paraText).not.toContain("Read the");
+        expect(activeState.paraContainsLink).toBe(true);
+        expect(activeState.linkDisplay).toBe("none");
+        expect(activeState.untranslatedHasNode).toBe(false);
+        expect(activeState.untranslatedFontSize).toBe("16px");
+        expect(activeState.untranslatedHasAttr).toBe(false);
+        expect(activeState.removeChildCalls).toBe(0);
 
-        // Verify in-place DOM text mutation while in Replace Mode triggers re-translation and re-stashes cleanly.
+        // Verify in-place DOM text mutation triggers re-translation and re-stashes cleanly.
+        await evaluate(
+          client,
+          `document.getElementById("mutable-para").firstChild.nodeValue = "Updated mutable paragraph text.";`,
+        );
+        await waitForValue(
+          client,
+          `document.querySelector("#mutable-para .pi-trans-node")?.textContent === "已更新的可变段落译文"`,
+          5000,
+          "in-place mutable paragraph re-translation",
+        );
+
         await evaluate(
           client,
           `document.getElementById("mutable-replace-para").firstChild.nodeValue = "Updated replace-mode mutable text.";`,
@@ -1224,6 +1172,7 @@ describe.skipIf(skipBrowserTest)(
                 emCellLinkText: document.getElementById("em-cell-link").textContent,
                 richParaText: document.getElementById("rich-para").textContent,
                 richLinkDisplay: getComputedStyle(document.getElementById("rich-link")).display,
+                hnCommentText: document.getElementById("hn-comment").textContent,
                 linkDisplay: getComputedStyle(link).display,
               };
             })())`,
@@ -1239,6 +1188,7 @@ describe.skipIf(skipBrowserTest)(
         expect(hiddenState.emCellLinkText).toContain("Scattered Pebbles");
         expect(hiddenState.richParaText).toContain("paste the full");
         expect(hiddenState.richLinkDisplay).not.toBe("none");
+        expect(hiddenState.hnCommentText).toContain("qualms with this app");
         expect(hiddenState.linkDisplay).not.toBe("none");
 
         await evaluate(
@@ -1531,6 +1481,10 @@ describe.skipIf(skipBrowserTest)(
               const initialLang = document.documentElement.lang;
               const initialTitle = document.title;
               document.querySelector('[data-nav-target="preferences"]').click();
+              const hasDisplayModeRadios = Boolean(
+                document.getElementById("display-mode-bilingual") ||
+                  document.getElementById("display-mode-replace"),
+              );
               const hasTargetLangInput = Boolean(document.getElementById("target-lang-input"));
               const hasTargetLangSearch = Boolean(document.getElementById("target-lang-picker-search"));
               document.getElementById("target-lang-picker-trigger").click();
@@ -1540,12 +1494,13 @@ describe.skipIf(skipBrowserTest)(
               document.querySelector('#target-lang-picker [data-option-value="English"]').click();
               const langBeforeSave = document.documentElement.lang;
               document.getElementById("save-prefs-btn").click();
-              return { initialLang, initialTitle, hasTargetLangInput, hasTargetLangSearch, targetLangValues, langBeforeSave };
+              return { initialLang, initialTitle, hasDisplayModeRadios, hasTargetLangInput, hasTargetLangSearch, targetLangValues, langBeforeSave };
             })())`,
           ),
         );
         expect(i18nState.initialLang).toBe("zh-CN");
         expect(i18nState.initialTitle).toBe("Pi Browser Translation — 设置");
+        expect(i18nState.hasDisplayModeRadios).toBe(false);
         expect(i18nState.hasTargetLangInput).toBe(false);
         expect(i18nState.hasTargetLangSearch).toBe(false);
         expect(i18nState.targetLangValues).toEqual([

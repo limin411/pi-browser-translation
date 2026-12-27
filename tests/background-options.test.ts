@@ -10,7 +10,6 @@ import {
 import { initOptionsApp } from "../extension/core/options-app.js";
 import {
   CUSTOM_PROVIDERS,
-  DISPLAY_MODES,
   MESSAGE_TYPES,
   TOKEN_USAGE_STORAGE_KEY,
   validateAiConfig,
@@ -28,7 +27,6 @@ describe("background-app & options-app offline tests", () => {
       apiKey: "sk-a",
       baseUrl: "",
       targetLang: "Simplified Chinese",
-      displayMode: "bilingual",
     });
 
     const seenConfigs: string[] = [];
@@ -110,10 +108,6 @@ describe("background-app & options-app offline tests", () => {
       "custom-openai/qwen2.5:14b",
     ]);
 
-    // Updating displayMode does not touch context menus (configured solely in options page).
-    await mock.adapter.storage.set({ displayMode: DISPLAY_MODES.REPLACE });
-    expect(mock.calls.menuUpdates).toEqual([]);
-
     // TEST_CONNECTION runs connectivity test cleanly.
     const ping = await msgHandler({
       type: MESSAGE_TYPES.TEST_CONNECTION,
@@ -185,7 +179,6 @@ describe("background-app & options-app offline tests", () => {
         apiKey: "",
         baseUrl: "",
         targetLang: "Simplified Chinese",
-        displayMode: "bilingual",
       },
       {
         extensionVersion: "0.1.0",
@@ -319,17 +312,16 @@ describe("background-app & options-app offline tests", () => {
     expect(mock.store.model).toBe("qwen2.5:14b");
     expect(mock.store.baseUrl).toBe("http://127.0.0.1:11434/v1");
 
-    // Global preferences save (custom target language dropdown, searchable: false).
+    // Global preferences save (custom target language dropdown, searchable: false; no display-mode radios).
+    expect(doc.getElementById("display-mode-bilingual")).toBeNull();
+    expect(doc.getElementById("display-mode-replace")).toBeNull();
     expect(doc.getElementById("target-lang-picker-search")).toBeNull();
-    doc.getElementById("display-mode-replace")!.checked = true;
-    doc.getElementById("display-mode-bilingual")!.checked = false;
     doc.getElementById("target-lang-picker-trigger")!.click();
     doc
       .querySelector('#target-lang-picker [data-option-value="English"]')!
       .click();
     const prefsRes = await ctrl.savePreferences();
     expect(prefsRes.ok).toBe(true);
-    expect(mock.store.displayMode).toBe(DISPLAY_MODES.REPLACE);
     expect(mock.store.targetLang).toBe("English");
 
     ctrl.destroy();
@@ -380,7 +372,6 @@ describe("background-app & options-app offline tests", () => {
         apiKey: "sk-key",
         baseUrl: "",
         targetLang: "Simplified Chinese",
-        displayMode: "bilingual",
       },
       {
         sendToBackground: async (msg: any) => {
@@ -565,7 +556,6 @@ describe("background-app & options-app offline tests", () => {
       apiKey: "sk-a",
       baseUrl: "",
       targetLang: "Simplified Chinese",
-      displayMode: "bilingual",
     });
 
     const seenLocales: string[] = [];
@@ -637,7 +627,6 @@ describe("background-app & options-app offline tests", () => {
         baseUrl: "",
         customThinkingMode: "auto",
         targetLang: "Simplified Chinese",
-        displayMode: "bilingual",
       },
       {
         sendToBackground: async (msg: any) => {
@@ -728,7 +717,6 @@ describe("background-app & options-app offline tests", () => {
         baseUrl: "",
         customThinkingMode: "auto",
         targetLang: "Simplified Chinese",
-        displayMode: "bilingual",
       },
       {
         sendToBackground: async (msg: any) => {
@@ -825,7 +813,6 @@ describe("background-app & options-app offline tests", () => {
       apiKey: "sk-bg",
       baseUrl: "",
       targetLang: "Simplified Chinese",
-      displayMode: "bilingual",
     });
     const seenListCalls: any[] = [];
     const background = initBackgroundApp(bgMock.adapter, {
@@ -881,7 +868,6 @@ describe("background-app & options-app offline tests", () => {
         apiKey: "sk-live-key",
         baseUrl: "",
         targetLang: "Simplified Chinese",
-        displayMode: "bilingual",
       },
       {
         sendToBackground: async (msg: any) => {
@@ -1051,7 +1037,6 @@ describe("background-app & options-app offline tests", () => {
       apiKey: "sk-usage",
       baseUrl: "",
       targetLang: "Simplified Chinese",
-      displayMode: "bilingual",
       [TOKEN_USAGE_STORAGE_KEY]: {
         version: 1,
         days: {
@@ -1113,7 +1098,6 @@ describe("background-app & options-app offline tests", () => {
       apiKey: "sk-usage",
       baseUrl: "",
       targetLang: "Simplified Chinese",
-      displayMode: "bilingual",
     });
     const bgTracker = createUsageTracker({
       storage: bgMock.adapter.storage,

@@ -217,18 +217,8 @@ export const ZH_TW_OPTIONS_MESSAGES = Object.freeze({
     `連線成功 · ${latencyMs}ms · 思考檔位 ${thinkingLevel} · 範例譯文：「${sample}」`,
 
   prefsCardTitle: "翻譯偏好",
-  prefsCardDesc: "全域預設顯示樣式與目標語言，儲存後自動同步至已開啟頁面",
-  displayModeLabel: "顯示模式",
-  displayModeAside: "純 CSS 驅動 · 0ms 無損切換",
-  displayModeAriaLabel: "顯示模式",
-  modeBilingualDemoOrig: "Good design is as little design as possible.",
-  modeBilingualDemoTrans: "好的設計是盡可能少的設計。",
-  modeBilingualTitle: "雙語對照（預設）",
-  modeBilingualDesc: "原文下方顯示譯文，便於對照核驗與直接點擊原連結。",
-  modeReplaceDemoMain: "好的設計是盡可能少的設計。",
-  modeReplaceDemoSub: "純 CSS 無損替換，隨時一鍵還原原文。",
-  modeReplaceTitle: "僅譯文（覆蓋原文）",
-  modeReplaceDesc: "無損隱藏原文並還原原排版；啟用期間段內連結隨原文隱藏。",
+  prefsCardDesc:
+    "選擇預設目標語言與管理本機快取，儲存後自動同步介面與右鍵選單語言",
   targetLangLabel: "目標語言",
   targetLangAside: "自動略過同語種段落",
   targetLangPickerAriaLabel: "選擇目標語言",
@@ -276,8 +266,7 @@ export const ZH_TW_OPTIONS_MESSAGES = Object.freeze({
   guideMenuItem: "翻譯/原文",
   guideStep1Suffix: "。",
   guideStep2: "再次點擊即可隱藏譯文並 0ms 還原原文，同時保留已譯快取。",
-  guideStep3:
-    "顯示模式、目標語言與模型參數均在本設定頁統一管理（點擊工具列圖示開啟）。",
+  guideStep3: "目標語言與模型參數均在本設定頁統一管理（點擊工具列圖示開啟）。",
   guideMockItem: "翻譯/原文",
 
   capsCardTitle: "核心機制與隱私邊界",

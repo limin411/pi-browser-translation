@@ -26,7 +26,6 @@ import {
   validateTranslateConfig,
 } from "../extension/core/protocol.js";
 import {
-  applyDisplayMode,
   applyTargetScript,
   clearElementTranslation,
   clearErrorBanner,
@@ -56,7 +55,6 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       baseUrl: "",
       customThinkingMode: "auto",
       targetLang: "Simplified Chinese",
-      displayMode: "bilingual",
     });
 
     const normalized = normalizeConfig({
@@ -73,7 +71,6 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       baseUrl: "",
       customThinkingMode: "auto",
       targetLang: "Simplified Chinese",
-      displayMode: "replace",
     });
 
     expect(validateTranslateConfig({})).toMatchObject({
@@ -125,7 +122,6 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     expect(batches.length).toBeGreaterThanOrEqual(2);
     expect(p.querySelectorAll(`.${TRANS_NODE_CLASS}`).length).toBe(1);
     expect(p.getAttribute("data-pi-trans-has-node")).toBe("1");
-    expect(p.getAttribute("data-pi-trans-flex-row")).toBeNull();
 
     const flexLi = doc.createElement("li");
     flexLi.textContent = "Sponsor entry with flexible layout text.";
@@ -138,7 +134,6 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
         lineHeight: "28.8px",
       }),
     });
-    expect(flexLi.getAttribute("data-pi-trans-flex-row")).toBe("1");
     expect(flexLi.style.getPropertyValue("--pi-orig-lh")).toBe("45.76px");
 
     // Stale response dropped on disable.
@@ -296,10 +291,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     const doc = createDomStub();
     const style = injectStyles(doc);
     expect(style).toBe(doc.getElementById(STYLE_ELEMENT_ID));
-    expect(applyDisplayMode(doc, "replace")).toBe("replace");
-    expect(doc.documentElement.getAttribute("data-pi-display-mode")).toBe(
-      "replace",
-    );
+    expect(style?.textContent).toContain("display:none!important");
 
     const p = doc.createElement("p");
     p.textContent = "Original paragraph with ";
@@ -329,7 +321,6 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
         .every((c) => c.hasNodeAtCall === null),
     ).toBe(true);
     expect(p.getAttribute("data-pi-trans-has-node")).toBe("1");
-    expect(p.getAttribute("data-pi-trans-flex-row")).toBeNull();
 
     const flexLi = doc.createElement("li");
     flexLi.textContent = "Sponsor entry with flexible layout text.";
@@ -342,7 +333,6 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
         lineHeight: "28.8px",
       }),
     });
-    expect(flexLi.getAttribute("data-pi-trans-flex-row")).toBe("1");
     expect(flexLi.style.getPropertyValue("--pi-orig-lh")).toBe("45.76px");
 
     applyTargetScript(doc, "Simplified Chinese");
@@ -422,7 +412,6 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       apiKey: "sk-stream",
       baseUrl: "",
       targetLang: "Simplified Chinese",
-      displayMode: "bilingual",
     });
 
     // Wire virtual in-memory port pair between adapter.messaging.openPort and onConnect.
@@ -845,16 +834,12 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       model: "gpt-4o-mini",
       apiKey: "secret-key",
       targetLang: "English",
-      displayMode: "replace",
     });
     const doc = createDomStub();
     const ctrl = initContentApp(mock.adapter, doc);
     await ctrl.ready;
     expect(mock.calls.storageGet).toEqual([DEFAULT_CONTENT_PREFS]);
-    expect(Object.keys(mock.calls.storageGet[0]).sort()).toEqual([
-      "displayMode",
-      "targetLang",
-    ]);
+    expect(Object.keys(mock.calls.storageGet[0])).toEqual(["targetLang"]);
     expect("apiKey" in mock.calls.storageGet[0]).toBe(false);
     ctrl.destroy();
   });
@@ -917,17 +902,22 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       "initial light & shadow translations",
     );
 
-    // Shadow root received injected state style synced with displayMode & hidden state.
-    ctrl.setDisplayMode("replace");
+    // Shadow root received injected translation-only state style synced with hidden state.
     const stateStyle = shadowRoot.querySelector("#pi-pure-trans-shadow-state");
     expect(stateStyle).not.toBeNull();
-    expect(stateStyle!.textContent).toContain("display:inline!important");
+    expect(stateStyle!.textContent).toContain(
+      '[data-pi-trans-has-node="1"]>:not(.pi-trans-node)',
+    );
     expect(stateStyle!.textContent).not.toContain("font-size:0");
 
     ctrl.toggle();
-    expect(stateStyle!.textContent).toContain("display:none!important");
+    expect(stateStyle!.textContent).toContain(
+      ".pi-trans-node{display:none!important}",
+    );
     ctrl.toggle();
-    expect(stateStyle!.textContent).toContain("display:inline!important");
+    expect(stateStyle!.textContent).toContain(
+      '[data-pi-trans-has-node="1"]>:not(.pi-trans-node)',
+    );
     expect(stateStyle!.textContent).not.toContain("font-size:0");
 
     // In-place text change inside a done element triggers clear + re-translation.
@@ -1052,9 +1042,8 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     ctrl.destroy();
   });
 
-  test("replace mode stashes direct text nodes without overwriting SPA updates and descends into single inline wrappers", () => {
+  test("translation-only mode stashes direct text nodes without overwriting SPA updates and descends into single inline wrappers", () => {
     const doc = createDomStub();
-    applyDisplayMode(doc, "replace");
 
     // Single inline wrapper <td><a>text</a></td> mounts translation inside <a>.
     const td = doc.createElement("td") as any;

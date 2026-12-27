@@ -8,7 +8,6 @@
  * @property {string} baseUrl
  * @property {string} customThinkingMode
  * @property {string} targetLang
- * @property {"bilingual" | "replace"} displayMode
  *
  * @typedef {Object} MessagePort
  * @property {string} [name]

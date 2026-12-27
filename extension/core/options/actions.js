@@ -1,7 +1,6 @@
 import { formatErrorMessage } from "../i18n.js";
 import {
   buildFetchedModelsScopeKey,
-  DISPLAY_MODES,
   FETCHED_MODELS_STORAGE_KEY,
   MESSAGE_TYPES,
   normalizeAiConfig,
@@ -454,17 +453,11 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
       return langCheck;
     }
 
-    const displayMode = dom.modeReplace.checked
-      ? DISPLAY_MODES.REPLACE
-      : DISPLAY_MODES.BILINGUAL;
-
     state.config = normalizeConfig({
       ...state.config,
-      displayMode,
       targetLang: langCheck.targetLang,
     });
     await adapter.storage.set({
-      displayMode,
       targetLang: langCheck.targetLang,
     });
     callbacks.applyLocale(state.config.targetLang);

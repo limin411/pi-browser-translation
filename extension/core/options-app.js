@@ -38,7 +38,6 @@ import {
   buildFetchedModelsScopeKey,
   CUSTOM_THINKING_MODES,
   DEFAULT_CONFIG,
-  DISPLAY_MODES,
   FETCHED_MODELS_STORAGE_KEY,
   isCustomProvider,
   normalizeAiConfig,
@@ -57,9 +56,7 @@ import {
 export function initOptionsApp(adapter, rootDocument) {
   assertBrowserAdapter(adapter);
   const doc = rootDocument;
-  const dom = collectOptionsDom(doc, {
-    displayModes: DISPLAY_MODES,
-  });
+  const dom = collectOptionsDom(doc);
 
   const extensionVersion = String(adapter.meta?.extensionVersion ?? "0.0.0");
   dom.versionBadge.textContent = `v${extensionVersion}`;
@@ -573,10 +570,6 @@ export function initOptionsApp(adapter, rootDocument) {
   }
 
   function populatePreferences() {
-    dom.modeBilingual.checked =
-      state.config.displayMode !== DISPLAY_MODES.REPLACE;
-    dom.modeReplace.checked =
-      state.config.displayMode === DISPLAY_MODES.REPLACE;
     const selectedLang = resolveSelectableTargetLang(state.config.targetLang);
     state.selectedTargetLang = selectedLang;
     targetLangPicker.setValue(selectedLang, { silent: true });
@@ -842,10 +835,6 @@ export function initOptionsApp(adapter, rootDocument) {
               next[key] = changes[key]?.newValue;
               aiChanged = true;
             }
-          }
-          if (Object.hasOwn(changes, "displayMode")) {
-            next.displayMode = changes.displayMode?.newValue;
-            prefsChanged = true;
           }
           if (Object.hasOwn(changes, "targetLang")) {
             next.targetLang = changes.targetLang?.newValue;

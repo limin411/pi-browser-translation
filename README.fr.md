@@ -5,8 +5,8 @@
 <h1 align="center">Pi Browser Translation</h1>
 
 <p align="center">
-  <strong>Extension de traduction bilingue Chrome MV3 sans démon local, axée sur la confidentialité</strong><br />
-  Propulsée directement par <code>@earendil-works/pi-ai</code> · 39+ fournisseurs officiels · niveau de réflexion minimal forcé · bascule sans perte en 0ms
+  <strong>Extension de traduction web (traduction seule) Chrome MV3 sans démon local, axée sur la confidentialité</strong><br />
+  Propulsée directement par <code>@earendil-works/pi-ai</code> · 39+ fournisseurs officiels · niveau de réflexion minimal forcé · restauration en 0ms
 </p>
 
 <p align="center">
@@ -24,9 +24,9 @@
 
 ## Aperçu
 
-| Lecture bilingue | Paramètres épurés sur une colonne |
+| Lecture en traduction seule | Paramètres épurés sur une colonne |
 | :---: | :---: |
-| ![Aperçu de la traduction bilingue](assets/screenshots/bilingual-preview.png) | ![Page de paramètres Pi Browser Translation](assets/screenshots/options-en.png) |
+| ![Aperçu de la traduction web](assets/screenshots/bilingual-preview.png) | ![Page de paramètres Pi Browser Translation](assets/screenshots/options-en.png) |
 
 ## Fonctionnalités clés
 
@@ -34,7 +34,7 @@
 - **Catalogue officiel `@earendil-works/pi-ai` complet + découverte à la demande** : synchronise **39 fournisseurs intégrés / 1 400+ modèles de chat** plus `custom-openai`, `custom-anthropic` et `custom-google` (Ollama, LM Studio, passerelles auto-hébergées). Le bouton **Actualiser les modèles** interroge `/models` à la demande, met en avant les nouveaux modèles et met en cache localement.
 - **Interface minimaliste à 4 onglets et menus personnalisés** : `Modèle` / `Préférences` / `Utilisation` / `Guide & vie privée`. Sélecteurs personnalisés sans `<select>` natif pour le fournisseur, le modèle et la langue cible, avec test de connexion, badge de modifications non enregistrées et sélection explicite du modèle (zéro repli silencieux).
 - **Niveau de réflexion minimal forcé** : les modèles intégrés utilisent `clampThinkingLevel(model, "off")` ; les modèles personnalisés/non listés proposent un sélecteur de protocole pour désactiver la réflexion.
-- **Double mode non destructif + Shadow DOM ouvert** : bascule CSS pure en 0ms entre **Bilingue** et **Traduction seule** sur le DOM principal et les Shadow DOM ouverts, sans supprimer ni déplacer les nœuds d’origine ni les liens `<a>`.
+- **Mode traduction seule non destructif + styles en ligne préservés** : remplace le texte visible sur le DOM principal et les Shadow DOM ouverts sans supprimer les nœuds d’origine, tout en conservant les marges `em`, le remplissage des tableaux, la typographie CJK et les balises en ligne (`<a>`, `<strong>`, `<code>`, `<br>`, `<svg>`), avec restauration instantanée en 0ms.
 - **Traduction de sélection par clic droit (sans sous-menu)** : clic droit sur page/lien affiche uniquement **Traduire / Original**, sur une sélection affiche uniquement **Traduire la sélection**. Ouvre une fenêtre contextuelle en texte brut près de la sélection (Copier, Fermer, `Échap`/clic extérieur, découpage des longs passages), indépendante du bouton de page entière.
 - **Statistiques de tokens sur 7 jours (locales)** : l’onglet **Utilisation** suit de manière glissante sur 7 jours la consommation réelle (total, entrée, sortie, requêtes, note de cache prompt, graphique quotidien) uniquement dans `chrome.storage.local`, avec réinitialisation en un clic (hits de cache = 0, tests de connexion exclus).
 - **Streaming concurrent, cache persistant et bundle allégé** : `LRUCache(2000)` en mémoire + cache IndexedDB de 5 000 entrées (isolé par `fournisseur + modèle + URL + langue + texte`), déduplication en vol, `Semaphore(4)`, priorisation du viewport, streaming JSONL, scan Mutation incrémental, cache de configuration en mémoire et catalogue `options.js` allégé (~320 Ko).
@@ -67,7 +67,7 @@ bun run build:chrome
 
 - **Page entière** : clic droit sur la page → **`Traduire / Original`** (re-clic pour restaurer en 0ms avec conservation du cache).
 - **Sélection** : surlignez un mot ou passage, clic droit → **`Traduire la sélection`**.
-- **Paramètres et suivi** : cliquez sur l’icône de la barre d’outils pour changer de mode, choisir la langue cible, vider le cache ou consulter/réinitialiser l’utilisation sur 7 jours.
+- **Paramètres et suivi** : cliquez sur l’icône de la barre d’outils pour choisir la langue cible, vider le cache ou consulter/réinitialiser l’utilisation sur 7 jours.
 
 Protections intégrées : couvre les blocs éditoriaux, `dt`/`summary`/`caption`/`legend`, les titres et en-têtes courts (`>= 2` caractères avec lettres), les tableaux courants (hors grilles/arborescences/dates relatives), les feuilles SPA `div`/`span`/`article`/`section` (`>= 12` caractères), les titres Hacker News, les conteneurs mixtes, les Shadow DOM ouverts et les mises à jour de texte sur place (`characterData`). Ignore le code, les SVG, les nœuds masqués et les paragraphes de même langue ; découpe sans perte au-delà de `3000` caractères.
 

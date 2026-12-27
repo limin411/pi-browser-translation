@@ -1,19 +1,12 @@
-export const DISPLAY_MODES = Object.freeze({
-  BILINGUAL: "bilingual",
-  REPLACE: "replace",
-});
-
 export const DEFAULT_TARGET_LANG = "Simplified Chinese";
 
 export const DEFAULT_CONTENT_PREFS = Object.freeze({
   targetLang: DEFAULT_TARGET_LANG,
-  displayMode: DISPLAY_MODES.BILINGUAL,
 });
 
 export const CONTENT_MESSAGE_TYPES = Object.freeze({
   TOGGLE_TRANSLATE: "TOGGLE_TRANSLATE",
   TRANSLATE_SELECTION: "TRANSLATE_SELECTION",
-  SET_DISPLAY_MODE: "SET_DISPLAY_MODE",
   TRANSLATE_BATCH: "TRANSLATE_BATCH",
   CACHE_LOOKUP: "CACHE_LOOKUP",
   OPEN_OPTIONS: "OPEN_OPTIONS",
@@ -54,13 +47,5 @@ export function normalizeContentPrefs(rawConfig) {
     if (trimmed.length > 0) targetLang = trimmed;
   }
 
-  const displayMode =
-    raw.displayMode === DISPLAY_MODES.REPLACE
-      ? DISPLAY_MODES.REPLACE
-      : DISPLAY_MODES.BILINGUAL;
-
-  return {
-    targetLang,
-    displayMode,
-  };
+  return { targetLang };
 }

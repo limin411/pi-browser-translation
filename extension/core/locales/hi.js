@@ -226,21 +226,7 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
 
   prefsCardTitle: "अनुवाद प्राथमिकताएँ",
   prefsCardDesc:
-    "वैश्विक प्रदर्शन शैली और लक्ष्य भाषा। सहेजने पर खुले पृष्ठों से स्वतः समन्वयित होती है।",
-  displayModeLabel: "प्रदर्शन मोड",
-  displayModeAside: "शुद्ध CSS · 0ms बिना हानि स्विच",
-  displayModeAriaLabel: "प्रदर्शन मोड",
-  modeBilingualDemoOrig: "Good design is as little design as possible.",
-  modeBilingualDemoTrans: "अच्छा डिज़ाइन जितना संभव हो उतना कम डिज़ाइन है।",
-  modeBilingualTitle: "द्विभाषी (डिफ़ॉल्ट)",
-  modeBilingualDesc:
-    "मूल पाठ के नीचे अनुवाद दिखाता है ताकि आप तुलना कर सकें और मूल लिंक पर क्लिक जारी रख सकें।",
-  modeReplaceDemoMain: "अच्छा डिज़ाइन जितना संभव हो उतना कम डिज़ाइन है।",
-  modeReplaceDemoSub:
-    "बिना हानि CSS प्रतिस्थापन; कभी भी एक क्लिक में मूल पाठ वापस लाएँ।",
-  modeReplaceTitle: "केवल अनुवाद",
-  modeReplaceDesc:
-    "मूल पाठ को हटाए बिना छिपाता है और मूल टाइपोग्राफ़ी बनाए रखता है। सक्रिय रहने पर पैराग्राफ़ के लिंक भी छिप जाते हैं।",
+    "डिफ़ॉल्ट लक्ष्य भाषा चुनें और स्थानीय कैश प्रबंधित करें। सहेजने पर इंटरफ़ेस और संदर्भ मेनू की भाषा समन्वयित होती है।",
   targetLangLabel: "लक्ष्य भाषा",
   targetLangAside: "समान भाषा के पैराग्राफ़ स्वतः छोड़े जाते हैं",
   targetLangPickerAriaLabel: "लक्ष्य भाषा चुनें",
@@ -290,8 +276,7 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
   guideStep1Suffix: "।",
   guideStep2:
     "कैश सुरक्षित रखते हुए अनुवाद छिपाने और 0ms में मूल पृष्ठ वापस लाने के लिए फिर से क्लिक करें।",
-  guideStep3:
-    "प्रदर्शन मोड, लक्ष्य भाषा और मॉडल सेटिंग्स यहीं प्रबंधित करें (टूलबार आइकन पर क्लिक करें)।",
+  guideStep3: "लक्ष्य भाषा और मॉडल सेटिंग्स यहीं प्रबंधित करें (टूलबार आइकन पर क्लिक करें)।",
   guideMockItem: "अनुवाद / मूल",
 
   capsCardTitle: "आर्किटेक्चर और गोपनीयता",

@@ -229,21 +229,7 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
 
   prefsCardTitle: "Translation Preferences",
   prefsCardDesc:
-    "Global display style and target language. Changes sync to open pages after saving.",
-  displayModeLabel: "Display Mode",
-  displayModeAside: "Pure CSS · 0ms lossless toggle",
-  displayModeAriaLabel: "Display mode",
-  modeBilingualDemoOrig: "好的设计是尽可能少的设计。",
-  modeBilingualDemoTrans: "Good design is as little design as possible.",
-  modeBilingualTitle: "Bilingual (Default)",
-  modeBilingualDesc:
-    "Shows the translation below the original text so you can compare and keep clicking original links.",
-  modeReplaceDemoMain: "Good design is as little design as possible.",
-  modeReplaceDemoSub:
-    "Lossless CSS replacement; restore the original text anytime.",
-  modeReplaceTitle: "Translation Only",
-  modeReplaceDesc:
-    "Hides original text without deleting it and preserves typography. Inline links are hidden while enabled.",
+    "Choose the default target language and manage the local cache. Saving syncs the UI and context menu language.",
   targetLangLabel: "Target Language",
   targetLangAside: "Auto-skips same-language paragraphs",
   targetLangPickerAriaLabel: "Select target language",
@@ -294,7 +280,7 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
   guideStep2:
     "Click it again to hide translations and restore the original page in 0ms while keeping the cache.",
   guideStep3:
-    "Manage display mode, target language, and model settings here (click the toolbar icon to open).",
+    "Manage target language and model settings here (click the toolbar icon to open).",
   guideMockItem: "Translate / Original",
 
   capsCardTitle: "Architecture & Privacy",

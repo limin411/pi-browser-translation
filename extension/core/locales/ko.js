@@ -226,21 +226,7 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
 
   prefsCardTitle: "번역 환경설정",
   prefsCardDesc:
-    "전역 기본 표시 스타일 및 대상 언어. 저장하면 열려 있는 페이지에도 자동 동기화됩니다",
-  displayModeLabel: "표시 모드",
-  displayModeAside: "순수 CSS · 0ms 무손실 전환",
-  displayModeAriaLabel: "표시 모드",
-  modeBilingualDemoOrig: "Good design is as little design as possible.",
-  modeBilingualDemoTrans: "좋은 디자인은 가능한 한 최소한의 디자인이다.",
-  modeBilingualTitle: "이중 언어 비교 (기본값)",
-  modeBilingualDesc:
-    "원문 아래에 번역을 표시해 대조 확인 및 원본 링크 클릭을 유지합니다.",
-  modeReplaceDemoMain: "좋은 디자인은 가능한 한 최소한의 디자인이다.",
-  modeReplaceDemoSub:
-    "순수 CSS 무손실 교체로 언제든 원문을 즉시 복원할 수 있습니다.",
-  modeReplaceTitle: "번역만 표시 (원문 대체)",
-  modeReplaceDesc:
-    "원문을 삭제하지 않고 숨기며 원래 타이포그래피를 복원합니다. 활성 중에는 문단 내 링크도 함께 숨겨집니다.",
+    "기본 대상 언어와 로컬 캐시를 관리합니다. 저장하면 인터페이스와 우클릭 메뉴 언어도 동기화됩니다",
   targetLangLabel: "대상 언어",
   targetLangAside: "동일 언어 문단 자동 건너뛰기",
   targetLangPickerAriaLabel: "대상 언어 선택",
@@ -291,7 +277,7 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
   guideStep2:
     "다시 클릭하면 번역 캐시를 유지한 채 0ms 만에 원문으로 복원됩니다.",
   guideStep3:
-    "표시 모드, 대상 언어, 모델 설정은 모두 이 설정 페이지에서 관리합니다(툴바 아이콘 클릭).",
+    "대상 언어와 모델 설정은 모두 이 설정 페이지에서 관리합니다(툴바 아이콘 클릭).",
   guideMockItem: "번역 / 원문",
 
   capsCardTitle: "핵심 메커니즘 및 개인정보 보호",

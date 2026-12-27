@@ -5,8 +5,8 @@
 <h1 align="center">Pi Browser Translation</h1>
 
 <p align="center">
-  <strong>零本機常駐服務、隱私優先的 Chrome MV3 網頁雙語翻譯擴充功能</strong><br />
-  擴充功能內直連 <code>@earendil-works/pi-ai</code> · 39+ 官方服務商 · 最低強制思考檔位 · 0ms 雙語 / 僅譯文無損切換
+  <strong>零本機常駐服務、隱私優先的 Chrome MV3 網頁僅譯文翻譯擴充功能</strong><br />
+  擴充功能內直連 <code>@earendil-works/pi-ai</code> · 39+ 官方服務商 · 最低強制思考檔位 · 保留原排版與行內樣式 · 0ms 無損還原原文
 </p>
 
 <p align="center">
@@ -24,9 +24,9 @@
 
 ## 效果預覽
 
-| 雙語網頁閱讀 | 極簡單欄設定頁 |
+| 網頁僅譯文閱讀 | 極簡單欄設定頁 |
 | :---: | :---: |
-| ![網頁雙語翻譯效果預覽](assets/screenshots/bilingual-preview.png) | ![Pi Browser Translation 設定頁](assets/screenshots/options-zh.png) |
+| ![網頁翻譯效果預覽](assets/screenshots/bilingual-preview.png) | ![Pi Browser Translation 設定頁](assets/screenshots/options-zh.png) |
 
 ## 核心特色
 
@@ -34,7 +34,7 @@
 - **完整同步官方 `@earendil-works/pi-ai` 目錄 + 按需拉取最新模型**：動態載入全部瀏覽器可用的 API Key 對話服務商（**39 個內建服務商 / 1,400+ 模型**），並支援 `custom-openai` / `custom-anthropic` / `custom-google` 自訂端點（Ollama / LM Studio / 自建閘道）。點擊「拉取最新模型」即可查詢 `/models`，置頂標示新模型並快取於本機。
 - **精簡設定頁與自訂下拉選單**：置中單欄 4 分頁（`模型設定` / `翻譯偏好` / `用量統計` / `使用與隱私`），服務商、模型與目標語言均採用無障礙自訂下拉元件（零原生 `<select>`），支援連線測試、未儲存提醒與顯式選模（零靜默回退）。
 - **最低強制思考強度**：內建模型透過 `clampThinkingLevel(model, "off")` 自動收斂至最低思考檔位；自訂或未收錄端點提供禁用思考相容協定選擇器。
-- **非破壞性雙顯示模式 + 開放 Shadow DOM**：純 CSS 0ms 無損切換「雙語對照」與「僅譯文（覆蓋原文）」，支援主文件與開放 Shadow DOM，不移動或刪除原始節點，完整保留行內 `<a>` 連結。
+- **非破壞性僅譯文模式 + 行內樣式保真**：支援主文件與開放 Shadow DOM，不移動或刪除原始節點，保留原站 `em` 間距、表格內距、CJK 排版護欄及行內富文字樣式（`<a>`、`<strong>`、`<code>`、`<br>`、`<svg>`），隨時 0ms 無損還原原文。
 - **互斥右鍵劃詞翻譯**：保持零二級選單——空白或連結處右鍵僅顯示 **翻譯/原文**，選取文字後僅顯示 **翻譯選取文字**，於選區旁彈出純文字浮層（支援複製、關閉、`Esc`/點擊外部關閉與長文拆塊，獨立於整頁翻譯開關）。
 - **本機近 7 天 Token 用量統計**：獨立「用量統計」分頁依自然日滾動統計最近 7 天實際翻譯消耗（總計、輸入、輸出、呼叫次數、快取讀取提示與每日趨勢條），僅存 `chrome.storage.local` 並可一鍵清空（快取命中計 0，不含測試連線）。
 - **並行串流、持久化快取與輕量建置**：結合記憶體 `LRUCache(2000)` 與 5,000 筆 IndexedDB 持久化快取（依 `provider + model + baseUrl + targetLang + text` 隔離）、在途去重、`Semaphore(4)` 並行上限、視口優先分批、JSONL 串流渲染、增量 DOM 偵測、背景設定快取與建置期目錄瘦身（`options.js` 降至 ~320 KB）。
@@ -73,7 +73,7 @@ bun run build:chrome
 
 - **整頁翻譯切換**：於空白或連結處右鍵選擇 **`翻譯/原文`**（再次點擊 0ms 還原原文並保留快取）。
 - **劃詞右鍵翻譯**：選取文字後右鍵選擇 **`翻譯選取文字`**，於選區旁檢視純文字譯文浮層。
-- **偏好與用量**：於設定頁調整顯示模式、透過自訂下拉選單切換目標語言、清空快取或檢視／重置近 7 天 Token 用量。
+- **偏好與用量**：於設定頁透過自訂下拉選單切換目標語言、清空快取或檢視／重置近 7 天 Token 用量。
 
 內建防護：覆蓋常規正文、`dt`/`summary`/`caption`/`legend`、短標題與表頭（含字母且 `>= 2` 字元）、一般表格（排除檔案樹／網格／檔名／相對時間）、SPA 葉子 `div`/`span`/`article`/`section`（`>= 12` 字元）、Hacker News 標題、混合容器首段裸文字、開放 Shadow DOM 及原地文字更新；跳過程式碼／SVG、視覺隱藏節點與同語種段落（不阻礙簡繁互譯），超 `3000` 字元無損拆塊。致命錯誤立即顯示純文字提示條並熔斷佇列。
 

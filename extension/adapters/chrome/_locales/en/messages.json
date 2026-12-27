@@ -1,6 +1,6 @@
 {
   "extDescription": {
-    "message": "Lightweight plain-text bilingual web translator powered directly by @earendil-works/pi-ai (zero local daemon)."
+    "message": "Lightweight translation-only web translator powered directly by @earendil-works/pi-ai (zero local daemon)."
   },
   "actionTitle": {
     "message": "Pi Browser Translation — Open Settings"

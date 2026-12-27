@@ -18,18 +18,11 @@ export const ERROR_BANNER_CLASS = "pi-trans-error-banner";
 export const HIDDEN_CLASS = "pi-trans-hidden";
 const SINGLE_WRAPPER_RE = /^(?:A|STRONG|B|EM|I|U|S|MARK|SMALL|SPAN)$/;
 
-function buildFlexStyles(prefix) {
-  return `${prefix}[data-pi-trans-flex-row="1"]{flex-wrap:wrap!important}${prefix}[data-pi-trans-flex-row="1"]>.pi-trans-node{flex:0 0 100%;width:100%;box-sizing:border-box}`;
-}
-function buildReplaceStyles(prefix) {
-  return `${prefix}[data-pi-trans-has-node="1"]>:not(.pi-trans-node){display:none!important}${prefix}[data-pi-trans-has-node="1"]>.pi-trans-node{display:inline!important;font-size:inherit!important;line-height:var(--pi-orig-lh,inherit)!important;margin:0!important;padding:0!important;border:none!important;opacity:1!important;font-weight:inherit!important;font-style:inherit!important;text-decoration:inherit!important;color:inherit!important}`;
-}
-const BASE_NODE_STYLES = `.pi-trans-node{display:block;margin-top:4px;margin-bottom:6px;opacity:.88;font-size:max(13px,.96em);line-height:1.62;border-left:2px solid color-mix(in srgb,currentColor 28%,transparent);padding-left:8px;font-weight:normal;text-decoration:none;overflow-wrap:break-word}:is(h1,h2,h3,h4,h5,h6) .pi-trans-node{font-size:clamp(14px,.82em,26px);font-weight:500;line-height:1.42}:is(td,th) .pi-trans-node{margin-top:3px;margin-bottom:2px;border-left:none;padding-left:0}`;
+const BASE_NODE_STYLES = `.pi-trans-node{display:inline;font-size:inherit;line-height:var(--pi-orig-lh,inherit);font-weight:inherit;font-style:inherit;text-decoration:inherit;color:inherit;overflow-wrap:break-word}`;
 const CJK_NODE_STYLES = ".pi-trans-node{letter-spacing:normal}";
-const SHADOW_REPLACE_STYLES = buildReplaceStyles("");
+const ACTIVE_HIDE_ORIG_STYLES = `[data-pi-trans-has-node="1"]>:not(.pi-trans-node),[data-pi-trans-orig="1"]{display:none!important}`;
 const SHADOW_HIDDEN_STYLES = ".pi-trans-node{display:none!important}";
-const SHADOW_FLEX_STYLES = buildFlexStyles("");
-const STYLES = `${BASE_NODE_STYLES}html[data-pi-target-script="cjk"] ${CJK_NODE_STYLES}${buildFlexStyles('html:not([data-pi-display-mode="replace"]):not(.pi-trans-hidden) ')}${buildReplaceStyles('html[data-pi-display-mode="replace"]:not(.pi-trans-hidden) ')}.pi-trans-hidden .pi-trans-node{display:none!important}.pi-trans-error-banner{position:fixed;top:16px;right:16px;z-index:2147483647;max-width:360px;padding:12px 14px;border-radius:8px;border:1px solid rgba(185,28,28,.35);background:#fef2f2;color:#7f1d1d;box-shadow:0 8px 24px rgba(15,23,42,.2);font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;& .pi-trans-error-title{margin:0 0 4px;font-size:13px;font-weight:700}& .pi-trans-error-message{margin:0 0 8px;word-break:break-word}& .pi-trans-error-code{display:inline-block;margin-bottom:8px;padding:1px 6px;border-radius:4px;background:rgba(185,28,28,.12);font:11px ui-monospace,SFMono-Regular,Menlo,monospace}& .pi-trans-error-actions{display:flex;gap:8px}& button{padding:4px 10px;border-radius:5px;border:1px solid rgba(185,28,28,.35);background:#fff;color:#7f1d1d;font:inherit;cursor:pointer}}${SELECTION_POPOVER_STYLES}`;
+const STYLES = `${BASE_NODE_STYLES}html[data-pi-target-script="cjk"] ${CJK_NODE_STYLES}html:not(.pi-trans-hidden) [data-pi-trans-has-node="1"]>:not(.pi-trans-node),html:not(.pi-trans-hidden) [data-pi-trans-orig="1"]{display:none!important}.pi-trans-hidden .pi-trans-node{display:none!important}.pi-trans-error-banner{position:fixed;top:16px;right:16px;z-index:2147483647;max-width:360px;padding:12px 14px;border-radius:8px;border:1px solid rgba(185,28,28,.35);background:#fef2f2;color:#7f1d1d;box-shadow:0 8px 24px rgba(15,23,42,.2);font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;& .pi-trans-error-title{margin:0 0 4px;font-size:13px;font-weight:700}& .pi-trans-error-message{margin:0 0 8px;word-break:break-word}& .pi-trans-error-code{display:inline-block;margin-bottom:8px;padding:1px 6px;border-radius:4px;background:rgba(185,28,28,.12);font:11px ui-monospace,SFMono-Regular,Menlo,monospace}& .pi-trans-error-actions{display:flex;gap:8px}& button{padding:4px 10px;border-radius:5px;border:1px solid rgba(185,28,28,.35);background:#fff;color:#7f1d1d;font:inherit;cursor:pointer}}${SELECTION_POPOVER_STYLES}`;
 void STYLES;
 
 export function injectStyles(doc) {
@@ -53,24 +46,23 @@ const replaceHostsByDoc = new WeakMap();
 const renderHostByElement = new WeakMap();
 const stashedEntriesByHost = new WeakMap();
 const stashedTextNodeSet = new WeakSet();
+const boundaryByHost = new WeakMap();
 
 export function isCjkTargetLang(targetLang) {
   return /^(?:zh-|ja|ko)/.test(matchTargetLangLocale(targetLang) || "");
 }
 
-function isReplaceModeActive(doc) {
+function isTranslationActive(doc) {
   const root = doc?.documentElement;
-  return Boolean(
-    root &&
-      !root.classList?.contains?.(HIDDEN_CLASS) &&
-      root.getAttribute?.("data-pi-display-mode") === "replace",
-  );
+  return Boolean(root && !root.classList?.contains?.(HIDDEN_CLASS));
 }
 
 function stashHostDirectText(host) {
   if (!host?.childNodes || typeof host.childNodes.length !== "number") return;
+  const boundary = boundaryByHost.get(host);
   let entries = stashedEntriesByHost.get(host);
   for (const node of Array.from(host.childNodes)) {
+    if (boundary && node === boundary) break;
     const val = node?.nodeType === 3 ? node.nodeValue : "";
     if (typeof val !== "string" || !val) continue;
     if (!entries) {
@@ -109,7 +101,7 @@ export function syncHostReplaceText(doc, element) {
   if (element) {
     applyHostStash(
       renderHostByElement.get(element) ?? element,
-      isReplaceModeActive(doc),
+      isTranslationActive(doc),
     );
   }
 }
@@ -129,11 +121,9 @@ function findStyleInRoot(root, id) {
 function getShadowStateCss(doc) {
   const root = doc?.documentElement;
   if (root?.classList?.contains?.(HIDDEN_CLASS)) return SHADOW_HIDDEN_STYLES;
-  const mode = root?.getAttribute?.("data-pi-display-mode");
-  const base = mode === "replace" ? SHADOW_REPLACE_STYLES : SHADOW_FLEX_STYLES;
   return root?.getAttribute?.("data-pi-target-script") === "cjk"
-    ? `${base}${CJK_NODE_STYLES}`
-    : base;
+    ? `${ACTIVE_HIDE_ORIG_STYLES}${CJK_NODE_STYLES}`
+    : ACTIVE_HIDE_ORIG_STYLES;
 }
 
 export function syncShadowStyles(doc) {
@@ -161,14 +151,14 @@ export function syncDisplayState(doc) {
   syncShadowStyles(doc);
   const hosts = replaceHostsByDoc.get(doc);
   if (!hosts?.size) return;
-  const replaceActive = isReplaceModeActive(doc);
+  const active = isTranslationActive(doc);
   for (const host of Array.from(hosts)) {
     if (host.isConnected === false) {
       hosts.delete(host);
       restoreHostDirectText(host);
       continue;
     }
-    applyHostStash(host, replaceActive);
+    applyHostStash(host, active);
   }
 }
 
@@ -215,28 +205,24 @@ function clearHostAttrs(el) {
   el.style?.removeProperty?.("--pi-orig-lh");
 }
 
+function clearOrigMarks(el) {
+  for (const child of Array.from(el?.children ?? [])) {
+    child?.removeAttribute?.("data-pi-trans-orig");
+  }
+}
+
 export function clearElementTranslation(element) {
   if (!element) return;
   restoreHostDirectText(element);
   const host = renderHostByElement.get(element) ?? element;
   replaceHostsByDoc.get(element.ownerDocument)?.delete(host);
   renderHostByElement.delete(element);
+  boundaryByHost.delete(element);
+  clearOrigMarks(element);
   clearHostAttrs(host);
   if (host !== element) clearHostAttrs(element);
   element.removeAttribute?.("data-pi-trans-state");
   element.removeAttribute?.("data-pi-trans-src");
-  element.removeAttribute?.("data-pi-trans-flex-row");
-  element.style?.removeProperty?.("--pi-orig-fs");
-}
-
-export function applyDisplayMode(doc, displayMode) {
-  if (!doc?.documentElement) return "bilingual";
-  const mode = displayMode === "replace" ? "replace" : "bilingual";
-  const root = doc.documentElement;
-  if (root.dataset) root.dataset.piDisplayMode = mode;
-  root.setAttribute("data-pi-display-mode", mode);
-  syncDisplayState(doc);
-  return mode;
 }
 
 function removeNode(node) {
@@ -263,14 +249,6 @@ function isTransNode(child) {
   if (child.classList?.contains?.(TRANS_NODE_CLASS)) return true;
   const cls = child.getAttribute?.("class");
   return cls ? String(cls).split(/\s+/).includes(TRANS_NODE_CLASS) : false;
-}
-
-function isFlexRowComputed(c) {
-  return Boolean(
-    c &&
-      (c.display === "flex" || c.display === "inline-flex") &&
-      (!c.flexDirection || String(c.flexDirection).startsWith("row")),
-  );
 }
 
 function findSingleInlineWrapper(element, getComputedStyleFn, defaultView) {
@@ -305,14 +283,7 @@ function findSingleInlineWrapper(element, getComputedStyleFn, defaultView) {
       break;
     }
     const c = readStyle(getComputedStyleFn, defaultView, candidate);
-    if (
-      c &&
-      (c.display === "none" ||
-        c.visibility === "hidden" ||
-        isFlexRowComputed(c))
-    ) {
-      break;
-    }
+    if (c && (c.display === "none" || c.visibility === "hidden")) break;
     current = candidate;
   }
   return current;
@@ -439,10 +410,9 @@ export function renderTranslation(
   stripTransNodes(element);
 
   const elStyle = readStyle(getCS, defaultView, element);
-  const isFlexRow = isFlexRowComputed(elStyle);
   const boundary = findLeadingBlockBoundary(element);
   const renderHost =
-    !isFlexRow && !boundary && !slots
+    !boundary && !slots
       ? findSingleInlineWrapper(element, getCS, defaultView)
       : element;
 
@@ -475,8 +445,6 @@ export function renderTranslation(
         : "";
   if (guardedLh) renderHost.style?.setProperty?.("--pi-orig-lh", guardedLh);
   else renderHost.style?.removeProperty?.("--pi-orig-lh");
-  if (isFlexRow) element.setAttribute("data-pi-trans-flex-row", "1");
-  else element.removeAttribute?.("data-pi-trans-flex-row");
 
   if (!doc || typeof doc.createElement !== "function") return null;
   const span = doc.createElement("span");
@@ -486,11 +454,28 @@ export function renderTranslation(
 
   if (boundary && typeof element.insertBefore === "function") {
     renderHostByElement.delete(element);
+    clearOrigMarks(element);
+    for (const child of Array.from(element.childNodes ?? [])) {
+      if (child === boundary) break;
+      if (child?.nodeType === 1 && !isTransNode(child)) {
+        child.setAttribute?.("data-pi-trans-orig", "1");
+      }
+    }
     element.insertBefore(span, boundary);
     markDone();
     element.removeAttribute?.("data-pi-trans-has-node");
+    boundaryByHost.set(element, boundary);
+    let hosts = replaceHostsByDoc.get(doc);
+    if (!hosts) {
+      hosts = new Set();
+      replaceHostsByDoc.set(doc, hosts);
+    }
+    hosts.add(element);
+    if (isTranslationActive(doc)) stashHostDirectText(element);
     return span;
   }
+  boundaryByHost.delete(element);
+  clearOrigMarks(element);
   renderHost.appendChild(span);
   markDone();
   renderHost.setAttribute("data-pi-trans-has-node", "1");
@@ -501,7 +486,7 @@ export function renderTranslation(
     replaceHostsByDoc.set(doc, hosts);
   }
   hosts.add(renderHost);
-  if (isReplaceModeActive(doc)) stashHostDirectText(renderHost);
+  if (isTranslationActive(doc)) stashHostDirectText(renderHost);
   return span;
 }
 

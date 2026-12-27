@@ -222,7 +222,6 @@ describe("8-language full-stack i18n offline tests", () => {
       apiKey: "",
       baseUrl: "",
       targetLang: "Japanese",
-      displayMode: "bilingual",
     });
     const bg = initBackgroundApp(bgMock.adapter);
     await bgMock.listeners.installed[0]();

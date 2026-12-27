@@ -23,7 +23,6 @@ import {
   STREAM_EVENT_TYPES,
 } from "./protocol-constants.js";
 import {
-  applyDisplayMode,
   applyTargetScript,
   clearElementTranslation,
   clearErrorBanner,
@@ -90,7 +89,6 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   const getCopy = () => getContentMessages(getCurrentLocale());
   let enabled = false;
   let hasActivated = false;
-  let displayModeTouched = false;
 
   let intersectionObserver = null;
   let mutationObserver = null;
@@ -108,7 +106,6 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   const pendingStreams = new Map();
 
   injectStyles(doc);
-  applyDisplayMode(doc, currentConfig.displayMode);
   applyTargetScript(doc, currentTargetLang);
 
   function rejectPendingStreams(predicate, errorMessage) {
@@ -680,40 +677,13 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     return startTranslation();
   }
 
-  function setDisplayMode(displayMode, options = {}) {
-    let mode = displayMode;
-    let opts = options;
-    if (displayMode && typeof displayMode === "object") {
-      opts = displayMode;
-      mode = opts.displayMode;
-    }
-    displayModeTouched = true;
-    const applied = applyDisplayMode(doc, mode);
-    currentConfig = {
-      ...currentConfig,
-      displayMode: applied,
-    };
-    if (opts?.ensureEnabled && !enabled) {
-      startTranslation();
-    }
-    return applied;
-  }
-
   const ready = (async () => {
     try {
       const raw = await adapter.storage.get(DEFAULT_CONTENT_PREFS);
       const config = normalizeContentPrefs(raw);
-      currentConfig = {
-        ...config,
-        displayMode: displayModeTouched
-          ? currentConfig.displayMode
-          : config.displayMode,
-      };
+      currentConfig = config;
       currentTargetLang = config.targetLang;
       applyTargetScript(doc, currentTargetLang);
-      if (!displayModeTouched) {
-        applyDisplayMode(doc, config.displayMode);
-      }
     } catch {
       // Keep defaults if storage initialization fails.
     } finally {
@@ -726,14 +696,6 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     typeof adapter.storage.onChanged === "function"
       ? adapter.storage.onChanged((changes) => {
           if (!changes || typeof changes !== "object") return;
-          if (Object.hasOwn(changes, "displayMode")) {
-            displayModeTouched = true;
-            const applied = applyDisplayMode(
-              doc,
-              changes.displayMode?.newValue,
-            );
-            currentConfig = { ...currentConfig, displayMode: applied };
-          }
           if (Object.hasOwn(changes, "targetLang")) {
             currentTargetLang = normalizeContentPrefs({
               targetLang: changes.targetLang?.newValue,
@@ -755,12 +717,6 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
             void translateSelection(message?.selectionText);
             return { ok: true };
           }
-          if (type === MESSAGE_TYPES.SET_DISPLAY_MODE) {
-            setDisplayMode(message?.displayMode, {
-              ensureEnabled: Boolean(message?.ensureEnabled),
-            });
-            return { ok: true };
-          }
           return { ok: true };
         })
       : null;
@@ -778,7 +734,6 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
 
   return {
     toggle,
-    setDisplayMode,
     isEnabled: () => enabled,
     hasActivated: () => hasActivated,
     ready,

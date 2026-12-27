@@ -230,21 +230,7 @@ export const JA_OPTIONS_MESSAGES = Object.freeze({
 
   prefsCardTitle: "翻訳設定",
   prefsCardDesc:
-    "全体の表示スタイルと翻訳先言語。保存すると開いているページにも同期されます",
-  displayModeLabel: "表示モード",
-  displayModeAside: "純 CSS 駆動 · 0ms 無損失切替",
-  displayModeAriaLabel: "表示モード",
-  modeBilingualDemoOrig: "Good design is as little design as possible.",
-  modeBilingualDemoTrans: "良いデザインは、できるかぎり少ないデザインである。",
-  modeBilingualTitle: "対訳表示（既定）",
-  modeBilingualDesc:
-    "原文の下に訳文を表示し、比較確認や元リンクのクリックを維持します。",
-  modeReplaceDemoMain: "良いデザインは、できるかぎり少ないデザインである。",
-  modeReplaceDemoSub:
-    "純 CSS で無損失置換。いつでもワンクリックで原文へ復元できます。",
-  modeReplaceTitle: "訳文のみ（原文を置換）",
-  modeReplaceDesc:
-    "原文を削除せず非表示にして元の組版を再現します。有効中は段落内リンクも非表示になります。",
+    "翻訳先言語とローカルキャッシュを管理します。保存すると画面と右クリックメニューの言語も同期されます",
   targetLangLabel: "翻訳先言語",
   targetLangAside: "同じ言語の段落は自動スキップ",
   targetLangPickerAriaLabel: "翻訳先言語を選択",
@@ -296,7 +282,7 @@ export const JA_OPTIONS_MESSAGES = Object.freeze({
   guideStep2:
     "もう一度クリックするとキャッシュを保持したまま 0ms で原文に戻ります。",
   guideStep3:
-    "表示モード・翻訳先言語・モデル設定はすべてこの設定ページで管理します（ツールバーアイコンから開きます）。",
+    "翻訳先言語・モデル設定はすべてこの設定ページで管理します（ツールバーアイコンから開きます）。",
   guideMockItem: "翻訳 / 原文",
 
   capsCardTitle: "仕組みとプライバシー",
