@@ -5,7 +5,18 @@
 
 ---
 
-## Recently Shipped (`v0.2.0`)
+## Recently Shipped (`v0.3.0`)
+
+- [x] **Selection Context-Menu Translation & Study Mode**
+  - Mutually exclusive right-click menu (`contexts: ["selection"]`) with draggable manual-close popover, Copy/Close/`Esc` dismissal, long-text chunking, and optional Study Mode (`<selection_context>` disambiguation, word/phrase & concise sentence analysis).
+- [x] **Standalone `/v1/audio/speech` Read Aloud (TTS)**
+  - Independent `#tts` settings tab, Web Audio in-memory playback with 64 MB / 150-clip IndexedDB cache, and bottom-right stop/progress bar (zero OS/browser `speechSynthesis`).
+- [x] **Custom In-Page Shortcuts & 7-Day Token Usage**
+  - Customizable `Alt+P` / `Alt+T` / `Alt+S` shortcuts with conflict & reserved-key checks (`#shortcuts`) and local 7-day rolling token ledger (`#usage`, including `cacheWrite`).
+- [x] **Translation-Only Rendering & Open Shadow DOM / SPA Extraction**
+  - Removed Bilingual mode in favor of non-destructive translation-only rendering with inline rich formatting, CJK typography guardrails, and open Shadow DOM scanning.
+
+### Earlier (`v0.2.0`)
 
 - [x] **Direct `@earendil-works/pi-ai` Pure Extension Architecture** — Zero local daemon, dynamically syncing all 39 browser-compatible official providers (1,400+ models) plus 3 custom endpoints.
 - [x] **Local Persistent Cache (IndexedDB LRU)** — 5,000-entry persistent L2 cache layered behind the 2,000-entry L1 memory cache, strictly isolated by `(provider, model, baseUrl, targetLang, text)` with one-click clearing in settings.
@@ -18,14 +29,6 @@
 
 - [ ] **Retranslate Current Page (Close the Config-Change Loop)**
   - Add a "Retranslate current page" action that clears injected translation nodes on the active page, resets translation state, and rescans/retranslates—eliminating the need to manually reload tabs after switching models or target languages.
-- [x] **Selection Context-Menu Translation & Study Mode** _(implemented on `develop`, targeting `v0.3.0`)_
-  - Mutually exclusive right-click menu (`contexts: ["selection"]`) with draggable manual-close popover, Copy/Close/`Esc` dismissal, long-text chunking, and optional Study Mode (`<selection_context>` disambiguation, word/phrase & concise sentence analysis).
-- [x] **Standalone `/v1/audio/speech` Read Aloud (TTS)** _(implemented on `develop`, targeting `v0.3.0`)_
-  - Independent `#tts` settings tab, Web Audio in-memory playback with 64 MB / 150-clip IndexedDB cache, and bottom-right stop/progress bar (zero OS/browser `speechSynthesis`).
-- [x] **Custom In-Page Shortcuts & 7-Day Token Usage** _(implemented on `develop`, targeting `v0.3.0`)_
-  - Customizable `Alt+P` / `Alt+T` / `Alt+S` shortcuts with conflict & reserved-key checks (`#shortcuts`) and local 7-day rolling token ledger (`#usage`, including `cacheWrite`).
-- [x] **Translation-Only Rendering & Open Shadow DOM / SPA Extraction** _(implemented on `develop`, targeting `v0.3.0`)_
-  - Removed Bilingual mode in favor of non-destructive translation-only rendering with inline rich formatting, CJK typography guardrails, and open Shadow DOM scanning.
 - [ ] **Lightweight Status Indicator (Extension Icon Badge)**
   - Show zero-DOM-intrusion status feedback on the active tab's extension badge (e.g. `…` translating / `ON` enabled / `!` error) so users do not mistake slow upstream responses for ignored clicks.
 - [ ] **Per-Site Auto-Translate Allowlist**

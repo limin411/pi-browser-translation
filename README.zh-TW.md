@@ -52,7 +52,7 @@
 - **獨立劃詞朗讀（TTS）**：獨立 **劃詞朗讀** 分頁相容任意 OpenAI `/v1/audio/speech` 雲端或本機/自建服務（不使用瀏覽器/系統 `speechSynthesis`），支援一鍵填入目前模型位址與 Key、**試聽語音**、Web Audio 記憶體解碼播放（`AudioContext`）、150 筆本機 IndexedDB 音訊快取、右鍵 **朗讀選取文字**（上限 2,000 字元）與右下角狀態/停止列。
 - **自訂快捷鍵**：獨立 **快捷鍵** 分頁支援頁內直接錄鍵，分別綁定 **全頁面 翻譯/原文**（預設 `Alt+P` / macOS `Option+P`，無需選取文字）、**劃詞翻譯**（預設 `Alt+T` / macOS `Option+T`）與 **劃詞朗讀**（預設 `Alt+S` / macOS `Option+S`），避開啟用朗讀後 Chrome 強制收合的右鍵二級選單。依實體 `e.code` 比對（相容 macOS `Option`），輸入框/編輯區與（針對劃詞項）無選區時自動略過，內建三項互斥檢查與依平台區分的瀏覽器/系統保留快捷鍵攔截（如 `Cmd/Ctrl + C/V/X/A/Z/T/W/N/Q/R/L/F/P/S`、`F5/F11/F12`、`Alt+F4`）。
 - **本機近 7 天 Token 用量統計**：獨立「用量統計」分頁依自然日滾動統計最近 7 天實際翻譯消耗（總計、輸入、輸出、呼叫次數、快取讀取提示與每日趨勢條），僅存 `chrome.storage.local` 並可一鍵清空（快取命中計 0，不含測試連線）。
-- **並行串流、持久化快取與輕量建置**：結合記憶體 `LRUCache(2000)` 與 5,000 筆 IndexedDB 持久化快取（依 `provider + model + baseUrl + targetLang + text` 隔離）、在途去重、`Semaphore(4)` 並行上限、視口優先分批、JSONL 串流渲染、增量 DOM 偵測、背景設定快取，並強制約束輕量化建置上限（`content.js < 100 KB` 未壓縮 IIFE；`options.js < 350 KB` 目錄瘦身快照，原 1.24 MB）。
+- **並行串流、持久化快取與輕量建置**：結合記憶體 `LRUCache(2000)` 與 5,000 筆 IndexedDB 持久化快取（依 `provider + model + baseUrl + targetLang + text` 隔離）、在途去重、`Semaphore(4)` 並行上限、視口優先分批、JSONL 串流渲染、增量 DOM 偵測、背景設定快取，並強制約束輕量化建置上限（`content.js < 100 KB` 語法壓縮 IIFE；`options.js < 260 KB` 目錄瘦身快照與按需語言分塊，原 1.24 MB）。
 - **8 語言全端在地化與隱私安全**：支援 `zh-CN`、`zh-TW`、`en`、`ja`、`ko`、`fr`、`ru`、`hi` 完整介面與錯誤訊息在地化；API Key 僅保存於本機並自動遮罩，譯文與浮層全程以 `textContent` 渲染（零 `innerHTML`）。詳見 [PRIVACY.md](PRIVACY.md)。
 
 ## 快速開始

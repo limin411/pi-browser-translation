@@ -52,7 +52,7 @@
 - **独立划词朗读（TTS）**：独立 **划词朗读** 页签兼容任意 OpenAI `/v1/audio/speech` 云端或本地/自建服务（绝不使用浏览器/系统 `speechSynthesis`），支持一键填入当前模型地址与 Key、**试听语音**、Web Audio 内存解码播放（`AudioContext`）、150 条本地 IndexedDB 音频缓存、独立右键项 **朗读选中文本**（上限 2,000 字符）及右下角状态/停止条。
 - **自定义快捷键**：独立 **快捷键** 页签支持设置页内直接录键，分别绑定 **全页面 翻译/原文**（默认 `Alt+P` / macOS `Option+P`，无需选中文本）、**划词翻译**（默认 `Alt+T` / macOS `Option+T`）与 **划词朗读**（默认 `Alt+S` / macOS `Option+S`），避开启用朗读后 Chrome 强制折叠的右键二级菜单。基于物理 `e.code` 匹配（兼容 macOS `Option`），输入框/编辑区与（针对划词项）无选区时自动放行，内置三项互斥校验与按平台区分的浏览器/系统常用保留键拦截（如 `Cmd/Ctrl + C/V/X/A/Z/T/W/N/Q/R/L/F/P/S`、`F5/F11/F12`、`Alt+F4`）。
 - **本地近 7 天 Token 用量统计**：独立的「用量统计」页签按自然日滚动统计最近 7 天实际翻译消耗（总 Token、输入、输出、调用次数、缓存读取提示与每日趋势条），仅存 `chrome.storage.local` 并支持一键清零（缓存命中计 0，不含测试连接）。
-- **并发流式、持久化缓存与精简构建**：结合内存 `LRUCache(2000)` 与 5,000 条 IndexedDB 持久化缓存（按 `provider + model + baseUrl + targetLang + text` 隔离）、在途去重、`Semaphore(4)` 并发上限、视口优先分批、JSONL 流式逐段渲染、增量 Mutation 扫描、后台配置内存缓存，并强制约束轻量化构建体积上限（`content.js < 100 KB` 未压缩 IIFE；`options.js < 350 KB` 目录瘦身快照，原 1.24 MB）。
+- **并发流式、持久化缓存与精简构建**：结合内存 `LRUCache(2000)` 与 5,000 条 IndexedDB 持久化缓存（按 `provider + model + baseUrl + targetLang + text` 隔离）、在途去重、`Semaphore(4)` 并发上限、视口优先分批、JSONL 流式逐段渲染、增量 Mutation 扫描、后台配置内存缓存，并强制约束轻量化构建体积上限（`content.js < 100 KB` 语法压缩 IIFE；`options.js < 260 KB` 目录瘦身快照与按需语言分块，原 1.24 MB）。
 - **8 语言全链路国际化与隐私安全**：完整本地化设置页、右键菜单、工具栏提示、划词浮层、网页报错条与后台错误（`zh-CN`、`zh-TW`、`en`、`ja`、`ko`、`fr`、`ru`、`hi`）；API Key 仅保存在本机并自动脱敏，全程通过 `textContent` 安全渲染（零 `innerHTML`）。详见 [PRIVACY.md](PRIVACY.md)。
 
 ## 快速开始

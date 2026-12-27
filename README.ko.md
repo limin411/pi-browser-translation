@@ -52,7 +52,7 @@
 - **독립 선택 읽기(TTS)**: 전용 **음성 읽기** 탭에서 임의의 OpenAI `/v1/audio/speech` 클라우드/로컬 서버를 지원하며(OS·브라우저 `speechSynthesis` 미사용), 현재 모델 URL/Key 복사, **음성 테스트**, Web Audio(`AudioContext`) 메모리 재생, 150개 IndexedDB 오디오 캐시, 우클릭 **선택한 텍스트 읽기**(최대 2,000자), 우하단 상태/중지 바를 제공합니다.
 - **사용자 지정 단축키**: 전용 **단축키** 탭에서 **전체 페이지 번역 / 원문**(기본 `Alt+P` / macOS `Option+P`, 선택 불필요), **선택한 텍스트 번역**(기본 `Alt+T` / macOS `Option+T`), **선택한 텍스트 읽기**(기본 `Alt+S` / macOS `Option+S`)를 설정 화면에서 직접 기록해 읽기 활성화 시 Chrome 하위 메뉴를 우회할 수 있습니다. 물리 `e.code` 매칭(macOS `Option` 호환), 입력란/편집기 및(선택 기능의) 빈 선택 자동 무시, 3개 항목 중복 차단 및 플랫폼별 브라우저/OS 예약 키 차단(`Cmd/Ctrl + C/V/X/A/Z/T/W/N/Q/R/L/F/P/S`, `F5/F11/F12`, `Alt+F4` 등)을 지원합니다.
 - **최근 7일 로컬 토큰 사용량 통계**: 전용 `사용량` 탭에서 실제 번역 요청의 토큰 소비량(총합, 입력, 출력, 요청 수, 프롬프트 캐시 읽기 메모, 일별 추이 막대)을 `chrome.storage.local`에만 저장·표시하며 원클릭 초기화가 가능합니다(캐시 적중 0, 연결 테스트 제외).
-- **병렬 스트리밍·영구 캐시·경량 번들**: 메모리 `LRUCache(2000)` + 5,000건 IndexedDB 영구 캐시(`provider + model + baseUrl + targetLang + text` 격리), 중복 요청 병합, `Semaphore(4)`, 뷰포트 우선 배치, JSONL 스트리밍, 증분 Mutation 스캔, 백그라운드 설정 캐시에 더해 엄격한 경량 번들 한도를 적용합니다(`content.js < 100 KB` 비압축 IIFE, `options.js < 350 KB` 경량 카탈로그 스냅샷, 기존 1.24 MB).
+- **병렬 스트리밍·영구 캐시·경량 번들**: 메모리 `LRUCache(2000)` + 5,000건 IndexedDB 영구 캐시(`provider + model + baseUrl + targetLang + text` 격리), 중복 요청 병합, `Semaphore(4)`, 뷰포트 우선 배치, JSONL 스트리밍, 증분 Mutation 스캔, 백그라운드 설정 캐시에 더해 엄격한 경량 번들 한도를 적용합니다(`content.js < 100 KB` 구문 압축 IIFE, `options.js < 260 KB` 경량 카탈로그 스냅샷 및 지연 언어 청크, 기존 1.24 MB).
 - **8개 언어 전체 현지화 및 보안 설계**: `zh-CN`, `zh-TW`, `en`, `ja`, `ko`, `fr`, `ru`, `hi` 지원. API 키는 브라우저 로컬에만 저장되고 오류에서 자동 마스킹되며, 모든 번역 및 팝오버는 `textContent`로만 렌더링됩니다(`innerHTML` 제로). 자세한 내용은 [PRIVACY.md](PRIVACY.md) 참고.
 
 ## 빠른 시작

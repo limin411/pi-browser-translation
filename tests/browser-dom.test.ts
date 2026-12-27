@@ -669,7 +669,7 @@ function chromeMockBootstrap(silentWavBase64) {
     },
     runtime: {
       lastError: undefined,
-      getManifest: () => ({ version: "0.2.0", version_name: "0.2.0" }),
+      getManifest: () => ({ version: "0.3.0", version_name: "0.3.0" }),
       onMessage: {
         addListener: (listener) => {
           runtimeMessageListeners.push(listener);
@@ -1923,7 +1923,7 @@ describe.skipIf(skipBrowserTest)(
             const navItems = document.querySelectorAll("[data-nav-target]");
             return (
               badge &&
-              badge.textContent.trim() === "v0.2.0" &&
+              badge.textContent.trim() === "v0.3.0" &&
               navItems.length === 6 &&
               pill &&
               pill.textContent.includes("MiniMax-M3.1-Flash")
@@ -2096,7 +2096,7 @@ describe.skipIf(skipBrowserTest)(
             })())`,
         ),
       );
-      expect(optionsState.badge).toBe("v0.2.0");
+      expect(optionsState.badge).toBe("v0.3.0");
       expect(optionsState.pillText).toContain("minimax-cn/MiniMax-M3.1-Flash");
       expect(optionsState.thinkingText).toContain("low");
       expect(optionsState.testResultText).toContain("AUTH_ERROR");
