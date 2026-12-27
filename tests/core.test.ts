@@ -19,6 +19,7 @@ import {
   shouldTranslateElement,
   splitLongSegment,
 } from "../extension/core/dom-extractor.js";
+import { resolveUiLocale } from "../extension/core/i18n.js";
 import { initOptionsApp } from "../extension/core/options-app.js";
 import {
   CUSTOM_PROVIDERS,
@@ -28,6 +29,7 @@ import {
   MESSAGE_TYPES,
   normalizeConfig,
   validateAiConfig,
+  validateTargetLang,
   validateTranslateConfig,
 } from "../extension/core/protocol.js";
 import {
@@ -851,15 +853,205 @@ describe("batch queue, renderer, single-config background & options offline test
     expect(mock.store.model).toBe("qwen2.5:14b");
     expect(mock.store.baseUrl).toBe("http://127.0.0.1:11434/v1");
 
-    // Global preferences save.
+    // Global preferences save (strict binary target language selector).
     doc.getElementById("display-mode-replace")!.checked = true;
     doc.getElementById("display-mode-bilingual")!.checked = false;
-    doc.getElementById("target-lang-input")!.value = "Japanese";
+    doc.getElementById("target-lang-en")!.checked = true;
     const prefsRes = await ctrl.savePreferences();
     expect(prefsRes.ok).toBe(true);
     expect(mock.store.displayMode).toBe(DISPLAY_MODES.REPLACE);
-    expect(mock.store.targetLang).toBe("Japanese");
+    expect(mock.store.targetLang).toBe("English");
 
     ctrl.destroy();
+  });
+
+  test("options-app switches UI locale only after saving preferences and localizes validation and TEST_CONNECTION errors", async () => {
+    expect(resolveUiLocale("Simplified Chinese")).toBe("zh-CN");
+    expect(resolveUiLocale("简体中文")).toBe("zh-CN");
+    expect(resolveUiLocale("zh-CN")).toBe("zh-CN");
+    expect(resolveUiLocale("Traditional Chinese")).toBe("zh-CN");
+    expect(resolveUiLocale("Japanese")).toBe("zh-CN");
+    expect(resolveUiLocale("")).toBe("zh-CN");
+    expect(resolveUiLocale(undefined)).toBe("zh-CN");
+    expect(resolveUiLocale("English")).toBe("en");
+    expect(resolveUiLocale("english")).toBe("en");
+    expect(resolveUiLocale("English (US)")).toBe("en");
+    expect(resolveUiLocale("en")).toBe("en");
+    expect(resolveUiLocale("en-US")).toBe("en");
+    expect(resolveUiLocale("英文")).toBe("en");
+    expect(resolveUiLocale("英语")).toBe("en");
+
+    expect(validateAiConfig({}, { locale: "en" }).error).toContain("configure an AI provider");
+    expect(validateTargetLang("bad\nlang", { locale: "en" }).error).toContain(
+      "Invalid target language",
+    );
+
+    const mock = createMockAdapter(
+      {
+        provider: "minimax-cn",
+        model: "MiniMax-M3.1-Flash",
+        apiKey: "sk-key",
+        baseUrl: "",
+        targetLang: "Simplified Chinese",
+        displayMode: "bilingual",
+      },
+      {
+        sendToBackground: async (msg: any) => {
+          if (msg.type === MESSAGE_TYPES.TEST_CONNECTION) {
+            return {
+              ok: msg.locale !== "en",
+              code: msg.locale === "en" ? "AUTH_ERROR" : undefined,
+              latencyMs: 88,
+              thinkingLevel: "low",
+              sample: msg.locale === "en" ? undefined : "你好",
+              error:
+                msg.locale === "en"
+                  ? "Authentication failed for model minimax-cn/MiniMax-M3.1-Flash."
+                  : undefined,
+            };
+          }
+          return { ok: true };
+        },
+      },
+    );
+
+    const doc = createDomStub();
+    const ctrl = initOptionsApp(mock.adapter, doc);
+    await ctrl.ready;
+
+    expect(ctrl.getLocale()).toBe("zh-CN");
+    expect(doc.documentElement.getAttribute("lang")).toBe("zh-CN");
+    expect(doc.getElementById("save-config-btn")!.textContent).toBe("保存设置");
+    expect(doc.getElementById("ai-status-text")?.textContent ?? doc.getElementById("ai-status-pill")!.textContent).toContain("已就绪");
+
+    // Selecting English radio without saving preferences must NOT switch the page language yet.
+    expect(doc.getElementById("target-lang-input")).toBeNull();
+    const langZhRadio = doc.getElementById("target-lang-zh-cn")!;
+    const langEnRadio = doc.getElementById("target-lang-en")!;
+    expect(langZhRadio.checked).toBe(true);
+    expect(langEnRadio.checked).toBe(false);
+    langEnRadio.click();
+    expect(ctrl.getLocale()).toBe("zh-CN");
+    expect(doc.getElementById("save-config-btn")!.textContent).toBe("保存设置");
+
+    // Test connection before saving preferences sends the active saved locale (zh-CN).
+    await ctrl.testConnection();
+    const firstTestMsg = mock.calls.backgroundMessages.at(-1);
+    expect(firstTestMsg.locale).toBe("zh-CN");
+    expect(doc.getElementById("test-result")!.textContent).toContain("连接成功");
+
+    // Save preferences -> switches to English immediately.
+    const savedEn = await ctrl.savePreferences();
+    expect(savedEn.ok).toBe(true);
+    expect(ctrl.getLocale()).toBe("en");
+    expect(doc.documentElement.getAttribute("lang")).toBe("en");
+    expect((doc as any).title).toBe("Pi Pure Translator — Settings");
+    expect(doc.getElementById("save-config-btn")!.textContent).toBe("Save Settings");
+    expect(doc.getElementById("test-connection-btn")!.textContent).toBe("Test Connection");
+    expect(doc.getElementById("reset-config-btn")!.textContent).toBe("Discard Changes");
+    expect(doc.getElementById("save-prefs-btn")!.textContent).toBe("Save Preferences");
+    expect(doc.getElementById("prefs-status")!.textContent).toBe("Preferences saved");
+    expect(doc.getElementById("ai-status-pill")!.textContent).toContain("Ready");
+    expect(doc.getElementById("thinking-info")!.textContent).toContain("Lowest thinking level");
+    expect(doc.getElementById("apikey-hint")!.textContent).toContain("Stored locally");
+
+    // Provider picker updates label overrides and group labels in English.
+    doc.getElementById("provider-picker-trigger")!.click();
+    const zaiOpt = doc.querySelector('#provider-picker [data-option-value="zai-coding-cn"]')!;
+    expect(zaiOpt.textContent).toContain("Z.AI Coding CN (Zhipu)");
+    expect(doc.getElementById("provider-picker-search")!.getAttribute("placeholder")).toContain(
+      "Search providers",
+    );
+    doc.getElementById("provider-picker-trigger")!.click();
+
+    // Test connection sends locale: "en" and displays English error copy.
+    await ctrl.testConnection();
+    const secondTestMsg = mock.calls.backgroundMessages.at(-1);
+    expect(secondTestMsg.locale).toBe("en");
+    expect(doc.getElementById("test-result")!.textContent).toContain("Connection failed (AUTH_ERROR)");
+    expect(doc.getElementById("test-result")!.textContent).toContain("Authentication failed");
+
+    // Form validation errors render in English.
+    doc.getElementById("apikey-input")!.value = "";
+    const invalidSave = await ctrl.saveConfig();
+    expect(invalidSave.ok).toBe(false);
+    expect(invalidSave.error).toContain("Please enter an API Key");
+    expect(doc.getElementById("config-error")!.textContent).toContain("Please enter an API Key");
+    expect(doc.getElementById("test-result")!.textContent).toContain("Not saved:");
+
+    // Switching back to Simplified Chinese re-localizes active errors.
+    langZhRadio.click();
+    await ctrl.savePreferences();
+    expect(ctrl.getLocale()).toBe("zh-CN");
+    expect(doc.documentElement.getAttribute("lang")).toBe("zh-CN");
+    expect(doc.getElementById("config-error")!.textContent).toContain("请为服务商");
+    expect(doc.getElementById("prefs-status")!.textContent).toBe("翻译偏好已保存");
+
+    // External storage.onChanged sync switches locale automatically, and legacy values map to Simplified Chinese.
+    await mock.adapter.storage.set({ targetLang: "English" });
+    expect(ctrl.getLocale()).toBe("en");
+    expect(langEnRadio.checked).toBe(true);
+    expect(doc.getElementById("save-config-btn")!.textContent).toBe("Save Settings");
+
+    await mock.adapter.storage.set({ targetLang: "Japanese" });
+    expect(ctrl.getLocale()).toBe("zh-CN");
+    expect(langZhRadio.checked).toBe(true);
+
+    ctrl.destroy();
+  });
+
+  test("background-app TEST_CONNECTION honors explicit locale over unsaved targetLang", async () => {
+    const mock = createMockAdapter({
+      provider: "deepseek",
+      model: "deepseek-flash",
+      apiKey: "sk-a",
+      baseUrl: "",
+      targetLang: "Simplified Chinese",
+      displayMode: "bilingual",
+    });
+
+    const seenLocales: string[] = [];
+    const background = initBackgroundApp(mock.adapter, {
+      translator: {
+        async translateItems({ locale }) {
+          seenLocales.push(locale);
+          return { ok: false, code: "AUTH_ERROR", error: undefined };
+        },
+      },
+    });
+
+    const msgHandler = mock.listeners.message[0];
+
+    // Explicit locale "zh-CN" wins even when unsaved targetLang is "English".
+    const zhRes = await msgHandler({
+      type: MESSAGE_TYPES.TEST_CONNECTION,
+      targetLang: "English",
+      locale: "zh-CN",
+      aiConfig: { provider: "deepseek", model: "deepseek-flash", apiKey: "", baseUrl: "" },
+    });
+    expect(zhRes.ok).toBe(false);
+    expect(zhRes.error).toContain("请为服务商");
+
+    // Explicit locale "en" localizes both validation and translator-service fallback errors.
+    const enValidation = await msgHandler({
+      type: MESSAGE_TYPES.TEST_CONNECTION,
+      targetLang: "Simplified Chinese",
+      locale: "en",
+      aiConfig: { provider: "deepseek", model: "deepseek-flash", apiKey: "", baseUrl: "" },
+    });
+    expect(enValidation.ok).toBe(false);
+    expect(enValidation.error).toContain("Please enter an API Key");
+
+    const enFallback = await msgHandler({
+      type: MESSAGE_TYPES.TEST_CONNECTION,
+      targetLang: "Simplified Chinese",
+      locale: "en",
+      aiConfig: { provider: "deepseek", model: "deepseek-flash", apiKey: "sk-x", baseUrl: "" },
+    });
+    expect(enFallback.ok).toBe(false);
+    expect(enFallback.error).toBe("Connection test failed.");
+    expect(seenLocales).toEqual(["en"]);
+
+    background.destroy();
   });
 });

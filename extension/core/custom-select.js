@@ -129,9 +129,6 @@ export function createCustomSelect(doc, rootEl, config = {}) {
   const idPrefix = String(config.idPrefix || rootEl.getAttribute?.("id") || "cselect");
   const searchable = config.searchable !== false;
   const mono = Boolean(config.mono);
-  const emptyText = String(config.emptyText || "未找到匹配项");
-  const searchPlaceholder = String(config.searchPlaceholder || "搜索…");
-  const ariaLabel = String(config.ariaLabel || "选择选项");
   const onChange = typeof config.onChange === "function" ? config.onChange : null;
   const resolveCustomCreate =
     typeof config.resolveCustomCreate === "function"
@@ -140,6 +137,10 @@ export function createCustomSelect(doc, rootEl, config = {}) {
   const onCustomCreate =
     typeof config.onCustomCreate === "function" ? config.onCustomCreate : null;
 
+  let emptyText = String(config.emptyText || "未找到匹配项");
+  let searchPlaceholder = String(config.searchPlaceholder || "搜索…");
+  let ariaLabel = String(config.ariaLabel || "选择选项");
+  let clearLabel = String(config.clearLabel || "清空搜索");
   let placeholder = String(config.placeholder || "请选择…");
   let options = [];
   let selectedValue = "";
@@ -230,7 +231,7 @@ export function createCustomSelect(doc, rootEl, config = {}) {
     searchClearBtn = doc.createElement("button");
     searchClearBtn.setAttribute("type", "button");
     searchClearBtn.className = "cselect-search-clear";
-    searchClearBtn.setAttribute("aria-label", "清空搜索");
+    searchClearBtn.setAttribute("aria-label", clearLabel);
     searchClearBtn.setAttribute("tabindex", "-1");
     searchClearBtn.setAttribute("hidden", "");
     searchClearBtn.hidden = true;
@@ -777,6 +778,7 @@ export function createCustomSelect(doc, rootEl, config = {}) {
       options = Array.isArray(nextOptions) ? nextOptions : [];
       renderTrigger();
       if (isOpen) renderList();
+      else clearChildren(listEl);
     },
     setValue(nextValue, opts = {}) {
       const value = String(nextValue ?? "");
@@ -806,6 +808,36 @@ export function createCustomSelect(doc, rootEl, config = {}) {
     setPlaceholder(nextPlaceholder) {
       placeholder = String(nextPlaceholder ?? "");
       renderTrigger();
+    },
+    setLabels(labels = {}) {
+      if (typeof labels.placeholder === "string") {
+        placeholder = labels.placeholder;
+      }
+      if (typeof labels.emptyText === "string") {
+        emptyText = labels.emptyText;
+      }
+      if (typeof labels.searchPlaceholder === "string") {
+        searchPlaceholder = labels.searchPlaceholder;
+        if (searchInput) {
+          searchInput.setAttribute("placeholder", searchPlaceholder);
+          searchInput.setAttribute("aria-label", searchPlaceholder);
+        }
+      }
+      if (typeof labels.ariaLabel === "string") {
+        ariaLabel = labels.ariaLabel;
+        listEl.setAttribute("aria-label", ariaLabel);
+        if (!config.labelledBy) {
+          trigger.setAttribute("aria-label", ariaLabel);
+        }
+      }
+      if (typeof labels.clearLabel === "string") {
+        clearLabel = labels.clearLabel;
+        if (searchClearBtn) {
+          searchClearBtn.setAttribute("aria-label", clearLabel);
+        }
+      }
+      renderTrigger();
+      if (isOpen) renderList();
     },
     setFooterAction(action) {
       footerAction = action || null;

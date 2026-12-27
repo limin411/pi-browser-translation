@@ -1,4 +1,10 @@
 import { assertBrowserAdapter } from "./adapter.js";
+import {
+  DEFAULT_UI_LOCALE,
+  formatErrorMessage,
+  normalizeUiLocale,
+  resolveUiLocale,
+} from "./i18n.js";
 import { createPiAiTranslator } from "./pi-ai-client.js";
 import {
   DEFAULT_CONFIG,
@@ -61,6 +67,10 @@ export function initBackgroundApp(adapter, deps = {}) {
   });
 
   const offMessage = adapter.messaging.onMessage(async (message) => {
+    let errorLocale =
+      message && "locale" in message && message.locale !== undefined
+        ? normalizeUiLocale(message.locale)
+        : DEFAULT_UI_LOCALE;
     try {
       const type = message?.type;
 
@@ -88,9 +98,14 @@ export function initBackgroundApp(adapter, deps = {}) {
           typeof message?.targetLang === "string" && message.targetLang.trim()
             ? message.targetLang
             : config.targetLang;
+        errorLocale =
+          message && "locale" in message && message.locale !== undefined
+            ? normalizeUiLocale(message.locale)
+            : resolveUiLocale(targetLang);
         return await getTranslatorService().testConnection({
           aiConfig: message?.aiConfig,
           targetLang,
+          locale: errorLocale,
         });
       }
 
@@ -102,13 +117,16 @@ export function initBackgroundApp(adapter, deps = {}) {
       return {
         ok: false,
         code: "BAD_REQUEST",
-        error: "未知的消息类型",
+        error: formatErrorMessage(errorLocale, "unknownMessageType"),
       };
     } catch (err) {
       return {
         ok: false,
         code: "INTERNAL_ERROR",
-        error: err instanceof Error ? err.message : "后台处理失败",
+        error:
+          err instanceof Error
+            ? err.message
+            : formatErrorMessage(errorLocale, "backgroundFailure"),
       };
     }
   });

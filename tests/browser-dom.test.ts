@@ -1161,6 +1161,101 @@ describe.skipIf(skipBrowserTest)(
         expect(optionsState.injectedImgCount).toBe(0);
         expect(optionsState.xssUndefined).toBe(true);
 
+        // Verify settings page i18n switches only after saving preferences.
+        const i18nState = JSON.parse(
+          await evaluate(
+            client,
+            `JSON.stringify((() => {
+              const initialLang = document.documentElement.lang;
+              const initialTitle = document.title;
+              document.querySelector('[data-nav-target="preferences"]').click();
+              const hasTargetLangInput = Boolean(document.getElementById("target-lang-input"));
+              const targetLangValues = Array.from(
+                document.querySelectorAll('input[name="targetLang"]'),
+              ).map((el) => el.getAttribute("value"));
+              document.getElementById("target-lang-en").click();
+              const langBeforeSave = document.documentElement.lang;
+              document.getElementById("save-prefs-btn").click();
+              return { initialLang, initialTitle, hasTargetLangInput, targetLangValues, langBeforeSave };
+            })())`,
+          ),
+        );
+        expect(i18nState.initialLang).toBe("zh-CN");
+        expect(i18nState.initialTitle).toBe("Pi Pure Translator — 设置");
+        expect(i18nState.hasTargetLangInput).toBe(false);
+        expect(i18nState.targetLangValues).toEqual(["Simplified Chinese", "English"]);
+        expect(i18nState.langBeforeSave).toBe("zh-CN");
+
+        await waitForValue(
+          client,
+          `document.documentElement.lang === "en" && document.getElementById("prefs-status").textContent === "Preferences saved"`,
+          5000,
+          "options page switched to English",
+        );
+
+        const englishState = JSON.parse(
+          await evaluate(
+            client,
+            `JSON.stringify((() => {
+              const title = document.title;
+              const navLabels = Array.from(document.querySelectorAll("[data-nav-target]")).map((el) => el.textContent.trim());
+              const savePrefsBtn = document.getElementById("save-prefs-btn").textContent.trim();
+              const pillText = document.getElementById("ai-status-text").textContent.trim();
+              document.querySelector('[data-nav-target="ai"]').click();
+              const saveConfigBtn = document.getElementById("save-config-btn").textContent.trim();
+              const testBtn = document.getElementById("test-connection-btn").textContent.trim();
+              const thinkingText = document.getElementById("thinking-info").textContent.trim();
+              const baseUrlMeta = document.getElementById("baseurl-toggle-meta").textContent.trim();
+              document.getElementById("provider-picker-trigger").click();
+              const zaiLabel = document.querySelector('#provider-picker [data-option-value="zai-coding-cn"]').textContent.trim();
+              const searchPlaceholder = document.getElementById("provider-picker-search").getAttribute("placeholder");
+              const clearLabel = document.querySelector("#provider-picker .cselect-search-clear").getAttribute("aria-label");
+              document.getElementById("provider-picker-trigger").click();
+              document.querySelector('[data-nav-target="guide"]').click();
+              const guideText = document.getElementById("guide-section").textContent;
+              const aiText = document.getElementById("ai-section").textContent;
+              const cjkMatches = aiText.match(/[\\u4e00-\\u9fff]+/g) || [];
+              document.querySelector('[data-nav-target="ai"]').click();
+              document.getElementById("test-connection-btn").click();
+              return {
+                title,
+                navLabels,
+                savePrefsBtn,
+                pillText,
+                saveConfigBtn,
+                testBtn,
+                thinkingText,
+                baseUrlMeta,
+                zaiLabel,
+                searchPlaceholder,
+                clearLabel,
+                guideHasEnglishStep: guideText.includes("Right-click any webpage"),
+                unexpectedCjkInAi: cjkMatches.join(" | "),
+              };
+            })())`,
+          ),
+        );
+        expect(englishState.title).toBe("Pi Pure Translator — Settings");
+        expect(englishState.navLabels).toEqual(["Model", "Preferences", "Guide & Privacy"]);
+        expect(englishState.savePrefsBtn).toBe("Save Preferences");
+        expect(englishState.pillText).toBe("Ready · minimax-cn/MiniMax-M3.1-Flash");
+        expect(englishState.saveConfigBtn).toBe("Save Settings");
+        expect(englishState.testBtn).toBe("Test Connection");
+        expect(englishState.thinkingText).toContain("Lowest thinking level: low");
+        expect(englishState.baseUrlMeta).toBe("Default api.minimaxi.com");
+        expect(englishState.zaiLabel).toContain("Z.AI Coding CN (Zhipu)");
+        expect(englishState.searchPlaceholder).toContain("Search providers");
+        expect(englishState.clearLabel).toBe("Clear search");
+        expect(englishState.guideHasEnglishStep).toBe(true);
+        expect(englishState.unexpectedCjkInAi).toBe("");
+
+        await waitForValue(
+          client,
+          `document.getElementById("test-result").textContent.includes("Connection failed (AUTH_ERROR):")`,
+          5000,
+          "English test connection error wrapper",
+        );
+
         // ===== Test 3: real built background.js executing @earendil-works/pi-ai inside Chrome V8 =====
         await client.navigate(`${baseUrl}/bg.html`);
         await waitForValue(
@@ -1186,6 +1281,23 @@ describe.skipIf(skipBrowserTest)(
         expect(bgResult.sample).toBe("你好，世界！");
         expect(bgResult.thinkingLevel).toBe("off");
         expect(bgResult.api).toBe("openai-completions");
+
+        const bgEnErr = await evaluate(
+          client,
+          `window.__triggerMessage({
+            type: "TEST_CONNECTION",
+            targetLang: "Simplified Chinese",
+            locale: "en",
+            aiConfig: {
+              provider: "deepseek",
+              model: "deepseek-flash",
+              apiKey: "",
+              baseUrl: ""
+            }
+          })`,
+        );
+        expect(bgEnErr.ok).toBe(false);
+        expect(bgEnErr.error).toContain("Please enter an API Key for provider deepseek");
 
         expect(exceptions).toEqual([]);
       } finally {

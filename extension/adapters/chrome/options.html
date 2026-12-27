@@ -1309,38 +1309,57 @@
         line-height: 1.5;
       }
 
-      /* ===== Language Presets ===== */
-      .chip-row {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 7px;
-        margin-top: 2px;
+      /* ===== Target Language Options ===== */
+      .lang-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
       }
 
-      .chip {
-        height: 28px;
-        padding: 0 11px;
-        border-radius: var(--radius-pill);
+      .lang-option {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        min-height: 46px;
+        padding: 10px 14px;
+        border-radius: var(--radius-lg);
         border: 1px solid var(--border-subtle);
         background: var(--bg-surface);
-        color: var(--text-secondary);
-        font-size: 12px;
-        font-weight: 550;
         cursor: pointer;
-        transition: background 0.14s ease, border-color 0.14s ease,
-          color 0.14s ease;
+        transition: border-color 0.15s ease, background 0.15s ease,
+          box-shadow 0.15s ease;
       }
 
-      .chip:hover {
-        background: var(--bg-hover);
+      .lang-option:hover {
         border-color: var(--border-control);
-        color: var(--text-primary);
+        background: #fcfdff;
       }
 
-      .chip.is-active {
-        background: var(--accent-soft);
-        border-color: var(--accent-border);
-        color: var(--accent-hover);
+      .lang-option:has(input:focus-visible) {
+        box-shadow: 0 0 0 3px var(--accent-ring);
+      }
+
+      .lang-option:has(input:checked) {
+        border-color: var(--accent);
+        background: #fafcff;
+        box-shadow: 0 0 0 1px var(--accent);
+      }
+
+      .lang-option:has(input:checked) .radio-dot {
+        border-color: var(--accent);
+        background: var(--accent);
+      }
+
+      .lang-option:has(input:checked) .radio-dot::after {
+        transform: scale(1);
+      }
+
+      .lang-option-title {
+        font-size: 13.5px;
+        font-weight: 600;
+        color: var(--text-primary);
       }
 
       /* ===== Guide & Privacy ===== */
@@ -1502,6 +1521,7 @@
         }
 
         .mode-grid,
+        .lang-grid,
         .menu-showcase,
         .capability-grid {
           grid-template-columns: 1fr;
@@ -1548,7 +1568,7 @@
           data-tone="warn"
           aria-live="polite"
         >
-          <span id="ai-status-text" class="status-pill-text">加载中…</span>
+          <span id="ai-status-text" class="status-pill-text" data-i18n="statusLoading">加载中…</span>
         </button>
       </header>
 
@@ -1556,6 +1576,7 @@
         class="segmented-nav"
         role="tablist"
         aria-label="设置分类"
+        data-i18n-aria-label="navAriaLabel"
       >
         <button
           type="button"
@@ -1577,7 +1598,7 @@
             <path d="M12 3v3m0 12v3M4.93 4.93l2.12 2.12m9.9 9.9 2.12 2.12M3 12h3m12 0h3M4.93 19.07l2.12-2.12m9.9-9.9 2.12-2.12" />
             <circle cx="12" cy="12" r="3" />
           </svg>
-          <span>模型配置</span>
+          <span data-i18n="navAi">模型配置</span>
         </button>
 
         <button
@@ -1599,7 +1620,7 @@
             <path d="M5 7h14M5 12h10M5 17h6" />
             <circle cx="17.5" cy="16.5" r="2.5" />
           </svg>
-          <span>翻译偏好</span>
+          <span data-i18n="navPreferences">翻译偏好</span>
         </button>
 
         <button
@@ -1621,7 +1642,7 @@
             <path d="M12 21s7-3.6 7-9V5.5L12 3 5 5.5V12c0 5.4 7 9 7 9z" />
             <path d="m9.2 12.2 1.9 1.9 3.8-4" />
           </svg>
-          <span>使用与隐私</span>
+          <span data-i18n="navGuide">使用与隐私</span>
         </button>
       </nav>
 
@@ -1632,14 +1653,15 @@
         data-section="ai"
         role="tabpanel"
         aria-label="模型配置"
+        data-i18n-aria-label="navAi"
       >
         <div class="surface-card">
           <div class="card-header">
             <div class="card-header-copy">
-              <h1 class="card-title">AI 模型连接</h1>
-              <p class="card-desc">选择服务商与具体模型，密钥仅保存在本机浏览器</p>
+              <h1 class="card-title" data-i18n="aiCardTitle">AI 模型连接</h1>
+              <p class="card-desc" data-i18n="aiCardDesc">选择服务商与具体模型，密钥仅保存在本机浏览器</p>
             </div>
-            <span id="config-dirty-badge" class="dirty-pill" hidden>
+            <span id="config-dirty-badge" class="dirty-pill" data-i18n="dirtyBadge" hidden>
               未保存修改
             </span>
           </div>
@@ -1647,14 +1669,14 @@
           <div class="card-body">
             <div class="field">
               <label id="provider-field-label" class="field-label" for="provider-picker-trigger">
-                服务商 <span class="req">*</span>
+                <span data-i18n="providerLabel">服务商</span> <span class="req">*</span>
               </label>
               <div id="provider-picker" class="cselect"></div>
             </div>
 
             <div class="field">
               <label id="model-field-label" class="field-label" for="model-picker-trigger">
-                模型 <span class="req">*</span>
+                <span data-i18n="modelLabel">模型</span> <span class="req">*</span>
               </label>
               <div id="model-picker" class="cselect is-mono"></div>
               <input
@@ -1662,6 +1684,7 @@
                 class="control mono custom-model-input"
                 type="text"
                 placeholder="输入模型 ID，例如 qwen2.5:14b 或 claude-sonnet-4-5"
+                data-i18n-placeholder="customModelPlaceholder"
                 autocomplete="off"
                 spellcheck="false"
                 hidden
@@ -1673,7 +1696,7 @@
               <label class="field-label" for="apikey-input">
                 API Key
                 <span id="apikey-req-mark" class="req">*</span>
-                <span id="apikey-optional-tag" class="optional-tag" hidden>可选</span>
+                <span id="apikey-optional-tag" class="optional-tag" data-i18n="apiKeyOptionalTag" hidden>可选</span>
               </label>
               <div class="input-wrap">
                 <input
@@ -1746,7 +1769,7 @@
                   >
                     <path d="M8 6l4 4-4 4" />
                   </svg>
-                  <span>自定义代理 / Base URL</span>
+                  <span data-i18n="baseUrlToggleLabel">自定义代理 / Base URL</span>
                 </span>
                 <span id="baseurl-toggle-meta" class="disclosure-meta"></span>
               </button>
@@ -1758,7 +1781,7 @@
                   for="baseurl-input"
                   hidden
                 >
-                  Base URL <span class="req">*</span>
+                  <span data-i18n="baseUrlRequiredText">Base URL</span> <span class="req">*</span>
                 </label>
                 <input
                   id="baseurl-input"
@@ -1782,7 +1805,7 @@
           </div>
 
           <div class="card-footer">
-            <button id="test-connection-btn" type="button" class="btn">
+            <button id="test-connection-btn" type="button" class="btn" data-i18n="testConnectionBtn">
               测试连接
             </button>
             <div class="footer-right">
@@ -1790,6 +1813,7 @@
                 id="reset-config-btn"
                 type="button"
                 class="btn btn-ghost"
+                data-i18n="resetConfigBtn"
                 disabled
               >
                 放弃修改
@@ -1798,6 +1822,7 @@
                 id="save-config-btn"
                 type="button"
                 class="btn btn-primary"
+                data-i18n="saveConfigBtn"
               >
                 保存设置
               </button>
@@ -1813,24 +1838,25 @@
         data-section="preferences"
         role="tabpanel"
         aria-label="翻译偏好"
+        data-i18n-aria-label="navPreferences"
         hidden
       >
         <div class="surface-card">
           <div class="card-header">
             <div class="card-header-copy">
-              <h2 class="card-title">翻译偏好</h2>
-              <p class="card-desc">全局默认显示样式与目标语言，保存后自动同步至已打开页面</p>
+              <h2 class="card-title" data-i18n="prefsCardTitle">翻译偏好</h2>
+              <p class="card-desc" data-i18n="prefsCardDesc">全局默认显示样式与目标语言，保存后自动同步至已打开页面</p>
             </div>
           </div>
 
           <div class="card-body">
             <div class="field">
               <div class="field-head">
-                <span class="field-label">显示模式</span>
-                <span class="field-aside-hint">纯 CSS 驱动 · 0ms 无损切换</span>
+                <span class="field-label" data-i18n="displayModeLabel">显示模式</span>
+                <span class="field-aside-hint" data-i18n="displayModeAside">纯 CSS 驱动 · 0ms 无损切换</span>
               </div>
 
-              <div class="mode-grid" role="radiogroup" aria-label="显示模式">
+              <div class="mode-grid" role="radiogroup" aria-label="显示模式" data-i18n-aria-label="displayModeAriaLabel">
                 <label class="mode-card" for="display-mode-bilingual">
                   <input
                     id="display-mode-bilingual"
@@ -1841,16 +1867,16 @@
                     checked
                   />
                   <div class="mode-demo" aria-hidden="true">
-                    <div class="demo-orig">
+                    <div class="demo-orig" data-i18n="modeBilingualDemoOrig">
                       Good design is as little design as possible.
                     </div>
-                    <div class="demo-trans">好的设计是尽可能少的设计。</div>
+                    <div class="demo-trans" data-i18n="modeBilingualDemoTrans">好的设计是尽可能少的设计。</div>
                   </div>
                   <div class="mode-head">
-                    <span class="mode-title">双语对照（默认）</span>
+                    <span class="mode-title" data-i18n="modeBilingualTitle">双语对照（默认）</span>
                     <span class="radio-dot" aria-hidden="true"></span>
                   </div>
-                  <p class="mode-desc">
+                  <p class="mode-desc" data-i18n="modeBilingualDesc">
                     原文下方展示译文，便于对照核验与直接点击原链接。
                   </p>
                 </label>
@@ -1864,16 +1890,16 @@
                     value="replace"
                   />
                   <div class="mode-demo" aria-hidden="true">
-                    <div class="demo-replace-main">好的设计是尽可能少的设计。</div>
-                    <div class="demo-replace-sub">
+                    <div class="demo-replace-main" data-i18n="modeReplaceDemoMain">好的设计是尽可能少的设计。</div>
+                    <div class="demo-replace-sub" data-i18n="modeReplaceDemoSub">
                       纯 CSS 无损替换，随时一键还原原文。
                     </div>
                   </div>
                   <div class="mode-head">
-                    <span class="mode-title">仅译文（覆盖原文）</span>
+                    <span class="mode-title" data-i18n="modeReplaceTitle">仅译文（覆盖原文）</span>
                     <span class="radio-dot" aria-hidden="true"></span>
                   </div>
-                  <p class="mode-desc">
+                  <p class="mode-desc" data-i18n="modeReplaceDesc">
                     无损隐藏原文并还原原排版；启用期间段内链接随原文隐藏。
                   </p>
                 </label>
@@ -1884,41 +1910,42 @@
 
             <div class="field">
               <div class="field-head">
-                <label class="field-label" for="target-lang-input">目标语言</label>
-                <span class="field-aside-hint">中文目标自动跳过纯中文段落</span>
+                <span class="field-label" data-i18n="targetLangLabel">目标语言</span>
+                <span class="field-aside-hint" data-i18n="targetLangAside">中文目标自动跳过纯中文段落</span>
               </div>
-              <input
-                id="target-lang-input"
-                class="control"
-                type="text"
-                value="Simplified Chinese"
-                placeholder="Simplified Chinese"
-                autocomplete="off"
-              />
-              <div class="chip-row" role="group" aria-label="目标语言快捷预设">
-                <button
-                  type="button"
-                  class="chip"
-                  data-lang-preset="Simplified Chinese"
-                >
-                  简体中文
-                </button>
-                <button
-                  type="button"
-                  class="chip"
-                  data-lang-preset="Traditional Chinese"
-                >
-                  繁体中文
-                </button>
-                <button type="button" class="chip" data-lang-preset="English">
-                  English
-                </button>
-                <button type="button" class="chip" data-lang-preset="Japanese">
-                  日本語
-                </button>
+              <div
+                class="lang-grid"
+                role="radiogroup"
+                aria-label="目标语言"
+                data-i18n-aria-label="targetLangLabel"
+              >
+                <label class="lang-option" for="target-lang-zh-cn">
+                  <input
+                    id="target-lang-zh-cn"
+                    class="sr-only"
+                    type="radio"
+                    name="targetLang"
+                    value="Simplified Chinese"
+                    checked
+                  />
+                  <span class="lang-option-title">简体中文</span>
+                  <span class="radio-dot" aria-hidden="true"></span>
+                </label>
+
+                <label class="lang-option" for="target-lang-en">
+                  <input
+                    id="target-lang-en"
+                    class="sr-only"
+                    type="radio"
+                    name="targetLang"
+                    value="English"
+                  />
+                  <span class="lang-option-title">English</span>
+                  <span class="radio-dot" aria-hidden="true"></span>
+                </label>
               </div>
-              <p class="field-help">
-                支持填写英文或中文语言名，修改后对后续新扫描的段落生效。
+              <p class="field-help" data-i18n="targetLangHelp">
+                仅支持简体中文与英文，保存后同步更新设置页语言并对新扫描段落生效。
               </p>
               <div id="target-lang-error" class="field-error" role="alert"></div>
             </div>
@@ -1936,6 +1963,7 @@
                 id="save-prefs-btn"
                 type="button"
                 class="btn btn-primary"
+                data-i18n="savePrefsBtn"
               >
                 保存偏好
               </button>
@@ -1951,13 +1979,14 @@
         data-section="guide"
         role="tabpanel"
         aria-label="使用与隐私"
+        data-i18n-aria-label="navGuide"
         hidden
       >
         <div class="surface-card">
           <div class="card-header">
             <div class="card-header-copy">
-              <h2 class="card-title">右键菜单操作</h2>
-              <p class="card-desc">零全局快捷键占用，右键菜单仅保留「翻译/原文」一键切换</p>
+              <h2 class="card-title" data-i18n="guideCardTitle">右键菜单操作</h2>
+              <p class="card-desc" data-i18n="guideCardDesc">零全局快捷键占用，右键菜单仅保留「翻译/原文」一键切换</p>
             </div>
           </div>
 
@@ -1966,26 +1995,24 @@
               <ol class="step-list">
                 <li class="step-item">
                   <span class="step-num">1</span>
-                  <span>
-                    在任意网页点击右键，选择 <strong>翻译/原文</strong>。
-                  </span>
+                  <span><span data-i18n="guideStep1Prefix">在任意网页点击右键，选择 </span><strong data-i18n="guideMenuItem">翻译/原文</strong><span data-i18n="guideStep1Suffix">。</span></span>
                 </li>
                 <li class="step-item">
                   <span class="step-num">2</span>
-                  <span>
+                  <span data-i18n="guideStep2">
                     再次点击即可隐藏译文并 0ms 还原原文，同时保留已译缓存。
                   </span>
                 </li>
                 <li class="step-item">
                   <span class="step-num">3</span>
-                  <span>
+                  <span data-i18n="guideStep3">
                     显示模式、目标语言与模型参数均在本设置页统一管理（点击工具栏图标打开）。
                   </span>
                 </li>
               </ol>
 
               <div class="context-mock" aria-hidden="true">
-                <div class="context-mock-item is-selected">翻译/原文</div>
+                <div class="context-mock-item is-selected" data-i18n="guideMockItem">翻译/原文</div>
               </div>
             </div>
           </div>
@@ -1994,7 +2021,7 @@
         <div class="surface-card">
           <div class="card-header">
             <div class="card-header-copy">
-              <h2 class="card-title">核心机制与隐私边界</h2>
+              <h2 class="card-title" data-i18n="capsCardTitle">核心机制与隐私边界</h2>
             </div>
           </div>
 
@@ -2013,9 +2040,9 @@
                     <path d="M4 6h16M4 12h10M4 18h7" />
                   </svg>
                 </span>
-                <h3>智能过滤与长段拆块</h3>
+                <h3 data-i18n="cap1Title">智能过滤与长段拆块</h3>
               </div>
-              <p>
+              <p data-i18n="cap1Desc">
                 自动跳过代码块、SVG、隐藏节点、短文本与纯数字标点；超过 3000 字符的长段落自动按句末无损拆块并重组。
               </p>
             </div>
@@ -2035,9 +2062,9 @@
                     <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
                   </svg>
                 </span>
-                <h3>致命错误熔断</h3>
+                <h3 data-i18n="cap2Title">致命错误熔断</h3>
               </div>
-              <p>
+              <p data-i18n="cap2Desc">
                 未配置模型、鉴权失败或模型不可用时立即弹出纯文本报错条并暂停后续队列，绝不静默切换其他模型。
               </p>
             </div>
@@ -2058,9 +2085,9 @@
                     <path d="M3.5 12c0 1.55 3.8 2.8 8.5 2.8s8.5-1.25 8.5-2.8" />
                   </svg>
                 </span>
-                <h3>隔离缓存与并发上限</h3>
+                <h3 data-i18n="cap3Title">隔离缓存与并发上限</h3>
               </div>
-              <p>
+              <p data-i18n="cap3Desc">
                 内置 2000 条 LRU 缓存（按服务商、模型、地址与目标语言隔离），最大并发请求上限为 2。
               </p>
             </div>
@@ -2080,9 +2107,9 @@
                     <path d="M8 11V7.5a4 4 0 0 1 8 0V11" />
                   </svg>
                 </span>
-                <h3>本地存储与安全渲染</h3>
+                <h3 data-i18n="cap4Title">本地存储与安全渲染</h3>
               </div>
-              <p>
+              <p data-i18n="cap4Desc">
                 API Key 仅保存在本机浏览器存储并直连所选接口，零第三方中转；译文与报错全程以纯文本写入防 XSS。
               </p>
             </div>
@@ -2090,11 +2117,11 @@
         </div>
 
         <div class="meta-strip">
-          <span>版本 <span id="about-version-value" class="mono">—</span></span>
+          <span><span data-i18n="metaVersionLabel">版本</span> <span id="about-version-value" class="mono">—</span></span>
           <span class="meta-dot">·</span>
           <span class="mono">@earendil-works/pi-ai</span>
           <span class="meta-dot">·</span>
-          <span>Chrome MV3 · 零本地常驻服务</span>
+          <span data-i18n="metaRuntime">Chrome MV3 · 零本地常驻服务</span>
         </div>
       </section>
     </div>

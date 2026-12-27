@@ -311,6 +311,19 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
       }).code,
     ).toBe("RATE_LIMITED");
     expect(
+      classifyUpstreamError(
+        "401 Unauthorized: invalid api key sk-super-secret-xyz123",
+        { provider: "deepseek", model: "deepseek-flash", apiKey: "sk-super-secret-xyz123" },
+        [],
+        false,
+        "en",
+      ).error,
+    ).toContain("Authentication failed for model deepseek/deepseek-flash");
+    expect(
+      classifyUpstreamError("aborted", { provider: "openai", model: "gpt-4o-mini", apiKey: "k" }, [], true, "en")
+        .error,
+    ).toContain("timed out");
+    expect(
       classifyUpstreamError("aborted", { provider: "openai", model: "gpt-4o-mini", apiKey: "k" }, [], true)
         .code,
     ).toBe("TIMEOUT");

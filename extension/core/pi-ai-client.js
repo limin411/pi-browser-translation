@@ -26,6 +26,7 @@ import { xaiProvider } from "@earendil-works/pi-ai/providers/xai";
 import { xiaomiProvider } from "@earendil-works/pi-ai/providers/xiaomi";
 import { zaiProvider } from "@earendil-works/pi-ai/providers/zai";
 import { zaiCodingCnProvider } from "@earendil-works/pi-ai/providers/zai-coding-cn";
+import { DEFAULT_UI_LOCALE, formatErrorMessage } from "./i18n.js";
 import {
   buildSystemPrompt,
   CUSTOM_PROVIDERS,
@@ -167,6 +168,7 @@ export function classifyUpstreamError(
   aiConfig,
   sourceTexts = [],
   timedOut = false,
+  locale = DEFAULT_UI_LOCALE,
 ) {
   const raw = String(rawMessage ?? "");
   const secrets = aiConfig?.apiKey ? [aiConfig.apiKey] : [];
@@ -177,34 +179,34 @@ export function classifyUpstreamError(
     return {
       ok: false,
       code: "TIMEOUT",
-      error: "翻译请求超时，请稍后重试或切换更快的模型",
+      error: formatErrorMessage(locale, "timeout"),
     };
   }
   if (AUTH_ERROR_PATTERN.test(raw)) {
     return {
       ok: false,
       code: "AUTH_ERROR",
-      error: `模型 ${label} 鉴权失败，请检查配置中的 API Key${detail ? `: ${detail}` : ""}`,
+      error: formatErrorMessage(locale, "authError", { label, detail }),
     };
   }
   if (MODEL_UNAVAILABLE_PATTERN.test(raw)) {
     return {
       ok: false,
       code: "MODEL_UNAVAILABLE",
-      error: `模型 ${label} 不可用或不存在，请在设置页切换模型${detail ? `: ${detail}` : ""}`,
+      error: formatErrorMessage(locale, "modelUnavailable", { label, detail }),
     };
   }
   if (RATE_LIMIT_PATTERN.test(raw)) {
     return {
       ok: false,
       code: "RATE_LIMITED",
-      error: `模型 ${label} 触发限流或额度不足${detail ? `: ${detail}` : ""}`,
+      error: formatErrorMessage(locale, "rateLimited", { label, detail }),
     };
   }
   return {
     ok: false,
     code: "UPSTREAM_ERROR",
-    error: detail || `模型 ${label} 调用失败`,
+    error: detail || formatErrorMessage(locale, "upstreamCallFailed", { label }),
   };
 }
 
@@ -228,13 +230,16 @@ export function createPiAiTranslator(options = {}) {
     targetLang,
     items,
     timeoutMs = defaultTimeoutMs,
+    locale = DEFAULT_UI_LOCALE,
   }) {
     const model = resolveModelForConfig(models, aiConfig);
     if (!model) {
       return {
         ok: false,
         code: "MODEL_UNAVAILABLE",
-        error: `无法解析服务商或模型 ${aiConfig.provider}/${aiConfig.model}，请检查配置`,
+        error: formatErrorMessage(locale, "modelUnresolved", {
+          label: `${aiConfig.provider}/${aiConfig.model}`,
+        }),
       };
     }
 
@@ -277,18 +282,25 @@ export function createPiAiTranslator(options = {}) {
         aiConfig,
         sourceTexts,
         timeoutSignal.aborted,
+        locale,
       );
     }
 
     if (timeoutSignal.aborted) {
-      return classifyUpstreamError("Request timed out", aiConfig, sourceTexts, true);
+      return classifyUpstreamError(
+        "Request timed out",
+        aiConfig,
+        sourceTexts,
+        true,
+        locale,
+      );
     }
 
     if (!response) {
       return {
         ok: false,
         code: "UPSTREAM_ERROR",
-        error: "上游模型返回空响应",
+        error: formatErrorMessage(locale, "emptyResponse"),
       };
     }
 
@@ -298,6 +310,7 @@ export function createPiAiTranslator(options = {}) {
         aiConfig,
         sourceTexts,
         response.stopReason === "aborted" && timeoutSignal.aborted,
+        locale,
       );
     }
 
@@ -309,7 +322,7 @@ export function createPiAiTranslator(options = {}) {
       return {
         ok: false,
         code: "UPSTREAM_ERROR",
-        error: "模型输出格式异常，无法解析为 JSON 数组",
+        error: formatErrorMessage(locale, "invalidJsonOutput"),
       };
     }
 

@@ -1,3 +1,5 @@
+import { DEFAULT_UI_LOCALE, formatErrorMessage } from "./i18n.js";
+
 export const DISPLAY_MODES = Object.freeze({
   BILINGUAL: "bilingual",
   REPLACE: "replace",
@@ -103,7 +105,8 @@ export function isValidHttpUrl(rawUrl) {
   }
 }
 
-export function validateAiConfig(rawAiConfig) {
+export function validateAiConfig(rawAiConfig, options = {}) {
+  const locale = options?.locale ?? DEFAULT_UI_LOCALE;
   if (
     !rawAiConfig ||
     typeof rawAiConfig !== "object" ||
@@ -112,7 +115,7 @@ export function validateAiConfig(rawAiConfig) {
     return {
       ok: false,
       code: "INVALID_CONFIG",
-      error: "AI 配置格式无效",
+      error: formatErrorMessage(locale, "invalidAiConfigFormat"),
     };
   }
 
@@ -129,7 +132,7 @@ export function validateAiConfig(rawAiConfig) {
     return {
       ok: false,
       code: "MODEL_NOT_CONFIGURED",
-      error: "请先在扩展设置页配置 AI 服务商与模型",
+      error: formatErrorMessage(locale, "modelNotConfigured"),
     };
   }
 
@@ -137,7 +140,7 @@ export function validateAiConfig(rawAiConfig) {
     return {
       ok: false,
       code: "INVALID_CONFIG",
-      error: "请选择有效的服务商（Provider）",
+      error: formatErrorMessage(locale, "invalidProvider"),
     };
   }
 
@@ -145,14 +148,14 @@ export function validateAiConfig(rawAiConfig) {
     return {
       ok: false,
       code: "MODEL_NOT_SELECTED",
-      error: "请显式选择或填写具体模型 ID",
+      error: formatErrorMessage(locale, "modelNotSelected"),
     };
   }
   if (/[\s\x00-\x1F\x7F]/.test(model) || model.length > 160) {
     return {
       ok: false,
       code: "INVALID_MODEL",
-      error: "模型 ID 不得包含空白或控制字符",
+      error: formatErrorMessage(locale, "invalidModel"),
     };
   }
 
@@ -161,14 +164,14 @@ export function validateAiConfig(rawAiConfig) {
     return {
       ok: false,
       code: "INVALID_CONFIG",
-      error: "自定义服务商必须填写有效的 http:// 或 https:// Base URL",
+      error: formatErrorMessage(locale, "customBaseUrlRequired"),
     };
   }
   if (baseUrl && !isValidHttpUrl(baseUrl)) {
     return {
       ok: false,
       code: "INVALID_CONFIG",
-      error: "Base URL 必须为合法的 http:// 或 https:// 地址",
+      error: formatErrorMessage(locale, "invalidBaseUrl"),
     };
   }
 
@@ -176,14 +179,14 @@ export function validateAiConfig(rawAiConfig) {
     return {
       ok: false,
       code: "AUTH_ERROR",
-      error: "API Key 不得包含换行或控制字符",
+      error: formatErrorMessage(locale, "invalidApiKeyChars"),
     };
   }
   if (!custom && !apiKey) {
     return {
       ok: false,
       code: "AUTH_ERROR",
-      error: `请为服务商 ${provider} 填写 API Key`,
+      error: formatErrorMessage(locale, "apiKeyRequired", { provider }),
     };
   }
 
@@ -198,7 +201,8 @@ export function validateAiConfig(rawAiConfig) {
   };
 }
 
-export function validateTargetLang(rawTargetLang) {
+export function validateTargetLang(rawTargetLang, options = {}) {
+  const locale = options?.locale ?? DEFAULT_UI_LOCALE;
   if (rawTargetLang === undefined || rawTargetLang === null) {
     return { ok: true, targetLang: DEFAULT_TARGET_LANG };
   }
@@ -209,7 +213,7 @@ export function validateTargetLang(rawTargetLang) {
     return {
       ok: false,
       code: "BAD_REQUEST",
-      error: "目标语言格式无效",
+      error: formatErrorMessage(locale, "invalidTargetLang"),
     };
   }
   const targetLang = rawTargetLang.trim();
@@ -217,24 +221,25 @@ export function validateTargetLang(rawTargetLang) {
     return {
       ok: false,
       code: "BAD_REQUEST",
-      error: "目标语言格式无效",
+      error: formatErrorMessage(locale, "invalidTargetLang"),
     };
   }
   return { ok: true, targetLang };
 }
 
-export function validateTranslateConfig(rawConfig) {
+export function validateTranslateConfig(rawConfig, options = {}) {
   const normalized = normalizeConfig(rawConfig);
   const langCheck = validateTargetLang(
     rawConfig && typeof rawConfig === "object" && "targetLang" in rawConfig
       ? rawConfig.targetLang
       : normalized.targetLang,
+    options,
   );
   if (!langCheck.ok) {
     return langCheck;
   }
 
-  const aiCheck = validateAiConfig(normalized);
+  const aiCheck = validateAiConfig(normalized, options);
   if (!aiCheck.ok) {
     return aiCheck;
   }

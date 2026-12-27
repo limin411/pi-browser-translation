@@ -1,6 +1,11 @@
 import { assertBrowserAdapter } from "./adapter.js";
 import { createCustomSelect } from "./custom-select.js";
 import {
+  formatErrorMessage,
+  getOptionsMessages,
+  resolveUiLocale,
+} from "./i18n.js";
+import {
   DEFAULT_CONFIG,
   DISPLAY_MODES,
   isCustomProvider,
@@ -21,44 +26,53 @@ const CUSTOM_MODEL_OPTION = "__custom__";
 
 const SECTION_KEYS = Object.freeze(["ai", "preferences", "guide"]);
 
-const PROVIDER_GROUP_META = Object.freeze({
-  "builtin-cn": {
-    groupLabel: "国内常用服务商",
-    shortTag: "国内",
-    tagTone: "neutral",
-  },
-  "builtin-global": {
-    groupLabel: "国际常用服务商",
-    shortTag: "国际",
-    tagTone: "neutral",
-  },
-  custom: {
-    groupLabel: "自定义兼容协议",
-    shortTag: "自定义",
-    tagTone: "accent",
-  },
+const TARGET_LANG_OPTIONS = Object.freeze({
+  ZH_CN: "Simplified Chinese",
+  EN: "English",
 });
 
-const CUSTOM_PROVIDER_COPY = Object.freeze({
-  "custom-openai": {
-    label: "OpenAI 兼容接口",
-    sublabel: "Ollama / LM Studio / OneAPI / 自建网关",
-    protocolTag: "OpenAI",
-    searchExtra: "ollama lm studio oneapi openai compatible gateway 自建 代理 自定义",
-  },
-  "custom-anthropic": {
-    label: "Anthropic Messages 兼容接口",
-    sublabel: "兼容 Anthropic Messages 协议的第三方或中转端点",
-    protocolTag: "Anthropic",
-    searchExtra: "claude anthropic messages compatible 代理 自定义",
-  },
-  "custom-google": {
-    label: "Google Gemini 兼容接口",
-    sublabel: "兼容 Gemini Generative Language 协议的自定义端点",
-    protocolTag: "Gemini",
-    searchExtra: "google gemini compatible 代理 自定义",
-  },
-});
+function resolveSelectableTargetLang(rawTargetLang) {
+  return resolveUiLocale(rawTargetLang) === "en"
+    ? TARGET_LANG_OPTIONS.EN
+    : TARGET_LANG_OPTIONS.ZH_CN;
+}
+
+function applyStaticI18n(doc, locale, dict) {
+  try {
+    doc?.documentElement?.setAttribute?.("lang", locale);
+  } catch {
+    // Ignore restricted document roots.
+  }
+  try {
+    if (doc && typeof doc === "object" && dict.pageTitle) {
+      doc.title = dict.pageTitle;
+    }
+  } catch {
+    // Ignore read-only title implementations.
+  }
+  for (const el of Array.from(doc?.querySelectorAll?.("[data-i18n]") ?? [])) {
+    const key = el.getAttribute?.("data-i18n");
+    if (key && typeof dict[key] === "string") {
+      el.textContent = dict[key];
+    }
+  }
+  for (const el of Array.from(
+    doc?.querySelectorAll?.("[data-i18n-placeholder]") ?? [],
+  )) {
+    const key = el.getAttribute?.("data-i18n-placeholder");
+    if (key && typeof dict[key] === "string") {
+      el.setAttribute?.("placeholder", dict[key]);
+    }
+  }
+  for (const el of Array.from(
+    doc?.querySelectorAll?.("[data-i18n-aria-label]") ?? [],
+  )) {
+    const key = el.getAttribute?.("data-i18n-aria-label");
+    if (key && typeof dict[key] === "string") {
+      el.setAttribute?.("aria-label", dict[key]);
+    }
+  }
+}
 
 function findById(doc, id) {
   if (!doc) return null;
@@ -141,19 +155,21 @@ function isSameAiConfig(a, b) {
   );
 }
 
-function buildProviderOptions() {
+function buildProviderOptions(locale) {
+  const dict = getOptionsMessages(locale);
   const order = ["builtin-cn", "builtin-global", "custom"];
   const result = [];
   for (const groupKey of order) {
-    const groupMeta = PROVIDER_GROUP_META[groupKey];
+    const groupMeta = dict.providerGroups[groupKey];
     const entries = PROVIDER_CATALOG.filter((item) => item.group === groupKey);
     for (const entry of entries) {
-      const customCopy = CUSTOM_PROVIDER_COPY[entry.id];
-      const label = customCopy ? customCopy.label : entry.name;
+      const customCopy = dict.customProviders[entry.id];
+      const overrideName = dict.providerNameOverrides[entry.id];
+      const label = customCopy ? customCopy.label : overrideName || entry.name;
       const sublabel = customCopy ? customCopy.sublabel : "";
       const listTag = customCopy
         ? { text: customCopy.protocolTag, tone: "accent" }
-        : { text: `${entry.models.length} 个模型`, tone: "neutral" };
+        : { text: dict.providerModelCount(entry.models.length), tone: "neutral" };
       const triggerTag = {
         text: groupMeta.shortTag,
         tone: groupMeta.tagTone,
@@ -169,6 +185,7 @@ function buildProviderOptions() {
         searchText: [
           entry.id,
           entry.name,
+          overrideName || "",
           label,
           sublabel,
           entry.defaultBaseUrl,
@@ -182,7 +199,8 @@ function buildProviderOptions() {
   return result;
 }
 
-function buildModelOptions(entry) {
+function buildModelOptions(entry, locale) {
+  const dict = getOptionsMessages(locale);
   const models = entry?.models ?? [];
   return models.map((model) => {
     const tags = [];
@@ -191,9 +209,12 @@ function buildModelOptions(entry) {
       tags.push({ text: ctx, tone: "neutral" });
     }
     if (!model.reasoning || model.lowestThinkingLevel === "off") {
-      tags.push({ text: "无思考", tone: "neutral" });
+      tags.push({ text: dict.modelTagNoThinking, tone: "neutral" });
     } else {
-      tags.push({ text: `最低 ${model.lowestThinkingLevel}`, tone: "accent" });
+      tags.push({
+        text: dict.modelTagMinThinking(model.lowestThinkingLevel),
+        tone: "accent",
+      });
     }
     const distinctName =
       model.name && model.name.trim() && model.name.trim() !== model.id
@@ -348,13 +369,26 @@ export function initOptionsApp(adapter, rootDocument) {
       el.setAttribute("value", DISPLAY_MODES.REPLACE);
     },
   );
-  const targetLangInput = ensureElement(
+  const targetLangZhCn = ensureElement(
     doc,
-    "target-lang-input",
+    "target-lang-zh-cn",
     "input",
     prefsSection,
     (el) => {
-      el.setAttribute("type", "text");
+      el.setAttribute("type", "radio");
+      el.setAttribute("name", "targetLang");
+      el.setAttribute("value", TARGET_LANG_OPTIONS.ZH_CN);
+    },
+  );
+  const targetLangEn = ensureElement(
+    doc,
+    "target-lang-en",
+    "input",
+    prefsSection,
+    (el) => {
+      el.setAttribute("type", "radio");
+      el.setAttribute("name", "targetLang");
+      el.setAttribute("value", TARGET_LANG_OPTIONS.EN);
     },
   );
   const targetLangError = ensureElement(
@@ -376,15 +410,13 @@ export function initOptionsApp(adapter, rootDocument) {
   const prefsStatus = ensureElement(doc, "prefs-status", "div", prefsSection);
 
   const navButtons = Array.from(doc.querySelectorAll?.("[data-nav-target]") ?? []);
-  const presetButtons = Array.from(
-    doc.querySelectorAll?.("[data-lang-preset]") ?? [],
-  );
 
   const extensionVersion = String(adapter.meta?.extensionVersion ?? "0.0.0");
   versionBadge.textContent = `v${extensionVersion}`;
   if (aboutVersionValue) aboutVersionValue.textContent = `v${extensionVersion}`;
 
   let config = normalizeConfig(DEFAULT_CONFIG);
+  let currentLocale = resolveUiLocale(config.targetLang);
   let activeSection = readSectionFromHash(doc);
   let selectedProviderId = PROVIDER_CATALOG[0]?.id || "minimax-cn";
   let customModelMode = false;
@@ -393,16 +425,24 @@ export function initOptionsApp(adapter, rootDocument) {
   let testing = false;
   let dirty = false;
   let destroyed = false;
+  let lastConfigError = null;
+  let lastTestResult = null;
+  let lastTargetLangError = null;
+  let lastPrefsStatus = null;
 
+  const t = () => getOptionsMessages(currentLocale);
+
+  const initialDict = t();
   const providerPicker = createCustomSelect(doc, providerPickerRoot, {
     idPrefix: "provider-picker",
     labelledBy: findById(doc, "provider-field-label")
       ? "provider-field-label"
       : undefined,
-    ariaLabel: "选择服务商",
-    placeholder: "选择服务商…",
-    searchPlaceholder: "搜索服务商（如 DeepSeek、OpenAI、Ollama）…",
-    emptyText: "未找到匹配的服务商",
+    ariaLabel: initialDict.providerPickerAriaLabel,
+    placeholder: initialDict.providerPickerPlaceholder,
+    searchPlaceholder: initialDict.providerPickerSearchPlaceholder,
+    emptyText: initialDict.providerPickerEmptyText,
+    clearLabel: initialDict.modelPickerClearLabel,
     onChange(nextProviderId) {
       handleProviderChanged(nextProviderId);
     },
@@ -413,15 +453,17 @@ export function initOptionsApp(adapter, rootDocument) {
     labelledBy: findById(doc, "model-field-label")
       ? "model-field-label"
       : undefined,
-    ariaLabel: "选择模型",
-    placeholder: "请选择具体模型…",
-    searchPlaceholder: "搜索模型 ID 或名称，也可直接输入自定义 ID…",
-    emptyText: "未找到匹配的模型",
+    ariaLabel: initialDict.modelPickerAriaLabel,
+    placeholder: initialDict.modelPickerPlaceholder,
+    searchPlaceholder: initialDict.modelPickerSearchPlaceholder,
+    emptyText: initialDict.modelPickerEmptyText,
+    clearLabel: initialDict.modelPickerClearLabel,
     mono: true,
     onChange() {
       customModelMode = false;
       setHidden(customModelInput, true);
       updateModelFooterAction();
+      lastConfigError = null;
       configError.textContent = "";
       updateThinkingInfo();
       updateDirtyState();
@@ -433,7 +475,7 @@ export function initOptionsApp(adapter, rootDocument) {
       }
       return {
         createValue: trimmed,
-        label: `使用自定义模型 “${trimmed}”`,
+        label: t().modelPickerCustomCreate(trimmed),
       };
     },
     onCustomCreate(customId) {
@@ -471,6 +513,91 @@ export function initOptionsApp(adapter, rootDocument) {
     return resolved;
   }
 
+  function updateApiKeyToggleLabel() {
+    const dict = t();
+    toggleApiKeyBtn.setAttribute(
+      "aria-label",
+      apiKeyVisible ? dict.apiKeyHideLabel : dict.apiKeyShowLabel,
+    );
+  }
+
+  function renderFeedbackStates() {
+    const dict = t();
+
+    if (!lastConfigError) {
+      configError.textContent = "";
+    } else if (lastConfigError.kind === "aiValidation") {
+      const check = validateAiConfig(lastConfigError.draft, {
+        locale: currentLocale,
+      });
+      configError.textContent = check.ok ? "" : check.error;
+    }
+
+    if (!lastTestResult) {
+      testResult.textContent = "";
+      setTone(testResult, "");
+    } else if (lastTestResult.kind === "notSaved") {
+      const check = validateAiConfig(lastTestResult.draft, {
+        locale: currentLocale,
+      });
+      setTone(testResult, "error");
+      testResult.textContent = dict.configNotSaved(check.ok ? "" : check.error);
+    } else if (lastTestResult.kind === "saved") {
+      setTone(testResult, "ok");
+      testResult.textContent = dict.configSaved(
+        lastTestResult.provider,
+        lastTestResult.model,
+      );
+    } else if (lastTestResult.kind === "testBlocked") {
+      const check = validateAiConfig(lastTestResult.draft, {
+        locale: currentLocale,
+      });
+      setTone(testResult, "error");
+      testResult.textContent = dict.testNotStarted(check.ok ? "" : check.error);
+    } else if (lastTestResult.kind === "loading") {
+      setTone(testResult, "loading");
+      testResult.textContent = dict.testLoading;
+    } else if (lastTestResult.kind === "fail") {
+      const msg = lastTestResult.useDefaultError
+        ? formatErrorMessage(currentLocale, "testFailed")
+        : lastTestResult.error;
+      setTone(testResult, "error");
+      testResult.textContent = dict.testFailed(lastTestResult.code, msg);
+    } else if (lastTestResult.kind === "success") {
+      setTone(testResult, "ok");
+      testResult.textContent = dict.testSuccess(
+        lastTestResult.latencyMs,
+        lastTestResult.thinkingLevel,
+        lastTestResult.sample,
+      );
+    }
+
+    if (!lastTargetLangError) {
+      targetLangError.textContent = "";
+    } else {
+      const check = validateTargetLang(lastTargetLangError.rawValue, {
+        locale: currentLocale,
+      });
+      targetLangError.textContent = check.ok ? "" : check.error;
+    }
+
+    if (!lastPrefsStatus) {
+      prefsStatus.textContent = "";
+      setTone(prefsStatus, "");
+    } else if (lastPrefsStatus.kind === "saved") {
+      setTone(prefsStatus, "ok");
+      prefsStatus.textContent = dict.prefsSaved;
+    } else if (lastPrefsStatus.kind === "failed") {
+      const check = validateTargetLang(lastPrefsStatus.rawValue, {
+        locale: currentLocale,
+      });
+      setTone(prefsStatus, "error");
+      prefsStatus.textContent = dict.prefsSaveFailed(
+        check.ok ? "" : check.error,
+      );
+    }
+  }
+
   function updateModelFooterAction() {
     if (isCustomProvider(selectedProviderId)) {
       modelPicker.setFooterAction(null);
@@ -478,7 +605,7 @@ export function initOptionsApp(adapter, rootDocument) {
     }
     modelPicker.setFooterAction({
       value: CUSTOM_MODEL_OPTION,
-      label: "手动输入自定义模型 ID…",
+      label: t().modelPickerFooterAction,
       active: customModelMode,
       onTrigger() {
         enterCustomModelMode(customModelInput.value || "", true);
@@ -487,18 +614,20 @@ export function initOptionsApp(adapter, rootDocument) {
   }
 
   function enterCustomModelMode(initialValue = "", focusInput = false) {
+    const dict = t();
     customModelMode = true;
     const trimmed = String(initialValue ?? "").trim();
     if (!isCustomProvider(selectedProviderId)) {
       modelPicker.setCustomDisplay({
         value: CUSTOM_MODEL_OPTION,
-        label: "手动指定模型 ID",
-        tags: [{ text: "自定义", tone: "accent" }],
+        label: dict.modelPickerCustomDisplayLabel,
+        tags: [{ text: dict.modelPickerCustomDisplayTag, tone: "accent" }],
       });
     }
     customModelInput.value = trimmed;
     setHidden(customModelInput, false);
     updateModelFooterAction();
+    lastConfigError = null;
     configError.textContent = "";
     updateThinkingInfo();
     updateDirtyState();
@@ -538,33 +667,33 @@ export function initOptionsApp(adapter, rootDocument) {
   }
 
   function updateThinkingInfo() {
+    const dict = t();
     const providerId = selectedProviderId;
     const modelId = resolveFormModelValue();
     if (!modelId) {
       setTone(thinkingInfo, "muted");
-      thinkingInfo.textContent =
-        "选定模型后自动锁定最低思考档位（off 或 low），以保证低延迟。";
+      thinkingInfo.textContent = dict.thinkingEmpty;
       return;
     }
     const catalogModel = getCatalogModel(providerId, modelId);
     if (!catalogModel) {
       setTone(thinkingInfo, "neutral");
-      thinkingInfo.textContent =
-        `自定义模型 ${modelId}：默认关闭额外思考强度，不启用重型推理。`;
+      thinkingInfo.textContent = dict.thinkingCustom(modelId);
       return;
     }
     if (!catalogModel.reasoning || catalogModel.lowestThinkingLevel === "off") {
       setTone(thinkingInfo, "ok");
-      thinkingInfo.textContent =
-        `最低思考档位：off（已关闭额外思考，最低延迟与成本）`;
+      thinkingInfo.textContent = dict.thinkingOff;
     } else {
       setTone(thinkingInfo, "accent");
-      thinkingInfo.textContent =
-        `最低思考档位：${catalogModel.lowestThinkingLevel}（强制推理模型，已自动钳位至最低档）`;
+      thinkingInfo.textContent = dict.thinkingClamped(
+        catalogModel.lowestThinkingLevel,
+      );
     }
   }
 
   function updateBaseUrlUi(expandedOverride) {
+    const dict = t();
     const entry = getProviderCatalogEntry(selectedProviderId);
     const custom = isCustomProvider(selectedProviderId);
     const currentUrl = String(baseUrlInput.value || "").trim();
@@ -580,13 +709,9 @@ export function initOptionsApp(adapter, rootDocument) {
       setHidden(baseUrlToggleBtn, true);
       setHidden(baseUrlRequiredLabel, false);
       setHidden(baseUrlPanel, false);
-      baseUrlInput.setAttribute(
-        "placeholder",
-        "例如 http://127.0.0.1:11434/v1 或 https://api.example.com/v1",
-      );
+      baseUrlInput.setAttribute("placeholder", dict.baseUrlPlaceholderCustom);
       if (baseUrlHint) {
-        baseUrlHint.textContent =
-          "必填，支持本机 Ollama / LM Studio 或自建兼容网关。";
+        baseUrlHint.textContent = dict.baseUrlHintCustom;
       }
       return;
     }
@@ -603,15 +728,19 @@ export function initOptionsApp(adapter, rootDocument) {
     const defaultUrl = entry?.defaultBaseUrl || "";
     baseUrlInput.setAttribute(
       "placeholder",
-      defaultUrl ? `留空使用默认：${defaultUrl}` : "留空使用官方默认地址",
+      defaultUrl
+        ? dict.baseUrlPlaceholderWithDefault(defaultUrl)
+        : dict.baseUrlPlaceholderDefault,
     );
 
     if (baseUrlToggleMeta) {
       if (currentUrl) {
-        baseUrlToggleMeta.textContent = "已自定义";
+        baseUrlToggleMeta.textContent = dict.baseUrlMetaCustom;
         setTone(baseUrlToggleMeta, "accent");
       } else if (defaultUrl) {
-        baseUrlToggleMeta.textContent = `默认 ${extractHost(defaultUrl)}`;
+        baseUrlToggleMeta.textContent = dict.baseUrlMetaDefault(
+          extractHost(defaultUrl),
+        );
         setTone(baseUrlToggleMeta, "muted");
       } else {
         baseUrlToggleMeta.textContent = "";
@@ -621,28 +750,28 @@ export function initOptionsApp(adapter, rootDocument) {
 
     if (baseUrlHint) {
       baseUrlHint.textContent = defaultUrl
-        ? `留空将直连官方默认地址：${defaultUrl}`
-        : "留空将使用服务商默认接口地址。";
+        ? dict.baseUrlHintWithDefault(defaultUrl)
+        : dict.baseUrlHintFallback;
     }
   }
 
   function updateProviderHints(providerId) {
+    const dict = t();
     const custom = isCustomProvider(providerId);
     setHidden(apiKeyRequiredMark, custom);
     setHidden(apiKeyOptionalTag, !custom);
 
     if (custom) {
-      apiKeyInput.setAttribute("placeholder", "可选，如服务端需要鉴权再填写");
-      apiKeyHint.textContent =
-        "本机 Ollama / LM Studio 可留空；若自建网关需要鉴权请填写。";
+      apiKeyInput.setAttribute("placeholder", dict.apiKeyPlaceholderCustom);
+      apiKeyHint.textContent = dict.apiKeyHintCustom;
     } else {
-      apiKeyInput.setAttribute("placeholder", "sk-...");
-      apiKeyHint.textContent =
-        "仅保存在本机浏览器存储中，由扩展直连所选服务商接口。";
+      apiKeyInput.setAttribute("placeholder", dict.apiKeyPlaceholderBuiltin);
+      apiKeyHint.textContent = dict.apiKeyHintBuiltin;
     }
   }
 
   function populateModelForProvider(providerId, preferredModel = "") {
+    const dict = t();
     const entry = getProviderCatalogEntry(providerId);
     const customProvider = isCustomProvider(providerId);
     const trimmedPreferred = String(preferredModel || "").trim();
@@ -654,13 +783,10 @@ export function initOptionsApp(adapter, rootDocument) {
       modelPicker.setValue("", { silent: true });
       modelPicker.setFooterAction(null);
       customModelInput.value = trimmedPreferred;
-      customModelInput.setAttribute(
-        "placeholder",
-        "输入模型 ID，例如 qwen2.5:14b 或 claude-sonnet-4-5",
-      );
+      customModelInput.setAttribute("placeholder", dict.customModelPlaceholder);
       setHidden(customModelInput, false);
     } else {
-      const modelOptions = buildModelOptions(entry);
+      const modelOptions = buildModelOptions(entry, currentLocale);
       const knownIds = new Set(modelOptions.map((item) => item.value));
       setHidden(modelPickerRoot, false);
       modelPicker.setOptions(modelOptions);
@@ -674,8 +800,8 @@ export function initOptionsApp(adapter, rootDocument) {
         customModelMode = true;
         modelPicker.setCustomDisplay({
           value: CUSTOM_MODEL_OPTION,
-          label: "手动指定模型 ID",
-          tags: [{ text: "自定义", tone: "accent" }],
+          label: dict.modelPickerCustomDisplayLabel,
+          tags: [{ text: dict.modelPickerCustomDisplayTag, tone: "accent" }],
         });
         customModelInput.value = trimmedPreferred;
         setHidden(customModelInput, false);
@@ -694,6 +820,8 @@ export function initOptionsApp(adapter, rootDocument) {
 
   function handleProviderChanged(nextProviderId) {
     selectedProviderId = String(nextProviderId || "").trim();
+    lastConfigError = null;
+    lastTestResult = null;
     configError.textContent = "";
     testResult.textContent = "";
     setTone(testResult, "");
@@ -733,25 +861,27 @@ export function initOptionsApp(adapter, rootDocument) {
       enterCustomModelMode(trimmed, false);
       return;
     }
+    lastConfigError = null;
     configError.textContent = "";
     updateThinkingInfo();
     updateDirtyState();
   }
 
   function updateStatusViews() {
-    const validation = validateAiConfig(config);
+    const dict = t();
+    const validation = validateAiConfig(config, { locale: currentLocale });
     if (validation.ok) {
       const saved = validation.aiConfig;
       setTone(aiStatusPill, "ok");
-      aiStatusText.textContent = `已就绪 · ${saved.provider}/${saved.model}`;
+      aiStatusText.textContent = dict.statusReady(saved.provider, saved.model);
       aiStatusPill.setAttribute?.(
         "title",
-        `当前生效模型：${saved.provider}/${saved.model}`,
+        dict.statusReadyTitle(saved.provider, saved.model),
       );
     } else {
       setTone(aiStatusPill, "warn");
-      aiStatusText.textContent = "未配置模型";
-      aiStatusPill.setAttribute?.("title", "点击前往配置 AI 模型");
+      aiStatusText.textContent = dict.statusUnconfigured;
+      aiStatusPill.setAttribute?.("title", dict.statusUnconfiguredTitle);
     }
   }
 
@@ -765,45 +895,95 @@ export function initOptionsApp(adapter, rootDocument) {
     const shouldExpandBaseUrl =
       isCustomProvider(selectedProviderId) || config.baseUrl.length > 0;
     updateBaseUrlUi(shouldExpandBaseUrl);
+    lastConfigError = null;
     configError.textContent = "";
     updateDirtyState();
     updateStatusViews();
   }
 
-  function updatePresetChipStates() {
-    const current = String(targetLangInput.value ?? "").trim();
-    for (const button of presetButtons) {
-      const value = String(button.getAttribute?.("data-lang-preset") ?? "").trim();
-      const matched = value.length > 0 && value === current;
-      button.classList?.toggle?.("is-active", matched);
-    }
+  function readSelectedTargetLang() {
+    return targetLangEn.checked
+      ? TARGET_LANG_OPTIONS.EN
+      : TARGET_LANG_OPTIONS.ZH_CN;
   }
 
   function populatePreferences() {
     modeBilingual.checked = config.displayMode !== DISPLAY_MODES.REPLACE;
     modeReplace.checked = config.displayMode === DISPLAY_MODES.REPLACE;
-    targetLangInput.value = config.targetLang;
+    const selectedLang = resolveSelectableTargetLang(config.targetLang);
+    targetLangZhCn.checked = selectedLang === TARGET_LANG_OPTIONS.ZH_CN;
+    targetLangEn.checked = selectedLang === TARGET_LANG_OPTIONS.EN;
+    lastTargetLangError = null;
     targetLangError.textContent = "";
-    updatePresetChipStates();
+  }
+
+  function applyLocale(nextLocale) {
+    currentLocale = resolveUiLocale(nextLocale);
+    const dict = t();
+    applyStaticI18n(doc, currentLocale, dict);
+    testConnectionBtn.textContent = dict.testConnectionBtn;
+    resetConfigBtn.textContent = dict.resetConfigBtn;
+    saveConfigBtn.textContent = dict.saveConfigBtn;
+    savePrefsBtn.textContent = dict.savePrefsBtn;
+
+    providerPicker.setLabels({
+      ariaLabel: dict.providerPickerAriaLabel,
+      placeholder: dict.providerPickerPlaceholder,
+      searchPlaceholder: dict.providerPickerSearchPlaceholder,
+      emptyText: dict.providerPickerEmptyText,
+      clearLabel: dict.modelPickerClearLabel,
+    });
+    providerPicker.setOptions(buildProviderOptions(currentLocale));
+
+    modelPicker.setLabels({
+      ariaLabel: dict.modelPickerAriaLabel,
+      placeholder: dict.modelPickerPlaceholder,
+      searchPlaceholder: dict.modelPickerSearchPlaceholder,
+      emptyText: dict.modelPickerEmptyText,
+      clearLabel: dict.modelPickerClearLabel,
+    });
+    if (!isCustomProvider(selectedProviderId)) {
+      const entry = getProviderCatalogEntry(selectedProviderId);
+      modelPicker.setOptions(buildModelOptions(entry, currentLocale));
+      if (customModelMode) {
+        modelPicker.setCustomDisplay({
+          value: CUSTOM_MODEL_OPTION,
+          label: dict.modelPickerCustomDisplayLabel,
+          tags: [{ text: dict.modelPickerCustomDisplayTag, tone: "accent" }],
+        });
+      }
+    }
+    customModelInput.setAttribute("placeholder", dict.customModelPlaceholder);
+    updateModelFooterAction();
+    updateProviderHints(selectedProviderId);
+    updateApiKeyToggleLabel();
+    updateThinkingInfo();
+    updateBaseUrlUi();
+    updateStatusViews();
+    renderFeedbackStates();
   }
 
   function resetAiFormToSaved() {
     applyConfigToForm();
+    lastTestResult = null;
     testResult.textContent = "";
     setTone(testResult, "");
     return { ok: true, aiConfig: normalizeAiConfig(config) };
   }
 
   async function saveConfig() {
-    if (destroyed) return { ok: false, code: "BAD_REQUEST", error: "已销毁" };
+    if (destroyed) {
+      return { ok: false, code: "BAD_REQUEST", error: t().destroyedError };
+    }
+    lastConfigError = null;
     configError.textContent = "";
 
     const draft = readAiDraft();
-    const validation = validateAiConfig(draft);
+    const validation = validateAiConfig(draft, { locale: currentLocale });
     if (!validation.ok) {
-      configError.textContent = validation.error;
-      setTone(testResult, "error");
-      testResult.textContent = `未保存：${validation.error}`;
+      lastConfigError = { kind: "aiValidation", draft };
+      lastTestResult = { kind: "notSaved", draft };
+      renderFeedbackStates();
       return validation;
     }
 
@@ -819,22 +999,31 @@ export function initOptionsApp(adapter, rootDocument) {
     updateDirtyState();
     updateStatusViews();
     updateBaseUrlUi();
-    setTone(testResult, "ok");
-    testResult.textContent = `已保存：${saved.provider}/${saved.model}`;
+    lastTestResult = {
+      kind: "saved",
+      provider: saved.provider,
+      model: saved.model,
+    };
+    renderFeedbackStates();
     return { ok: true, aiConfig: saved, config };
   }
 
   async function testConnection() {
-    if (destroyed) return { ok: false, code: "BAD_REQUEST", error: "已销毁" };
-    if (testing) return { ok: false, code: "BUSY", error: "测试正在进行中" };
+    if (destroyed) {
+      return { ok: false, code: "BAD_REQUEST", error: t().destroyedError };
+    }
+    if (testing) {
+      return { ok: false, code: "BUSY", error: t().testBusyError };
+    }
+    lastConfigError = null;
     configError.textContent = "";
 
     const draft = readAiDraft();
-    const validation = validateAiConfig(draft);
+    const validation = validateAiConfig(draft, { locale: currentLocale });
     if (!validation.ok) {
-      configError.textContent = validation.error;
-      setTone(testResult, "error");
-      testResult.textContent = `测试未发起：${validation.error}`;
+      lastConfigError = { kind: "aiValidation", draft };
+      lastTestResult = { kind: "testBlocked", draft };
+      renderFeedbackStates();
       return validation;
     }
 
@@ -842,21 +1031,25 @@ export function initOptionsApp(adapter, rootDocument) {
     testConnectionBtn.setAttribute?.("disabled", "");
     testConnectionBtn.disabled = true;
     testConnectionBtn.setAttribute?.("data-loading", "true");
-    setTone(testResult, "loading");
-    testResult.textContent = "正在测试连接…";
+    lastTestResult = { kind: "loading" };
+    renderFeedbackStates();
 
     let response;
     try {
       response = await adapter.messaging.sendToBackground({
         type: MESSAGE_TYPES.TEST_CONNECTION,
         aiConfig: validation.aiConfig,
-        targetLang: String(targetLangInput.value || config.targetLang).trim(),
+        targetLang: readSelectedTargetLang(),
+        locale: currentLocale,
       });
     } catch (err) {
       response = {
         ok: false,
         code: "UPSTREAM_ERROR",
-        error: err instanceof Error ? err.message : "连接测试失败",
+        error:
+          err instanceof Error
+            ? err.message
+            : formatErrorMessage(currentLocale, "testFailed"),
       };
     } finally {
       testing = false;
@@ -867,29 +1060,44 @@ export function initOptionsApp(adapter, rootDocument) {
 
     if (!response || !response.ok) {
       const code = response?.code || "UPSTREAM_ERROR";
-      const msg = response?.error || "连接测试失败";
-      setTone(testResult, "error");
-      testResult.textContent = `连接失败 (${code})：${msg}`;
+      const hasError = Boolean(response?.error);
+      const msg = hasError
+        ? response.error
+        : formatErrorMessage(currentLocale, "testFailed");
+      lastTestResult = {
+        kind: "fail",
+        code,
+        error: msg,
+        useDefaultError: !hasError,
+      };
+      renderFeedbackStates();
       return response || { ok: false, code, error: msg };
     }
 
-    setTone(testResult, "ok");
-    testResult.textContent =
-      `连接成功 · ${response.latencyMs}ms · 思考档位 ${response.thinkingLevel} · 示例译文：「${response.sample}」`;
+    lastTestResult = {
+      kind: "success",
+      latencyMs: response.latencyMs,
+      thinkingLevel: response.thinkingLevel,
+      sample: response.sample,
+    };
+    renderFeedbackStates();
     return response;
   }
 
   async function savePreferences() {
-    if (destroyed) return { ok: false, code: "BAD_REQUEST", error: "已销毁" };
-    targetLangError.textContent = "";
-    prefsStatus.textContent = "";
-    setTone(prefsStatus, "");
+    if (destroyed) {
+      return { ok: false, code: "BAD_REQUEST", error: t().destroyedError };
+    }
+    lastTargetLangError = null;
+    lastPrefsStatus = null;
+    renderFeedbackStates();
 
-    const langCheck = validateTargetLang(String(targetLangInput.value ?? ""));
+    const rawLang = readSelectedTargetLang();
+    const langCheck = validateTargetLang(rawLang, { locale: currentLocale });
     if (!langCheck.ok) {
-      targetLangError.textContent = langCheck.error;
-      setTone(prefsStatus, "error");
-      prefsStatus.textContent = `保存失败：${langCheck.error}`;
+      lastTargetLangError = { rawValue: rawLang };
+      lastPrefsStatus = { kind: "failed", rawValue: rawLang };
+      renderFeedbackStates();
       return langCheck;
     }
 
@@ -906,13 +1114,13 @@ export function initOptionsApp(adapter, rootDocument) {
       displayMode,
       targetLang: langCheck.targetLang,
     });
-    updatePresetChipStates();
-    setTone(prefsStatus, "ok");
-    prefsStatus.textContent = "翻译偏好已保存";
+    applyLocale(config.targetLang);
+    lastPrefsStatus = { kind: "saved" };
+    renderFeedbackStates();
     return { ok: true, config };
   }
 
-  providerPicker.setOptions(buildProviderOptions());
+  applyLocale(config.targetLang);
   applyConfigToForm();
   applySectionVisibility(activeSection, false);
 
@@ -936,17 +1144,20 @@ export function initOptionsApp(adapter, rootDocument) {
   doc.defaultView?.addEventListener?.("hashchange", onHashChange);
 
   customModelInput.addEventListener?.("input", () => {
+    lastConfigError = null;
     configError.textContent = "";
     updateThinkingInfo();
     updateDirtyState();
   });
 
   apiKeyInput.addEventListener?.("input", () => {
+    lastConfigError = null;
     configError.textContent = "";
     updateDirtyState();
   });
 
   baseUrlInput.addEventListener?.("input", () => {
+    lastConfigError = null;
     configError.textContent = "";
     updateBaseUrlUi();
     updateDirtyState();
@@ -964,10 +1175,7 @@ export function initOptionsApp(adapter, rootDocument) {
     apiKeyInput.setAttribute("type", apiKeyVisible ? "text" : "password");
     toggleApiKeyBtn.setAttribute("data-visible", apiKeyVisible ? "true" : "false");
     toggleApiKeyBtn.setAttribute("aria-pressed", apiKeyVisible ? "true" : "false");
-    toggleApiKeyBtn.setAttribute(
-      "aria-label",
-      apiKeyVisible ? "隐藏 API Key" : "显示 API Key",
-    );
+    updateApiKeyToggleLabel();
   });
 
   testConnectionBtn.addEventListener("click", () => {
@@ -982,21 +1190,10 @@ export function initOptionsApp(adapter, rootDocument) {
   savePrefsBtn.addEventListener("click", () => {
     void savePreferences();
   });
-  targetLangInput.addEventListener?.("input", () => {
-    targetLangError.textContent = "";
-    updatePresetChipStates();
-  });
-
-  for (const button of presetButtons) {
-    button.addEventListener?.("click", () => {
-      const value =
-        button.getAttribute?.("data-lang-preset") ??
-        button.value ??
-        button.textContent ??
-        "";
-      targetLangInput.value = String(value);
+  for (const radio of [targetLangZhCn, targetLangEn]) {
+    radio.addEventListener?.("change", () => {
+      lastTargetLangError = null;
       targetLangError.textContent = "";
-      updatePresetChipStates();
     });
   }
 
@@ -1007,6 +1204,7 @@ export function initOptionsApp(adapter, rootDocument) {
           const next = { ...config };
           let aiChanged = false;
           let prefsChanged = false;
+          let targetLangChanged = false;
           for (const key of ["provider", "model", "apiKey", "baseUrl"]) {
             if (Object.prototype.hasOwnProperty.call(changes, key)) {
               next[key] = changes[key]?.newValue;
@@ -1020,6 +1218,7 @@ export function initOptionsApp(adapter, rootDocument) {
           if (Object.prototype.hasOwnProperty.call(changes, "targetLang")) {
             next.targetLang = changes.targetLang?.newValue;
             prefsChanged = true;
+            targetLangChanged = true;
           }
           config = normalizeConfig(next);
           if (aiChanged) {
@@ -1029,6 +1228,9 @@ export function initOptionsApp(adapter, rootDocument) {
               updateStatusViews();
               updateDirtyState();
             }
+          }
+          if (targetLangChanged) {
+            applyLocale(config.targetLang);
           }
           if (prefsChanged) populatePreferences();
         })
@@ -1043,6 +1245,7 @@ export function initOptionsApp(adapter, rootDocument) {
     }
     applyConfigToForm();
     populatePreferences();
+    applyLocale(config.targetLang);
     applySectionVisibility(readSectionFromHash(doc), false);
   })();
 
@@ -1070,6 +1273,7 @@ export function initOptionsApp(adapter, rootDocument) {
     savePreferences,
     switchSection: (sectionId) => applySectionVisibility(sectionId, true),
     getActiveSection: () => activeSection,
+    getLocale: () => currentLocale,
     setProvider: (providerId) => selectProvider(providerId),
     setModel: (modelId) => selectModel(modelId),
     isBaseUrlExpanded: () => baseUrlExpanded,

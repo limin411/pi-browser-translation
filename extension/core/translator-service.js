@@ -1,3 +1,4 @@
+import { DEFAULT_UI_LOCALE, formatErrorMessage } from "./i18n.js";
 import {
   DEFAULT_CACHE_CAPACITY,
   DEFAULT_MAX_CONCURRENCY,
@@ -89,13 +90,19 @@ export function createTranslatorService(options) {
   const cache = options.cache ?? new LRUCache(DEFAULT_CACHE_CAPACITY);
   const semaphore = options.semaphore ?? new Semaphore(DEFAULT_MAX_CONCURRENCY);
 
-  async function translateBatch({ aiConfig, targetLang, texts, timeoutMs }) {
+  async function translateBatch({
+    aiConfig,
+    targetLang,
+    texts,
+    timeoutMs,
+    locale = DEFAULT_UI_LOCALE,
+  }) {
     const startedAt = Date.now();
-    const aiCheck = validateAiConfig(aiConfig);
+    const aiCheck = validateAiConfig(aiConfig, { locale });
     if (!aiCheck.ok) return aiCheck;
     const validatedAiConfig = aiCheck.aiConfig;
 
-    const langCheck = validateTargetLang(targetLang);
+    const langCheck = validateTargetLang(targetLang, { locale });
     if (!langCheck.ok) return langCheck;
     const validatedLang = langCheck.targetLang;
 
@@ -174,6 +181,7 @@ export function createTranslatorService(options) {
           targetLang: validatedLang,
           items: batchItems,
           timeoutMs,
+          locale,
         });
       } finally {
         semaphore.release();
@@ -183,7 +191,7 @@ export function createTranslatorService(options) {
         return {
           ok: false,
           code: result?.code || "UPSTREAM_ERROR",
-          error: result?.error || "翻译请求失败",
+          error: result?.error || formatErrorMessage(locale, "translateFailed"),
         };
       }
 
@@ -226,13 +234,18 @@ export function createTranslatorService(options) {
     };
   }
 
-  async function testConnection({ aiConfig, targetLang, timeoutMs }) {
+  async function testConnection({
+    aiConfig,
+    targetLang,
+    timeoutMs,
+    locale = DEFAULT_UI_LOCALE,
+  }) {
     const startedAt = Date.now();
-    const aiCheck = validateAiConfig(aiConfig);
+    const aiCheck = validateAiConfig(aiConfig, { locale });
     if (!aiCheck.ok) return aiCheck;
     const validatedAiConfig = aiCheck.aiConfig;
 
-    const langCheck = validateTargetLang(targetLang);
+    const langCheck = validateTargetLang(targetLang, { locale });
     if (!langCheck.ok) return langCheck;
 
     await semaphore.acquire();
@@ -243,6 +256,7 @@ export function createTranslatorService(options) {
         targetLang: langCheck.targetLang,
         items: [{ id: 0, t: "Hello, world!" }],
         timeoutMs,
+        locale,
       });
     } finally {
       semaphore.release();
@@ -252,7 +266,7 @@ export function createTranslatorService(options) {
       return {
         ok: false,
         code: result?.code || "UPSTREAM_ERROR",
-        error: result?.error || "连接测试失败",
+        error: result?.error || formatErrorMessage(locale, "testFailed"),
       };
     }
 
@@ -264,7 +278,7 @@ export function createTranslatorService(options) {
       return {
         ok: false,
         code: "UPSTREAM_ERROR",
-        error: "测试连接成功但模型返回了空译文",
+        error: formatErrorMessage(locale, "testEmptySample"),
       };
     }
 
