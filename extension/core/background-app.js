@@ -27,6 +27,21 @@ export const CONTEXT_MENU_IDS = Object.freeze({
   SPEAK_SELECTION: "pi-trans-speak-selection",
 });
 
+const NETWORK_ERROR_PATTERN =
+  /\b(?:failed to fetch|fetch failed|networkerror|network error|load failed|network request failed)\b/i;
+
+function isNetworkFailureCode(code) {
+  return code === "NETWORK_ERROR" || code === "UPSTREAM_ERROR";
+}
+
+function isNetworkException(err) {
+  if (!err) return false;
+  if (err instanceof TypeError) return true;
+  if (err?.name === "TypeError" || err?.name === "NetworkError") return true;
+  const message = err instanceof Error ? err.message : String(err);
+  return NETWORK_ERROR_PATTERN.test(message);
+}
+
 const OPTIONS_ONLY_MESSAGE_TYPES = new Set([
   MESSAGE_TYPES.TEST_CONNECTION,
   MESSAGE_TYPES.LIST_MODELS,
@@ -202,6 +217,53 @@ export function initBackgroundApp(adapter, deps = {}) {
     return { targetLang, locale };
   }
 
+  async function hasMissingHostPermissions() {
+    const permissions = adapter.permissions;
+    if (!permissions || typeof permissions.contains !== "function") {
+      return false;
+    }
+    const origins = permissions.requiredOrigins;
+    if (!Array.isArray(origins) || origins.length === 0) return false;
+    try {
+      return !(await permissions.contains(origins));
+    } catch {
+      return false;
+    }
+  }
+
+  function permissionRequiredPayload(locale) {
+    return {
+      ok: false,
+      code: "PERMISSION_REQUIRED",
+      error: formatErrorMessage(locale, "hostPermissionMissing"),
+    };
+  }
+
+  async function resolveNetworkFailure(result, locale) {
+    if (
+      result &&
+      !result.ok &&
+      isNetworkFailureCode(result.code) &&
+      (await hasMissingHostPermissions())
+    ) {
+      return permissionRequiredPayload(locale);
+    }
+    return result;
+  }
+
+  async function runNetworkAction(invoke, locale) {
+    let result;
+    try {
+      result = await invoke();
+    } catch (err) {
+      if (isNetworkException(err) && (await hasMissingHostPermissions())) {
+        return permissionRequiredPayload(locale);
+      }
+      throw err;
+    }
+    return resolveNetworkFailure(result, locale);
+  }
+
   async function setupMenus() {
     let locale = DEFAULT_UI_LOCALE;
     let ttsEnabled = false;
@@ -299,26 +361,36 @@ export function initBackgroundApp(adapter, deps = {}) {
         : (info?.menuItemId ?? info?.id ?? info?.menuId);
     const tabId =
       tab && tab.id !== undefined && tab.id !== null ? tab.id : null;
+    if (tabId === null) return;
 
-    if (menuId === CONTEXT_MENU_IDS.TOGGLE && tabId !== null) {
-      await adapter.tabs.sendToTab(tabId, {
+    let outgoing = null;
+    if (menuId === CONTEXT_MENU_IDS.TOGGLE) {
+      outgoing = {
         type: MESSAGE_TYPES.TOGGLE_TRANSLATE,
-      });
-    } else if (
-      menuId === CONTEXT_MENU_IDS.TRANSLATE_SELECTION &&
-      tabId !== null
-    ) {
-      await adapter.tabs.sendToTab(tabId, {
+      };
+    } else if (menuId === CONTEXT_MENU_IDS.TRANSLATE_SELECTION) {
+      outgoing = {
         type: MESSAGE_TYPES.TRANSLATE_SELECTION,
         selectionText:
           typeof info?.selectionText === "string" ? info.selectionText : "",
-      });
-    } else if (menuId === CONTEXT_MENU_IDS.SPEAK_SELECTION && tabId !== null) {
-      await adapter.tabs.sendToTab(tabId, {
+      };
+    } else if (menuId === CONTEXT_MENU_IDS.SPEAK_SELECTION) {
+      outgoing = {
         type: MESSAGE_TYPES.SPEAK_SELECTION,
         selectionText:
           typeof info?.selectionText === "string" ? info.selectionText : "",
-      });
+      };
+    }
+    if (!outgoing) return;
+
+    const delivered = await adapter.tabs.sendToTab(tabId, outgoing);
+    if (
+      delivered === false &&
+      typeof tab?.url === "string" &&
+      /^https?:\/\//i.test(tab.url) &&
+      (await hasMissingHostPermissions())
+    ) {
+      await adapter.ui.openOptionsPage();
     }
   });
 
@@ -357,13 +429,17 @@ export function initBackgroundApp(adapter, deps = {}) {
             error: validation.error,
           };
         }
-        return await getTranslatorService().translateBatch({
-          aiConfig: validation.aiConfig,
-          targetLang: validation.config.targetLang,
-          texts: message?.texts,
-          origin: senderOrigin,
-          locale: resolvedLocale,
-        });
+        return await runNetworkAction(
+          () =>
+            getTranslatorService().translateBatch({
+              aiConfig: validation.aiConfig,
+              targetLang: validation.config.targetLang,
+              texts: message?.texts,
+              origin: senderOrigin,
+              locale: resolvedLocale,
+            }),
+          resolvedLocale,
+        );
       }
 
       if (type === MESSAGE_TYPES.TRANSLATE_SELECTION_STUDY) {
@@ -381,14 +457,18 @@ export function initBackgroundApp(adapter, deps = {}) {
             error: validation.error,
           };
         }
-        return await getTranslatorService().translateStudy({
-          aiConfig: validation.aiConfig,
-          targetLang: validation.config.targetLang,
-          text: message?.text,
-          context: message?.context,
-          origin: senderOrigin,
-          locale: resolvedLocale,
-        });
+        return await runNetworkAction(
+          () =>
+            getTranslatorService().translateStudy({
+              aiConfig: validation.aiConfig,
+              targetLang: validation.config.targetLang,
+              text: message?.text,
+              context: message?.context,
+              origin: senderOrigin,
+              locale: resolvedLocale,
+            }),
+          resolvedLocale,
+        );
       }
 
       if (type === MESSAGE_TYPES.CACHE_LOOKUP) {
@@ -456,27 +536,35 @@ export function initBackgroundApp(adapter, deps = {}) {
         knownSecrets = collectSecrets(raw, message);
         const config = normalizeConfig(raw);
         errorLocale = resolveUiLocale(config.targetLang);
-        return await getTtsService().synthesize({
-          ttsConfig: config,
-          text: message?.text,
-          locale: errorLocale,
-          requireEnabled: true,
-        });
+        return await runNetworkAction(
+          () =>
+            getTtsService().synthesize({
+              ttsConfig: config,
+              text: message?.text,
+              locale: errorLocale,
+              requireEnabled: true,
+            }),
+          errorLocale,
+        );
       }
 
       if (type === MESSAGE_TYPES.TEST_TTS) {
         const { locale } = await resolveOptionsRequestLocale(message);
         errorLocale = locale;
-        return await getTtsService().synthesize({
-          ttsConfig: message?.ttsConfig,
-          text:
-            typeof message?.text === "string" && message.text.trim()
-              ? message.text
-              : formatErrorMessage(errorLocale, "ttsTestPhrase"),
-          locale: errorLocale,
-          bypassCache: true,
-          requireEnabled: false,
-        });
+        return await runNetworkAction(
+          () =>
+            getTtsService().synthesize({
+              ttsConfig: message?.ttsConfig,
+              text:
+                typeof message?.text === "string" && message.text.trim()
+                  ? message.text
+                  : formatErrorMessage(errorLocale, "ttsTestPhrase"),
+              locale: errorLocale,
+              bypassCache: true,
+              requireEnabled: false,
+            }),
+          errorLocale,
+        );
       }
 
       if (type === MESSAGE_TYPES.GET_USAGE_STATS) {
@@ -491,11 +579,15 @@ export function initBackgroundApp(adapter, deps = {}) {
         const { targetLang, locale } =
           await resolveOptionsRequestLocale(message);
         errorLocale = locale;
-        return await getTranslatorService().testConnection({
-          aiConfig: message?.aiConfig,
-          targetLang,
-          locale: errorLocale,
-        });
+        return await runNetworkAction(
+          () =>
+            getTranslatorService().testConnection({
+              aiConfig: message?.aiConfig,
+              targetLang,
+              locale: errorLocale,
+            }),
+          errorLocale,
+        );
       }
 
       if (type === MESSAGE_TYPES.LIST_MODELS) {
@@ -505,10 +597,14 @@ export function initBackgroundApp(adapter, deps = {}) {
           typeof deps.listModels === "function"
             ? deps.listModels
             : fetchProviderModels;
-        return await listModels({
-          aiConfig: message?.aiConfig,
-          locale: errorLocale,
-        });
+        return await runNetworkAction(
+          () =>
+            listModels({
+              aiConfig: message?.aiConfig,
+              locale: errorLocale,
+            }),
+          errorLocale,
+        );
       }
 
       if (type === MESSAGE_TYPES.OPEN_OPTIONS) {
@@ -632,13 +728,26 @@ export function initBackgroundApp(adapter, deps = {}) {
 
               if (disconnected || controller.signal.aborted) return;
               if (!result?.ok) {
+                let code = result?.code || "UPSTREAM_ERROR";
+                let error =
+                  result?.error ||
+                  formatErrorMessage(resolvedLocale, "translateFailed");
+                if (
+                  isNetworkFailureCode(code) &&
+                  (await hasMissingHostPermissions())
+                ) {
+                  if (disconnected || controller.signal.aborted) return;
+                  code = "PERMISSION_REQUIRED";
+                  error = formatErrorMessage(
+                    resolvedLocale,
+                    "hostPermissionMissing",
+                  );
+                }
                 safePost({
                   requestId,
                   type: STREAM_EVENT_TYPES.ERROR,
-                  code: result?.code || "UPSTREAM_ERROR",
-                  error:
-                    result?.error ||
-                    formatErrorMessage(resolvedLocale, "translateFailed"),
+                  code,
+                  error,
                 });
                 return;
               }
@@ -649,14 +758,28 @@ export function initBackgroundApp(adapter, deps = {}) {
                 meta: result.meta,
               });
             } catch (err) {
+              let code = "INTERNAL_ERROR";
+              let error =
+                err instanceof Error
+                  ? redactErrorText(err.message, knownSecrets)
+                  : formatErrorMessage(resolvedLocale, "backgroundFailure");
+              if (
+                isNetworkException(err) &&
+                (await hasMissingHostPermissions()) &&
+                !disconnected &&
+                !controller.signal.aborted
+              ) {
+                code = "PERMISSION_REQUIRED";
+                error = formatErrorMessage(
+                  resolvedLocale,
+                  "hostPermissionMissing",
+                );
+              }
               safePost({
                 requestId,
                 type: STREAM_EVENT_TYPES.ERROR,
-                code: "INTERNAL_ERROR",
-                error:
-                  err instanceof Error
-                    ? redactErrorText(err.message, knownSecrets)
-                    : formatErrorMessage(resolvedLocale, "backgroundFailure"),
+                code,
+                error,
               });
             } finally {
               if (activeControllers.get(requestId) === controller) {

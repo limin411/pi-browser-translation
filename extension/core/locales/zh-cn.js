@@ -6,6 +6,15 @@ export const ZH_CN_OPTIONS_MESSAGES = Object.freeze({
   statusUnconfigured: "未配置模型",
   statusUnconfiguredTitle: "点击前往配置 AI 模型",
 
+  hostPermissionsTitle: "需要网站访问权限",
+  hostPermissionsDesc:
+    "当前浏览器尚未授予访问网页的权限，授权后才能翻译网页并在页面内使用划词功能。",
+  hostPermissionsDescSafari:
+    "Safari 需要在扩展设置中允许访问网站，授权后才能翻译网页并使用划词功能。",
+  hostPermissionsGrantBtn: "授权网站访问权限",
+  hostPermissionsDenied:
+    "未获得网站访问权限，请重试或在浏览器扩展设置中手动开启。",
+
   navAriaLabel: "设置分类",
   navAi: "模型配置",
   navPreferences: "翻译偏好",

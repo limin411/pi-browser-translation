@@ -195,6 +195,11 @@ export function collectOptionsDom(doc) {
 
   return {
     sectionElements,
+    hostPermissionsBanner: findById(doc, "host-permissions-banner"),
+    hostPermissionsTitle: findById(doc, "host-permissions-title"),
+    hostPermissionsDesc: findById(doc, "host-permissions-desc"),
+    hostPermissionsFeedback: findById(doc, "host-permissions-feedback"),
+    hostPermissionsGrantBtn: findById(doc, "host-permissions-grant-btn"),
     versionBadge: findById(doc, "ext-version-badge"),
     aboutVersionValue: findById(doc, "about-version-value"),
     aboutCatalogSep: findById(doc, "about-catalog-sep"),

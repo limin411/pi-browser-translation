@@ -8,6 +8,7 @@ import {
   resolvePromiseNative,
   wrapExtensionPort,
 } from "./content-adapter.js";
+import { createWebExtensionPermissions } from "./permissions-helper.js";
 
 function invokeOptionalCallback(api, start, fallbackMs = 1500) {
   return new Promise((resolve) => {
@@ -112,11 +113,13 @@ export function createWebExtensionAdapter({
   );
   const manifest = readManifest(api);
   const shared = { apiFlavor, promiseNative };
+  const permissions = createWebExtensionPermissions(api, manifest, shared);
 
   let setupChain = Promise.resolve();
 
   return {
     storage: createWebExtensionStorage(api, shared),
+    ...(permissions ? { permissions } : {}),
 
     messaging: {
       ...createWebExtensionContentMessaging(api, shared),
@@ -138,22 +141,22 @@ export function createWebExtensionAdapter({
     tabs: {
       async sendToTab(tabId, message) {
         const tabs = api?.tabs;
-        if (!tabs || typeof tabs.sendMessage !== "function") return;
+        if (!tabs || typeof tabs.sendMessage !== "function") return false;
         try {
           if (promiseNative) {
-            await invokeOptionalPromise(
+            return await invokeOptionalPromise(
               () => tabs.sendMessage(tabId, message),
               500,
             );
-          } else {
-            await invokeOptionalCallback(
-              api,
-              (cb) => tabs.sendMessage(tabId, message, cb),
-              500,
-            );
           }
+          return await invokeOptionalCallback(
+            api,
+            (cb) => tabs.sendMessage(tabId, message, cb),
+            500,
+          );
         } catch {
           // Built-in pages and pages without the content script are expected.
+          return false;
         }
       },
     },

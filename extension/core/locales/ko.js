@@ -6,6 +6,15 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
   statusUnconfigured: "모델 미설정",
   statusUnconfiguredTitle: "클릭하여 AI 모델 설정",
 
+  hostPermissionsTitle: "웹사이트 접근 권한 필요",
+  hostPermissionsDesc:
+    "이 브라우저에서 아직 웹사이트 접근 권한이 부여되지 않았습니다. 페이지를 번역하고 선택 기능을 사용하려면 권한을 허용해 주세요.",
+  hostPermissionsDescSafari:
+    "Safari에서는 확장 프로그램 설정에서 웹사이트 접근을 허용해야 페이지 번역과 선택 기능을 사용할 수 있습니다.",
+  hostPermissionsGrantBtn: "웹사이트 접근 권한 허용",
+  hostPermissionsDenied:
+    "웹사이트 접근 권한이 허용되지 않았습니다. 다시 시도하거나 브라우저 확장 프로그램 설정에서 직접 활성화해 주세요.",
+
   navAriaLabel: "설정 분류",
   navAi: "모델 설정",
   navPreferences: "번역 환경",

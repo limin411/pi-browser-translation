@@ -4,10 +4,11 @@ import {
   getExtensionApi,
   resolvePromiseNative,
 } from "./content-adapter.js";
+import { createWebExtensionPermissions } from "./permissions-helper.js";
 
 /**
- * Lightweight WebExtension adapter for the Options page — ships only storage,
- * `sendToBackground`, and manifest version metadata.
+ * Lightweight WebExtension adapter for the Options page — ships storage,
+ * `sendToBackground`, manifest version metadata, and optional host permissions.
  */
 export function createWebExtensionOptionsAdapter({
   browserName = "chrome",
@@ -35,6 +36,7 @@ export function createWebExtensionOptionsAdapter({
 
   const shared = { apiFlavor, promiseNative };
   const messaging = createWebExtensionContentMessaging(api, shared);
+  const permissions = createWebExtensionPermissions(api, manifest, shared);
 
   return {
     storage: createWebExtensionStorage(api, shared),
@@ -43,6 +45,7 @@ export function createWebExtensionOptionsAdapter({
         return messaging.sendToBackground(message);
       },
     },
+    ...(permissions ? { permissions } : {}),
     meta: {
       browserName,
       extensionVersion: String(

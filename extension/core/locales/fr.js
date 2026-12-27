@@ -6,6 +6,15 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
   statusUnconfigured: "Modèle non configuré",
   statusUnconfiguredTitle: "Cliquer pour configurer un modèle IA",
 
+  hostPermissionsTitle: "Autorisation d’accès aux sites requise",
+  hostPermissionsDesc:
+    "Ce navigateur n’a pas encore autorisé l’accès aux sites web. Accordez l’autorisation pour traduire les pages et utiliser les outils de sélection.",
+  hostPermissionsDescSafari:
+    "Safari exige d’autoriser l’accès aux sites web dans les paramètres de l’extension pour traduire les pages et utiliser les outils de sélection.",
+  hostPermissionsGrantBtn: "Autoriser l’accès aux sites",
+  hostPermissionsDenied:
+    "L’autorisation d’accès aux sites n’a pas été accordée. Réessayez ou activez-la manuellement dans les paramètres de l’extension du navigateur.",
+
   navAriaLabel: "Sections des paramètres",
   navAi: "Modèle",
   navPreferences: "Préférences",

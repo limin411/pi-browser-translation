@@ -278,6 +278,8 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
       expect(contentJs).not.toContain("ttsBaseUrl");
       expect(contentJs).not.toContain("speechSynthesis");
       expect(contentJs).not.toContain("SpeechSynthesisUtterance");
+      expect(contentJs).not.toContain("createWebExtensionPermissions");
+      expect(contentJs).not.toContain("permissions.request");
 
       // options.js must ship only the slimmed catalog snapshot + lazy locale chunks and zero runtime SDK.
       const optionsJs = readFileSync(path.join(outDir, "options.js"), "utf8");
@@ -540,6 +542,8 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
           "contextMenus",
           "openOptionsPage",
           "onActionClicked",
+          "createWebExtensionPermissions",
+          "permissions.request",
           "tabs",
           "apiKey",
           "ttsApiKey",

@@ -4,13 +4,18 @@ import {
   initBackgroundApp,
 } from "../extension/core/background-app.js";
 import {
+  formatErrorMessage,
+  getOptionsMessages,
   matchTargetLangLocale,
   resolveUiLocale,
 } from "../extension/core/i18n.js";
 import { initOptionsApp } from "../extension/core/options-app.js";
 import {
   CUSTOM_PROVIDERS,
+  FATAL_ERROR_CODES,
   MESSAGE_TYPES,
+  PORT_NAMES,
+  STREAM_EVENT_TYPES,
   TOKEN_USAGE_STORAGE_KEY,
   validateAiConfig,
   validateTargetLang,
@@ -2016,5 +2021,504 @@ describe("background-app & options-app offline tests", () => {
       "保留",
     );
     freshCtrl.destroy();
+  });
+
+  test("options-app keeps host permissions banner hidden when permissions API is omitted or host permissions are granted", async () => {
+    const legacyMock = createMockAdapter({ targetLang: "Simplified Chinese" });
+    const legacyDoc = createOptionsDomStub();
+    const legacyCtrl = initOptionsApp(legacyMock.adapter, legacyDoc);
+    await legacyCtrl.ready;
+    expect(legacyDoc.getElementById("host-permissions-banner")!.hidden).toBe(
+      true,
+    );
+    legacyCtrl.destroy();
+
+    let containsOrigins: string[] | undefined;
+    const grantedMock = createMockAdapter({ targetLang: "Simplified Chinese" });
+    (grantedMock.adapter as any).permissions = {
+      requiredOrigins: ["https://*/*", "http://localhost/*"],
+      contains: async (origins: string[]) => {
+        containsOrigins = origins;
+        return true;
+      },
+      request: async () => true,
+    };
+    const grantedDoc = createOptionsDomStub();
+    const grantedCtrl = initOptionsApp(grantedMock.adapter, grantedDoc);
+    await grantedCtrl.ready;
+    expect(containsOrigins).toEqual(["https://*/*", "http://localhost/*"]);
+    expect(grantedDoc.getElementById("host-permissions-banner")!.hidden).toBe(
+      true,
+    );
+    grantedCtrl.destroy();
+  });
+
+  test("options-app shows the missing host permissions banner, preserves the grant click gesture, handles denial, and syncs locale and permission changes", async () => {
+    const zh = getOptionsMessages("zh-CN");
+    const en = getOptionsMessages("en");
+    const origins = ["https://*/*", "http://localhost/*"];
+    let containsResult = false;
+    let containsCalls = 0;
+    let changeListener: (() => void) | null = null;
+    let unsubscribed = false;
+    const mock = createMockAdapter({
+      provider: "deepseek",
+      model: "deepseek-flash",
+      apiKey: "sk-a",
+      baseUrl: "",
+      targetLang: "Simplified Chinese",
+    });
+    mock.adapter.meta.browserName = "firefox";
+    (mock.adapter as any).permissions = {
+      requiredOrigins: origins,
+      contains: async (requested?: string[]) => {
+        containsCalls += 1;
+        expect(requested).toEqual(origins);
+        return containsResult;
+      },
+      request: async () => true,
+      onChanged: (callback: () => void) => {
+        changeListener = callback;
+        return () => {
+          unsubscribed = true;
+          changeListener = null;
+        };
+      },
+    };
+    const doc = createOptionsDomStub();
+    const ctrl = initOptionsApp(mock.adapter, doc);
+    await ctrl.ready;
+
+    const banner = doc.getElementById("host-permissions-banner")!;
+    const title = doc.getElementById("host-permissions-title")!;
+    const desc = doc.getElementById("host-permissions-desc")!;
+    const feedback = doc.getElementById("host-permissions-feedback")!;
+    const grantBtn = doc.getElementById("host-permissions-grant-btn") as any;
+    expect(banner.hidden).toBe(false);
+    expect(containsCalls).toBeGreaterThanOrEqual(1);
+    expect(title.textContent).toBe(zh.hostPermissionsTitle);
+    expect(desc.textContent).toBe(zh.hostPermissionsDesc);
+    expect(grantBtn.textContent).toBe(zh.hostPermissionsGrantBtn);
+    expect(feedback.hidden).toBe(true);
+
+    // Clicking Grant invokes permissions.request synchronously before resolving.
+    let resolveRequest!: (granted: boolean) => void;
+    const requestCalls: Array<string[] | undefined> = [];
+    let requestInvoked = false;
+    (mock.adapter as any).permissions.request = (requested?: string[]) => {
+      requestInvoked = true;
+      requestCalls.push(requested);
+      return new Promise<boolean>((resolve) => {
+        resolveRequest = resolve;
+      });
+    };
+    grantBtn.click();
+    expect(requestInvoked).toBe(true);
+    expect(requestCalls[0]).toEqual(origins);
+    expect(grantBtn.disabled).toBe(true);
+    expect(banner.hidden).toBe(false);
+
+    // Denial keeps the banner visible with localized feedback and re-enables the button.
+    resolveRequest(false);
+    await waitFor(
+      () =>
+        feedback.hidden === false &&
+        feedback.textContent === zh.hostPermissionsDenied &&
+        grantBtn.disabled === false,
+      1000,
+      "denied permission feedback",
+    );
+    expect(banner.hidden).toBe(false);
+
+    // Locale changes update the visible banner live, including denial feedback.
+    await mock.adapter.storage.set({ targetLang: "English" });
+    await waitFor(
+      () => title.textContent === en.hostPermissionsTitle,
+      1000,
+      "banner locale refresh",
+    );
+    expect(desc.textContent).toBe(en.hostPermissionsDesc);
+    expect(grantBtn.textContent).toBe(en.hostPermissionsGrantBtn);
+    expect(feedback.textContent).toBe(en.hostPermissionsDenied);
+
+    // Successful grant hides the banner and clears denial feedback.
+    (mock.adapter as any).permissions.request = async (
+      requested?: string[],
+    ) => {
+      requestCalls.push(requested);
+      return true;
+    };
+    grantBtn.click();
+    await waitFor(
+      () => banner.hidden === true,
+      1000,
+      "banner hidden after grant",
+    );
+    expect(feedback.hidden).toBe(true);
+    expect(feedback.textContent).toBe("");
+
+    // Permission change events refresh the banner state live.
+    containsResult = false;
+    changeListener?.();
+    await waitFor(
+      () => banner.hidden === false,
+      1000,
+      "banner shown after permission change",
+    );
+    expect(title.textContent).toBe(en.hostPermissionsTitle);
+    containsResult = true;
+    changeListener?.();
+    await waitFor(
+      () => banner.hidden === true,
+      1000,
+      "banner hidden after permission restored",
+    );
+
+    ctrl.destroy();
+    expect(unsubscribed).toBe(true);
+  });
+
+  test("options-app renders Safari-specific host permissions description", async () => {
+    const zh = getOptionsMessages("zh-CN");
+    const mock = createMockAdapter({ targetLang: "Simplified Chinese" });
+    mock.adapter.meta.browserName = "safari";
+    (mock.adapter as any).permissions = {
+      requiredOrigins: ["https://*/*"],
+      contains: async () => false,
+      request: async () => false,
+    };
+    const doc = createOptionsDomStub();
+    const ctrl = initOptionsApp(mock.adapter, doc);
+    await ctrl.ready;
+    expect(doc.getElementById("host-permissions-banner")!.hidden).toBe(false);
+    expect(doc.getElementById("host-permissions-desc")!.textContent).toBe(
+      zh.hostPermissionsDescSafari,
+    );
+    expect(zh.hostPermissionsDescSafari).not.toBe(zh.hostPermissionsDesc);
+    expect(zh.hostPermissionsDescSafari).toContain("Safari");
+    ctrl.destroy();
+  });
+
+  test("background-app opens options on context menu delivery failure only when host permissions are missing on http(s) pages", async () => {
+    const mock = createMockAdapter({
+      provider: "deepseek",
+      model: "deepseek-flash",
+      apiKey: "sk-a",
+      baseUrl: "",
+      targetLang: "Simplified Chinese",
+    });
+    let missing = true;
+    let delivered: boolean | undefined = false;
+    let containsCalls = 0;
+    (mock.adapter as any).permissions = {
+      requiredOrigins: ["https://*/*"],
+      contains: async () => {
+        containsCalls += 1;
+        return !missing;
+      },
+      request: async () => true,
+    };
+    (mock.adapter.tabs as any).sendToTab = async (
+      tabId: number,
+      message: any,
+    ) => {
+      mock.calls.tabMessages.push({ tabId, ...message });
+      return delivered;
+    };
+    const background = initBackgroundApp(mock.adapter);
+    const click = mock.listeners.menuClicked[0];
+
+    await click(
+      { menuItemId: CONTEXT_MENU_IDS.TOGGLE },
+      { id: 7, url: "https://example.com/article" },
+    );
+    expect(mock.calls.openOptions).toBe(1);
+    expect(containsCalls).toBeGreaterThanOrEqual(1);
+
+    await click(
+      {
+        menuItemId: CONTEXT_MENU_IDS.TRANSLATE_SELECTION,
+        selectionText: "Hello",
+      },
+      { id: 7, url: "http://example.com/article" },
+    );
+    expect(mock.calls.openOptions).toBe(2);
+    expect(mock.calls.tabMessages.length).toBe(2);
+
+    await click(
+      {
+        menuItemId: CONTEXT_MENU_IDS.SPEAK_SELECTION,
+        selectionText: "Hello",
+      },
+      { id: 7, url: "https://example.com/article" },
+    );
+    expect(mock.calls.openOptions).toBe(3);
+
+    // Granted permissions, non-http(s) URLs, and legacy undefined delivery do not open options.
+    missing = false;
+    await click(
+      { menuItemId: CONTEXT_MENU_IDS.TOGGLE },
+      { id: 7, url: "https://example.com/article" },
+    );
+    expect(mock.calls.openOptions).toBe(3);
+
+    missing = true;
+    await click(
+      { menuItemId: CONTEXT_MENU_IDS.TOGGLE },
+      { id: 7, url: "file:///tmp/page.html" },
+    );
+    await click(
+      { menuItemId: CONTEXT_MENU_IDS.TOGGLE },
+      { id: 7, url: "chrome://extensions" },
+    );
+    await click({ menuItemId: CONTEXT_MENU_IDS.TOGGLE }, { id: 7 });
+    expect(mock.calls.openOptions).toBe(3);
+
+    delivered = true;
+    await click(
+      { menuItemId: CONTEXT_MENU_IDS.TOGGLE },
+      { id: 7, url: "https://example.com/article" },
+    );
+    expect(mock.calls.openOptions).toBe(3);
+
+    delivered = undefined;
+    await click(
+      { menuItemId: CONTEXT_MENU_IDS.TOGGLE },
+      { id: 7, url: "https://example.com/article" },
+    );
+    expect(mock.calls.openOptions).toBe(3);
+
+    background.destroy();
+  });
+
+  test("background-app surfaces PERMISSION_REQUIRED for upstream/network failures when host permissions are missing", async () => {
+    const mock = createMockAdapter({
+      provider: "deepseek",
+      model: "deepseek-flash",
+      apiKey: "sk-a",
+      baseUrl: "",
+      targetLang: "English",
+      ttsEnabled: true,
+      ttsBaseUrl: "https://api.openai.com/v1",
+      ttsApiKey: "sk-tts",
+      ttsModel: "gpt-4o-mini-tts",
+      ttsVoice: "alloy",
+    });
+    let missing = true;
+    (mock.adapter as any).permissions = {
+      requiredOrigins: ["https://*/*"],
+      contains: async () => !missing,
+      request: async () => true,
+    };
+    let translateMode: "upstream" | "throw" = "upstream";
+    const translator = {
+      async translateItems() {
+        if (translateMode === "throw") {
+          throw new TypeError("Failed to fetch");
+        }
+        return {
+          ok: false,
+          code: "UPSTREAM_ERROR",
+          error: "network down via upstream",
+        };
+      },
+      async translateStudy() {
+        return {
+          ok: false,
+          code: "NETWORK_ERROR",
+          error: "network down via study",
+        };
+      },
+    };
+    const ttsService = {
+      async synthesize() {
+        return {
+          ok: false,
+          code: "UPSTREAM_ERROR",
+          error: "network down via tts",
+        };
+      },
+      async clearCache() {
+        return { ok: true };
+      },
+    };
+    const listModels = async () => ({
+      ok: false,
+      code: "UPSTREAM_ERROR",
+      error: "network down via models",
+    });
+    let onConnectHandler: any = null;
+    (mock.adapter.messaging as any).onConnect = (handler: any) => {
+      onConnectHandler = handler;
+      return () => {
+        onConnectHandler = null;
+      };
+    };
+    const background = initBackgroundApp(mock.adapter, {
+      translator,
+      ttsService,
+      listModels,
+      persistentCache: null,
+    });
+    const handler = mock.listeners.message[0];
+    const localized = formatErrorMessage("en", "hostPermissionMissing");
+    expect(FATAL_ERROR_CODES.has("PERMISSION_REQUIRED")).toBe(true);
+
+    const batch = await handler({
+      type: MESSAGE_TYPES.TRANSLATE_BATCH,
+      texts: ["Hello"],
+    });
+    expect(batch).toEqual({
+      ok: false,
+      code: "PERMISSION_REQUIRED",
+      error: localized,
+    });
+
+    const study = await handler({
+      type: MESSAGE_TYPES.TRANSLATE_SELECTION_STUDY,
+      text: "ubiquitous",
+    });
+    expect(study).toEqual({
+      ok: false,
+      code: "PERMISSION_REQUIRED",
+      error: localized,
+    });
+
+    const testConnection = await handler({
+      type: MESSAGE_TYPES.TEST_CONNECTION,
+      aiConfig: {
+        provider: "deepseek",
+        model: "deepseek-flash",
+        apiKey: "sk-a",
+        baseUrl: "",
+      },
+      targetLang: "English",
+    });
+    expect(testConnection).toEqual({
+      ok: false,
+      code: "PERMISSION_REQUIRED",
+      error: localized,
+    });
+
+    const models = await handler({
+      type: MESSAGE_TYPES.LIST_MODELS,
+      locale: "en",
+      aiConfig: {
+        provider: "deepseek",
+        apiKey: "sk-a",
+        baseUrl: "",
+      },
+    });
+    expect(models).toEqual({
+      ok: false,
+      code: "PERMISSION_REQUIRED",
+      error: localized,
+    });
+
+    const speak = await handler({
+      type: MESSAGE_TYPES.SPEAK_TEXT,
+      text: "Hello",
+    });
+    expect(speak).toEqual({
+      ok: false,
+      code: "PERMISSION_REQUIRED",
+      error: localized,
+    });
+
+    const testTts = await handler({
+      type: MESSAGE_TYPES.TEST_TTS,
+      locale: "en",
+      ttsConfig: {
+        ttsEnabled: true,
+        ttsBaseUrl: "https://api.openai.com/v1",
+        ttsApiKey: "sk-tts",
+        ttsModel: "gpt-4o-mini-tts",
+        ttsVoice: "alloy",
+      },
+    });
+    expect(testTts).toEqual({
+      ok: false,
+      code: "PERMISSION_REQUIRED",
+      error: localized,
+    });
+
+    // Caught TypeError (failed fetch) also maps to PERMISSION_REQUIRED on missing permissions.
+    translateMode = "throw";
+    const thrown = await handler({
+      type: MESSAGE_TYPES.TEST_CONNECTION,
+      aiConfig: {
+        provider: "deepseek",
+        model: "deepseek-flash",
+        apiKey: "sk-a",
+        baseUrl: "",
+      },
+      targetLang: "English",
+    });
+    expect(thrown).toEqual({
+      ok: false,
+      code: "PERMISSION_REQUIRED",
+      error: localized,
+    });
+
+    // Stream port failures map to STREAM_EVENT_TYPES.ERROR with PERMISSION_REQUIRED.
+    expect(typeof onConnectHandler).toBe("function");
+    const posted: any[] = [];
+    let onPortMessage: any = null;
+    onConnectHandler({
+      name: PORT_NAMES.TRANSLATE_STREAM,
+      sender: { tab: { url: "https://example.com" } },
+      postMessage: (message: any) => posted.push(message),
+      onMessage: (fn: any) => {
+        onPortMessage = fn;
+        return () => {};
+      },
+      onDisconnect: () => () => {},
+      disconnect() {},
+    });
+    await onPortMessage({ requestId: "req-1", texts: ["Hello"] });
+    expect(posted.at(-1)).toEqual({
+      requestId: "req-1",
+      type: STREAM_EVENT_TYPES.ERROR,
+      code: "PERMISSION_REQUIRED",
+      error: localized,
+    });
+
+    // When permissions are granted, failures pass through untouched.
+    translateMode = "upstream";
+    missing = false;
+    const granted = await handler({
+      type: MESSAGE_TYPES.TRANSLATE_BATCH,
+      texts: ["Hello"],
+    });
+    expect(granted).toMatchObject({
+      ok: false,
+      code: "UPSTREAM_ERROR",
+      error: "network down via upstream",
+    });
+
+    // Works without an optional permissions domain (fail-safe legacy behavior).
+    const legacyMock = createMockAdapter({
+      provider: "deepseek",
+      model: "deepseek-flash",
+      apiKey: "sk-a",
+      baseUrl: "",
+      targetLang: "English",
+    });
+    const legacyBackground = initBackgroundApp(legacyMock.adapter, {
+      translator,
+      persistentCache: null,
+    });
+    translateMode = "upstream";
+    const legacyResult = await legacyMock.listeners.message[0]({
+      type: MESSAGE_TYPES.TRANSLATE_BATCH,
+      texts: ["Hello"],
+    });
+    expect(legacyResult).toMatchObject({
+      ok: false,
+      code: "UPSTREAM_ERROR",
+    });
+
+    legacyBackground.destroy();
+    background.destroy();
   });
 });

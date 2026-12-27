@@ -7,6 +7,15 @@ export const RU_OPTIONS_MESSAGES = Object.freeze({
   statusUnconfigured: "Модель не настроена",
   statusUnconfiguredTitle: "Нажмите, чтобы настроить модель ИИ",
 
+  hostPermissionsTitle: "Требуется доступ к веб-сайтам",
+  hostPermissionsDesc:
+    "Этот браузер ещё не предоставил доступ к веб-сайтам. Разрешите доступ, чтобы переводить страницы и использовать инструменты выделения.",
+  hostPermissionsDescSafari:
+    "В Safari необходимо разрешить доступ к веб-сайтам в настройках расширения, чтобы переводить страницы и использовать инструменты выделения.",
+  hostPermissionsGrantBtn: "Разрешить доступ к сайтам",
+  hostPermissionsDenied:
+    "Доступ к веб-сайтам не предоставлен. Повторите попытку или включите его вручную в настройках расширения браузера.",
+
   navAriaLabel: "Разделы настроек",
   navAi: "Модель",
   navPreferences: "Настройки",

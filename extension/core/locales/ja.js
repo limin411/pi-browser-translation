@@ -7,6 +7,15 @@ export const JA_OPTIONS_MESSAGES = Object.freeze({
   statusUnconfigured: "モデル未設定",
   statusUnconfiguredTitle: "クリックして AI モデルを設定",
 
+  hostPermissionsTitle: "ウェブサイトへのアクセス権限が必要です",
+  hostPermissionsDesc:
+    "このブラウザーではまだウェブサイトへのアクセスが許可されていません。ページを翻訳し、選択機能を使用するには権限を許可してください。",
+  hostPermissionsDescSafari:
+    "Safari では拡張機能の設定でウェブサイトへのアクセスを許可する必要があります。許可するとページの翻訳と選択機能を利用できます。",
+  hostPermissionsGrantBtn: "ウェブサイトへのアクセスを許可",
+  hostPermissionsDenied:
+    "ウェブサイトへのアクセス権限が許可されませんでした。再試行するか、ブラウザーの拡張機能設定で手動で有効にしてください。",
+
   navAriaLabel: "設定カテゴリ",
   navAi: "モデル設定",
   navPreferences: "翻訳設定",

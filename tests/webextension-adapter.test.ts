@@ -383,12 +383,16 @@ describe("Shared WebExtension adapters", () => {
       expect(fake.calls.create.map((args) => args.length)).toEqual([2, 2]);
       expect(fake.calls.update[0].length).toBe(2);
 
-      await adapter.tabs.sendToTab(7, { type: "TOGGLE_TRANSLATE" });
+      expect(
+        await adapter.tabs.sendToTab(7, { type: "TOGGLE_TRANSLATE" }),
+      ).toBe(true);
       expect(fake.calls.tabsSendMessage[0]).toEqual([
         7,
         { type: "TOGGLE_TRANSLATE" },
       ]);
-      await adapter.tabs.sendToTab(999, { type: "IGNORED" });
+      expect(await adapter.tabs.sendToTab(999, { type: "IGNORED" })).toBe(
+        false,
+      );
       expect(fake.calls.tabsSendMessage[1].length).toBe(2);
 
       await adapter.ui.setActionTitle("Open settings");
@@ -665,7 +669,9 @@ describe("Shared WebExtension adapters", () => {
       expect(calls.create.map((args) => args.length)).toEqual([2, 2]);
       expect(calls.update[0].length).toBe(3);
 
-      await adapter.tabs.sendToTab(4, { type: "TOGGLE_TRANSLATE" });
+      expect(
+        await adapter.tabs.sendToTab(4, { type: "TOGGLE_TRANSLATE" }),
+      ).toBe(true);
       expect(calls.tabsSendMessage[0].length).toBe(3);
       await adapter.ui.setActionTitle("Title");
       expect(calls.setTitle[0].length).toBe(2);
@@ -772,6 +778,208 @@ describe("Shared WebExtension adapters", () => {
           extensionVersion: "0.6.0",
         });
       }
+    });
+  });
+
+  test("permissions helper supports promise-native browser.* APIs, sync request calls, fail-open contains, and change subscriptions", async () => {
+    const onAdded = makeEvent();
+    const onRemoved = makeEvent();
+    const calls: Record<string, any[]> = { contains: [], request: [] };
+    let requestInvokedSync = false;
+    const containsResult = false;
+    const requestResult = true;
+
+    const permissionsApi: any = {
+      contains: (...args: any[]) => {
+        calls.contains.push(args);
+        if (args.length !== 1) {
+          return Promise.reject(new Error("Too many arguments"));
+        }
+        return Promise.resolve(containsResult);
+      },
+      request: (...args: any[]) => {
+        requestInvokedSync = true;
+        calls.request.push(args);
+        if (args.length !== 1) {
+          return Promise.reject(new Error("Too many arguments"));
+        }
+        return Promise.resolve(requestResult);
+      },
+      onAdded,
+      onRemoved,
+    };
+
+    const fake = createPromiseBrowserFake();
+    fake.api.runtime.getManifest = () => ({
+      version: "0.4.0",
+      host_permissions: ["https://*/*", " ", 123, "http://localhost/*"],
+    });
+    fake.api.permissions = permissionsApi;
+
+    await withGlobals({ browser: fake.api, chrome: undefined }, async () => {
+      const options = createWebExtensionOptionsAdapter({
+        browserName: "firefox",
+        apiFlavor: "browser",
+      });
+      const background = createWebExtensionAdapter({
+        browserName: "firefox",
+        apiFlavor: "browser",
+      });
+      expect(options.permissions).toBeDefined();
+      expect(background.permissions).toBeDefined();
+      expect(options.permissions?.requiredOrigins).toEqual([
+        "https://*/*",
+        "http://localhost/*",
+      ]);
+      expect(Object.isFrozen(options.permissions?.requiredOrigins)).toBe(true);
+
+      const content = createWebExtensionContentAdapter({
+        apiFlavor: "browser",
+      });
+      expect("permissions" in content).toBe(false);
+      expect((content as any).permissions).toBeUndefined();
+
+      expect(await options.permissions?.contains()).toBe(false);
+      expect(calls.contains[0]).toEqual([
+        { origins: ["https://*/*", "http://localhost/*"] },
+      ]);
+      expect(calls.contains[0].length).toBe(1);
+
+      expect(
+        await background.permissions?.request(["https://example.com/*", ""]),
+      ).toBe(true);
+      expect(requestInvokedSync).toBe(true);
+      expect(calls.request[0]).toEqual([
+        { origins: ["https://example.com/*"] },
+      ]);
+      expect(calls.request[0].length).toBe(1);
+
+      // Explicit origins with no valid entries resolve false without calling the API.
+      expect(await background.permissions?.request([])).toBe(false);
+      expect(calls.request.length).toBe(1);
+
+      // Promise rejection resolves false, and user-gesture invocation stays synchronous.
+      requestInvokedSync = false;
+      permissionsApi.request = (...args: any[]) => {
+        requestInvokedSync = true;
+        calls.request.push(args);
+        return Promise.reject(new Error("user denied"));
+      };
+      const deniedPromise = background.permissions?.request();
+      expect(requestInvokedSync).toBe(true);
+      expect(await deniedPromise).toBe(false);
+
+      // Unexpected contains errors fail open so restricted runtimes stay usable.
+      permissionsApi.contains = () => Promise.reject(new Error("restricted"));
+      expect(await background.permissions?.contains()).toBe(true);
+
+      let changes = 0;
+      const off = options.permissions?.onChanged(() => {
+        changes += 1;
+      });
+      expect(typeof off).toBe("function");
+      for (const listener of onAdded.listeners) listener();
+      for (const listener of onRemoved.listeners) listener();
+      expect(changes).toBe(2);
+      off?.();
+      expect(onAdded.listeners.size).toBe(0);
+      expect(onRemoved.listeners.size).toBe(0);
+      expect(options.permissions?.onChanged(null as any)()).toBeUndefined();
+    });
+  });
+
+  test("permissions helper uses chrome.* callback mode with runtime.lastError and omits permissions when the API is absent", async () => {
+    let lastError: any = null;
+    const onAdded = makeEvent();
+    const onRemoved = makeEvent();
+    const calls: Record<string, any[]> = { contains: [], request: [] };
+    const api: any = {
+      runtime: {
+        get lastError() {
+          return lastError;
+        },
+        getManifest: () => ({
+          version: "0.4.0",
+          host_permissions: ["https://*/*"],
+        }),
+      },
+      permissions: {
+        contains: (...args: any[]) => {
+          calls.contains.push(args);
+          const [, cb] = args;
+          if (args.length !== 2 || typeof cb !== "function") {
+            throw new Error("contains requires callback");
+          }
+          cb(true);
+        },
+        request: (...args: any[]) => {
+          calls.request.push(args);
+          const [, cb] = args;
+          if (args.length !== 2 || typeof cb !== "function") {
+            throw new Error("request requires callback");
+          }
+          cb(true);
+        },
+        onAdded,
+        onRemoved,
+      },
+    };
+
+    await withGlobals({ chrome: api, browser: undefined }, async () => {
+      const adapter = createWebExtensionAdapter({
+        browserName: "chrome",
+        apiFlavor: "chrome",
+      });
+      expect(adapter.permissions).toBeDefined();
+      expect(await adapter.permissions?.contains()).toBe(true);
+      expect(calls.contains[0].length).toBe(2);
+      expect(typeof calls.contains[0][1]).toBe("function");
+
+      // runtime.lastError fails open for contains.
+      lastError = { message: "restricted" };
+      api.permissions.contains = (...args: any[]) => {
+        calls.contains.push(args);
+        args[1]?.(false);
+      };
+      expect(await adapter.permissions?.contains()).toBe(true);
+      lastError = null;
+
+      let invoked = false;
+      const origRequest = api.permissions.request;
+      api.permissions.request = (...args: any[]) => {
+        invoked = true;
+        return origRequest(...args);
+      };
+      const requestPromise = adapter.permissions?.request();
+      expect(invoked).toBe(true);
+      expect(await requestPromise).toBe(true);
+      expect(calls.request[0].length).toBe(2);
+
+      // runtime.lastError on request resolves false.
+      lastError = { message: "denied" };
+      expect(await adapter.permissions?.request()).toBe(false);
+      lastError = null;
+
+      // Explicit false from contains propagates.
+      api.permissions.contains = (...args: any[]) => {
+        calls.contains.push(args);
+        args[1]?.(false);
+      };
+      expect(await adapter.permissions?.contains()).toBe(false);
+
+      // Options adapter with no permissions API preserves its exact legacy shape.
+      const legacyOptions = createWebExtensionOptionsAdapter({
+        browserName: "chrome",
+        apiFlavor: "chrome",
+        api: {
+          runtime: { getManifest: () => ({ version: "0.4.0" }) },
+        },
+      });
+      expect(Object.keys(legacyOptions).sort()).toEqual([
+        "messaging",
+        "meta",
+        "storage",
+      ]);
     });
   });
 

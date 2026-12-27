@@ -119,6 +119,9 @@ export function initOptionsApp(adapter, rootDocument) {
     lastCacheStatus: null,
     lastUsageStats: null,
     lastUsageStatus: null,
+    hostPermissionsMissing: false,
+    hostPermissionsDenied: false,
+    requestingHostPermissions: false,
   };
   let stopTtsAudioFn = null;
 
@@ -286,6 +289,75 @@ export function initOptionsApp(adapter, rootDocument) {
       lastUsageStatus: state.lastUsageStatus,
     });
     renderModelFetchStatus();
+  }
+
+  function renderHostPermissionsBanner() {
+    if (!dom.hostPermissionsBanner) return;
+    if (!state.hostPermissionsMissing) {
+      if (dom.hostPermissionsFeedback) {
+        dom.hostPermissionsFeedback.textContent = "";
+        setHidden(dom.hostPermissionsFeedback, true);
+      }
+      if (dom.hostPermissionsGrantBtn) {
+        dom.hostPermissionsGrantBtn.disabled = false;
+        dom.hostPermissionsGrantBtn.removeAttribute?.("disabled");
+      }
+      setHidden(dom.hostPermissionsBanner, true);
+      return;
+    }
+    const dict = t();
+    setHidden(dom.hostPermissionsBanner, false);
+    if (dom.hostPermissionsTitle) {
+      dom.hostPermissionsTitle.textContent = dict.hostPermissionsTitle;
+    }
+    if (dom.hostPermissionsDesc) {
+      dom.hostPermissionsDesc.textContent =
+        adapter.meta?.browserName === "safari"
+          ? dict.hostPermissionsDescSafari
+          : dict.hostPermissionsDesc;
+    }
+    if (dom.hostPermissionsGrantBtn) {
+      dom.hostPermissionsGrantBtn.textContent = dict.hostPermissionsGrantBtn;
+      dom.hostPermissionsGrantBtn.disabled = state.requestingHostPermissions;
+      if (state.requestingHostPermissions) {
+        dom.hostPermissionsGrantBtn.setAttribute?.("disabled", "");
+      } else {
+        dom.hostPermissionsGrantBtn.removeAttribute?.("disabled");
+      }
+    }
+    if (dom.hostPermissionsFeedback) {
+      dom.hostPermissionsFeedback.textContent = state.hostPermissionsDenied
+        ? dict.hostPermissionsDenied
+        : "";
+      setHidden(dom.hostPermissionsFeedback, !state.hostPermissionsDenied);
+    }
+  }
+
+  async function refreshHostPermissions() {
+    const permissions = adapter.permissions;
+    if (!permissions || typeof permissions.contains !== "function") {
+      state.hostPermissionsMissing = false;
+      state.hostPermissionsDenied = false;
+      renderHostPermissionsBanner();
+      return;
+    }
+    const origins = permissions.requiredOrigins;
+    if (!Array.isArray(origins) || origins.length === 0) {
+      state.hostPermissionsMissing = false;
+      state.hostPermissionsDenied = false;
+      renderHostPermissionsBanner();
+      return;
+    }
+    let granted = true;
+    try {
+      granted = Boolean(await permissions.contains(origins));
+    } catch {
+      granted = true;
+    }
+    if (state.destroyed) return;
+    state.hostPermissionsMissing = !granted;
+    if (granted) state.hostPermissionsDenied = false;
+    renderHostPermissionsBanner();
   }
 
   function updateApiKeyToggleLabel() {
@@ -884,6 +956,7 @@ export function initOptionsApp(adapter, rootDocument) {
     renderUsageStats();
     renderShortcutInputs();
     renderFeedbackStates();
+    renderHostPermissionsBanner();
   }
 
   async function applyLocaleAsync(nextLocale) {
@@ -1096,6 +1169,62 @@ export function initOptionsApp(adapter, rootDocument) {
     "click",
     () => {
       void actions.refreshModels();
+    },
+    listenerOpt,
+  );
+
+  dom.hostPermissionsGrantBtn?.addEventListener?.(
+    "click",
+    () => {
+      if (state.requestingHostPermissions) return;
+      const permissions = adapter.permissions;
+      if (!permissions || typeof permissions.request !== "function") return;
+      const origins = permissions.requiredOrigins;
+      if (!Array.isArray(origins) || origins.length === 0) return;
+      state.requestingHostPermissions = true;
+      state.hostPermissionsDenied = false;
+      renderHostPermissionsBanner();
+      // Invoke synchronously before any await so browsers preserve the user gesture.
+      let requestPromise;
+      try {
+        requestPromise = permissions.request(origins);
+      } catch {
+        requestPromise = Promise.resolve(false);
+      }
+      void (async () => {
+        let granted = false;
+        try {
+          granted = Boolean(await requestPromise);
+        } catch {
+          granted = false;
+        }
+        try {
+          if (state.destroyed) return;
+          if (granted) {
+            state.hostPermissionsMissing = false;
+            state.hostPermissionsDenied = false;
+          } else {
+            state.hostPermissionsMissing = true;
+            state.hostPermissionsDenied = true;
+            if (typeof permissions.contains === "function") {
+              try {
+                const stillGranted = Boolean(
+                  await permissions.contains(origins),
+                );
+                if (!state.destroyed && stillGranted) {
+                  state.hostPermissionsMissing = false;
+                  state.hostPermissionsDenied = false;
+                }
+              } catch {
+                // Keep the banner visible with denial feedback.
+              }
+            }
+          }
+        } finally {
+          state.requestingHostPermissions = false;
+          if (!state.destroyed) renderHostPermissionsBanner();
+        }
+      })();
     },
     listenerOpt,
   );
@@ -1396,6 +1525,13 @@ export function initOptionsApp(adapter, rootDocument) {
     );
   }
 
+  const offPermissionsChanged =
+    typeof adapter.permissions?.onChanged === "function"
+      ? adapter.permissions.onChanged(() => {
+          if (!state.destroyed) void refreshHostPermissions();
+        })
+      : null;
+
   const offStorage =
     typeof adapter.storage.onChanged === "function"
       ? adapter.storage.onChanged((changes) => {
@@ -1519,6 +1655,7 @@ export function initOptionsApp(adapter, rootDocument) {
     if (state.activeSection !== "usage") {
       void actions.refreshUsageStats();
     }
+    await refreshHostPermissions();
   })();
 
   function destroy() {
@@ -1532,6 +1669,11 @@ export function initOptionsApp(adapter, rootDocument) {
     targetLangPicker.destroy();
     try {
       offStorage?.();
+    } catch {
+      // Ignore teardown failures.
+    }
+    try {
+      offPermissionsChanged?.();
     } catch {
       // Ignore teardown failures.
     }

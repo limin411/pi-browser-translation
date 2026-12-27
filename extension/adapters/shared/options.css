@@ -221,6 +221,53 @@ input {
   background: var(--warn-dot);
 }
 
+/* ===== Host Permissions Fallback Banner ===== */
+.permission-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radius-card);
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.permission-banner-body {
+  display: flex;
+  flex: 1 1 280px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.permission-banner-title {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--warn-text);
+}
+
+.permission-banner-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--warn-text);
+}
+
+.permission-banner-feedback {
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.45;
+  color: var(--danger-text);
+}
+
+.permission-banner-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 /* ===== Segmented Pill Navigation ===== */
 .segmented-nav {
   display: flex;
@@ -1852,6 +1899,15 @@ input {
 
   .status-pill {
     max-width: 100%;
+  }
+
+  .permission-banner {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .permission-banner-btn {
+    width: 100%;
   }
 }
 

@@ -42,6 +42,8 @@ const RUNTIME_ERROR_TEMPLATES = Object.freeze({
     ttsEmptyText: () => "未检测到可朗读的选中文本",
     ttsTextTooLong: ({ max }) => `选中文本超过朗读上限（最多 ${max} 字符）`,
     forbiddenRequest: () => "当前上下文无权执行该操作",
+    hostPermissionMissing: () =>
+      "缺少网站访问权限，请在扩展设置页点击「授权网站访问权限」后重试",
     invalidStudyJsonOutput: () => "学习模式输出格式异常，无法解析为 JSON 对象",
     ttsTestPhrase: () => "你好，语音朗读已准备就绪。",
     batchTooLarge: ({ max }) => `单次翻译片段数量超过上限（最多 ${max} 条）`,
@@ -82,6 +84,8 @@ const RUNTIME_ERROR_TEMPLATES = Object.freeze({
     ttsEmptyText: () => "未偵測到可朗讀的選取文字",
     ttsTextTooLong: ({ max }) => `選取文字超過朗讀上限（最多 ${max} 字元）`,
     forbiddenRequest: () => "目前內容環境無權執行此操作",
+    hostPermissionMissing: () =>
+      "缺少網站存取權限，請在擴充功能設定頁點擊「授權網站存取權限」後重試",
     invalidStudyJsonOutput: () => "學習模式輸出格式異常，無法解析為 JSON 物件",
     ttsTestPhrase: () => "你好，語音朗讀已準備就緒。",
     batchTooLarge: ({ max }) => `單次翻譯片段數量超過上限（最多 ${max} 則）`,
@@ -144,6 +148,8 @@ const RUNTIME_ERROR_TEMPLATES = Object.freeze({
       `Selected text exceeds the read-aloud limit (max ${max} characters).`,
     forbiddenRequest: () =>
       "This context is not allowed to perform that action.",
+    hostPermissionMissing: () =>
+      "Website access permission is missing. Open the extension settings and grant website access, then try again.",
     invalidStudyJsonOutput: () =>
       "Study mode output format is invalid and could not be parsed as a JSON object.",
     ttsTestPhrase: () => "Hello! Voice playback is ready.",
@@ -195,6 +201,8 @@ const RUNTIME_ERROR_TEMPLATES = Object.freeze({
     ttsTextTooLong: ({ max }) =>
       `選択テキストが読み上げ上限（最大 ${max} 文字）を超えています`,
     forbiddenRequest: () => "このコンテキストではこの操作を実行できません",
+    hostPermissionMissing: () =>
+      "ウェブサイトへのアクセス権限がありません。拡張機能の設定ページで「ウェブサイトへのアクセスを許可」をクリックしてから再試行してください",
     invalidStudyJsonOutput: () =>
       "学習モードの出力形式が無効で、JSON オブジェクトとして解析できませんでした",
     ttsTestPhrase: () => "こんにちは、音声読み上げの準備ができました。",
@@ -259,6 +267,8 @@ const RUNTIME_ERROR_TEMPLATES = Object.freeze({
     ttsTextTooLong: ({ max }) =>
       `선택한 텍스트가 읽기 제한(최대 ${max}자)을 초과했습니다.`,
     forbiddenRequest: () => "이 컨텍스트에서는 해당 작업을 수행할 수 없습니다.",
+    hostPermissionMissing: () =>
+      "웹사이트 접근 권한이 없습니다. 확장 프로그램 설정 페이지에서 웹사이트 접근 권한을 허용한 후 다시 시도해 주세요.",
     invalidStudyJsonOutput: () =>
       "학습 모드 출력 형식이 올바르지 않아 JSON 객체로 파싱할 수 없습니다.",
     ttsTestPhrase: () => "안녕하세요, 음성 읽기가 준비되었습니다.",
@@ -324,6 +334,8 @@ const RUNTIME_ERROR_TEMPLATES = Object.freeze({
       `Le texte sélectionné dépasse la limite de lecture (${max} caractères max.).`,
     forbiddenRequest: () =>
       "Ce contexte n’est pas autorisé à effectuer cette action.",
+    hostPermissionMissing: () =>
+      "L’autorisation d’accès aux sites est manquante. Ouvrez les paramètres de l’extension, autorisez l’accès aux sites, puis réessayez.",
     invalidStudyJsonOutput: () =>
       "Le format de sortie du mode étude est invalide et ne peut pas être analysé en objet JSON.",
     ttsTestPhrase: () => "Bonjour, la lecture vocale est prête.",
@@ -389,6 +401,8 @@ const RUNTIME_ERROR_TEMPLATES = Object.freeze({
       `Выделенный текст превышает лимит озвучивания (макс. ${max} символов).`,
     forbiddenRequest: () =>
       "В этом контексте выполнение данного действия запрещено.",
+    hostPermissionMissing: () =>
+      "Отсутствует разрешение на доступ к веб-сайтам. Откройте настройки расширения, разрешите доступ к сайтам и повторите попытку.",
     invalidStudyJsonOutput: () =>
       "Неверный формат ответа режима обучения: не удалось разобрать объект JSON.",
     ttsTestPhrase: () => "Здравствуйте, воспроизведение речи готово.",
@@ -451,6 +465,8 @@ const RUNTIME_ERROR_TEMPLATES = Object.freeze({
     ttsTextTooLong: ({ max }) =>
       `चयनित पाठ वाचन सीमा (अधिकतम ${max} वर्ण) से अधिक है।`,
     forbiddenRequest: () => "इस संदर्भ में यह क्रिया अनुमत नहीं है।",
+    hostPermissionMissing: () =>
+      "वेबसाइट एक्सेस अनुमति अनुपलब्ध है। एक्सटेंशन सेटिंग्स खोलें, वेबसाइट एक्सेस की अनुमति दें और फिर पुनः प्रयास करें।",
     invalidStudyJsonOutput: () =>
       "अध्ययन मोड आउटपुट प्रारूप अमान्य है और इसे JSON ऑब्जेक्ट के रूप में पार्स नहीं किया जा सका।",
     ttsTestPhrase: () => "नमस्ते, वॉइस प्लेबैक तैयार है।",

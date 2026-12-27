@@ -41,6 +41,39 @@ export function createOptionsDomStub(
     el.setAttribute("type", "button");
   });
   make(doc, "ai-status-text", "span", aiStatusPill);
+  const hostPermissionsBanner = make(
+    doc,
+    "host-permissions-banner",
+    "div",
+    shell,
+    (el) => {
+      el.setAttribute("role", "alert");
+      el.setAttribute("hidden", "");
+    },
+  );
+  make(doc, "host-permissions-title", "strong", hostPermissionsBanner, (el) => {
+    el.setAttribute("data-i18n", "hostPermissionsTitle");
+  });
+  make(doc, "host-permissions-desc", "p", hostPermissionsBanner);
+  make(
+    doc,
+    "host-permissions-feedback",
+    "span",
+    hostPermissionsBanner,
+    (el) => {
+      el.setAttribute("hidden", "");
+    },
+  );
+  make(
+    doc,
+    "host-permissions-grant-btn",
+    "button",
+    hostPermissionsBanner,
+    (el) => {
+      el.setAttribute("type", "button");
+      el.setAttribute("data-i18n", "hostPermissionsGrantBtn");
+    },
+  );
   make(doc, "config-dirty-badge", "span", aiSection, (el) => {
     el.setAttribute("hidden", "");
   });
