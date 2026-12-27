@@ -17,6 +17,14 @@ import {
   resolveManifestVersion,
   SUPPORTED_TARGETS,
 } from "../scripts/build-extension.ts";
+import {
+  buildConverterArgs,
+  buildXcodeBuildArgs,
+  DEFAULT_SAFARI_APP_NAME,
+  DEFAULT_SAFARI_BUNDLE_ID,
+  normalizeBundleIdentifierText,
+  parseSafariAppArgs,
+} from "../scripts/build-safari-app.ts";
 
 const repoRoot = path.resolve(import.meta.dir, "..");
 
@@ -655,6 +663,200 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
     } finally {
       rmSync(tempRoot, { recursive: true, force: true });
     }
+  });
+
+  test("Safari app packager parses CLI args, builds exact converter/xcodebuild invocations, and dry-run bundles cleanly", async () => {
+    expect(DEFAULT_SAFARI_APP_NAME).toBe("Pi Browser Translation");
+    expect(DEFAULT_SAFARI_BUNDLE_ID).toBe(
+      "io.github.limin411.pi-browser-translation",
+    );
+
+    expect(parseSafariAppArgs([])).toEqual({
+      appName: "Pi Browser Translation",
+      bundleId: "io.github.limin411.pi-browser-translation",
+      build: false,
+      rebuildExtension: false,
+    });
+    expect(
+      parseSafariAppArgs([
+        "--extension",
+        "custom/ext",
+        "--out",
+        "custom/out",
+        "--app-name",
+        "My Safari App",
+        "--bundle-id",
+        "com.example.safari",
+        "--build",
+        "--rebuild-extension",
+        "--version",
+        "0.4.0-rc.1",
+      ]),
+    ).toEqual({
+      extensionDir: "custom/ext",
+      outDir: "custom/out",
+      appName: "My Safari App",
+      bundleId: "com.example.safari",
+      build: true,
+      rebuildExtension: true,
+      versionOverride: "0.4.0-rc.1",
+    });
+    expect(
+      parseSafariAppArgs(["--out=dist/custom-app", "--app-name=Inline App"]),
+    ).toEqual({
+      outDir: "dist/custom-app",
+      appName: "Inline App",
+      bundleId: "io.github.limin411.pi-browser-translation",
+      build: false,
+      rebuildExtension: false,
+    });
+    expect(() => parseSafariAppArgs(["--unknown"])).toThrow(
+      /Unknown argument/i,
+    );
+    expect(() => parseSafariAppArgs(["--out"])).toThrow(/Missing value/i);
+    expect(() => parseSafariAppArgs(["--out", "   "])).toThrow(/non-empty/i);
+    expect(() => parseSafariAppArgs(["--extension", ""])).toThrow(/non-empty/i);
+    expect(() => parseSafariAppArgs(["--app-name", " "])).toThrow(/non-empty/i);
+    expect(() => parseSafariAppArgs(["--bundle-id", ""])).toThrow(/non-empty/i);
+    expect(() => parseSafariAppArgs(["--version", " "])).toThrow(/non-empty/i);
+    expect(() => parseSafariAppArgs(["--build=true"])).toThrow(
+      /does not accept a value/i,
+    );
+    expect(() => parseSafariAppArgs(["--rebuild-extension=1"])).toThrow(
+      /does not accept a value/i,
+    );
+
+    const converterArgs = buildConverterArgs({
+      extensionDir: "dist/safari",
+      outDir: "dist/safari-app",
+      appName: "Pi Browser Translation",
+      bundleId: "io.github.limin411.pi-browser-translation",
+    });
+    expect(converterArgs).toEqual([
+      "dist/safari",
+      "--project-location",
+      "dist/safari-app",
+      "--app-name",
+      "Pi Browser Translation",
+      "--bundle-identifier",
+      "io.github.limin411.pi-browser-translation",
+      "--swift",
+      "--macos-only",
+      "--copy-resources",
+      "--no-open",
+      "--no-prompt",
+      "--force",
+    ]);
+    expect(converterArgs).toContain("--macos-only");
+    expect(
+      converterArgs[converterArgs.indexOf("--bundle-identifier") + 1],
+    ).toBe("io.github.limin411.pi-browser-translation");
+
+    const projectPath =
+      "dist/safari-app/Pi Browser Translation/Pi Browser Translation.xcodeproj";
+    const xcodeArgs = buildXcodeBuildArgs({
+      projectPath,
+      appName: "Pi Browser Translation",
+      buildProductsDir: "dist/safari-app/build",
+    });
+    expect(xcodeArgs).toEqual([
+      "-project",
+      projectPath,
+      "-scheme",
+      "Pi Browser Translation",
+      "-configuration",
+      "Release",
+      "CODE_SIGNING_ALLOWED=NO",
+      "CODE_SIGNING_REQUIRED=NO",
+      "SYMROOT=dist/safari-app/build",
+      "build",
+    ]);
+    expect(xcodeArgs).toContain("CODE_SIGNING_ALLOWED=NO");
+    expect(xcodeArgs).toContain("CODE_SIGNING_REQUIRED=NO");
+
+    const packageJson = JSON.parse(
+      readFileSync(path.join(repoRoot, "package.json"), "utf8"),
+    );
+    expect(packageJson.scripts["build:safari:app"]).toBe(
+      "bun run scripts/build-safari-app.ts",
+    );
+
+    const safariDryRun = await Bun.build({
+      entrypoints: [path.join(repoRoot, "scripts", "build-safari-app.ts")],
+      target: "bun",
+    });
+    expect(safariDryRun.success).toBe(true);
+  });
+
+  test("Safari bundle identifier normalization rewrites only matching identifiers while preserving suffixes", () => {
+    const bundleId = "io.github.limin411.pi-browser-translation";
+
+    expect(
+      normalizeBundleIdentifierText(
+        `"PRODUCT_BUNDLE_IDENTIFIER": "io.github.limin411.Pi-Browser-Translation",`,
+        bundleId,
+      ),
+    ).toEqual({
+      content: `"PRODUCT_BUNDLE_IDENTIFIER": "io.github.limin411.pi-browser-translation",`,
+      changed: true,
+    });
+
+    expect(
+      normalizeBundleIdentifierText(
+        "PRODUCT_BUNDLE_IDENTIFIER = io.github.limin411.Pi-Browser-Translation.Extension;",
+        bundleId,
+      ),
+    ).toEqual({
+      content:
+        "PRODUCT_BUNDLE_IDENTIFIER = io.github.limin411.pi-browser-translation.Extension;",
+      changed: true,
+    });
+
+    expect(
+      normalizeBundleIdentifierText(
+        `"PRODUCT_BUNDLE_IDENTIFIER": "io.github.limin411.Pi-Browser-Translation.Tests",`,
+        bundleId,
+      ),
+    ).toEqual({
+      content: `"PRODUCT_BUNDLE_IDENTIFIER": "io.github.limin411.pi-browser-translation.Tests",`,
+      changed: true,
+    });
+
+    const alreadyNormalized = [
+      `"PRODUCT_BUNDLE_IDENTIFIER": "io.github.limin411.pi-browser-translation",`,
+      `"PRODUCT_BUNDLE_IDENTIFIER": "io.github.limin411.pi-browser-translation.Extension",`,
+      "PRODUCT_BUNDLE_IDENTIFIER = io.github.limin411.pi-browser-translation.Tests;",
+    ].join("\n");
+    expect(normalizeBundleIdentifierText(alreadyNormalized, bundleId)).toEqual({
+      content: alreadyNormalized,
+      changed: false,
+    });
+
+    const unrelated = [
+      `"PRODUCT_BUNDLE_IDENTIFIER": "com.example.Other-App",`,
+      `"PRODUCT_BUNDLE_IDENTIFIER": "io.github.limin411.pi-browser-translation-extra",`,
+      "PRODUCT_BUNDLE_IDENTIFIER = com.example.Other-App.Extension;",
+    ].join("\n");
+    expect(normalizeBundleIdentifierText(unrelated, bundleId)).toEqual({
+      content: unrelated,
+      changed: false,
+    });
+
+    expect(
+      normalizeBundleIdentifierText(
+        [
+          `"PRODUCT_BUNDLE_IDENTIFIER": "io.github.limin411.Pi-Browser-Translation.Extension",`,
+          `"PRODUCT_BUNDLE_IDENTIFIER": "com.example.Unrelated",`,
+        ].join("\n"),
+        bundleId,
+      ),
+    ).toEqual({
+      content: [
+        `"PRODUCT_BUNDLE_IDENTIFIER": "io.github.limin411.pi-browser-translation.Extension",`,
+        `"PRODUCT_BUNDLE_IDENTIFIER": "com.example.Unrelated",`,
+      ].join("\n"),
+      changed: true,
+    });
   });
 
   test("all active Markdown relative links resolve to existing files", () => {

@@ -32,6 +32,7 @@
     "build:edge": "bun run scripts/build-extension.ts --target edge",
     "build:firefox": "bun run scripts/build-extension.ts --target firefox",
     "build:safari": "bun run scripts/build-extension.ts --target safari",
+    "build:safari:app": "bun run scripts/build-safari-app.ts",
     "build:all": "bun run scripts/build-extension.ts --target all",
     "release:chrome": "bun run scripts/build-extension.ts --target chrome --zip",
     "release:edge": "bun run scripts/build-extension.ts --target edge --zip",
