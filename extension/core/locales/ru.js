@@ -10,6 +10,7 @@ export const RU_OPTIONS_MESSAGES = Object.freeze({
   navAriaLabel: "Разделы настроек",
   navAi: "Модель",
   navPreferences: "Настройки",
+  navUsage: "Расход",
   navGuide: "Справка и приватность",
 
   aiCardTitle: "Подключение модели ИИ",
@@ -250,11 +251,32 @@ export const RU_OPTIONS_MESSAGES = Object.freeze({
     "Скрывает оригинал без удаления и сохраняет типографику. Ссылки внутри абзаца скрываются на время режима.",
   targetLangLabel: "Целевой язык",
   targetLangAside: "Автопропуск абзацев на том же языке",
+  targetLangPickerAriaLabel: "Выберите целевой язык",
+  targetLangPickerPlaceholder: "Выберите целевой язык…",
   targetLangHelp:
     "Поддерживаются 简体中文, 繁體中文, English, 日本語, 한국어, Français, Русский и हिन्दी. Сохранение обновляет язык интерфейса, контекстного меню и ошибок и применяется к новым абзацам.",
   savePrefsBtn: "Сохранить настройки",
   prefsSaveFailed: (err) => `Ошибка сохранения: ${err}`,
   prefsSaved: "Настройки сохранены",
+
+  usageCardTitle: "Расход за 7 дней",
+  usageCardDesc:
+    "Хранится только локально в браузере; скользящая статистика реальных запросов перевода за 7 дней.",
+  usageTotalLabel: "Всего токенов",
+  usageInputLabel: "Вход",
+  usageOutputLabel: "Выход",
+  usageRequestsLabel: "Запросы",
+  usageCacheReadNote: (count) => `Включая чтение из кэша промптов: ${count}`,
+  usageMissingNote: (count) =>
+    `${count} запрос(ов) без данных о токенах (некоторые прокси или свои серверы их не возвращают).`,
+  usageDailyTitle: "По дням",
+  usageEmptyText: "За последние 7 дней расход не зафиксирован.",
+  usageFootnote:
+    "Учитываются только реальные запросы перевода (включая выделение; проверки подключения исключены; кэш = 0 токенов). Некоторые прокси могут не возвращать статистику токенов.",
+  clearUsageBtn: "Сбросить",
+  usageClearing: "Очистка…",
+  usageCleared: "Статистика очищена",
+  usageClearFailed: (err) => `Ошибка очистки: ${err}`,
 
   cacheSectionLabel: "Локальный кэш переводов",
   cacheSectionHelp:

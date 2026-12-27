@@ -89,6 +89,27 @@
           class="seg-tab"
           role="tab"
           aria-selected="false"
+          data-nav-target="usage"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M5 20V11M12 20V5M19 20v-7" />
+          </svg>
+          <span data-i18n="navUsage">用量统计</span>
+        </button>
+
+        <button
+          type="button"
+          class="seg-tab"
+          role="tab"
+          aria-selected="false"
           data-nav-target="guide"
         >
           <svg
@@ -414,112 +435,16 @@
 
             <div class="field">
               <div class="field-head">
-                <span class="field-label" data-i18n="targetLangLabel">目标语言</span>
+                <label
+                  id="target-lang-field-label"
+                  class="field-label"
+                  for="target-lang-picker-trigger"
+                >
+                  <span data-i18n="targetLangLabel">目标语言</span>
+                </label>
                 <span class="field-aside-hint" data-i18n="targetLangAside">自动跳过同语种段落</span>
               </div>
-              <div
-                class="lang-grid"
-                role="radiogroup"
-                aria-label="目标语言"
-                data-i18n-aria-label="targetLangLabel"
-              >
-                <label class="lang-option" for="target-lang-zh-cn">
-                  <input
-                    id="target-lang-zh-cn"
-                    class="sr-only"
-                    type="radio"
-                    name="targetLang"
-                    value="Simplified Chinese"
-                    checked
-                  />
-                  <span class="lang-option-title">简体中文</span>
-                  <span class="radio-dot" aria-hidden="true"></span>
-                </label>
-
-                <label class="lang-option" for="target-lang-zh-tw">
-                  <input
-                    id="target-lang-zh-tw"
-                    class="sr-only"
-                    type="radio"
-                    name="targetLang"
-                    value="Traditional Chinese"
-                  />
-                  <span class="lang-option-title">繁體中文</span>
-                  <span class="radio-dot" aria-hidden="true"></span>
-                </label>
-
-                <label class="lang-option" for="target-lang-en">
-                  <input
-                    id="target-lang-en"
-                    class="sr-only"
-                    type="radio"
-                    name="targetLang"
-                    value="English"
-                  />
-                  <span class="lang-option-title">English</span>
-                  <span class="radio-dot" aria-hidden="true"></span>
-                </label>
-
-                <label class="lang-option" for="target-lang-ja">
-                  <input
-                    id="target-lang-ja"
-                    class="sr-only"
-                    type="radio"
-                    name="targetLang"
-                    value="Japanese"
-                  />
-                  <span class="lang-option-title">日本語</span>
-                  <span class="radio-dot" aria-hidden="true"></span>
-                </label>
-
-                <label class="lang-option" for="target-lang-ko">
-                  <input
-                    id="target-lang-ko"
-                    class="sr-only"
-                    type="radio"
-                    name="targetLang"
-                    value="Korean"
-                  />
-                  <span class="lang-option-title">한국어</span>
-                  <span class="radio-dot" aria-hidden="true"></span>
-                </label>
-
-                <label class="lang-option" for="target-lang-fr">
-                  <input
-                    id="target-lang-fr"
-                    class="sr-only"
-                    type="radio"
-                    name="targetLang"
-                    value="French"
-                  />
-                  <span class="lang-option-title">Français</span>
-                  <span class="radio-dot" aria-hidden="true"></span>
-                </label>
-
-                <label class="lang-option" for="target-lang-ru">
-                  <input
-                    id="target-lang-ru"
-                    class="sr-only"
-                    type="radio"
-                    name="targetLang"
-                    value="Russian"
-                  />
-                  <span class="lang-option-title">Русский</span>
-                  <span class="radio-dot" aria-hidden="true"></span>
-                </label>
-
-                <label class="lang-option" for="target-lang-hi">
-                  <input
-                    id="target-lang-hi"
-                    class="sr-only"
-                    type="radio"
-                    name="targetLang"
-                    value="Hindi"
-                  />
-                  <span class="lang-option-title">हिन्दी</span>
-                  <span class="radio-dot" aria-hidden="true"></span>
-                </label>
-              </div>
+              <div id="target-lang-picker" class="cselect"></div>
               <p class="field-help" data-i18n="targetLangHelp">
                 支持简体中文、繁體中文、English、日本語、한국어、Français、Русский 与 हिन्दी；保存后同步更新界面、右键菜单及报错提示语言，并对新扫描段落生效。
               </p>
@@ -576,7 +501,82 @@
         </div>
       </section>
 
-      <!-- Section 3: Guide & Privacy -->
+      <!-- Section 3: Token Usage (Last 7 Days) -->
+      <section
+        id="usage-section"
+        class="view-section"
+        data-section="usage"
+        role="tabpanel"
+        aria-label="用量统计"
+        data-i18n-aria-label="navUsage"
+        hidden
+      >
+        <div class="surface-card">
+          <div class="card-header">
+            <div class="card-header-copy">
+              <h2 class="card-title" data-i18n="usageCardTitle">近 7 天用量统计</h2>
+              <p class="card-desc" data-i18n="usageCardDesc">仅保存在本机浏览器，按自然日滚动统计最近 7 天实际翻译消耗</p>
+            </div>
+          </div>
+
+          <div class="card-body">
+            <div class="usage-summary-grid">
+              <div class="usage-stat-card">
+                <span class="usage-stat-label" data-i18n="usageTotalLabel">总 Token</span>
+                <span id="usage-total-tokens" class="usage-stat-value mono">0</span>
+              </div>
+              <div class="usage-stat-card">
+                <span class="usage-stat-label" data-i18n="usageInputLabel">输入</span>
+                <span id="usage-input-tokens" class="usage-stat-value mono">0</span>
+              </div>
+              <div class="usage-stat-card">
+                <span class="usage-stat-label" data-i18n="usageOutputLabel">输出</span>
+                <span id="usage-output-tokens" class="usage-stat-value mono">0</span>
+              </div>
+              <div class="usage-stat-card">
+                <span class="usage-stat-label" data-i18n="usageRequestsLabel">翻译调用</span>
+                <span id="usage-requests-count" class="usage-stat-value mono">0</span>
+              </div>
+            </div>
+
+            <div id="usage-cache-read-note" class="field-help" hidden></div>
+            <div id="usage-missing-note" class="field-help" hidden></div>
+
+            <div class="card-divider"></div>
+
+            <div class="field">
+              <span class="field-label" data-i18n="usageDailyTitle">每日趋势</span>
+              <div id="usage-empty-state" class="usage-empty" data-i18n="usageEmptyText">近 7 天暂无翻译用量记录</div>
+              <div id="usage-daily-bars" class="usage-chart" hidden></div>
+            </div>
+
+            <p class="field-help" data-i18n="usageFootnote">
+              仅统计实际翻译请求（含划词翻译，不含测试连接；本地缓存命中计 0 Token）。部分自建或代理端点可能不返回 Token 用量。
+            </p>
+          </div>
+
+          <div class="card-footer">
+            <div
+              id="usage-status"
+              class="footer-status"
+              role="status"
+              aria-live="polite"
+            ></div>
+            <div class="footer-right">
+              <button
+                id="clear-usage-btn"
+                type="button"
+                class="btn"
+                data-i18n="clearUsageBtn"
+              >
+                清空统计
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 4: Guide & Privacy -->
       <section
         id="guide-section"
         class="view-section"

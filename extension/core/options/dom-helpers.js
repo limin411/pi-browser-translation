@@ -1,6 +1,11 @@
 import { normalizeCustomThinkingMode } from "../protocol.js";
 
-export const SECTION_KEYS = Object.freeze(["ai", "preferences", "guide"]);
+export const SECTION_KEYS = Object.freeze([
+  "ai",
+  "preferences",
+  "usage",
+  "guide",
+]);
 
 export function applyStaticI18n(doc, locale, dict) {
   try {
@@ -143,10 +148,7 @@ export function formatRelativeTime(timestamp, dict) {
   return dict.timeDaysAgo(days);
 }
 
-export function collectOptionsDom(
-  doc,
-  { displayModes, targetLanguageEntries },
-) {
+export function collectOptionsDom(doc, { displayModes }) {
   const body = doc.body || doc.documentElement;
   const shell = findById(doc, "app") || body;
 
@@ -157,10 +159,12 @@ export function collectOptionsDom(
     "section",
     shell,
   );
+  const usageSection = ensureElement(doc, "usage-section", "section", shell);
   const guideSection = ensureElement(doc, "guide-section", "section", shell);
   const sectionElements = {
     ai: aiSection,
     preferences: prefsSection,
+    usage: usageSection,
     guide: guideSection,
   };
 
@@ -297,14 +301,12 @@ export function collectOptionsDom(
       el.setAttribute("value", displayModes.REPLACE);
     },
   );
-  const targetLangRadios = targetLanguageEntries.map((entry) => ({
-    entry,
-    input: ensureElement(doc, entry.id, "input", prefsSection, (el) => {
-      el.setAttribute("type", "radio");
-      el.setAttribute("name", "targetLang");
-      el.setAttribute("value", entry.value);
-    }),
-  }));
+  const targetLangPickerRoot = ensureElement(
+    doc,
+    "target-lang-picker",
+    "div",
+    prefsSection,
+  );
   const targetLangError = ensureElement(
     doc,
     "target-lang-error",
@@ -325,6 +327,16 @@ export function collectOptionsDom(
   const cacheStatsMeta = findById(doc, "cache-stats-meta");
   const clearCacheBtn = findById(doc, "clear-cache-btn");
   const cacheStatus = findById(doc, "cache-status");
+  const usageTotalTokens = findById(doc, "usage-total-tokens");
+  const usageInputTokens = findById(doc, "usage-input-tokens");
+  const usageOutputTokens = findById(doc, "usage-output-tokens");
+  const usageRequestsCount = findById(doc, "usage-requests-count");
+  const usageCacheReadNote = findById(doc, "usage-cache-read-note");
+  const usageMissingNote = findById(doc, "usage-missing-note");
+  const usageDailyBars = findById(doc, "usage-daily-bars");
+  const usageEmptyState = findById(doc, "usage-empty-state");
+  const clearUsageBtn = findById(doc, "clear-usage-btn");
+  const usageStatus = findById(doc, "usage-status");
   const navButtons = Array.from(
     doc.querySelectorAll?.("[data-nav-target]") ?? [],
   );
@@ -365,13 +377,23 @@ export function collectOptionsDom(
     saveConfigBtn,
     modeBilingual,
     modeReplace,
-    targetLangRadios,
+    targetLangPickerRoot,
     targetLangError,
     savePrefsBtn,
     prefsStatus,
     cacheStatsMeta,
     clearCacheBtn,
     cacheStatus,
+    usageTotalTokens,
+    usageInputTokens,
+    usageOutputTokens,
+    usageRequestsCount,
+    usageCacheReadNote,
+    usageMissingNote,
+    usageDailyBars,
+    usageEmptyState,
+    clearUsageBtn,
+    usageStatus,
     navButtons,
   };
 }

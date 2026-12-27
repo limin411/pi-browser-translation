@@ -9,6 +9,7 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
   navAriaLabel: "Settings sections",
   navAi: "Model",
   navPreferences: "Preferences",
+  navUsage: "Usage",
   navGuide: "Guide & Privacy",
 
   aiCardTitle: "AI Model Connection",
@@ -245,11 +246,32 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
     "Hides original text without deleting it and preserves typography. Inline links are hidden while enabled.",
   targetLangLabel: "Target Language",
   targetLangAside: "Auto-skips same-language paragraphs",
+  targetLangPickerAriaLabel: "Select target language",
+  targetLangPickerPlaceholder: "Select target language…",
   targetLangHelp:
     "Supports Simplified Chinese, Traditional Chinese, English, Japanese, Korean, French, Russian, and Hindi. Saving updates the interface, context menu, and error language, and applies to newly scanned paragraphs.",
   savePrefsBtn: "Save Preferences",
   prefsSaveFailed: (err) => `Save failed: ${err}`,
   prefsSaved: "Preferences saved",
+
+  usageCardTitle: "Last 7 Days Usage",
+  usageCardDesc:
+    "Stored locally in your browser; rolling 7-day summary of actual translation requests.",
+  usageTotalLabel: "Total Tokens",
+  usageInputLabel: "Input",
+  usageOutputLabel: "Output",
+  usageRequestsLabel: "Requests",
+  usageCacheReadNote: (count) => `Includes ${count} prompt cache-read tokens.`,
+  usageMissingNote: (count) =>
+    `${count} request(s) did not return token usage (omitted by some custom or proxy endpoints).`,
+  usageDailyTitle: "Daily Trend",
+  usageEmptyText: "No translation usage recorded in the last 7 days.",
+  usageFootnote:
+    "Counts actual translation requests only (including selection translation; excludes connection tests; cache hits count as 0 tokens). Some custom or proxy endpoints may omit token usage.",
+  clearUsageBtn: "Reset Stats",
+  usageClearing: "Clearing…",
+  usageCleared: "Usage stats cleared",
+  usageClearFailed: (err) => `Clear failed: ${err}`,
 
   cacheSectionLabel: "Local Translation Cache",
   cacheSectionHelp:

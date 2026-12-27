@@ -12,9 +12,11 @@ import {
   CUSTOM_PROVIDERS,
   DISPLAY_MODES,
   MESSAGE_TYPES,
+  TOKEN_USAGE_STORAGE_KEY,
   validateAiConfig,
   validateTargetLang,
 } from "../extension/core/protocol.js";
+import { createUsageTracker } from "../extension/core/usage-tracker.js";
 import { createDomStub } from "./fixtures/dom-stub.ts";
 import { createMockAdapter, waitFor } from "./fixtures/mock-adapter.ts";
 
@@ -146,7 +148,11 @@ describe("background-app & options-app offline tests", () => {
       apiKey: "sk-cached",
       baseUrl: "",
     });
-    const getsBefore = mock.calls.storageGet.length;
+    const countConfigGets = () =>
+      mock.calls.storageGet.filter((arg) =>
+        Object.hasOwn(arg ?? {}, "provider"),
+      ).length;
+    const getsBefore = countConfigGets();
     await msgHandler({
       type: MESSAGE_TYPES.TRANSLATE_BATCH,
       texts: ["Cache check 1"],
@@ -159,14 +165,14 @@ describe("background-app & options-app offline tests", () => {
       type: MESSAGE_TYPES.TRANSLATE_BATCH,
       texts: ["Cache check 2"],
     });
-    expect(mock.calls.storageGet.length - getsBefore).toBe(1);
+    expect(countConfigGets() - getsBefore).toBe(1);
 
     await mock.adapter.storage.set({ model: "deepseek-v3" });
     await msgHandler({
       type: MESSAGE_TYPES.TRANSLATE_BATCH,
       texts: ["Cache check 3"],
     });
-    expect(mock.calls.storageGet.length - getsBefore).toBe(2);
+    expect(countConfigGets() - getsBefore).toBe(2);
 
     background.destroy();
   });
@@ -313,10 +319,14 @@ describe("background-app & options-app offline tests", () => {
     expect(mock.store.model).toBe("qwen2.5:14b");
     expect(mock.store.baseUrl).toBe("http://127.0.0.1:11434/v1");
 
-    // Global preferences save (strict binary target language selector).
+    // Global preferences save (custom target language dropdown, searchable: false).
+    expect(doc.getElementById("target-lang-picker-search")).toBeNull();
     doc.getElementById("display-mode-replace")!.checked = true;
     doc.getElementById("display-mode-bilingual")!.checked = false;
-    doc.getElementById("target-lang-en")!.checked = true;
+    doc.getElementById("target-lang-picker-trigger")!.click();
+    doc
+      .querySelector('#target-lang-picker [data-option-value="English"]')!
+      .click();
     const prefsRes = await ctrl.savePreferences();
     expect(prefsRes.ok).toBe(true);
     expect(mock.store.displayMode).toBe(DISPLAY_MODES.REPLACE);
@@ -404,13 +414,19 @@ describe("background-app & options-app offline tests", () => {
         doc.getElementById("ai-status-pill")!.textContent,
     ).toContain("已就绪");
 
-    // Selecting English radio without saving preferences must NOT switch the page language yet.
+    // Selecting English in custom dropdown without saving preferences must NOT switch the page language yet.
     expect(doc.getElementById("target-lang-input")).toBeNull();
-    const langZhRadio = doc.getElementById("target-lang-zh-cn")!;
-    const langEnRadio = doc.getElementById("target-lang-en")!;
-    expect(langZhRadio.checked).toBe(true);
-    expect(langEnRadio.checked).toBe(false);
-    langEnRadio.click();
+    expect(doc.getElementById("target-lang-picker-search")).toBeNull();
+    expect(
+      doc.getElementById("target-lang-picker")!.getAttribute("data-value"),
+    ).toBe("Simplified Chinese");
+    doc.getElementById("target-lang-picker-trigger")!.click();
+    doc
+      .querySelector('#target-lang-picker [data-option-value="English"]')!
+      .click();
+    expect(
+      doc.getElementById("target-lang-picker")!.getAttribute("data-value"),
+    ).toBe("English");
     expect(ctrl.getLocale()).toBe("zh-CN");
     expect(doc.getElementById("save-config-btn")!.textContent).toBe("保存设置");
 
@@ -488,7 +504,12 @@ describe("background-app & options-app offline tests", () => {
     );
 
     // Switching back to Simplified Chinese re-localizes active errors.
-    langZhRadio.click();
+    doc.getElementById("target-lang-picker-trigger")!.click();
+    doc
+      .querySelector(
+        '#target-lang-picker [data-option-value="Simplified Chinese"]',
+      )!
+      .click();
     await ctrl.savePreferences();
     expect(ctrl.getLocale()).toBe("zh-CN");
     expect(doc.documentElement.getAttribute("lang")).toBe("zh-CN");
@@ -503,28 +524,36 @@ describe("background-app & options-app offline tests", () => {
     // and unknown legacy values fall back to Simplified Chinese.
     await mock.adapter.storage.set({ targetLang: "English" });
     expect(ctrl.getLocale()).toBe("en");
-    expect(langEnRadio.checked).toBe(true);
+    expect(
+      doc.getElementById("target-lang-picker")!.getAttribute("data-value"),
+    ).toBe("English");
     expect(doc.getElementById("save-config-btn")!.textContent).toBe(
       "Save Settings",
     );
 
     await mock.adapter.storage.set({ targetLang: "Japanese" });
     expect(ctrl.getLocale()).toBe("ja");
-    expect(doc.getElementById("target-lang-ja")!.checked).toBe(true);
+    expect(
+      doc.getElementById("target-lang-picker")!.getAttribute("data-value"),
+    ).toBe("Japanese");
     expect(doc.getElementById("save-config-btn")!.textContent).toBe(
       "設定を保存",
     );
 
     await mock.adapter.storage.set({ targetLang: "Hindi" });
     expect(ctrl.getLocale()).toBe("hi");
-    expect(doc.getElementById("target-lang-hi")!.checked).toBe(true);
+    expect(
+      doc.getElementById("target-lang-picker")!.getAttribute("data-value"),
+    ).toBe("Hindi");
     expect(doc.getElementById("save-config-btn")!.textContent).toBe(
       "सेटिंग्स सहेजें",
     );
 
     await mock.adapter.storage.set({ targetLang: "German" });
     expect(ctrl.getLocale()).toBe("zh-CN");
-    expect(langZhRadio.checked).toBe(true);
+    expect(
+      doc.getElementById("target-lang-picker")!.getAttribute("data-value"),
+    ).toBe("Simplified Chinese");
 
     ctrl.destroy();
   });
@@ -1012,5 +1041,185 @@ describe("background-app & options-app offline tests", () => {
     expect(optMock.store.provider).toBe("azure");
     expect(optMock.store.baseUrl).toBe("https://my-resource.openai.azure.com");
     ctrl2.destroy();
+  });
+
+  test("usage-tracker rolls 7 days, serializes concurrent writes, excludes cache hits & TEST_CONNECTION, and drives #usage tab", async () => {
+    const fixedNow = new Date(2026, 11, 27, 15, 0, 0).getTime();
+    const mock = createMockAdapter({
+      provider: "deepseek",
+      model: "deepseek-flash",
+      apiKey: "sk-usage",
+      baseUrl: "",
+      targetLang: "Simplified Chinese",
+      displayMode: "bilingual",
+      [TOKEN_USAGE_STORAGE_KEY]: {
+        version: 1,
+        days: {
+          "2026-12-19": {
+            input: 999,
+            output: 1,
+            cacheRead: 0,
+            totalTokens: 1000,
+            requests: 1,
+            missingUsageRequests: 0,
+          },
+          "2026-12-26": {
+            input: 40,
+            output: 10,
+            cacheRead: 5,
+            totalTokens: 50,
+            requests: 1,
+            missingUsageRequests: 0,
+          },
+        },
+      },
+    });
+    const tracker = createUsageTracker({
+      storage: mock.adapter.storage,
+      now: () => fixedNow,
+    });
+    await Promise.all([
+      tracker.recordTranslationUsage({
+        input: 100,
+        output: 20,
+        cacheRead: 10,
+        totalTokens: 120,
+      }),
+      tracker.recordTranslationUsage({
+        input: 50,
+        output: 10,
+        cacheRead: 0,
+        totalTokens: 60,
+      }),
+      tracker.recordTranslationUsage(null),
+    ]);
+    const stats = await tracker.getStats();
+    expect(stats.days.length).toBe(7);
+    expect(stats.days[0].date).toBe("2026-12-21");
+    expect(stats.days[6].date).toBe("2026-12-27");
+    expect(stats.totals).toEqual({
+      input: 190,
+      output: 40,
+      cacheRead: 15,
+      totalTokens: 230,
+      requests: 4,
+      missingUsageRequests: 1,
+    });
+
+    // background-app: TRANSLATE_BATCH records usage; cache hit & TEST_CONNECTION do NOT.
+    const bgMock = createMockAdapter({
+      provider: "deepseek",
+      model: "deepseek-flash",
+      apiKey: "sk-usage",
+      baseUrl: "",
+      targetLang: "Simplified Chinese",
+      displayMode: "bilingual",
+    });
+    const bgTracker = createUsageTracker({
+      storage: bgMock.adapter.storage,
+      now: () => fixedNow,
+    });
+    const bg = initBackgroundApp(bgMock.adapter, {
+      usageTracker: bgTracker,
+      persistentCache: null,
+      translator: {
+        async translateItems({ items }) {
+          return {
+            ok: true,
+            thinkingLevel: "off",
+            api: "openai-completions",
+            usage: {
+              input: 80,
+              output: 20,
+              cacheRead: 0,
+              cacheWrite: 0,
+              totalTokens: 100,
+            },
+            items: items.map((i) => ({ id: i.id, t: `ZH:${i.t}` })),
+          };
+        },
+      },
+    });
+    const handler = bgMock.listeners.message[0];
+    await handler({
+      type: MESSAGE_TYPES.TRANSLATE_BATCH,
+      texts: ["Hello usage"],
+    });
+    // Cache hit must not increment.
+    await handler({
+      type: MESSAGE_TYPES.TRANSLATE_BATCH,
+      texts: ["Hello usage"],
+    });
+    // TEST_CONNECTION must not increment.
+    await handler({
+      type: MESSAGE_TYPES.TEST_CONNECTION,
+      aiConfig: {
+        provider: "deepseek",
+        model: "deepseek-flash",
+        apiKey: "sk-usage",
+        baseUrl: "",
+      },
+      targetLang: "Simplified Chinese",
+    });
+    const bgStats = await handler({ type: MESSAGE_TYPES.GET_USAGE_STATS });
+    expect(bgStats.totals.totalTokens).toBe(100);
+    expect(bgStats.totals.requests).toBe(1);
+
+    // options-app renders #usage tab & clears stats.
+    const doc = createDomStub();
+    const totalEl = doc.createElement("span");
+    totalEl.id = "usage-total-tokens";
+    const inputEl = doc.createElement("span");
+    inputEl.id = "usage-input-tokens";
+    const outputEl = doc.createElement("span");
+    outputEl.id = "usage-output-tokens";
+    const reqEl = doc.createElement("span");
+    reqEl.id = "usage-requests-count";
+    const cacheNote = doc.createElement("div");
+    cacheNote.id = "usage-cache-read-note";
+    const missingNote = doc.createElement("div");
+    missingNote.id = "usage-missing-note";
+    const barsEl = doc.createElement("div");
+    barsEl.id = "usage-daily-bars";
+    const emptyEl = doc.createElement("div");
+    emptyEl.id = "usage-empty-state";
+    const clearBtn = doc.createElement("button");
+    clearBtn.id = "clear-usage-btn";
+    const statusEl = doc.createElement("div");
+    statusEl.id = "usage-status";
+    for (const el of [
+      totalEl,
+      inputEl,
+      outputEl,
+      reqEl,
+      cacheNote,
+      missingNote,
+      barsEl,
+      emptyEl,
+      clearBtn,
+      statusEl,
+    ]) {
+      doc.body.appendChild(el);
+    }
+    const optMock = createMockAdapter(
+      { targetLang: "Simplified Chinese" },
+      { sendToBackground: (msg: any) => handler(msg) },
+    );
+    const ctrl = initOptionsApp(optMock.adapter, doc);
+    await ctrl.ready;
+    await waitFor(
+      () => totalEl.textContent === "100",
+      1000,
+      "usage stats rendered",
+    );
+    expect(barsEl.children.length).toBe(7);
+    expect(emptyEl.hidden).toBe(true);
+
+    await ctrl.clearUsageStats();
+    expect(totalEl.textContent).toBe("0");
+    expect(emptyEl.hidden).toBe(false);
+    expect(statusEl.textContent).toContain("已清空");
+    ctrl.destroy();
+    bg.destroy();
   });
 });

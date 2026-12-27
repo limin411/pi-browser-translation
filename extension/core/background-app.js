@@ -14,6 +14,7 @@ import {
   validateTranslateConfig,
 } from "./protocol.js";
 import { createTranslatorService } from "./translator-service.js";
+import { createUsageTracker } from "./usage-tracker.js";
 
 export const CONTEXT_MENU_IDS = Object.freeze({
   TOGGLE: "pi-trans-toggle",
@@ -39,6 +40,9 @@ export function buildMenuItems(locale = DEFAULT_UI_LOCALE) {
 export function initBackgroundApp(adapter, deps = {}) {
   assertBrowserAdapter(adapter);
 
+  const usageTracker =
+    deps.usageTracker ?? createUsageTracker({ storage: adapter.storage });
+
   let serviceInstance = deps.translatorService ?? null;
   function getTranslatorService() {
     if (!serviceInstance) {
@@ -50,6 +54,9 @@ export function initBackgroundApp(adapter, deps = {}) {
       serviceInstance = createTranslatorService({
         translator,
         persistentCache,
+        onUsage: (usage) => {
+          void usageTracker.recordTranslationUsage(usage);
+        },
       });
     }
     return serviceInstance;
@@ -229,6 +236,14 @@ export function initBackgroundApp(adapter, deps = {}) {
 
       if (type === MESSAGE_TYPES.CLEAR_CACHE) {
         return await getTranslatorService().clearCache();
+      }
+
+      if (type === MESSAGE_TYPES.GET_USAGE_STATS) {
+        return await usageTracker.getStats();
+      }
+
+      if (type === MESSAGE_TYPES.CLEAR_USAGE_STATS) {
+        return await usageTracker.clear();
       }
 
       if (type === MESSAGE_TYPES.TEST_CONNECTION) {

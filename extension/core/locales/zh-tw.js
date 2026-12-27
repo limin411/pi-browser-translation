@@ -9,6 +9,7 @@ export const ZH_TW_OPTIONS_MESSAGES = Object.freeze({
   navAriaLabel: "設定分類",
   navAi: "模型設定",
   navPreferences: "翻譯偏好",
+  navUsage: "用量統計",
   navGuide: "使用與隱私",
 
   aiCardTitle: "AI 模型連線",
@@ -230,11 +231,31 @@ export const ZH_TW_OPTIONS_MESSAGES = Object.freeze({
   modeReplaceDesc: "無損隱藏原文並還原原排版；啟用期間段內連結隨原文隱藏。",
   targetLangLabel: "目標語言",
   targetLangAside: "自動略過同語種段落",
+  targetLangPickerAriaLabel: "選擇目標語言",
+  targetLangPickerPlaceholder: "選擇目標語言…",
   targetLangHelp:
     "支援简体中文、繁體中文、English、日本語、한국어、Français、Русский 與 हिन्दी；儲存後同步更新介面、右鍵選單與錯誤提示語言，並對新掃描段落生效。",
   savePrefsBtn: "儲存偏好",
   prefsSaveFailed: (err) => `儲存失敗：${err}`,
   prefsSaved: "翻譯偏好已儲存",
+
+  usageCardTitle: "近 7 天用量統計",
+  usageCardDesc: "僅儲存在本機瀏覽器，依自然日滾動統計最近 7 天實際翻譯消耗",
+  usageTotalLabel: "總 Token",
+  usageInputLabel: "輸入",
+  usageOutputLabel: "輸出",
+  usageRequestsLabel: "翻譯呼叫",
+  usageCacheReadNote: (count) => `其中提示快取讀取：${count} Token`,
+  usageMissingNote: (count) =>
+    `有 ${count} 次呼叫未回傳 Token 用量（可能由自建或代理端點省略）。`,
+  usageDailyTitle: "每日趨勢",
+  usageEmptyText: "近 7 天暫無翻譯用量紀錄",
+  usageFootnote:
+    "僅統計實際翻譯請求（含劃詞翻譯，不含測試連線；本機快取命中計 0 Token）。部分自建或代理端點可能不回傳 Token 用量。",
+  clearUsageBtn: "清空統計",
+  usageClearing: "正在清空…",
+  usageCleared: "統計已清空",
+  usageClearFailed: (err) => `清空失敗：${err}`,
 
   cacheSectionLabel: "本機翻譯快取",
   cacheSectionHelp:

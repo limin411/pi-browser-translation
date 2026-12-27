@@ -16,6 +16,61 @@ import { setTone } from "./dom-helpers.js";
 import { countNewModelsInScope } from "./option-builders.js";
 
 export function createOptionsActions({ adapter, dom, state, callbacks }) {
+  async function refreshUsageStats() {
+    if (state.destroyed) return null;
+    try {
+      const stats = await adapter.messaging.sendToBackground({
+        type: MESSAGE_TYPES.GET_USAGE_STATS,
+      });
+      if (stats?.ok && !state.destroyed) {
+        state.lastUsageStats = stats;
+        callbacks.renderUsageStats();
+      }
+      return stats;
+    } catch {
+      return null;
+    }
+  }
+
+  async function clearUsageStats() {
+    if (state.destroyed || state.clearingUsage) return { ok: false };
+    state.clearingUsage = true;
+    const dict = callbacks.t();
+    if (dom.clearUsageBtn) {
+      dom.clearUsageBtn.disabled = true;
+      dom.clearUsageBtn.setAttribute?.("disabled", "");
+    }
+    state.lastUsageStatus = { kind: "clearing" };
+    callbacks.renderFeedbackStates();
+    try {
+      const res = await adapter.messaging.sendToBackground({
+        type: MESSAGE_TYPES.CLEAR_USAGE_STATS,
+      });
+      if (res?.ok) {
+        state.lastUsageStats = res;
+        callbacks.renderUsageStats();
+        state.lastUsageStatus = { kind: "cleared" };
+        callbacks.renderFeedbackStates();
+        return res;
+      }
+      const errMsg = res?.error || dict.usageClearFailed("UNKNOWN");
+      state.lastUsageStatus = { kind: "failed", error: errMsg };
+      callbacks.renderFeedbackStates();
+      return res || { ok: false, error: errMsg };
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      state.lastUsageStatus = { kind: "failed", error: errMsg };
+      callbacks.renderFeedbackStates();
+      return { ok: false, error: errMsg };
+    } finally {
+      state.clearingUsage = false;
+      if (dom.clearUsageBtn) {
+        dom.clearUsageBtn.disabled = false;
+        dom.clearUsageBtn.removeAttribute?.("disabled");
+      }
+    }
+  }
+
   async function refreshCacheStats() {
     if (state.destroyed || !dom.cacheStatsMeta) return;
     try {
@@ -421,6 +476,8 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
   return {
     refreshCacheStats,
     clearCache,
+    refreshUsageStats,
+    clearUsageStats,
     refreshModels,
     resetAiFormToSaved,
     saveConfig,

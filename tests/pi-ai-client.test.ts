@@ -193,7 +193,11 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
     servers.push(server);
 
     const translator = createPiAiTranslator();
-    const service = createTranslatorService({ translator });
+    const recordedUsages: any[] = [];
+    const service = createTranslatorService({
+      translator,
+      onUsage: (u) => recordedUsages.push(u),
+    });
     const aiConfig = {
       provider: CUSTOM_PROVIDERS.OPENAI,
       model: "mock-fast-model",
@@ -255,6 +259,10 @@ describe("@earendil-works/pi-ai catalog, client, and translator service (offline
     expect(ping.ok).toBe(true);
     expect(ping.sample).toBe("[ZH] Hello, world!");
     expect(capturedRequests.length).toBe(3);
+    expect(recordedUsages).toEqual([
+      { input: 10, output: 10, cacheRead: 0, cacheWrite: 0, totalTokens: 20 },
+      { input: 10, output: 10, cacheRead: 0, cacheWrite: 0, totalTokens: 20 },
+    ]);
   });
 
   test("pi-ai client handles fauxProvider, fenced JSON, partial missing IDs, error classification, and API key redaction", async () => {

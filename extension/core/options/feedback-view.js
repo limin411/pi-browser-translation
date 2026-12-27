@@ -19,6 +19,98 @@ import {
 } from "./dom-helpers.js";
 import { countNewModelsInScope } from "./option-builders.js";
 
+function formatCount(value, locale) {
+  const num =
+    typeof value === "number" && Number.isFinite(value) ? Math.floor(value) : 0;
+  try {
+    return new Intl.NumberFormat(locale).format(num);
+  } catch {
+    return String(num);
+  }
+}
+
+export function renderUsageStatsView(doc, dom, dict, locale, stats) {
+  const totals = stats?.totals ?? {
+    input: 0,
+    output: 0,
+    cacheRead: 0,
+    totalTokens: 0,
+    requests: 0,
+    missingUsageRequests: 0,
+  };
+  if (dom.usageTotalTokens) {
+    dom.usageTotalTokens.textContent = formatCount(totals.totalTokens, locale);
+  }
+  if (dom.usageInputTokens) {
+    dom.usageInputTokens.textContent = formatCount(totals.input, locale);
+  }
+  if (dom.usageOutputTokens) {
+    dom.usageOutputTokens.textContent = formatCount(totals.output, locale);
+  }
+  if (dom.usageRequestsCount) {
+    dom.usageRequestsCount.textContent = formatCount(totals.requests, locale);
+  }
+  if (dom.usageCacheReadNote) {
+    const cacheRead = totals.cacheRead ?? 0;
+    setHidden(dom.usageCacheReadNote, cacheRead <= 0);
+    dom.usageCacheReadNote.textContent =
+      cacheRead > 0
+        ? dict.usageCacheReadNote(formatCount(cacheRead, locale))
+        : "";
+  }
+  if (dom.usageMissingNote) {
+    const missing = totals.missingUsageRequests ?? 0;
+    setHidden(dom.usageMissingNote, missing <= 0);
+    dom.usageMissingNote.textContent =
+      missing > 0 ? dict.usageMissingNote(formatCount(missing, locale)) : "";
+  }
+  if (!dom.usageDailyBars) return;
+  while (dom.usageDailyBars.children?.length > 0) {
+    dom.usageDailyBars.removeChild(
+      dom.usageDailyBars.children[dom.usageDailyBars.children.length - 1],
+    );
+  }
+  const days = Array.isArray(stats?.days) ? stats.days : [];
+  const maxTotal = days.reduce(
+    (max, item) => Math.max(max, item?.totalTokens ?? 0),
+    0,
+  );
+  const hasAny = maxTotal > 0 || totals.requests > 0;
+  if (dom.usageEmptyState) {
+    setHidden(dom.usageEmptyState, hasAny);
+  }
+  setHidden(dom.usageDailyBars, !hasAny);
+  if (!hasAny || !doc || typeof doc.createElement !== "function") return;
+  for (const day of days) {
+    const row = doc.createElement("div");
+    row.className = "usage-bar-row";
+
+    const label = doc.createElement("span");
+    label.className = "usage-bar-date mono";
+    label.textContent = String(day.date ?? "").slice(5);
+
+    const track = doc.createElement("div");
+    track.className = "usage-bar-track";
+    const fill = doc.createElement("div");
+    fill.className = "usage-bar-fill";
+    const pct =
+      maxTotal > 0 && (day.totalTokens ?? 0) > 0
+        ? Math.max(2, Math.round(((day.totalTokens ?? 0) / maxTotal) * 100))
+        : 0;
+    fill.style?.setProperty?.("width", `${pct}%`);
+    track.appendChild(fill);
+
+    const val = doc.createElement("span");
+    val.className = "usage-bar-value mono";
+    val.textContent = formatCount(day.totalTokens ?? 0, locale);
+
+    row.appendChild(label);
+    row.appendChild(track);
+    row.appendChild(val);
+    dom.usageDailyBars.appendChild(row);
+  }
+}
+
 export function renderCacheStatsView(dom, dict, lastCacheStats) {
   if (!dom.cacheStatsMeta) return;
   if (!lastCacheStats) {
@@ -132,6 +224,7 @@ export function renderFeedbackStatesView({
   lastTargetLangError,
   lastPrefsStatus,
   lastCacheStatus,
+  lastUsageStatus,
 }) {
   if (!lastConfigError) {
     dom.configError.textContent = "";
@@ -230,6 +323,24 @@ export function renderFeedbackStatesView({
       setTone(dom.cacheStatus, "error");
       dom.cacheStatus.textContent = dict.cacheClearFailed(
         lastCacheStatus.error,
+      );
+    }
+  }
+
+  if (dom.usageStatus) {
+    if (!lastUsageStatus) {
+      dom.usageStatus.textContent = "";
+      setTone(dom.usageStatus, "");
+    } else if (lastUsageStatus.kind === "clearing") {
+      setTone(dom.usageStatus, "muted");
+      dom.usageStatus.textContent = dict.usageClearing;
+    } else if (lastUsageStatus.kind === "cleared") {
+      setTone(dom.usageStatus, "ok");
+      dom.usageStatus.textContent = dict.usageCleared;
+    } else if (lastUsageStatus.kind === "failed") {
+      setTone(dom.usageStatus, "error");
+      dom.usageStatus.textContent = dict.usageClearFailed(
+        lastUsageStatus.error,
       );
     }
   }

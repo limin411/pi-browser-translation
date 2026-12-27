@@ -10,6 +10,7 @@ export const JA_OPTIONS_MESSAGES = Object.freeze({
   navAriaLabel: "設定カテゴリ",
   navAi: "モデル設定",
   navPreferences: "翻訳設定",
+  navUsage: "使用量",
   navGuide: "使い方とプライバシー",
 
   aiCardTitle: "AI モデル接続",
@@ -246,11 +247,33 @@ export const JA_OPTIONS_MESSAGES = Object.freeze({
     "原文を削除せず非表示にして元の組版を再現します。有効中は段落内リンクも非表示になります。",
   targetLangLabel: "翻訳先言語",
   targetLangAside: "同じ言語の段落は自動スキップ",
+  targetLangPickerAriaLabel: "翻訳先言語を選択",
+  targetLangPickerPlaceholder: "翻訳先言語を選択…",
   targetLangHelp:
     "简体中文・繁體中文・English・日本語・한국어・Français・Русский・हिन्दी に対応。保存すると画面・右クリックメニュー・エラー表示の言語が同期され、新しくスキャンされる段落に適用されます。",
   savePrefsBtn: "設定を保存",
   prefsSaveFailed: (err) => `保存失敗: ${err}`,
   prefsSaved: "翻訳設定を保存しました",
+
+  usageCardTitle: "直近 7 日間の使用量",
+  usageCardDesc:
+    "ブラウザ内にのみ保存し、直近 7 日間の実際の翻訳リクエストの消費量を集計します",
+  usageTotalLabel: "合計トークン",
+  usageInputLabel: "入力",
+  usageOutputLabel: "出力",
+  usageRequestsLabel: "翻訳呼び出し",
+  usageCacheReadNote: (count) =>
+    `うちプロンプトキャッシュ読取: ${count} トークン`,
+  usageMissingNote: (count) =>
+    `${count} 件のリクエストはトークン数を返しませんでした（一部カスタム／プロキシ端点では省略されます）。`,
+  usageDailyTitle: "日別推移",
+  usageEmptyText: "直近 7 日間の翻訳使用量はありません",
+  usageFootnote:
+    "実際の翻訳リクエストのみ集計（選択翻訳を含む、接続テスト除外、キャッシュヒットは 0 トークン）。一部のカスタムまたはプロキシ端点ではトークン使用量が返されない場合があります。",
+  clearUsageBtn: "統計をクリア",
+  usageClearing: "クリア中…",
+  usageCleared: "統計をクリアしました",
+  usageClearFailed: (err) => `クリア失敗: ${err}`,
 
   cacheSectionLabel: "ローカル翻訳キャッシュ",
   cacheSectionHelp:

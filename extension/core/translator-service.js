@@ -104,6 +104,8 @@ export function createTranslatorService(options) {
   const cache = options.cache ?? new LRUCache(DEFAULT_CACHE_CAPACITY);
   const persistentCache = options.persistentCache ?? null;
   const semaphore = options.semaphore ?? new Semaphore(DEFAULT_MAX_CONCURRENCY);
+  const onUsage =
+    typeof options.onUsage === "function" ? options.onUsage : null;
   const inFlight = new Map();
 
   async function resolveCachedValues(
@@ -535,6 +537,13 @@ export function createTranslatorService(options) {
           }
         } else {
           thinkingLevel = result.thinkingLevel || "off";
+          if (onUsage) {
+            try {
+              onUsage(result.usage ?? null);
+            } catch {
+              // Ignore telemetry/usage recording failures.
+            }
+          }
           for (const row of result.items || []) {
             handleStreamItem(row);
           }

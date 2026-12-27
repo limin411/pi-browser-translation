@@ -4,7 +4,6 @@ import {
   getOptionsMessages,
   resolveSelectableTargetLang,
   resolveUiLocale,
-  TARGET_LANGUAGE_ENTRIES,
 } from "./i18n.js";
 import { createOptionsActions } from "./options/actions.js";
 import {
@@ -26,11 +25,13 @@ import {
   renderProviderHintsView,
   renderStatusViews,
   renderThinkingInfoView,
+  renderUsageStatsView,
 } from "./options/feedback-view.js";
 import {
   buildCustomThinkingOptions,
   buildModelOptions,
   buildProviderOptions,
+  buildTargetLangOptions,
   CUSTOM_MODEL_OPTION,
 } from "./options/option-builders.js";
 import {
@@ -44,6 +45,7 @@ import {
   normalizeConfig,
   normalizeCustomThinkingMode,
   normalizeFetchedModelsCache,
+  TOKEN_USAGE_STORAGE_KEY,
 } from "./protocol.js";
 import {
   BUILTIN_CATALOG_DATE,
@@ -57,7 +59,6 @@ export function initOptionsApp(adapter, rootDocument) {
   const doc = rootDocument;
   const dom = collectOptionsDom(doc, {
     displayModes: DISPLAY_MODES,
-    targetLanguageEntries: TARGET_LANGUAGE_ENTRIES,
   });
 
   const extensionVersion = String(adapter.meta?.extensionVersion ?? "0.0.0");
@@ -73,12 +74,14 @@ export function initOptionsApp(adapter, rootDocument) {
     activeSection: readSectionFromHash(doc),
     selectedProviderId: PROVIDER_CATALOG[0]?.id || "minimax-cn",
     selectedCustomThinkingMode: CUSTOM_THINKING_MODES.AUTO,
+    selectedTargetLang: resolveSelectableTargetLang(initialConfig.targetLang),
     customModelMode: false,
     baseUrlExpanded: false,
     apiKeyVisible: false,
     testing: false,
     fetchingModels: false,
     clearingCache: false,
+    clearingUsage: false,
     dirty: false,
     destroyed: false,
     fetchedModelsCache: {},
@@ -89,6 +92,8 @@ export function initOptionsApp(adapter, rootDocument) {
     lastPrefsStatus: null,
     lastCacheStats: null,
     lastCacheStatus: null,
+    lastUsageStats: null,
+    lastUsageStatus: null,
   };
 
   const t = () => getOptionsMessages(state.currentLocale);
@@ -170,6 +175,21 @@ export function initOptionsApp(adapter, rootDocument) {
       })
     : null;
 
+  const targetLangPicker = createCustomSelect(doc, dom.targetLangPickerRoot, {
+    idPrefix: "target-lang-picker",
+    searchable: false,
+    labelledBy: findById(doc, "target-lang-field-label")
+      ? "target-lang-field-label"
+      : undefined,
+    ariaLabel: initialDict.targetLangPickerAriaLabel,
+    placeholder: initialDict.targetLangPickerPlaceholder,
+    onChange(nextLang) {
+      state.selectedTargetLang = resolveSelectableTargetLang(nextLang);
+      state.lastTargetLangError = null;
+      dom.targetLangError.textContent = "";
+    },
+  });
+
   function getActiveScopeKey(
     providerId = state.selectedProviderId,
     rawBaseUrl = dom.baseUrlInput.value,
@@ -192,6 +212,16 @@ export function initOptionsApp(adapter, rootDocument) {
     if (!isCustomProvider(providerId)) return true;
     const liveScope = getLiveModelsScope(providerId, rawBaseUrl);
     return Boolean(liveScope && liveScope.models.length > 0);
+  }
+
+  function renderUsageStats() {
+    renderUsageStatsView(
+      doc,
+      dom,
+      t(),
+      state.currentLocale,
+      state.lastUsageStats,
+    );
   }
 
   function renderCacheStats() {
@@ -220,6 +250,7 @@ export function initOptionsApp(adapter, rootDocument) {
       lastTargetLangError: state.lastTargetLangError,
       lastPrefsStatus: state.lastPrefsStatus,
       lastCacheStatus: state.lastCacheStatus,
+      lastUsageStatus: state.lastUsageStatus,
     });
     renderModelFetchStatus();
   }
@@ -534,8 +565,11 @@ export function initOptionsApp(adapter, rootDocument) {
   }
 
   function readSelectedTargetLang() {
-    const selected = dom.targetLangRadios.find((item) => item.input.checked);
-    return selected ? selected.entry.value : DEFAULT_CONFIG.targetLang;
+    return (
+      state.selectedTargetLang ||
+      targetLangPicker.getValue() ||
+      DEFAULT_CONFIG.targetLang
+    );
   }
 
   function populatePreferences() {
@@ -544,9 +578,8 @@ export function initOptionsApp(adapter, rootDocument) {
     dom.modeReplace.checked =
       state.config.displayMode === DISPLAY_MODES.REPLACE;
     const selectedLang = resolveSelectableTargetLang(state.config.targetLang);
-    for (const { entry, input } of dom.targetLangRadios) {
-      input.checked = entry.value === selectedLang;
-    }
+    state.selectedTargetLang = selectedLang;
+    targetLangPicker.setValue(selectedLang, { silent: true });
     state.lastTargetLangError = null;
     dom.targetLangError.textContent = "";
   }
@@ -560,6 +593,18 @@ export function initOptionsApp(adapter, rootDocument) {
     dom.saveConfigBtn.textContent = dict.saveConfigBtn;
     dom.savePrefsBtn.textContent = dict.savePrefsBtn;
     if (dom.clearCacheBtn) dom.clearCacheBtn.textContent = dict.clearCacheBtn;
+    if (dom.clearUsageBtn) dom.clearUsageBtn.textContent = dict.clearUsageBtn;
+
+    targetLangPicker.setLabels({
+      ariaLabel: dict.targetLangPickerAriaLabel,
+      placeholder: dict.targetLangPickerPlaceholder,
+    });
+    targetLangPicker.setOptions(buildTargetLangOptions());
+    targetLangPicker.setValue(
+      state.selectedTargetLang ||
+        resolveSelectableTargetLang(state.config.targetLang),
+      { silent: true },
+    );
 
     customThinkingPicker?.setLabels({
       ariaLabel: dict.customThinkingPickerAriaLabel,
@@ -620,6 +665,7 @@ export function initOptionsApp(adapter, rootDocument) {
     updateBaseUrlUi();
     updateStatusViews();
     renderCacheStats();
+    renderUsageStats();
     renderFeedbackStates();
   }
 
@@ -630,6 +676,7 @@ export function initOptionsApp(adapter, rootDocument) {
     callbacks: {
       t,
       renderCacheStats,
+      renderUsageStats,
       renderFeedbackStates,
       renderModelFetchStatus,
       updateRefreshModelsButtonLabel,
@@ -653,6 +700,7 @@ export function initOptionsApp(adapter, rootDocument) {
     providerPicker.close(false);
     modelPicker.close(false);
     customThinkingPicker?.close(false);
+    targetLangPicker.close(false);
 
     for (const key of SECTION_KEYS) {
       setHidden(dom.sectionElements[key], key !== resolved);
@@ -675,6 +723,8 @@ export function initOptionsApp(adapter, rootDocument) {
     }
     if (resolved === "preferences") {
       void actions.refreshCacheStats();
+    } else if (resolved === "usage") {
+      void actions.refreshUsageStats();
     }
     return resolved;
   }
@@ -768,12 +818,9 @@ export function initOptionsApp(adapter, rootDocument) {
   dom.clearCacheBtn?.addEventListener("click", () => {
     void actions.clearCache();
   });
-  for (const { input } of dom.targetLangRadios) {
-    input.addEventListener?.("change", () => {
-      state.lastTargetLangError = null;
-      dom.targetLangError.textContent = "";
-    });
-  }
+  dom.clearUsageBtn?.addEventListener("click", () => {
+    void actions.clearUsageStats();
+  });
 
   const offStorage =
     typeof adapter.storage.onChanged === "function"
@@ -811,6 +858,12 @@ export function initOptionsApp(adapter, rootDocument) {
             );
             const preservedModel = resolveFormModelValue();
             populateModelForProvider(state.selectedProviderId, preservedModel);
+          }
+          if (
+            Object.hasOwn(changes, TOKEN_USAGE_STORAGE_KEY) &&
+            state.activeSection === "usage"
+          ) {
+            void actions.refreshUsageStats();
           }
           state.config = normalizeConfig(next);
           if (aiChanged) {
@@ -850,6 +903,7 @@ export function initOptionsApp(adapter, rootDocument) {
     applyLocale(state.config.targetLang);
     applySectionVisibility(readSectionFromHash(doc), false);
     void actions.refreshCacheStats();
+    void actions.refreshUsageStats();
   })();
 
   function destroy() {
@@ -857,6 +911,7 @@ export function initOptionsApp(adapter, rootDocument) {
     providerPicker.destroy();
     modelPicker.destroy();
     customThinkingPicker?.destroy();
+    targetLangPicker.destroy();
     try {
       offStorage?.();
     } catch {
@@ -884,6 +939,8 @@ export function initOptionsApp(adapter, rootDocument) {
     toggleBaseUrl: () => updateBaseUrlUi(!state.baseUrlExpanded),
     clearCache: actions.clearCache,
     refreshCacheStats: actions.refreshCacheStats,
+    clearUsageStats: actions.clearUsageStats,
+    refreshUsageStats: actions.refreshUsageStats,
     refreshModels: actions.refreshModels,
     destroy,
   };

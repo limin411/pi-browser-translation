@@ -9,6 +9,7 @@ export const ZH_CN_OPTIONS_MESSAGES = Object.freeze({
   navAriaLabel: "设置分类",
   navAi: "模型配置",
   navPreferences: "翻译偏好",
+  navUsage: "用量统计",
   navGuide: "使用与隐私",
 
   aiCardTitle: "AI 模型连接",
@@ -226,11 +227,31 @@ export const ZH_CN_OPTIONS_MESSAGES = Object.freeze({
   modeReplaceDesc: "无损隐藏原文并还原原排版；启用期间段内链接随原文隐藏。",
   targetLangLabel: "目标语言",
   targetLangAside: "自动跳过同语种段落",
+  targetLangPickerAriaLabel: "选择目标语言",
+  targetLangPickerPlaceholder: "选择目标语言…",
   targetLangHelp:
     "支持简体中文、繁體中文、English、日本語、한국어、Français、Русский 与 हिन्दी；保存后同步更新界面、右键菜单及报错提示语言，并对新扫描段落生效。",
   savePrefsBtn: "保存偏好",
   prefsSaveFailed: (err) => `保存失败：${err}`,
   prefsSaved: "翻译偏好已保存",
+
+  usageCardTitle: "近 7 天用量统计",
+  usageCardDesc: "仅保存在本机浏览器，按自然日滚动统计最近 7 天实际翻译消耗",
+  usageTotalLabel: "总 Token",
+  usageInputLabel: "输入",
+  usageOutputLabel: "输出",
+  usageRequestsLabel: "翻译调用",
+  usageCacheReadNote: (count) => `其中提示缓存读取：${count} Token`,
+  usageMissingNote: (count) =>
+    `有 ${count} 次调用未返回 Token 用量（可能由自建或代理端点省略）。`,
+  usageDailyTitle: "每日趋势",
+  usageEmptyText: "近 7 天暂无翻译用量记录",
+  usageFootnote:
+    "仅统计实际翻译请求（含划词翻译，不含测试连接；本地缓存命中计 0 Token）。部分自建或代理端点可能不返回 Token 用量。",
+  clearUsageBtn: "清空统计",
+  usageClearing: "正在清空…",
+  usageCleared: "统计已清空",
+  usageClearFailed: (err) => `清空失败：${err}`,
 
   cacheSectionLabel: "本地翻译缓存",
   cacheSectionHelp:

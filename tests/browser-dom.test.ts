@@ -792,6 +792,11 @@ describe.skipIf(skipBrowserTest)(
                     created: 1,
                     model: body.model || "cdp-model",
                     choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+                    usage: {
+                      prompt_tokens: 120,
+                      completion_tokens: 30,
+                      total_tokens: 150,
+                    },
                   })}\n\n`,
                   "data: [DONE]\n\n",
                 ].join("");
@@ -1178,7 +1183,7 @@ describe.skipIf(skipBrowserTest)(
             return (
               badge &&
               badge.textContent.trim() === "v0.1.0" &&
-              navItems.length === 3 &&
+              navItems.length === 4 &&
               pill &&
               pill.textContent.includes("MiniMax-M3.1-Flash")
             );
@@ -1256,22 +1261,26 @@ describe.skipIf(skipBrowserTest)(
             client,
             `JSON.stringify((() => {
               const prefNav = document.querySelector('[data-nav-target="preferences"]');
+              const usageNav = document.querySelector('[data-nav-target="usage"]');
               const guideNav = document.querySelector('[data-nav-target="guide"]');
               const aiNav = document.querySelector('[data-nav-target="ai"]');
               prefNav.click();
               const prefsVisible = !document.getElementById("preferences-section").hidden;
               const aiHiddenOnPrefs = document.getElementById("ai-section").hidden;
+              usageNav.click();
+              const usageVisible = !document.getElementById("usage-section").hidden;
               guideNav.click();
               const guideVisible = !document.getElementById("guide-section").hidden;
               aiNav.click();
               const aiVisibleBack = !document.getElementById("ai-section").hidden;
-              return { prefsVisible, aiHiddenOnPrefs, guideVisible, aiVisibleBack };
+              return { prefsVisible, aiHiddenOnPrefs, usageVisible, guideVisible, aiVisibleBack };
             })())`,
           ),
         );
         expect(navState).toEqual({
           prefsVisible: true,
           aiHiddenOnPrefs: true,
+          usageVisible: true,
           guideVisible: true,
           aiVisibleBack: true,
         });
@@ -1362,19 +1371,22 @@ describe.skipIf(skipBrowserTest)(
               const initialTitle = document.title;
               document.querySelector('[data-nav-target="preferences"]').click();
               const hasTargetLangInput = Boolean(document.getElementById("target-lang-input"));
+              const hasTargetLangSearch = Boolean(document.getElementById("target-lang-picker-search"));
+              document.getElementById("target-lang-picker-trigger").click();
               const targetLangValues = Array.from(
-                document.querySelectorAll('input[name="targetLang"]'),
-              ).map((el) => el.getAttribute("value"));
-              document.getElementById("target-lang-en").click();
+                document.querySelectorAll('#target-lang-picker [role="option"]'),
+              ).map((el) => el.getAttribute("data-option-value"));
+              document.querySelector('#target-lang-picker [data-option-value="English"]').click();
               const langBeforeSave = document.documentElement.lang;
               document.getElementById("save-prefs-btn").click();
-              return { initialLang, initialTitle, hasTargetLangInput, targetLangValues, langBeforeSave };
+              return { initialLang, initialTitle, hasTargetLangInput, hasTargetLangSearch, targetLangValues, langBeforeSave };
             })())`,
           ),
         );
         expect(i18nState.initialLang).toBe("zh-CN");
         expect(i18nState.initialTitle).toBe("Pi Browser Translation — 设置");
         expect(i18nState.hasTargetLangInput).toBe(false);
+        expect(i18nState.hasTargetLangSearch).toBe(false);
         expect(i18nState.targetLangValues).toEqual([
           "Simplified Chinese",
           "Traditional Chinese",
@@ -1440,6 +1452,7 @@ describe.skipIf(skipBrowserTest)(
         expect(englishState.navLabels).toEqual([
           "Model",
           "Preferences",
+          "Usage",
           "Guide & Privacy",
         ]);
         expect(englishState.savePrefsBtn).toBe("Save Preferences");
@@ -1468,31 +1481,31 @@ describe.skipIf(skipBrowserTest)(
         // Verify additional newly supported locales (Japanese, Russian, Hindi, French, Traditional Chinese) render cleanly with zero horizontal overflow.
         const multiLocaleChecks = [
           {
-            radioId: "target-lang-ja",
+            langValue: "Japanese",
             locale: "ja",
             expectedMenu: "翻訳 / 原文",
             expectNoHanInAi: false,
           },
           {
-            radioId: "target-lang-ru",
+            langValue: "Russian",
             locale: "ru",
             expectedMenu: "Перевести / Оригинал",
             expectNoHanInAi: true,
           },
           {
-            radioId: "target-lang-hi",
+            langValue: "Hindi",
             locale: "hi",
             expectedMenu: "अनुवाद / मूल",
             expectNoHanInAi: true,
           },
           {
-            radioId: "target-lang-fr",
+            langValue: "French",
             locale: "fr",
             expectedMenu: "Traduire / Original",
             expectNoHanInAi: true,
           },
           {
-            radioId: "target-lang-zh-tw",
+            langValue: "Traditional Chinese",
             locale: "zh-TW",
             expectedMenu: "翻譯/原文",
             expectNoHanInAi: false,
@@ -1504,7 +1517,8 @@ describe.skipIf(skipBrowserTest)(
             client,
             `(() => {
               document.querySelector('[data-nav-target="preferences"]').click();
-              document.getElementById(${JSON.stringify(check.radioId)}).click();
+              document.getElementById("target-lang-picker-trigger").click();
+              document.querySelector('#target-lang-picker [data-option-value=' + ${JSON.stringify(JSON.stringify(check.langValue))} + ']').click();
               document.getElementById("save-prefs-btn").click();
             })()`,
           );
@@ -1518,6 +1532,8 @@ describe.skipIf(skipBrowserTest)(
             await evaluate(
               client,
               `JSON.stringify((() => {
+                document.querySelector('[data-nav-target="usage"]').click();
+                const usageOverflowX = document.documentElement.scrollWidth > window.innerWidth;
                 document.querySelector('[data-nav-target="guide"]').click();
                 const guideText = document.getElementById("guide-section").textContent;
                 document.querySelector('[data-nav-target="ai"]').click();
@@ -1525,7 +1541,7 @@ describe.skipIf(skipBrowserTest)(
                 aiClone.querySelector("#test-result")?.remove();
                 const aiText = aiClone.textContent;
                 const hanInAi = (aiText.match(/[\\u4e00-\\u9fff]+/g) || []).join(" | ");
-                const overflowX = document.documentElement.scrollWidth > window.innerWidth;
+                const overflowX = usageOverflowX || document.documentElement.scrollWidth > window.innerWidth;
                 return { guideText, hanInAi, overflowX };
               })())`,
             ),
@@ -1632,6 +1648,24 @@ describe.skipIf(skipBrowserTest)(
         );
         expect(stats1.persistentAvailable).toBe(true);
         expect(stats1.persistentCount).toBeGreaterThanOrEqual(1);
+
+        // Verify GET_USAGE_STATS & CLEAR_USAGE_STATS recorded actual TRANSLATE_BATCH SSE usage inside Chrome V8.
+        const usageStats = await evaluate(
+          client,
+          `window.__triggerMessage({ type: "GET_USAGE_STATS" })`,
+        );
+        expect(usageStats.ok).toBe(true);
+        expect(usageStats.days.length).toBe(7);
+        expect(usageStats.totals.requests).toBe(1);
+        expect(usageStats.totals.totalTokens).toBe(150);
+        expect(usageStats.totals.input).toBe(120);
+        expect(usageStats.totals.output).toBe(30);
+        const clearedUsage = await evaluate(
+          client,
+          `window.__triggerMessage({ type: "CLEAR_USAGE_STATS" })`,
+        );
+        expect(clearedUsage.ok).toBe(true);
+        expect(clearedUsage.totals.totalTokens).toBe(0);
 
         // Reload /bg.html to simulate Chrome MV3 Service Worker eviction (fresh L1 memory cache).
         await client.navigate(`${baseUrl}/bg.html`);

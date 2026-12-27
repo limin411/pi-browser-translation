@@ -9,6 +9,7 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
   navAriaLabel: "Sections des paramètres",
   navAi: "Modèle",
   navPreferences: "Préférences",
+  navUsage: "Utilisation",
   navGuide: "Guide & vie privée",
 
   aiCardTitle: "Connexion au modèle IA",
@@ -251,11 +252,33 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
     "Masque l’original sans le supprimer et préserve la typographie. Les liens internes sont masqués tant que ce mode est actif.",
   targetLangLabel: "Langue cible",
   targetLangAside: "Ignore automatiquement les paragraphes de même langue",
+  targetLangPickerAriaLabel: "Sélectionner la langue cible",
+  targetLangPickerPlaceholder: "Choisir une langue cible…",
   targetLangHelp:
     "Prend en charge 简体中文, 繁體中文, English, 日本語, 한국어, Français, Русский et हिन्दी. L’enregistrement met à jour la langue de l’interface, du menu contextuel et des erreurs, et s’applique aux nouveaux paragraphes.",
   savePrefsBtn: "Enregistrer les préférences",
   prefsSaveFailed: (err) => `Échec de l’enregistrement : ${err}`,
   prefsSaved: "Préférences enregistrées",
+
+  usageCardTitle: "Utilisation sur 7 jours",
+  usageCardDesc:
+    "Stocké localement dans le navigateur ; suivi glissant sur 7 jours des requêtes de traduction réelles.",
+  usageTotalLabel: "Tokens totaux",
+  usageInputLabel: "Entrée",
+  usageOutputLabel: "Sortie",
+  usageRequestsLabel: "Requêtes",
+  usageCacheReadNote: (count) =>
+    `Inclut ${count} tokens lus depuis le cache de prompt.`,
+  usageMissingNote: (count) =>
+    `${count} requête(s) sans données d’utilisation (omises par certains points d’accès personnalisés ou proxys).`,
+  usageDailyTitle: "Tendance quotidienne",
+  usageEmptyText: "Aucune utilisation enregistrée sur les 7 derniers jours.",
+  usageFootnote:
+    "Compte uniquement les vraies traductions (sélection incluse, tests de connexion exclus, cache local à 0 token). Certains points d’accès personnalisés ou proxys peuvent omettre les tokens.",
+  clearUsageBtn: "Réinitialiser",
+  usageClearing: "Effacement…",
+  usageCleared: "Statistiques effacées",
+  usageClearFailed: (err) => `Échec de l’effacement : ${err}`,
 
   cacheSectionLabel: "Cache de traduction local",
   cacheSectionHelp:

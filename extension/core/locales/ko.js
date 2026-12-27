@@ -9,6 +9,7 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
   navAriaLabel: "설정 분류",
   navAi: "모델 설정",
   navPreferences: "번역 환경",
+  navUsage: "사용량",
   navGuide: "사용 및 개인정보",
 
   aiCardTitle: "AI 모델 연결",
@@ -242,11 +243,32 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
     "원문을 삭제하지 않고 숨기며 원래 타이포그래피를 복원합니다. 활성 중에는 문단 내 링크도 함께 숨겨집니다.",
   targetLangLabel: "대상 언어",
   targetLangAside: "동일 언어 문단 자동 건너뛰기",
+  targetLangPickerAriaLabel: "대상 언어 선택",
+  targetLangPickerPlaceholder: "대상 언어 선택…",
   targetLangHelp:
     "简体中文, 繁體中文, English, 日本語, 한국어, Français, Русский, हिन्दी를 지원합니다. 저장 시 설정 화면·우클릭 메뉴·오류 메시지 언어가 함께 변경되며 새로 스캔되는 문단에 적용됩니다.",
   savePrefsBtn: "환경설정 저장",
   prefsSaveFailed: (err) => `저장 실패: ${err}`,
   prefsSaved: "환경설정이 저장되었습니다",
+
+  usageCardTitle: "최근 7일 사용량",
+  usageCardDesc:
+    "브라우저 로컬에만 저장되며 최근 7일간의 실제 번역 토큰 소비량을 집계합니다.",
+  usageTotalLabel: "총 토큰",
+  usageInputLabel: "입력",
+  usageOutputLabel: "출력",
+  usageRequestsLabel: "번역 요청",
+  usageCacheReadNote: (count) => `프롬프트 캐시 읽기 포함: ${count} 토큰`,
+  usageMissingNote: (count) =>
+    `${count}건의 요청이 토큰 사용량을 반환하지 않았습니다 (일부 사용자 지정/프록시 엔드포인트에서 생략될 수 있음).`,
+  usageDailyTitle: "일별 추이",
+  usageEmptyText: "최근 7일간 기록된 번역 사용량이 없습니다.",
+  usageFootnote:
+    "실제 번역 요청만 집계합니다(선택 번역 포함, 연결 테스트 제외, 캐시 적중은 0 토큰). 일부 사용자 지정 또는 프록시 엔드포인트는 토큰 사용량을 반환하지 않을 수 있습니다.",
+  clearUsageBtn: "통계 초기화",
+  usageClearing: "초기화 중…",
+  usageCleared: "통계가 초기화되었습니다",
+  usageClearFailed: (err) => `초기화 실패: ${err}`,
 
   cacheSectionLabel: "로컬 번역 캐시",
   cacheSectionHelp:

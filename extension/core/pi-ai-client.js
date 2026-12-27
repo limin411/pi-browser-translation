@@ -252,6 +252,28 @@ export function classifyUpstreamError(
   };
 }
 
+function normalizeResponseUsage(rawUsage) {
+  if (!rawUsage || typeof rawUsage !== "object") return null;
+  const toNum = (v) =>
+    typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
+  const input = toNum(rawUsage.input);
+  const output = toNum(rawUsage.output);
+  const cacheRead = toNum(rawUsage.cacheRead);
+  const cacheWrite = toNum(rawUsage.cacheWrite);
+  const totalTokens =
+    toNum(rawUsage.totalTokens) || input + output + cacheRead + cacheWrite;
+  if (
+    input === 0 &&
+    output === 0 &&
+    cacheRead === 0 &&
+    cacheWrite === 0 &&
+    totalTokens === 0
+  ) {
+    return null;
+  }
+  return { input, output, cacheRead, cacheWrite, totalTokens };
+}
+
 function extractTextFromAssistantMessage(message) {
   if (!message || !Array.isArray(message.content)) return "";
   return message.content
@@ -494,6 +516,7 @@ export function createPiAiTranslator(options = {}) {
       items: parsed,
       thinkingLevel: lowestThinking,
       api: model.api,
+      usage: normalizeResponseUsage(response.usage),
     };
   }
 

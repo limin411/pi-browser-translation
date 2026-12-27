@@ -9,6 +9,7 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
   navAriaLabel: "सेटिंग्स अनुभाग",
   navAi: "मॉडल",
   navPreferences: "प्राथमिकताएँ",
+  navUsage: "उपयोग",
   navGuide: "गाइड और गोपनीयता",
 
   aiCardTitle: "AI मॉडल कनेक्शन",
@@ -242,11 +243,32 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
     "मूल पाठ को हटाए बिना छिपाता है और मूल टाइपोग्राफ़ी बनाए रखता है। सक्रिय रहने पर पैराग्राफ़ के लिंक भी छिप जाते हैं।",
   targetLangLabel: "लक्ष्य भाषा",
   targetLangAside: "समान भाषा के पैराग्राफ़ स्वतः छोड़े जाते हैं",
+  targetLangPickerAriaLabel: "लक्ष्य भाषा चुनें",
+  targetLangPickerPlaceholder: "लक्ष्य भाषा चुनें…",
   targetLangHelp:
     "简体中文, 繁體中文, English, 日本語, 한국어, Français, Русский और हिन्दी समर्थित हैं। सहेजने पर इंटरफ़ेस, संदर्भ मेनू और त्रुटि भाषा अपडेट हो जाती है तथा नए स्कैन किए गए पैराग्राफ़ पर लागू होती है।",
   savePrefsBtn: "प्राथमिकताएँ सहेजें",
   prefsSaveFailed: (err) => `सहेजने में विफल: ${err}`,
   prefsSaved: "प्राथमिकताएँ सहेजी गईं",
+
+  usageCardTitle: "पिछले 7 दिनों का उपयोग",
+  usageCardDesc:
+    "केवल आपके ब्राउज़र में स्थानीय रूप से सहेजा जाता है; वास्तविक अनुवाद अनुरोधों का 7-दिवसीय सारांश।",
+  usageTotalLabel: "कुल टोकन",
+  usageInputLabel: "इनपुट",
+  usageOutputLabel: "आउटपुट",
+  usageRequestsLabel: "अनुरोध",
+  usageCacheReadNote: (count) => `प्रॉम्प्ट कैश रीड शामिल: ${count} टोकन।`,
+  usageMissingNote: (count) =>
+    `${count} अनुरोध(ों) ने टोकन उपयोग नहीं लौटाया (कुछ कस्टम या प्रॉक्सी एंडपॉइंट इसे छोड़ देते हैं)।`,
+  usageDailyTitle: "दैनिक रुझान",
+  usageEmptyText: "पिछले 7 दिनों में कोई अनुवाद उपयोग दर्ज नहीं हुआ।",
+  usageFootnote:
+    "केवल वास्तविक अनुवाद अनुरोध गिने जाते हैं (चयन अनुवाद सहित, कनेक्शन परीक्षण छोड़कर, कैश हिट = 0 टोकन)। कुछ कस्टम या प्रॉक्सी एंडपॉइंट टोकन डेटा नहीं लौटा सकते हैं।",
+  clearUsageBtn: "आँकड़े साफ़ करें",
+  usageClearing: "साफ़ हो रहा है…",
+  usageCleared: "उपयोग आँकड़े साफ़ किए गए",
+  usageClearFailed: (err) => `साफ़ करने में विफल: ${err}`,
 
   cacheSectionLabel: "स्थानीय अनुवाद कैश",
   cacheSectionHelp:
