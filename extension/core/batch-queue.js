@@ -1,8 +1,9 @@
-import { FATAL_ERROR_CODES } from "./protocol.js";
+import { FATAL_ERROR_CODES } from "./protocol-constants.js";
 import {
   MAX_SEGMENT_CHARS,
   splitLongSegment,
 } from "./dom-extractor.js";
+import { DEFAULT_UI_LOCALE, getContentMessages } from "./i18n-runtime.js";
 import { renderTranslation } from "./renderer.js";
 
 export const FIRST_BATCH_MAX_ITEMS = 5;
@@ -47,6 +48,12 @@ export function createBatchQueue(options = {}) {
   const onRender = options.onRender ?? renderTranslation;
   const onError = options.onError ?? (() => {});
   const onCircuitBreak = options.onCircuitBreak ?? (() => {});
+  const getDefaultError = () =>
+    getContentMessages(
+      typeof options.getLocale === "function"
+        ? options.getLocale()
+        : DEFAULT_UI_LOCALE,
+    ).errorDefaultMessage;
 
   const batchMaxItems =
     Number.isInteger(options.batchMaxItems) && options.batchMaxItems > 0
@@ -262,7 +269,7 @@ export function createBatchQueue(options = {}) {
 
   function handleBatchError(batch, response) {
     const code = response?.code || "UPSTREAM_ERROR";
-    const error = response?.error || "翻译请求失败";
+    const error = response?.error || getDefaultError();
     const fatal = FATAL_ERROR_CODES.has(code);
 
     for (const task of batch) {
@@ -333,7 +340,7 @@ export function createBatchQueue(options = {}) {
       response = {
         ok: false,
         code: "UPSTREAM_ERROR",
-        error: err instanceof Error ? err.message : "翻译请求失败",
+        error: err instanceof Error ? err.message : getDefaultError(),
       };
     }
 

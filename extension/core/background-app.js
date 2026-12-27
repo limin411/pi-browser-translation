@@ -1,10 +1,10 @@
 import { assertBrowserAdapter } from "./adapter.js";
+import { DEFAULT_UI_LOCALE, formatErrorMessage } from "./i18n-errors.js";
 import {
-  DEFAULT_UI_LOCALE,
-  formatErrorMessage,
+  getChromeUiMessages,
   normalizeUiLocale,
   resolveUiLocale,
-} from "./i18n.js";
+} from "./i18n-runtime.js";
 import { fetchProviderModels } from "./model-discovery.js";
 import { createPersistentCache } from "./persistent-cache.js";
 import { createPiAiTranslator } from "./pi-ai-client.js";
@@ -24,11 +24,12 @@ export const CONTEXT_MENU_IDS = Object.freeze({
 
 const MENU_CONTEXTS = ["page", "selection", "link"];
 
-export function buildMenuItems() {
+export function buildMenuItems(locale = DEFAULT_UI_LOCALE) {
+  const uiCopy = getChromeUiMessages(locale);
   return [
     {
       id: CONTEXT_MENU_IDS.TOGGLE,
-      title: "翻译/原文",
+      title: uiCopy.contextMenuToggle,
       contexts: [...MENU_CONTEXTS],
     },
   ];
@@ -53,11 +54,60 @@ export function initBackgroundApp(adapter, deps = {}) {
     return serviceInstance;
   }
 
+  async function readConfiguredLocale() {
+    try {
+      const raw = await adapter.storage.get(DEFAULT_CONFIG);
+      return resolveUiLocale(normalizeConfig(raw).targetLang);
+    } catch {
+      return DEFAULT_UI_LOCALE;
+    }
+  }
+
+  async function syncChromeUiLocale(locale) {
+    const uiCopy = getChromeUiMessages(locale);
+    if (typeof adapter.contextMenus.update === "function") {
+      try {
+        await adapter.contextMenus.update(CONTEXT_MENU_IDS.TOGGLE, {
+          title: uiCopy.contextMenuToggle,
+        });
+      } catch {
+        // Ignore context menu update failures before initial setup.
+      }
+    }
+    if (typeof adapter.ui.setActionTitle === "function") {
+      try {
+        await adapter.ui.setActionTitle(uiCopy.actionTitle);
+      } catch {
+        // Ignore action title update failures.
+      }
+    }
+  }
+
   async function setupMenus() {
-    await adapter.contextMenus.setup(buildMenuItems());
+    const locale = await readConfiguredLocale();
+    const uiCopy = getChromeUiMessages(locale);
+    await adapter.contextMenus.setup(buildMenuItems(locale));
+    if (typeof adapter.ui.setActionTitle === "function") {
+      try {
+        await adapter.ui.setActionTitle(uiCopy.actionTitle);
+      } catch {
+        // Ignore action title update failures.
+      }
+    }
   }
 
   const offInstalled = adapter.triggers.onInstalledOrStartup(() => setupMenus());
+
+  const offStorage =
+    typeof adapter.storage.onChanged === "function"
+      ? adapter.storage.onChanged((changes) => {
+          if (!changes || typeof changes !== "object") return;
+          if (Object.prototype.hasOwnProperty.call(changes, "targetLang")) {
+            const nextLocale = resolveUiLocale(changes.targetLang?.newValue);
+            void syncChromeUiLocale(nextLocale);
+          }
+        })
+      : null;
 
   const offAction = adapter.triggers.onActionClicked(() =>
     adapter.ui.openOptionsPage(),
@@ -87,7 +137,11 @@ export function initBackgroundApp(adapter, deps = {}) {
 
       if (type === MESSAGE_TYPES.TRANSLATE_BATCH) {
         const raw = await adapter.storage.get(DEFAULT_CONFIG);
-        const validation = validateTranslateConfig(raw);
+        const resolvedLocale = resolveUiLocale(normalizeConfig(raw).targetLang);
+        errorLocale = resolvedLocale;
+        const validation = validateTranslateConfig(raw, {
+          locale: resolvedLocale,
+        });
         if (!validation.ok) {
           return {
             ok: false,
@@ -99,12 +153,17 @@ export function initBackgroundApp(adapter, deps = {}) {
           aiConfig: validation.aiConfig,
           targetLang: validation.config.targetLang,
           texts: message?.texts,
+          locale: resolvedLocale,
         });
       }
 
       if (type === MESSAGE_TYPES.CACHE_LOOKUP) {
         const raw = await adapter.storage.get(DEFAULT_CONFIG);
-        const validation = validateTranslateConfig(raw);
+        const resolvedLocale = resolveUiLocale(normalizeConfig(raw).targetLang);
+        errorLocale = resolvedLocale;
+        const validation = validateTranslateConfig(raw, {
+          locale: resolvedLocale,
+        });
         if (!validation.ok) {
           return {
             ok: false,
@@ -116,6 +175,7 @@ export function initBackgroundApp(adapter, deps = {}) {
           aiConfig: validation.aiConfig,
           targetLang: validation.config.targetLang,
           texts: message?.texts,
+          locale: resolvedLocale,
         });
       }
 
@@ -237,10 +297,14 @@ export function initBackgroundApp(adapter, deps = {}) {
             const controller = new AbortController();
             activeControllers.set(requestId, controller);
 
+            let resolvedLocale = DEFAULT_UI_LOCALE;
             try {
               const raw = await adapter.storage.get(DEFAULT_CONFIG);
               if (disconnected) return;
-              const validation = validateTranslateConfig(raw);
+              resolvedLocale = resolveUiLocale(normalizeConfig(raw).targetLang);
+              const validation = validateTranslateConfig(raw, {
+                locale: resolvedLocale,
+              });
               if (!validation.ok) {
                 safePost({
                   requestId,
@@ -255,6 +319,7 @@ export function initBackgroundApp(adapter, deps = {}) {
                 aiConfig: validation.aiConfig,
                 targetLang: validation.config.targetLang,
                 texts: message.texts,
+                locale: resolvedLocale,
                 signal: controller.signal,
                 onItem: ({ index, text, cacheHit }) => {
                   safePost({
@@ -275,7 +340,7 @@ export function initBackgroundApp(adapter, deps = {}) {
                   code: result?.code || "UPSTREAM_ERROR",
                   error:
                     result?.error ||
-                    formatErrorMessage(DEFAULT_UI_LOCALE, "translateFailed"),
+                    formatErrorMessage(resolvedLocale, "translateFailed"),
                 });
                 return;
               }
@@ -293,7 +358,7 @@ export function initBackgroundApp(adapter, deps = {}) {
                 error:
                   err instanceof Error
                     ? err.message
-                    : formatErrorMessage(DEFAULT_UI_LOCALE, "backgroundFailure"),
+                    : formatErrorMessage(resolvedLocale, "backgroundFailure"),
               });
             } finally {
               activeControllers.delete(requestId);
@@ -304,6 +369,7 @@ export function initBackgroundApp(adapter, deps = {}) {
 
   const unsubscribers = [
     offInstalled,
+    offStorage,
     offAction,
     offMenuClicked,
     offMessage,

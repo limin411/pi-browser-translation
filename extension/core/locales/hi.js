@@ -1,0 +1,294 @@
+export const HI_OPTIONS_MESSAGES = Object.freeze({
+  pageTitle: "Pi Pure Translator — सेटिंग्स",
+  statusLoading: "लोड हो रहा है…",
+  statusReady: (provider, model) => `तैयार · ${provider}/${model}`,
+  statusReadyTitle: (provider, model) => `सक्रिय मॉडल: ${provider}/${model}`,
+  statusUnconfigured: "मॉडल कॉन्फ़िगर नहीं है",
+  statusUnconfiguredTitle: "AI मॉडल कॉन्फ़िगर करने के लिए क्लिक करें",
+
+  navAriaLabel: "सेटिंग्स अनुभाग",
+  navAi: "मॉडल",
+  navPreferences: "प्राथमिकताएँ",
+  navGuide: "गाइड और गोपनीयता",
+
+  aiCardTitle: "AI मॉडल कनेक्शन",
+  aiCardDesc:
+    "प्रदाता और मॉडल चुनें। आपकी API कुंजी केवल स्थानीय ब्राउज़र स्टोरेज में रहती है।",
+  dirtyBadge: "सहेजे न गए बदलाव",
+  providerLabel: "प्रदाता",
+  modelLabel: "मॉडल",
+  refreshModelsBtn: "मॉडल प्राप्त करें",
+  refreshModelsLoading: "प्राप्त हो रहा है…",
+  refreshModelsAriaLabel:
+    "चयनित प्रदाता एंडपॉइंट से नवीनतम उपलब्ध मॉडल सूची प्राप्त करें",
+  modelFetchBusyError: "मॉडल सूची पहले से प्राप्त की जा रही है",
+  modelFetchBlocked: (err) => `प्राप्त नहीं किया जा सका: ${err}`,
+  modelFetchLoading: "प्रदाता से नवीनतम मॉडल सूची प्राप्त की जा रही है…",
+  modelFetchSuccess: (total, newCount) =>
+    newCount > 0
+      ? `${total} ऑनलाइन मॉडल प्राप्त हुए (${newCount} नए असूचीबद्ध मॉडल ऊपर दिखाए गए हैं)`
+      : `${total} ऑनलाइन मॉडल प्राप्त हुए (अंतर्निहित कैटलॉग के साथ समन्वयित)`,
+  modelFetchSuccessCustom: (total) =>
+    `कस्टम एंडपॉइंट से ${total} उपलब्ध मॉडल प्राप्त हुए`,
+  modelFetchCachedHint: (total, newCount, timeLabel) =>
+    newCount > 0
+      ? `${total} कैश्ड ऑनलाइन मॉडल दिखाए जा रहे हैं (${newCount} नए · ${timeLabel})`
+      : `${total} कैश्ड ऑनलाइन मॉडल दिखाए जा रहे हैं (${timeLabel})`,
+  modelFetchCachedHintCustom: (total, timeLabel) =>
+    `${total} कैश्ड ऑनलाइन मॉडल दिखाए जा रहे हैं (${timeLabel})`,
+  modelFetchFailed: (code, msg) => `प्राप्त करने में विफल (${code}): ${msg}`,
+  modelGroupLiveNew: "ऑनलाइन खोजे गए · नए",
+  modelGroupLiveAll: "ऑनलाइन खोजे गए मॉडल",
+  modelGroupBuiltin: "अंतर्निहित कैटलॉग",
+  modelTagLiveNew: "नया",
+  modelTagLive: "ऑनलाइन",
+  timeJustNow: "अभी-अभी",
+  timeMinutesAgo: (mins) => `${mins} मिनट पहले`,
+  timeHoursAgo: (hours) => `${hours} घंटे पहले`,
+  timeDaysAgo: (days) => `${days} दिन पहले`,
+  customModelPlaceholder:
+    "मॉडल ID दर्ज करें, जैसे qwen2.5:14b या claude-sonnet-4-5",
+  apiKeyOptionalTag: "वैकल्पिक",
+  apiKeyShowLabel: "API Key दिखाएँ",
+  apiKeyHideLabel: "API Key छिपाएँ",
+  apiKeyPlaceholderBuiltin: "sk-...",
+  apiKeyPlaceholderCustom:
+    "वैकल्पिक; केवल तभी भरें जब सर्वर प्रमाणीकरण मांगे",
+  apiKeyHintBuiltin:
+    "केवल आपके ब्राउज़र में स्थानीय रूप से संग्रहीत; एक्सटेंशन सीधे चयनित प्रदाता से जुड़ता है।",
+  apiKeyHintCustom:
+    "स्थानीय Ollama / LM Studio के लिए खाली छोड़ें; यदि आपका गेटवे प्रमाणीकरण मांगता है तो भरें।",
+
+  baseUrlToggleLabel: "कस्टम प्रॉक्सी / Base URL",
+  baseUrlRequiredText: "Base URL",
+  baseUrlPlaceholderDefault: "आधिकारिक डिफ़ॉल्ट URL के लिए खाली छोड़ें",
+  baseUrlPlaceholderWithDefault: (url) => `डिफ़ॉल्ट के लिए खाली छोड़ें: ${url}`,
+  baseUrlPlaceholderCustom:
+    "जैसे http://127.0.0.1:11434/v1 या https://api.example.com/v1",
+  baseUrlMetaCustom: "कस्टम",
+  baseUrlMetaDefault: (host) => `डिफ़ॉल्ट ${host}`,
+  baseUrlHintCustom:
+    "आवश्यक। स्थानीय Ollama / LM Studio या स्वयं-होस्टेड संगत गेटवे का समर्थन करता है।",
+  baseUrlHintRequiredBuiltin:
+    "आवश्यक। इस प्रदाता के लिए आवंटित समर्पित एंडपॉइंट Base URL दर्ज करें।",
+  providerBaseUrlOverrides: Object.freeze({
+    azure: Object.freeze({
+      placeholder:
+        "जैसे https://<resource>.openai.azure.com या https://<resource>.ai.azure.com",
+      hint: "आवश्यक। अपना Azure OpenAI / Foundry संसाधन URL दर्ज करें (/openai/v1 स्वतः जुड़ जाएगा)।",
+    }),
+    "cloudflare-workers-ai": Object.freeze({
+      placeholder:
+        "https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1",
+      hint: "आवश्यक। <ACCOUNT_ID> को अपने Cloudflare Account ID से बदलें।",
+    }),
+    "google-vertex": Object.freeze({
+      placeholder: "Vertex AI Express डिफ़ॉल्ट एंडपॉइंट के लिए खाली छोड़ें",
+      hint: "Vertex AI Express API कुंजी के साथ खाली छोड़ें, या कस्टम प्रॉक्सी / क्षेत्रीय एंडपॉइंट दर्ज करें।",
+    }),
+  }),
+  baseUrlHintWithDefault: (url) =>
+    `आधिकारिक डिफ़ॉल्ट URL से सीधे जुड़ने के लिए खाली छोड़ें: ${url}`,
+  baseUrlHintFallback:
+    "प्रदाता के डिफ़ॉल्ट एंडपॉइंट URL का उपयोग करने के लिए खाली छोड़ें।",
+
+  testConnectionBtn: "कनेक्शन जाँचें",
+  resetConfigBtn: "बदलाव छोड़ें",
+  saveConfigBtn: "सेटिंग्स सहेजें",
+
+  thinkingEmpty:
+    "मॉडल चुनने पर कम विलंबता के लिए न्यूनतम थिंकिंग स्तर (off या low) स्वतः लॉक हो जाता है।",
+  thinkingCustom: (modelId) =>
+    `कस्टम मॉडल ${modelId}: अतिरिक्त थिंकिंग डिफ़ॉल्ट रूप से बंद है।`,
+  thinkingCustomDisabled: (modelId, label) =>
+    `कस्टम मॉडल ${modelId}: थिंकिंग अक्षम करने का पैरामीटर स्पष्ट रूप से भेजा जा रहा है (${label})।`,
+  thinkingOff:
+    "न्यूनतम थिंकिंग स्तर: off (सबसे कम विलंबता और लागत के लिए अतिरिक्त थिंकिंग बंद)",
+  thinkingClamped: (level) =>
+    `न्यूनतम थिंकिंग स्तर: ${level} (रीज़निंग मॉडल को न्यूनतम स्तर पर सीमित किया गया)`,
+
+  customThinkingLabel: "थिंकिंग अक्षम मोड",
+  customThinkingHelp:
+    "यदि कस्टम एंडपॉइंट ऐसे हाइब्रिड रीज़निंग मॉडल का उपयोग करता है जो डिफ़ॉल्ट रूप से थिंकिंग चालू रखता है, तो विलंबता घटाने के लिए इसका अक्षम प्रोटोकॉल चुनें।",
+  customThinkingPickerAriaLabel: "थिंकिंग संगतता मोड चुनें",
+  customThinkingPickerPlaceholder: "ऑटो (कोई अतिरिक्त फ़ील्ड नहीं)",
+  customThinkingPickerSearchPlaceholder: "प्रोटोकॉल खोजें (DeepSeek, Qwen, OpenAI)…",
+  customThinkingModes: Object.freeze({
+    auto: Object.freeze({
+      label: "ऑटो (डिफ़ॉल्ट, नहीं भेजा जाएगा)",
+      sublabel: "मानक अनुरोध; सामान्य गैर-रीज़निंग मॉडल के लिए उपयुक्त",
+    }),
+    "disabled-deepseek": Object.freeze({
+      label: "DeepSeek / सामान्य thinking: disabled",
+      sublabel: "thinking: { type: \"disabled\" } भेजता है",
+    }),
+    "disabled-zai": Object.freeze({
+      label: "Z.AI / GLM (thinking: disabled)",
+      sublabel: "thinking: { type: \"disabled\" } भेजता है (Z.AI / GLM प्रारूप)",
+    }),
+    "disabled-qwen": Object.freeze({
+      label: "Qwen (enable_thinking: false)",
+      sublabel: "enable_thinking: false भेजता है",
+    }),
+    "disabled-qwen-chat-template": Object.freeze({
+      label: "Qwen vLLM/SGLang (chat_template_kwargs)",
+      sublabel: "chat_template_kwargs.enable_thinking: false भेजता है",
+    }),
+    "disabled-openai": Object.freeze({
+      label: "OpenAI (reasoning_effort: none)",
+      sublabel: "reasoning_effort: \"none\" भेजता है",
+    }),
+    "disabled-openrouter": Object.freeze({
+      label: "OpenRouter (reasoning.effort: none)",
+      sublabel: "reasoning: { effort: \"none\" } भेजता है",
+    }),
+    "disabled-anthropic": Object.freeze({
+      label: "Anthropic (thinking: disabled)",
+      sublabel: "Anthropic Messages API से थिंकिंग अक्षम करता है",
+    }),
+    "disabled-google": Object.freeze({
+      label: "Google Gemini (thinkingConfig disabled)",
+      sublabel: "Gemini API से थिंकिंग बजट अक्षम करता है",
+    }),
+  }),
+
+  providerGroups: Object.freeze({
+    "builtin-cn": Object.freeze({
+      groupLabel: "लोकप्रिय CN प्रदाता",
+      shortTag: "CN",
+      tagTone: "neutral",
+    }),
+    "builtin-global": Object.freeze({
+      groupLabel: "वैश्विक प्रदाता",
+      shortTag: "वैश्विक",
+      tagTone: "neutral",
+    }),
+    custom: Object.freeze({
+      groupLabel: "कस्टम संगत प्रोटोकॉल",
+      shortTag: "कस्टम",
+      tagTone: "accent",
+    }),
+  }),
+  providerNameOverrides: Object.freeze({
+    "zai-coding-cn": "Z.AI Coding CN (Zhipu)",
+    "ant-ling": "Ant Ling",
+  }),
+  customProviders: Object.freeze({
+    "custom-openai": Object.freeze({
+      label: "OpenAI-संगत एंडपॉइंट",
+      sublabel: "Ollama / LM Studio / OneAPI / स्वयं-होस्टेड गेटवे",
+      protocolTag: "OpenAI",
+      searchExtra:
+        "ollama lm studio oneapi openai compatible gateway self-hosted proxy custom कस्टम प्रॉक्सी",
+    }),
+    "custom-anthropic": Object.freeze({
+      label: "Anthropic Messages-संगत",
+      sublabel: "Anthropic Messages संगत तृतीय-पक्ष या प्रॉक्सी एंडपॉइंट",
+      protocolTag: "Anthropic",
+      searchExtra: "claude anthropic messages compatible proxy custom कस्टम प्रॉक्सी",
+    }),
+    "custom-google": Object.freeze({
+      label: "Google Gemini-संगत",
+      sublabel: "Gemini Generative Language संगत कस्टम एंडपॉइंट",
+      protocolTag: "Gemini",
+      searchExtra: "google gemini compatible proxy custom कस्टम प्रॉक्सी",
+    }),
+  }),
+  providerModelCount: (count) => `${count} मॉडल`,
+  modelTagNoThinking: "बिना थिंकिंग",
+  modelTagMinThinking: (level) => `न्यूनतम ${level}`,
+
+  providerPickerAriaLabel: "प्रदाता चुनें",
+  providerPickerPlaceholder: "प्रदाता चुनें…",
+  providerPickerSearchPlaceholder:
+    "प्रदाता खोजें (जैसे DeepSeek, OpenAI, Ollama)…",
+  providerPickerEmptyText: "कोई मेल खाने वाला प्रदाता नहीं मिला",
+
+  modelPickerAriaLabel: "मॉडल चुनें",
+  modelPickerPlaceholder: "मॉडल चुनें…",
+  modelPickerSearchPlaceholder:
+    "मॉडल ID या नाम खोजें, या कस्टम ID टाइप करें…",
+  modelPickerEmptyText: "कोई मेल खाने वाला मॉडल नहीं मिला",
+  modelPickerClearLabel: "खोज साफ़ करें",
+  modelPickerCustomCreate: (id) => `कस्टम मॉडल “${id}” का उपयोग करें`,
+  modelPickerFooterAction: "कस्टम मॉडल ID मैन्युअल रूप से दर्ज करें…",
+  modelPickerCustomDisplayLabel: "कस्टम मॉडल ID",
+  modelPickerCustomDisplayTag: "कस्टम",
+
+  destroyedError: "नष्ट हो गया",
+  testBusyError: "कनेक्शन परीक्षण पहले से चल रहा है",
+  configNotSaved: (err) => `सहेजा नहीं गया: ${err}`,
+  configSaved: (provider, model) => `सहेजा गया: ${provider}/${model}`,
+  testNotStarted: (err) => `परीक्षण शुरू नहीं हुआ: ${err}`,
+  testLoading: "कनेक्शन जाँचा जा रहा है…",
+  testFailed: (code, msg) => `कनेक्शन विफल (${code}): ${msg}`,
+  testSuccess: (latencyMs, thinkingLevel, sample) =>
+    `कनेक्ट हो गया · ${latencyMs}ms · थिंकिंग ${thinkingLevel} · नमूना: “${sample}”`,
+
+  prefsCardTitle: "अनुवाद प्राथमिकताएँ",
+  prefsCardDesc:
+    "वैश्विक प्रदर्शन शैली और लक्ष्य भाषा। सहेजने पर खुले पृष्ठों से स्वतः समन्वयित होती है।",
+  displayModeLabel: "प्रदर्शन मोड",
+  displayModeAside: "शुद्ध CSS · 0ms बिना हानि स्विच",
+  displayModeAriaLabel: "प्रदर्शन मोड",
+  modeBilingualDemoOrig: "Good design is as little design as possible.",
+  modeBilingualDemoTrans: "अच्छा डिज़ाइन जितना संभव हो उतना कम डिज़ाइन है।",
+  modeBilingualTitle: "द्विभाषी (डिफ़ॉल्ट)",
+  modeBilingualDesc:
+    "मूल पाठ के नीचे अनुवाद दिखाता है ताकि आप तुलना कर सकें और मूल लिंक पर क्लिक जारी रख सकें।",
+  modeReplaceDemoMain: "अच्छा डिज़ाइन जितना संभव हो उतना कम डिज़ाइन है।",
+  modeReplaceDemoSub:
+    "बिना हानि CSS प्रतिस्थापन; कभी भी एक क्लिक में मूल पाठ वापस लाएँ।",
+  modeReplaceTitle: "केवल अनुवाद",
+  modeReplaceDesc:
+    "मूल पाठ को हटाए बिना छिपाता है और मूल टाइपोग्राफ़ी बनाए रखता है। सक्रिय रहने पर पैराग्राफ़ के लिंक भी छिप जाते हैं।",
+  targetLangLabel: "लक्ष्य भाषा",
+  targetLangAside: "समान भाषा के पैराग्राफ़ स्वतः छोड़े जाते हैं",
+  targetLangHelp:
+    "简体中文, 繁體中文, English, 日本語, 한국어, Français, Русский और हिन्दी समर्थित हैं। सहेजने पर इंटरफ़ेस, संदर्भ मेनू और त्रुटि भाषा अपडेट हो जाती है तथा नए स्कैन किए गए पैराग्राफ़ पर लागू होती है।",
+  savePrefsBtn: "प्राथमिकताएँ सहेजें",
+  prefsSaveFailed: (err) => `सहेजने में विफल: ${err}`,
+  prefsSaved: "प्राथमिकताएँ सहेजी गईं",
+
+  cacheSectionLabel: "स्थानीय अनुवाद कैश",
+  cacheSectionHelp:
+    "IndexedDB में अनुवाद स्थायी रूप से सहेजता है (प्रदाता, मॉडल, Base URL और लक्ष्य भाषा के अनुसार अलग) ताकि पुनः लोड पर तुरंत दिखे।",
+  cacheStatsText: (persistentCount, persistentCapacity, memoryCount) =>
+    `स्थायी ${persistentCount} / ${persistentCapacity} · मेमोरी में ${memoryCount}`,
+  cacheStatsMemoryOnly: (memoryCount, memoryCapacity) =>
+    `मेमोरी में ${memoryCount} / ${memoryCapacity}`,
+  clearCacheBtn: "कैश साफ़ करें",
+  cacheClearing: "साफ़ हो रहा है…",
+  cacheCleared: "कैश साफ़ किया गया",
+  cacheClearFailed: (err) => `साफ़ करने में विफल: ${err}`,
+
+  guideCardTitle: "संदर्भ मेनू उपयोग",
+  guideCardDesc:
+    "कोई वैश्विक शॉर्टकट नहीं; संदर्भ मेनू में केवल एक “अनुवाद / मूल” टॉगल रहता है।",
+  guideStep1Prefix: "किसी भी वेबपेज पर राइट-क्लिक करें और चुनें ",
+  guideMenuItem: "अनुवाद / मूल",
+  guideStep1Suffix: "।",
+  guideStep2:
+    "कैश सुरक्षित रखते हुए अनुवाद छिपाने और 0ms में मूल पृष्ठ वापस लाने के लिए फिर से क्लिक करें।",
+  guideStep3:
+    "प्रदर्शन मोड, लक्ष्य भाषा और मॉडल सेटिंग्स यहीं प्रबंधित करें (टूलबार आइकन पर क्लिक करें)।",
+  guideMockItem: "अनुवाद / मूल",
+
+  capsCardTitle: "आर्किटेक्चर और गोपनीयता",
+  cap1Title: "स्मार्ट फ़िल्टरिंग और विभाजन",
+  cap1Desc:
+    "कोड ब्लॉक, SVG, छिपे नोड्स, छोटे लेबल और चिह्नों को स्वतः छोड़ता है। 3,000 से अधिक वर्णों वाले पैराग्राफ़ वाक्य सीमाओं पर बिना हानि बाँटकर पुनः जोड़े जाते हैं।",
+  cap2Title: "गंभीर त्रुटि सर्किट ब्रेकर",
+  cap2Desc:
+    "मॉडल कॉन्फ़िगर न होने, प्रमाणीकरण विफल होने या मॉडल अनुपलब्ध होने पर सादा पाठ बैनर दिखाता है और चुपचाप मॉडल बदले बिना कतार रोक देता है।",
+  cap3Title: "पृथक स्थायी कैश और स्ट्रीमिंग",
+  cap3Desc:
+    "प्रदाता, मॉडल, URL और लक्ष्य भाषा से पृथक 5,000-प्रविष्टि IndexedDB LRU कैश व 2,000-प्रविष्टि मेमोरी कैश, स्ट्रीमिंग रेंडरिंग और अधिकतम समवर्तीता 4 के साथ।",
+  cap4Title: "स्थानीय स्टोरेज और सुरक्षित रेंडरिंग",
+  cap4Desc:
+    "API कुंजी केवल स्थानीय ब्राउज़र में रहती है और बिना किसी तृतीय-पक्ष प्रॉक्सी के सीधे अनुरोध भेजती है। XSS से बचाव हेतु अनुवाद व त्रुटियाँ सादे पाठ में दिखती हैं।",
+
+  metaVersionLabel: "संस्करण",
+  metaCatalogLabel: (date) => `कैटलॉग ${date}`,
+  metaRuntime: "Chrome MV3 · कोई स्थानीय डेमन नहीं",
+});

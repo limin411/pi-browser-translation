@@ -1,0 +1,294 @@
+export const RU_OPTIONS_MESSAGES = Object.freeze({
+  pageTitle: "Pi Pure Translator — Настройки",
+  statusLoading: "Загрузка…",
+  statusReady: (provider, model) => `Готово · ${provider}/${model}`,
+  statusReadyTitle: (provider, model) => `Активная модель: ${provider}/${model}`,
+  statusUnconfigured: "Модель не настроена",
+  statusUnconfiguredTitle: "Нажмите, чтобы настроить модель ИИ",
+
+  navAriaLabel: "Разделы настроек",
+  navAi: "Модель",
+  navPreferences: "Настройки",
+  navGuide: "Справка и приватность",
+
+  aiCardTitle: "Подключение модели ИИ",
+  aiCardDesc:
+    "Выберите провайдера и модель. Ваш API-ключ хранится только локально в браузере.",
+  dirtyBadge: "Несохранённые изменения",
+  providerLabel: "Провайдер",
+  modelLabel: "Модель",
+  refreshModelsBtn: "Загрузить модели",
+  refreshModelsLoading: "Загрузка…",
+  refreshModelsAriaLabel:
+    "Загрузить актуальный список доступных моделей с выбранного провайдера",
+  modelFetchBusyError: "Список моделей уже загружается",
+  modelFetchBlocked: (err) => `Не удалось загрузить: ${err}`,
+  modelFetchLoading: "Загрузка актуального списка моделей…",
+  modelFetchSuccess: (total, newCount) =>
+    newCount > 0
+      ? `Загружено ${total} онлайн-моделей (новые ${newCount} не из каталога показаны сверху)`
+      : `Загружено ${total} онлайн-моделей (синхронизировано со встроенным каталогом)`,
+  modelFetchSuccessCustom: (total) =>
+    `Загружено ${total} доступных моделей с пользовательской конечной точки`,
+  modelFetchCachedHint: (total, newCount, timeLabel) =>
+    newCount > 0
+      ? `Показано ${total} кэшированных онлайн-моделей (новых: ${newCount} · ${timeLabel})`
+      : `Показано ${total} кэшированных онлайн-моделей (${timeLabel})`,
+  modelFetchCachedHintCustom: (total, timeLabel) =>
+    `Показано ${total} кэшированных онлайн-моделей (${timeLabel})`,
+  modelFetchFailed: (code, msg) => `Ошибка загрузки (${code}): ${msg}`,
+  modelGroupLiveNew: "Онлайн-поиск · Новые",
+  modelGroupLiveAll: "Найденные онлайн-модели",
+  modelGroupBuiltin: "Встроенный каталог",
+  modelTagLiveNew: "Новая",
+  modelTagLive: "Онлайн",
+  timeJustNow: "только что",
+  timeMinutesAgo: (mins) => `${mins} мин назад`,
+  timeHoursAgo: (hours) => `${hours} ч назад`,
+  timeDaysAgo: (days) => `${days} дн назад`,
+  customModelPlaceholder:
+    "Введите ID модели, напр. qwen2.5:14b или claude-sonnet-4-5",
+  apiKeyOptionalTag: "Необязательно",
+  apiKeyShowLabel: "Показать API Key",
+  apiKeyHideLabel: "Скрыть API Key",
+  apiKeyPlaceholderBuiltin: "sk-...",
+  apiKeyPlaceholderCustom:
+    "Необязательно; укажите только если сервер требует авторизацию",
+  apiKeyHintBuiltin:
+    "Хранится только в локальном хранилище браузера; расширение обращается напрямую к выбранному провайдеру.",
+  apiKeyHintCustom:
+    "Для локального Ollama / LM Studio можно оставить пустым; укажите, если ваш шлюз требует авторизацию.",
+
+  baseUrlToggleLabel: "Свой прокси / Base URL",
+  baseUrlRequiredText: "Base URL",
+  baseUrlPlaceholderDefault: "Оставьте пустым для официального URL по умолчанию",
+  baseUrlPlaceholderWithDefault: (url) => `Пусто для адреса по умолчанию: ${url}`,
+  baseUrlPlaceholderCustom:
+    "напр. http://127.0.0.1:11434/v1 или https://api.example.com/v1",
+  baseUrlMetaCustom: "Свой адрес",
+  baseUrlMetaDefault: (host) => `По умолч. ${host}`,
+  baseUrlHintCustom:
+    "Обязательно. Поддерживает локальный Ollama / LM Studio или собственный совместимый шлюз.",
+  baseUrlHintRequiredBuiltin:
+    "Обязательно. Укажите выделенный адрес конечной точки (Base URL) этого провайдера.",
+  providerBaseUrlOverrides: Object.freeze({
+    azure: Object.freeze({
+      placeholder:
+        "напр. https://<resource>.openai.azure.com или https://<resource>.ai.azure.com",
+      hint: "Обязательно. Укажите URL ресурса Azure OpenAI / Foundry (/openai/v1 добавляется автоматически).",
+    }),
+    "cloudflare-workers-ai": Object.freeze({
+      placeholder:
+        "https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1",
+      hint: "Обязательно. Замените <ACCOUNT_ID> на ваш Cloudflare Account ID.",
+    }),
+    "google-vertex": Object.freeze({
+      placeholder: "Оставьте пустым для стандартного адреса Vertex AI Express",
+      hint: "При использовании Vertex AI Express API Key оставьте пустым или укажите свой прокси / региональный URL.",
+    }),
+  }),
+  baseUrlHintWithDefault: (url) =>
+    `Оставьте пустым для прямого подключения к официальному URL: ${url}`,
+  baseUrlHintFallback:
+    "Оставьте пустым, чтобы использовать адрес провайдера по умолчанию.",
+
+  testConnectionBtn: "Проверить",
+  resetConfigBtn: "Сбросить",
+  saveConfigBtn: "Сохранить",
+
+  thinkingEmpty:
+    "После выбора модели автоматически фиксируется минимальный уровень рассуждения (off или low) для низкой задержки.",
+  thinkingCustom: (modelId) =>
+    `Пользовательская модель ${modelId}: дополнительное рассуждение отключено по умолчанию.`,
+  thinkingCustomDisabled: (modelId, label) =>
+    `Пользовательская модель ${modelId}: явно отправляется отключение рассуждения (${label}).`,
+  thinkingOff:
+    "Минимальный уровень рассуждения: off (отключено для минимальной задержки и стоимости)",
+  thinkingClamped: (level) =>
+    `Минимальный уровень рассуждения: ${level} (модель с обязательным рассуждением ограничена минимумом)`,
+
+  customThinkingLabel: "Режим отключения рассуждения",
+  customThinkingHelp:
+    "Если пользовательская точка обслуживает гибридную модель с включённым по умолчанию рассуждением, выберите протокол отключения для снижения задержки.",
+  customThinkingPickerAriaLabel: "Выбрать режим совместимости рассуждения",
+  customThinkingPickerPlaceholder: "Авто (без дополнительных полей)",
+  customThinkingPickerSearchPlaceholder: "Поиск протокола (DeepSeek, Qwen, OpenAI)…",
+  customThinkingModes: Object.freeze({
+    auto: Object.freeze({
+      label: "Авто (по умолчанию, не отправлять)",
+      sublabel: "Стандартный запрос; подходит для обычных моделей",
+    }),
+    "disabled-deepseek": Object.freeze({
+      label: "DeepSeek / Общий thinking: disabled",
+      sublabel: "Отправляет thinking: { type: \"disabled\" }",
+    }),
+    "disabled-zai": Object.freeze({
+      label: "Z.AI / GLM (thinking: disabled)",
+      sublabel: "Отправляет thinking: { type: \"disabled\" } (формат Z.AI / GLM)",
+    }),
+    "disabled-qwen": Object.freeze({
+      label: "Qwen (enable_thinking: false)",
+      sublabel: "Отправляет enable_thinking: false",
+    }),
+    "disabled-qwen-chat-template": Object.freeze({
+      label: "Qwen vLLM/SGLang (chat_template_kwargs)",
+      sublabel: "Отправляет chat_template_kwargs.enable_thinking: false",
+    }),
+    "disabled-openai": Object.freeze({
+      label: "OpenAI (reasoning_effort: none)",
+      sublabel: "Отправляет reasoning_effort: \"none\"",
+    }),
+    "disabled-openrouter": Object.freeze({
+      label: "OpenRouter (reasoning.effort: none)",
+      sublabel: "Отправляет reasoning: { effort: \"none\" }",
+    }),
+    "disabled-anthropic": Object.freeze({
+      label: "Anthropic (thinking: disabled)",
+      sublabel: "Отключает рассуждение через Anthropic Messages API",
+    }),
+    "disabled-google": Object.freeze({
+      label: "Google Gemini (thinkingConfig disabled)",
+      sublabel: "Отключает бюджет рассуждения через Gemini API",
+    }),
+  }),
+
+  providerGroups: Object.freeze({
+    "builtin-cn": Object.freeze({
+      groupLabel: "Популярные провайдеры (CN)",
+      shortTag: "CN",
+      tagTone: "neutral",
+    }),
+    "builtin-global": Object.freeze({
+      groupLabel: "Международные провайдеры",
+      shortTag: "Global",
+      tagTone: "neutral",
+    }),
+    custom: Object.freeze({
+      groupLabel: "Пользовательские совместимые протоколы",
+      shortTag: "Свой",
+      tagTone: "accent",
+    }),
+  }),
+  providerNameOverrides: Object.freeze({
+    "zai-coding-cn": "Z.AI Coding CN (Zhipu)",
+    "ant-ling": "Ant Ling",
+  }),
+  customProviders: Object.freeze({
+    "custom-openai": Object.freeze({
+      label: "OpenAI-совместимый API",
+      sublabel: "Ollama / LM Studio / OneAPI / Собственный шлюз",
+      protocolTag: "OpenAI",
+      searchExtra:
+        "ollama lm studio oneapi openai compatible gateway self-hosted proxy custom свой прокси шлюз",
+    }),
+    "custom-anthropic": Object.freeze({
+      label: "Anthropic Messages-совместимый",
+      sublabel: "Сторонний или прокси-адрес, совместимый с Anthropic Messages",
+      protocolTag: "Anthropic",
+      searchExtra: "claude anthropic messages compatible proxy custom свой прокси",
+    }),
+    "custom-google": Object.freeze({
+      label: "Google Gemini-совместимый",
+      sublabel: "Пользовательский адрес, совместимый с Gemini Generative Language",
+      protocolTag: "Gemini",
+      searchExtra: "google gemini compatible proxy custom свой прокси",
+    }),
+  }),
+  providerModelCount: (count) => `Моделей: ${count}`,
+  modelTagNoThinking: "Без рассужд.",
+  modelTagMinThinking: (level) => `Мин. ${level}`,
+
+  providerPickerAriaLabel: "Выбрать провайдера",
+  providerPickerPlaceholder: "Выберите провайдера…",
+  providerPickerSearchPlaceholder:
+    "Поиск провайдера (напр. DeepSeek, OpenAI, Ollama)…",
+  providerPickerEmptyText: "Подходящие провайдеры не найдены",
+
+  modelPickerAriaLabel: "Выбрать модель",
+  modelPickerPlaceholder: "Выберите модель…",
+  modelPickerSearchPlaceholder:
+    "Поиск ID или названия модели, либо ввод своего ID…",
+  modelPickerEmptyText: "Подходящие модели не найдены",
+  modelPickerClearLabel: "Очистить поиск",
+  modelPickerCustomCreate: (id) => `Использовать свою модель «${id}»`,
+  modelPickerFooterAction: "Ввести свой ID модели вручную…",
+  modelPickerCustomDisplayLabel: "Свой ID модели",
+  modelPickerCustomDisplayTag: "Свой",
+
+  destroyedError: "Уничтожено",
+  testBusyError: "Проверка подключения уже выполняется",
+  configNotSaved: (err) => `Не сохранено: ${err}`,
+  configSaved: (provider, model) => `Сохранено: ${provider}/${model}`,
+  testNotStarted: (err) => `Проверка не запущена: ${err}`,
+  testLoading: "Проверка подключения…",
+  testFailed: (code, msg) => `Ошибка подключения (${code}): ${msg}`,
+  testSuccess: (latencyMs, thinkingLevel, sample) =>
+    `Успешно · ${latencyMs}ms · Рассуждение ${thinkingLevel} · Пример: «${sample}»`,
+
+  prefsCardTitle: "Настройки перевода",
+  prefsCardDesc:
+    "Глобальный режим отображения и целевой язык. После сохранения синхронизируется с открытыми вкладками.",
+  displayModeLabel: "Режим отображения",
+  displayModeAside: "Чистый CSS · Переключение за 0ms без потерь",
+  displayModeAriaLabel: "Режим отображения",
+  modeBilingualDemoOrig: "Good design is as little design as possible.",
+  modeBilingualDemoTrans: "Хороший дизайн — это как можно меньше дизайна.",
+  modeBilingualTitle: "Двуязычный (по умолчанию)",
+  modeBilingualDesc:
+    "Показывает перевод под оригиналом: удобно сверять текст и нажимать на исходные ссылки.",
+  modeReplaceDemoMain: "Хороший дизайн — это как можно меньше дизайна.",
+  modeReplaceDemoSub:
+    "Замена на чистом CSS без потерь; оригинал возвращается в один клик.",
+  modeReplaceTitle: "Только перевод",
+  modeReplaceDesc:
+    "Скрывает оригинал без удаления и сохраняет типографику. Ссылки внутри абзаца скрываются на время режима.",
+  targetLangLabel: "Целевой язык",
+  targetLangAside: "Автопропуск абзацев на том же языке",
+  targetLangHelp:
+    "Поддерживаются 简体中文, 繁體中文, English, 日本語, 한국어, Français, Русский и हिन्दी. Сохранение обновляет язык интерфейса, контекстного меню и ошибок и применяется к новым абзацам.",
+  savePrefsBtn: "Сохранить настройки",
+  prefsSaveFailed: (err) => `Ошибка сохранения: ${err}`,
+  prefsSaved: "Настройки сохранены",
+
+  cacheSectionLabel: "Локальный кэш переводов",
+  cacheSectionHelp:
+    "Сохраняет переводы в IndexedDB (строго изолировано по провайдеру, модели, Base URL и целевому языку) для мгновенной загрузки при повторных визитах.",
+  cacheStatsText: (persistentCount, persistentCapacity, memoryCount) =>
+    `На диске ${persistentCount} / ${persistentCapacity} · В памяти ${memoryCount}`,
+  cacheStatsMemoryOnly: (memoryCount, memoryCapacity) =>
+    `В памяти ${memoryCount} / ${memoryCapacity}`,
+  clearCacheBtn: "Очистить кэш",
+  cacheClearing: "Очистка…",
+  cacheCleared: "Кэш очищен",
+  cacheClearFailed: (err) => `Ошибка очистки: ${err}`,
+
+  guideCardTitle: "Контекстное меню",
+  guideCardDesc:
+    "Без глобальных горячих клавиш: в контекстном меню только кнопка «Перевести / Оригинал».",
+  guideStep1Prefix: "Нажмите правой кнопкой мыши на любой странице и выберите ",
+  guideMenuItem: "Перевести / Оригинал",
+  guideStep1Suffix: ".",
+  guideStep2:
+    "Повторное нажатие скрывает перевод и за 0ms возвращает оригинал, сохраняя кэш.",
+  guideStep3:
+    "Режим отображения, целевой язык и параметры модели управляются здесь (нажмите на значок расширения).",
+  guideMockItem: "Перевести / Оригинал",
+
+  capsCardTitle: "Механизмы и приватность",
+  cap1Title: "Умная фильтрация и разбиение",
+  cap1Desc:
+    "Пропускает блоки кода, SVG, скрытые узлы, короткие метки и символы. Абзацы длиннее 3 000 символов делятся по границам предложений без потерь.",
+  cap2Title: "Защита от критических ошибок",
+  cap2Desc:
+    "При отсутствии модели, ошибке авторизации или недоступной модели появляется текстовый баннер и очередь ставится на паузу без скрытой подмены модели.",
+  cap3Title: "Изолированный кэш и стриминг",
+  cap3Desc:
+    "Постоянный LRU-кэш IndexedDB на 5 000 записей и кэш в памяти на 2 000 записей (по провайдеру, модели, URL и языку) с потоковым рендерингом и лимитом параллелизма 4.",
+  cap4Title: "Локальное хранение и защита от XSS",
+  cap4Desc:
+    "API-ключи хранятся только локально в браузере, запросы идут напрямую без посредников. Переводы и ошибки выводятся только как обычный текст.",
+
+  metaVersionLabel: "Версия",
+  metaCatalogLabel: (date) => `Каталог ${date}`,
+  metaRuntime: "Chrome MV3 · Без локального демона",
+});

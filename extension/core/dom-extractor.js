@@ -1,3 +1,5 @@
+import { matchTargetLangLocale, UI_LOCALES } from "./i18n-runtime.js";
+
 export const BLOCK_SELECTOR =
   "p, li, h1, h2, h3, h4, h5, h6, blockquote, dd, figcaption";
 
@@ -228,6 +230,72 @@ function isTranslatableTableCell(element, text) {
   return true;
 }
 
+const SIMPLIFIED_ONLY_HAN_RE =
+  /[这们为国说时会发对经过体动业产来点实进应当开关现与从将还让给无机问题电话语译设显标页测试规则简汉选择编码链错误缓隐换确认检验验证联网络务资档统计仅处运维护权钥凭响节构览键签栏组织终议历记录评论观报独专继续败质软变态优环适稳极轻净断触频长东车书买卖见贝风飞马鸟鱼龙华学爱乐听读写请谢欢难虽离总觉称种单双两万亿张条带帮广层属岁师币吗边达远连逻辑数库图线级细约纯绝绿红蓝个启]/;
+
+const TRADITIONAL_ONLY_HAN_RE =
+  /[這們為國說時會發對經過體動業產來點實進應當開關現與從將還讓給無機問題電話語譯設顯標頁測試規則簡漢選擇編碼鏈錯誤緩隱換確認檢驗驗證聯網絡務資檔統計僅處運維護權鑰憑響節構覽鍵簽欄組織終議歷記錄評論觀報獨專繼續敗質軟變態優環適穩極輕淨斷觸頻長東車書買賣見貝風飛馬鳥魚龍華學愛樂聽讀寫請謝歡難雖離總覺稱種單雙兩萬億張條帶幫廣層屬歲師幣嗎邊達遠連邏輯數庫圖線級細約純絕綠紅藍個啟]/;
+
+const NON_RUSSIAN_CYRILLIC_RE = /[іїєґђјљњћџўқғңұүһәө]/i;
+
+function isAlreadyInTargetLanguage(text, targetLang) {
+  const targetLocale = matchTargetLangLocale(targetLang);
+  if (!targetLocale) return false;
+  const nonWs = text.replace(/\s+/g, "");
+  if (nonWs.length === 0) return false;
+
+  const latinRatio =
+    (nonWs.match(/[A-Za-z]/g) || []).length / nonWs.length;
+
+  if (targetLocale === UI_LOCALES.ZH_CN || targetLocale === UI_LOCALES.ZH_TW) {
+    const kanaCount = (
+      nonWs.match(/[\p{Script=Hiragana}\p{Script=Katakana}]/gu) || []
+    ).length;
+    if (kanaCount > 0) return false;
+    const hanRatio = (nonWs.match(/\p{Script=Han}/gu) || []).length / nonWs.length;
+    if (hanRatio < 0.6 || latinRatio >= 0.2) return false;
+    if (targetLocale === UI_LOCALES.ZH_CN && TRADITIONAL_ONLY_HAN_RE.test(nonWs)) {
+      return false;
+    }
+    if (targetLocale === UI_LOCALES.ZH_TW && SIMPLIFIED_ONLY_HAN_RE.test(nonWs)) {
+      return false;
+    }
+    return true;
+  }
+
+  if (targetLocale === UI_LOCALES.JA) {
+    const kanaCount = (
+      nonWs.match(/[\p{Script=Hiragana}\p{Script=Katakana}]/gu) || []
+    ).length;
+    if (kanaCount < 2) return false;
+    const hanCount = (nonWs.match(/\p{Script=Han}/gu) || []).length;
+    return (kanaCount + hanCount) / nonWs.length >= 0.6 && latinRatio < 0.2;
+  }
+
+  if (targetLocale === UI_LOCALES.KO) {
+    const hangulRatio =
+      (nonWs.match(/\p{Script=Hangul}/gu) || []).length / nonWs.length;
+    return hangulRatio >= 0.5 && latinRatio < 0.25;
+  }
+
+  if (targetLocale === UI_LOCALES.RU) {
+    if (NON_RUSSIAN_CYRILLIC_RE.test(nonWs)) return false;
+    const cyrillicRatio =
+      (nonWs.match(/\p{Script=Cyrillic}/gu) || []).length / nonWs.length;
+    return cyrillicRatio >= 0.6 && latinRatio < 0.2;
+  }
+
+  if (targetLocale === UI_LOCALES.HI) {
+    const devanagariRatio =
+      (nonWs.match(/\p{Script=Devanagari}/gu) || []).length / nonWs.length;
+    return devanagariRatio >= 0.6 && latinRatio < 0.2;
+  }
+
+  // English and French share the Latin script with many European languages;
+  // leave same-language preservation to the translation prompt to avoid false skips.
+  return false;
+}
+
 export function shouldTranslateElement(element, options = {}) {
   if (!element) return false;
 
@@ -275,18 +343,8 @@ export function shouldTranslateElement(element, options = {}) {
   if (/^[\d\s\p{P}\p{S}]+$/u.test(text)) return false;
   if (!isTranslatableTableCell(element, text)) return false;
 
-  if (/chinese|中文|zh/i.test(targetLang)) {
-    const nonWs = text.replace(/\s+/g, "");
-    if (nonWs.length > 0) {
-      const hanCount = (nonWs.match(/\p{Script=Han}/gu) || []).length;
-      const latinCount = (nonWs.match(/[A-Za-z]/g) || []).length;
-      if (
-        hanCount / nonWs.length >= 0.6 &&
-        latinCount / nonWs.length < 0.2
-      ) {
-        return false;
-      }
-    }
+  if (isAlreadyInTargetLanguage(text, targetLang)) {
+    return false;
   }
 
   return true;
@@ -332,7 +390,8 @@ export function splitLongSegment(text, maxChars = MAX_SEGMENT_CHARS) {
         last === "\n" ||
         last === "。" ||
         last === "！" ||
-        last === "？"
+        last === "？" ||
+        last === "।"
       ) {
         cut = end;
         break;

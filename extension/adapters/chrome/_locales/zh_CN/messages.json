@@ -1,0 +1,8 @@
+{
+  "extDescription": {
+    "message": "轻量网页纯文本双语翻译扩展，内置直连 @earendil-works/pi-ai（零本地常驻服务）。"
+  },
+  "actionTitle": {
+    "message": "Pi Pure Translator — 打开设置"
+  }
+}

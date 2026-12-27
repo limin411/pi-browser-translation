@@ -1260,7 +1260,16 @@ describe.skipIf(skipBrowserTest)(
         expect(i18nState.initialLang).toBe("zh-CN");
         expect(i18nState.initialTitle).toBe("Pi Pure Translator — 设置");
         expect(i18nState.hasTargetLangInput).toBe(false);
-        expect(i18nState.targetLangValues).toEqual(["Simplified Chinese", "English"]);
+        expect(i18nState.targetLangValues).toEqual([
+          "Simplified Chinese",
+          "Traditional Chinese",
+          "English",
+          "Japanese",
+          "Korean",
+          "French",
+          "Russian",
+          "Hindi",
+        ]);
         expect(i18nState.langBeforeSave).toBe("zh-CN");
 
         await waitForValue(
@@ -1332,6 +1341,78 @@ describe.skipIf(skipBrowserTest)(
           5000,
           "English test connection error wrapper",
         );
+
+        // Verify additional newly supported locales (Japanese, Russian, Hindi, French, Traditional Chinese) render cleanly with zero horizontal overflow.
+        const multiLocaleChecks = [
+          {
+            radioId: "target-lang-ja",
+            locale: "ja",
+            expectedMenu: "翻訳 / 原文",
+            expectNoHanInAi: false,
+          },
+          {
+            radioId: "target-lang-ru",
+            locale: "ru",
+            expectedMenu: "Перевести / Оригинал",
+            expectNoHanInAi: true,
+          },
+          {
+            radioId: "target-lang-hi",
+            locale: "hi",
+            expectedMenu: "अनुवाद / मूल",
+            expectNoHanInAi: true,
+          },
+          {
+            radioId: "target-lang-fr",
+            locale: "fr",
+            expectedMenu: "Traduire / Original",
+            expectNoHanInAi: true,
+          },
+          {
+            radioId: "target-lang-zh-tw",
+            locale: "zh-TW",
+            expectedMenu: "翻譯/原文",
+            expectNoHanInAi: false,
+          },
+        ];
+
+        for (const check of multiLocaleChecks) {
+          await evaluate(
+            client,
+            `(() => {
+              document.querySelector('[data-nav-target="preferences"]').click();
+              document.getElementById(${JSON.stringify(check.radioId)}).click();
+              document.getElementById("save-prefs-btn").click();
+            })()`,
+          );
+          await waitForValue(
+            client,
+            `document.documentElement.lang === ${JSON.stringify(check.locale)}`,
+            5000,
+            `options page switched to ${check.locale}`,
+          );
+          const snap = JSON.parse(
+            await evaluate(
+              client,
+              `JSON.stringify((() => {
+                document.querySelector('[data-nav-target="guide"]').click();
+                const guideText = document.getElementById("guide-section").textContent;
+                document.querySelector('[data-nav-target="ai"]').click();
+                const aiClone = document.getElementById("ai-section").cloneNode(true);
+                aiClone.querySelector("#test-result")?.remove();
+                const aiText = aiClone.textContent;
+                const hanInAi = (aiText.match(/[\\u4e00-\\u9fff]+/g) || []).join(" | ");
+                const overflowX = document.documentElement.scrollWidth > window.innerWidth;
+                return { guideText, hanInAi, overflowX };
+              })())`,
+            ),
+          );
+          expect(snap.guideText).toContain(check.expectedMenu);
+          expect(snap.overflowX).toBe(false);
+          if (check.expectNoHanInAi) {
+            expect(snap.hanInAi).toBe("");
+          }
+        }
 
         // ===== Test 3: real built background.js executing @earendil-works/pi-ai inside Chrome V8 =====
         await client.navigate(`${baseUrl}/bg.html`);

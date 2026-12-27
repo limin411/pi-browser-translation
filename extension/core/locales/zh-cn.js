@@ -1,0 +1,274 @@
+export const ZH_CN_OPTIONS_MESSAGES = Object.freeze({
+  pageTitle: "Pi Pure Translator — 设置",
+  statusLoading: "加载中…",
+  statusReady: (provider, model) => `已就绪 · ${provider}/${model}`,
+  statusReadyTitle: (provider, model) => `当前生效模型：${provider}/${model}`,
+  statusUnconfigured: "未配置模型",
+  statusUnconfiguredTitle: "点击前往配置 AI 模型",
+
+  navAriaLabel: "设置分类",
+  navAi: "模型配置",
+  navPreferences: "翻译偏好",
+  navGuide: "使用与隐私",
+
+  aiCardTitle: "AI 模型连接",
+  aiCardDesc: "选择服务商与具体模型，密钥仅保存在本机浏览器",
+  dirtyBadge: "未保存修改",
+  providerLabel: "服务商",
+  modelLabel: "模型",
+  refreshModelsBtn: "拉取最新模型",
+  refreshModelsLoading: "拉取中…",
+  refreshModelsAriaLabel: "从当前服务商接口拉取最新可用模型列表",
+  modelFetchBusyError: "正在拉取模型列表",
+  modelFetchBlocked: (err) => `无法拉取：${err}`,
+  modelFetchLoading: "正在从当前服务商拉取最新模型列表…",
+  modelFetchSuccess: (total, newCount) =>
+    newCount > 0
+      ? `已拉取 ${total} 个在线模型（发现 ${newCount} 个未收录新模型，已置顶展示）`
+      : `已拉取 ${total} 个在线模型，与内置目录同步完成`,
+  modelFetchSuccessCustom: (total) =>
+    `已从自定义端点拉取 ${total} 个可用模型`,
+  modelFetchCachedHint: (total, newCount, timeLabel) =>
+    newCount > 0
+      ? `已合并本地缓存的 ${total} 个在线模型（含 ${newCount} 个新模型 · ${timeLabel}）`
+      : `已加载缓存的 ${total} 个在线模型（${timeLabel}）`,
+  modelFetchCachedHintCustom: (total, timeLabel) =>
+    `已加载缓存的 ${total} 个在线模型（${timeLabel}）`,
+  modelFetchFailed: (code, msg) => `拉取失败 (${code})：${msg}`,
+  modelGroupLiveNew: "在线拉取 · 未收录新模型",
+  modelGroupLiveAll: "在线拉取的模型",
+  modelGroupBuiltin: "内置模型目录",
+  modelTagLiveNew: "新模型",
+  modelTagLive: "在线",
+  timeJustNow: "刚刚",
+  timeMinutesAgo: (mins) => `${mins} 分钟前`,
+  timeHoursAgo: (hours) => `${hours} 小时前`,
+  timeDaysAgo: (days) => `${days} 天前`,
+  customModelPlaceholder: "输入模型 ID，例如 qwen2.5:14b 或 claude-sonnet-4-5",
+  apiKeyOptionalTag: "可选",
+  apiKeyShowLabel: "显示 API Key",
+  apiKeyHideLabel: "隐藏 API Key",
+  apiKeyPlaceholderBuiltin: "sk-...",
+  apiKeyPlaceholderCustom: "可选，如服务端需要鉴权再填写",
+  apiKeyHintBuiltin: "仅保存在本机浏览器存储中，由扩展直连所选服务商接口。",
+  apiKeyHintCustom: "本机 Ollama / LM Studio 可留空；若自建网关需要鉴权请填写。",
+
+  baseUrlToggleLabel: "自定义代理 / Base URL",
+  baseUrlRequiredText: "Base URL",
+  baseUrlPlaceholderDefault: "留空则使用官方默认地址",
+  baseUrlPlaceholderWithDefault: (url) => `留空使用默认：${url}`,
+  baseUrlPlaceholderCustom:
+    "例如 http://127.0.0.1:11434/v1 或 https://api.example.com/v1",
+  baseUrlMetaCustom: "已自定义",
+  baseUrlMetaDefault: (host) => `默认 ${host}`,
+  baseUrlHintCustom: "必填，支持本机 Ollama / LM Studio 或自建兼容网关。",
+  baseUrlHintRequiredBuiltin:
+    "必填，请填写该服务商为您分配的专属接口地址（Base URL）。",
+  providerBaseUrlOverrides: Object.freeze({
+    azure: Object.freeze({
+      placeholder:
+        "例如 https://<resource>.openai.azure.com 或 https://<resource>.ai.azure.com",
+      hint: "必填，填写您的 Azure OpenAI / Foundry 资源地址（自动补全 /openai/v1）。",
+    }),
+    "cloudflare-workers-ai": Object.freeze({
+      placeholder:
+        "https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1",
+      hint: "必填，请将 <ACCOUNT_ID> 替换为您的 Cloudflare Account ID。",
+    }),
+    "google-vertex": Object.freeze({
+      placeholder: "留空使用 Vertex AI Express 默认地址",
+      hint: "使用 Vertex AI Express API Key 时可留空；如需代理或区域端点可手动填写。",
+    }),
+  }),
+  baseUrlHintWithDefault: (url) => `留空将直连官方默认地址：${url}`,
+  baseUrlHintFallback: "留空将使用服务商默认接口地址。",
+
+  testConnectionBtn: "测试连接",
+  resetConfigBtn: "放弃修改",
+  saveConfigBtn: "保存设置",
+
+  thinkingEmpty:
+    "选定模型后自动锁定最低思考档位（off 或 low），以保证低延迟。",
+  thinkingCustom: (modelId) =>
+    `自定义模型 ${modelId}：默认关闭额外思考强度，不启用重型推理。`,
+  thinkingCustomDisabled: (modelId, label) =>
+    `自定义模型 ${modelId}：已显式下发禁用思考参数（${label}）。`,
+  thinkingOff: "最低思考档位：off（已关闭额外思考，最低延迟与成本）",
+  thinkingClamped: (level) =>
+    `最低思考档位：${level}（强制推理模型，已自动钳位至最低档）`,
+
+  customThinkingLabel: "思考参数兼容",
+  customThinkingHelp:
+    "若自定义端点指向默认开启思考的推理模型，可显式选择禁用协议以大幅降低首字延迟。",
+  customThinkingPickerAriaLabel: "选择思考参数兼容模式",
+  customThinkingPickerPlaceholder: "自动（不发送额外参数）",
+  customThinkingPickerSearchPlaceholder: "搜索兼容协议（如 DeepSeek、Qwen、OpenAI）…",
+  customThinkingModes: Object.freeze({
+    auto: Object.freeze({
+      label: "自动（默认不发送）",
+      sublabel: "保持标准兼容请求，适合普通非推理模型",
+    }),
+    "disabled-deepseek": Object.freeze({
+      label: "DeepSeek / 通用 thinking: disabled",
+      sublabel: "发送 thinking: { type: \"disabled\" }",
+    }),
+    "disabled-zai": Object.freeze({
+      label: "Z.AI / GLM (thinking: disabled)",
+      sublabel: "发送 thinking: { type: \"disabled\" }（Z.AI / GLM 协议）",
+    }),
+    "disabled-qwen": Object.freeze({
+      label: "Qwen (enable_thinking: false)",
+      sublabel: "发送 enable_thinking: false",
+    }),
+    "disabled-qwen-chat-template": Object.freeze({
+      label: "Qwen vLLM/SGLang (chat_template_kwargs)",
+      sublabel: "发送 chat_template_kwargs.enable_thinking: false",
+    }),
+    "disabled-openai": Object.freeze({
+      label: "OpenAI (reasoning_effort: none)",
+      sublabel: "发送 reasoning_effort: \"none\"",
+    }),
+    "disabled-openrouter": Object.freeze({
+      label: "OpenRouter (reasoning.effort: none)",
+      sublabel: "发送 reasoning: { effort: \"none\" }",
+    }),
+    "disabled-anthropic": Object.freeze({
+      label: "Anthropic (thinking: disabled)",
+      sublabel: "按 Anthropic Messages 协议禁用思考",
+    }),
+    "disabled-google": Object.freeze({
+      label: "Google Gemini (thinkingConfig disabled)",
+      sublabel: "按 Gemini 协议禁用思考预算",
+    }),
+  }),
+
+  providerGroups: Object.freeze({
+    "builtin-cn": Object.freeze({
+      groupLabel: "国内常用服务商",
+      shortTag: "国内",
+      tagTone: "neutral",
+    }),
+    "builtin-global": Object.freeze({
+      groupLabel: "国际常用服务商",
+      shortTag: "国际",
+      tagTone: "neutral",
+    }),
+    custom: Object.freeze({
+      groupLabel: "自定义兼容协议",
+      shortTag: "自定义",
+      tagTone: "accent",
+    }),
+  }),
+  providerNameOverrides: Object.freeze({}),
+  customProviders: Object.freeze({
+    "custom-openai": Object.freeze({
+      label: "OpenAI 兼容接口",
+      sublabel: "Ollama / LM Studio / OneAPI / 自建网关",
+      protocolTag: "OpenAI",
+      searchExtra:
+        "ollama lm studio oneapi openai compatible gateway 自建 代理 自定义 self-hosted proxy custom",
+    }),
+    "custom-anthropic": Object.freeze({
+      label: "Anthropic Messages 兼容接口",
+      sublabel: "兼容 Anthropic Messages 协议的第三方或中转端点",
+      protocolTag: "Anthropic",
+      searchExtra:
+        "claude anthropic messages compatible 代理 自定义 proxy custom",
+    }),
+    "custom-google": Object.freeze({
+      label: "Google Gemini 兼容接口",
+      sublabel: "兼容 Gemini Generative Language 协议的自定义端点",
+      protocolTag: "Gemini",
+      searchExtra: "google gemini compatible 代理 自定义 proxy custom",
+    }),
+  }),
+  providerModelCount: (count) => `${count} 个模型`,
+  modelTagNoThinking: "无思考",
+  modelTagMinThinking: (level) => `最低 ${level}`,
+
+  providerPickerAriaLabel: "选择服务商",
+  providerPickerPlaceholder: "选择服务商…",
+  providerPickerSearchPlaceholder: "搜索服务商（如 DeepSeek、OpenAI、Ollama）…",
+  providerPickerEmptyText: "未找到匹配的服务商",
+
+  modelPickerAriaLabel: "选择模型",
+  modelPickerPlaceholder: "请选择具体模型…",
+  modelPickerSearchPlaceholder: "搜索模型 ID 或名称，也可直接输入自定义 ID…",
+  modelPickerEmptyText: "未找到匹配的模型",
+  modelPickerClearLabel: "清空搜索",
+  modelPickerCustomCreate: (id) => `使用自定义模型 “${id}”`,
+  modelPickerFooterAction: "手动输入自定义模型 ID…",
+  modelPickerCustomDisplayLabel: "手动指定模型 ID",
+  modelPickerCustomDisplayTag: "自定义",
+
+  destroyedError: "已销毁",
+  testBusyError: "测试正在进行中",
+  configNotSaved: (err) => `未保存：${err}`,
+  configSaved: (provider, model) => `已保存：${provider}/${model}`,
+  testNotStarted: (err) => `测试未发起：${err}`,
+  testLoading: "正在测试连接…",
+  testFailed: (code, msg) => `连接失败 (${code})：${msg}`,
+  testSuccess: (latencyMs, thinkingLevel, sample) =>
+    `连接成功 · ${latencyMs}ms · 思考档位 ${thinkingLevel} · 示例译文：「${sample}」`,
+
+  prefsCardTitle: "翻译偏好",
+  prefsCardDesc: "全局默认显示样式与目标语言，保存后自动同步至已打开页面",
+  displayModeLabel: "显示模式",
+  displayModeAside: "纯 CSS 驱动 · 0ms 无损切换",
+  displayModeAriaLabel: "显示模式",
+  modeBilingualDemoOrig: "Good design is as little design as possible.",
+  modeBilingualDemoTrans: "好的设计是尽可能少的设计。",
+  modeBilingualTitle: "双语对照（默认）",
+  modeBilingualDesc: "原文下方展示译文，便于对照核验与直接点击原链接。",
+  modeReplaceDemoMain: "好的设计是尽可能少的设计。",
+  modeReplaceDemoSub: "纯 CSS 无损替换，随时一键还原原文。",
+  modeReplaceTitle: "仅译文（覆盖原文）",
+  modeReplaceDesc: "无损隐藏原文并还原原排版；启用期间段内链接随原文隐藏。",
+  targetLangLabel: "目标语言",
+  targetLangAside: "自动跳过同语种段落",
+  targetLangHelp:
+    "支持简体中文、繁體中文、English、日本語、한국어、Français、Русский 与 हिन्दी；保存后同步更新界面、右键菜单及报错提示语言，并对新扫描段落生效。",
+  savePrefsBtn: "保存偏好",
+  prefsSaveFailed: (err) => `保存失败：${err}`,
+  prefsSaved: "翻译偏好已保存",
+
+  cacheSectionLabel: "本地翻译缓存",
+  cacheSectionHelp:
+    "使用 IndexedDB 持久化保存译文（按服务商、模型、地址与目标语言严格隔离），重启扩展或刷新页面秒开。",
+  cacheStatsText: (persistentCount, persistentCapacity, memoryCount) =>
+    `持久化 ${persistentCount} / ${persistentCapacity} 条 · 内存 ${memoryCount} 条`,
+  cacheStatsMemoryOnly: (memoryCount, memoryCapacity) =>
+    `内存 ${memoryCount} / ${memoryCapacity} 条`,
+  clearCacheBtn: "清空缓存",
+  cacheClearing: "正在清空…",
+  cacheCleared: "缓存已清空",
+  cacheClearFailed: (err) => `清空失败：${err}`,
+
+  guideCardTitle: "右键菜单操作",
+  guideCardDesc: "零全局快捷键占用，右键菜单仅保留「翻译/原文」一键切换",
+  guideStep1Prefix: "在任意网页点击右键，选择 ",
+  guideMenuItem: "翻译/原文",
+  guideStep1Suffix: "。",
+  guideStep2: "再次点击即可隐藏译文并 0ms 还原原文，同时保留已译缓存。",
+  guideStep3:
+    "显示模式、目标语言与模型参数均在本设置页统一管理（点击工具栏图标打开）。",
+  guideMockItem: "翻译/原文",
+
+  capsCardTitle: "核心机制与隐私边界",
+  cap1Title: "智能过滤与长段拆块",
+  cap1Desc:
+    "自动跳过代码块、SVG、隐藏节点、短文本与纯数字标点；超过 3000 字符的长段落自动按句末无损拆块并重组。",
+  cap2Title: "致命错误熔断",
+  cap2Desc:
+    "未配置模型、鉴权失败或模型不可用时立即弹出纯文本报错条并暂停后续队列，绝不静默切换其他模型。",
+  cap3Title: "持久化隔离缓存与并发流式",
+  cap3Desc:
+    "内置 5000 条 IndexedDB 持久化 LRU 缓存与 2000 条内存缓存（按服务商、模型、地址与目标语言隔离），支持流式逐段渲染与并发上限 4。",
+  cap4Title: "本地存储与安全渲染",
+  cap4Desc:
+    "API Key 仅保存在本机浏览器存储并直连所选接口，零第三方中转；译文与报错全程以纯文本写入防 XSS。",
+
+  metaVersionLabel: "版本",
+  metaCatalogLabel: (date) => `内置目录 ${date}`,
+  metaRuntime: "Chrome MV3 · 零本地常驻服务",
+});

@@ -42,7 +42,8 @@
  *   onInstalledOrStartup: (callback: () => void) => () => void
  * }} triggers
  * @property {{
- *   openOptionsPage: () => Promise<void>
+ *   openOptionsPage: () => Promise<void>,
+ *   setActionTitle?: (title: string) => Promise<void>
  * }} ui
  * @property {{
  *   browserName: string,

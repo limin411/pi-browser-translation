@@ -1,4 +1,5 @@
 import { findLeadingBlockBoundary } from "./dom-extractor.js";
+import { DEFAULT_UI_LOCALE, getContentMessages } from "./i18n-runtime.js";
 
 export const STYLE_ELEMENT_ID = "pi-pure-trans-style";
 export const TRANS_NODE_CLASS = "pi-trans-node";
@@ -287,12 +288,17 @@ export function showErrorBanner(doc, payload, actions = {}) {
   clearErrorBanner(doc);
 
   const isStringPayload = typeof payload === "string";
+  const locale =
+    actions?.locale ??
+    (!isStringPayload ? payload?.locale : undefined) ??
+    DEFAULT_UI_LOCALE;
+  const copy = getContentMessages(locale);
   const code = !isStringPayload && typeof payload?.code === "string"
     ? payload.code
     : "";
   const message = isStringPayload
     ? payload
-    : String(payload?.error ?? payload?.message ?? "翻译请求失败");
+    : String(payload?.error ?? payload?.message ?? copy.errorDefaultMessage);
   const fatal = !isStringPayload && payload?.fatal === true;
 
   const banner = doc.createElement("div");
@@ -303,7 +309,9 @@ export function showErrorBanner(doc, payload, actions = {}) {
 
   const title = doc.createElement("p");
   title.className = "pi-trans-error-title";
-  title.textContent = fatal ? "Pi 网页翻译已暂停" : "Pi 网页翻译出错";
+  title.textContent = fatal
+    ? copy.errorBannerTitleFatal
+    : copy.errorBannerTitleTransient;
   banner.appendChild(title);
 
   const messageEl = doc.createElement("p");
@@ -323,7 +331,7 @@ export function showErrorBanner(doc, payload, actions = {}) {
 
   const openBtn = doc.createElement("button");
   openBtn.setAttribute("type", "button");
-  openBtn.textContent = "打开设置";
+  openBtn.textContent = copy.errorBannerOpenSettings;
   openBtn.addEventListener("click", () => {
     try {
       const result = actions.onOpenOptions?.();
@@ -336,7 +344,7 @@ export function showErrorBanner(doc, payload, actions = {}) {
 
   const closeBtn = doc.createElement("button");
   closeBtn.setAttribute("type", "button");
-  closeBtn.textContent = "关闭";
+  closeBtn.textContent = copy.errorBannerClose;
   closeBtn.addEventListener("click", () => {
     clearErrorBanner(doc);
     try {

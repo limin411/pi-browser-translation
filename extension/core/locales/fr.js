@@ -1,0 +1,296 @@
+export const FR_OPTIONS_MESSAGES = Object.freeze({
+  pageTitle: "Pi Pure Translator — Paramètres",
+  statusLoading: "Chargement…",
+  statusReady: (provider, model) => `Prêt · ${provider}/${model}`,
+  statusReadyTitle: (provider, model) => `Modèle actif : ${provider}/${model}`,
+  statusUnconfigured: "Modèle non configuré",
+  statusUnconfiguredTitle: "Cliquer pour configurer un modèle IA",
+
+  navAriaLabel: "Sections des paramètres",
+  navAi: "Modèle",
+  navPreferences: "Préférences",
+  navGuide: "Guide & vie privée",
+
+  aiCardTitle: "Connexion au modèle IA",
+  aiCardDesc:
+    "Choisissez un fournisseur et un modèle. Votre clé API reste dans le stockage local du navigateur.",
+  dirtyBadge: "Modifications non enregistrées",
+  providerLabel: "Fournisseur",
+  modelLabel: "Modèle",
+  refreshModelsBtn: "Actualiser les modèles",
+  refreshModelsLoading: "Récupération…",
+  refreshModelsAriaLabel:
+    "Récupérer la liste des derniers modèles disponibles depuis le fournisseur sélectionné",
+  modelFetchBusyError: "Récupération de la liste des modèles déjà en cours",
+  modelFetchBlocked: (err) => `Impossible de récupérer : ${err}`,
+  modelFetchLoading: "Récupération de la liste des modèles…",
+  modelFetchSuccess: (total, newCount) =>
+    newCount > 0
+      ? `${total} modèles en ligne récupérés (${newCount} nouveaux modèles non listés mis en avant)`
+      : `${total} modèles en ligne récupérés (synchronisés avec le catalogue intégré)`,
+  modelFetchSuccessCustom: (total) =>
+    `${total} modèles disponibles récupérés depuis le point de terminaison personnalisé`,
+  modelFetchCachedHint: (total, newCount, timeLabel) =>
+    newCount > 0
+      ? `${total} modèles en ligne en cache (${newCount} nouveaux · ${timeLabel})`
+      : `${total} modèles en ligne en cache (${timeLabel})`,
+  modelFetchCachedHintCustom: (total, timeLabel) =>
+    `${total} modèles en ligne en cache (${timeLabel})`,
+  modelFetchFailed: (code, msg) => `Échec (${code}) : ${msg}`,
+  modelGroupLiveNew: "Découverts en ligne · Nouveaux",
+  modelGroupLiveAll: "Modèles découverts en ligne",
+  modelGroupBuiltin: "Catalogue intégré",
+  modelTagLiveNew: "Nouveau",
+  modelTagLive: "En ligne",
+  timeJustNow: "à l’instant",
+  timeMinutesAgo: (mins) => `il y a ${mins} min`,
+  timeHoursAgo: (hours) => `il y a ${hours} h`,
+  timeDaysAgo: (days) => `il y a ${days} j`,
+  customModelPlaceholder:
+    "Saisir un ID de modèle, ex. qwen2.5:14b ou claude-sonnet-4-5",
+  apiKeyOptionalTag: "Optionnel",
+  apiKeyShowLabel: "Afficher la clé API",
+  apiKeyHideLabel: "Masquer la clé API",
+  apiKeyPlaceholderBuiltin: "sk-...",
+  apiKeyPlaceholderCustom:
+    "Optionnel ; à renseigner uniquement si le serveur exige une authentification",
+  apiKeyHintBuiltin:
+    "Enregistrée localement dans votre navigateur ; l’extension se connecte directement au fournisseur choisi.",
+  apiKeyHintCustom:
+    "Laissez vide pour Ollama / LM Studio local ; renseignez si votre passerelle auto-hébergée demande une authentification.",
+
+  baseUrlToggleLabel: "Proxy personnalisé / Base URL",
+  baseUrlRequiredText: "Base URL",
+  baseUrlPlaceholderDefault: "Laisser vide pour l’URL officielle par défaut",
+  baseUrlPlaceholderWithDefault: (url) => `Laisser vide par défaut : ${url}`,
+  baseUrlPlaceholderCustom:
+    "ex. http://127.0.0.1:11434/v1 ou https://api.example.com/v1",
+  baseUrlMetaCustom: "Personnalisé",
+  baseUrlMetaDefault: (host) => `Défaut ${host}`,
+  baseUrlHintCustom:
+    "Requis. Compatible avec Ollama / LM Studio local ou les passerelles auto-hébergées.",
+  baseUrlHintRequiredBuiltin:
+    "Requis. Saisissez la Base URL dédiée fournie pour ce service.",
+  providerBaseUrlOverrides: Object.freeze({
+    azure: Object.freeze({
+      placeholder:
+        "ex. https://<resource>.openai.azure.com ou https://<resource>.ai.azure.com",
+      hint: "Requis. Saisissez l’URL de votre ressource Azure OpenAI / Foundry (/openai/v1 est normalisé automatiquement).",
+    }),
+    "cloudflare-workers-ai": Object.freeze({
+      placeholder:
+        "https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1",
+      hint: "Requis. Remplacez <ACCOUNT_ID> par votre identifiant de compte Cloudflare.",
+    }),
+    "google-vertex": Object.freeze({
+      placeholder: "Laisser vide pour le point de terminaison Vertex AI Express par défaut",
+      hint: "Laissez vide avec une clé API Vertex AI Express, ou indiquez un proxy / point de terminaison régional.",
+    }),
+  }),
+  baseUrlHintWithDefault: (url) =>
+    `Laissez vide pour vous connecter directement à l’URL officielle : ${url}`,
+  baseUrlHintFallback:
+    "Laissez vide pour utiliser l’adresse par défaut du fournisseur.",
+
+  testConnectionBtn: "Tester la connexion",
+  resetConfigBtn: "Annuler",
+  saveConfigBtn: "Enregistrer",
+
+  thinkingEmpty:
+    "Verrouille automatiquement le niveau de réflexion minimal (off ou low) dès qu’un modèle est sélectionné.",
+  thinkingCustom: (modelId) =>
+    `Modèle personnalisé ${modelId} : réflexion supplémentaire désactivée par défaut.`,
+  thinkingCustomDisabled: (modelId, label) =>
+    `Modèle personnalisé ${modelId} : envoie explicitement la désactivation de réflexion (${label}).`,
+  thinkingOff:
+    "Niveau de réflexion minimal : off (réflexion désactivée pour une latence et un coût minimaux)",
+  thinkingClamped: (level) =>
+    `Niveau de réflexion minimal : ${level} (modèle de raisonnement limité à son palier minimal)`,
+
+  customThinkingLabel: "Mode de désactivation de réflexion",
+  customThinkingHelp:
+    "Si un point de terminaison personnalisé sert un modèle hybride qui raisonne par défaut, sélectionnez son protocole de désactivation pour réduire la latence.",
+  customThinkingPickerAriaLabel: "Sélectionner le mode de compatibilité de réflexion",
+  customThinkingPickerPlaceholder: "Auto (aucun champ supplémentaire)",
+  customThinkingPickerSearchPlaceholder: "Rechercher un protocole (DeepSeek, Qwen, OpenAI)…",
+  customThinkingModes: Object.freeze({
+    auto: Object.freeze({
+      label: "Auto (par défaut, omis)",
+      sublabel: "Requête standard ; idéal pour les modèles sans raisonnement",
+    }),
+    "disabled-deepseek": Object.freeze({
+      label: "DeepSeek / Générique thinking: disabled",
+      sublabel: "Envoie thinking: { type: \"disabled\" }",
+    }),
+    "disabled-zai": Object.freeze({
+      label: "Z.AI / GLM (thinking: disabled)",
+      sublabel: "Envoie thinking: { type: \"disabled\" } (format Z.AI / GLM)",
+    }),
+    "disabled-qwen": Object.freeze({
+      label: "Qwen (enable_thinking: false)",
+      sublabel: "Envoie enable_thinking: false",
+    }),
+    "disabled-qwen-chat-template": Object.freeze({
+      label: "Qwen vLLM/SGLang (chat_template_kwargs)",
+      sublabel: "Envoie chat_template_kwargs.enable_thinking: false",
+    }),
+    "disabled-openai": Object.freeze({
+      label: "OpenAI (reasoning_effort: none)",
+      sublabel: "Envoie reasoning_effort: \"none\"",
+    }),
+    "disabled-openrouter": Object.freeze({
+      label: "OpenRouter (reasoning.effort: none)",
+      sublabel: "Envoie reasoning: { effort: \"none\" }",
+    }),
+    "disabled-anthropic": Object.freeze({
+      label: "Anthropic (thinking: disabled)",
+      sublabel: "Désactive la réflexion via Anthropic Messages API",
+    }),
+    "disabled-google": Object.freeze({
+      label: "Google Gemini (thinkingConfig disabled)",
+      sublabel: "Désactive le budget de réflexion via Gemini API",
+    }),
+  }),
+
+  providerGroups: Object.freeze({
+    "builtin-cn": Object.freeze({
+      groupLabel: "Fournisseurs populaires (CN)",
+      shortTag: "CN",
+      tagTone: "neutral",
+    }),
+    "builtin-global": Object.freeze({
+      groupLabel: "Fournisseurs internationaux",
+      shortTag: "Global",
+      tagTone: "neutral",
+    }),
+    custom: Object.freeze({
+      groupLabel: "Protocoles personnalisés compatibles",
+      shortTag: "Perso",
+      tagTone: "accent",
+    }),
+  }),
+  providerNameOverrides: Object.freeze({
+    "zai-coding-cn": "Z.AI Coding CN (Zhipu)",
+    "ant-ling": "Ant Ling",
+  }),
+  customProviders: Object.freeze({
+    "custom-openai": Object.freeze({
+      label: "Point de terminaison compatible OpenAI",
+      sublabel: "Ollama / LM Studio / OneAPI / Passerelle auto-hébergée",
+      protocolTag: "OpenAI",
+      searchExtra:
+        "ollama lm studio oneapi openai compatible gateway self-hosted proxy custom personnalisé passerelle",
+    }),
+    "custom-anthropic": Object.freeze({
+      label: "Compatible Anthropic Messages",
+      sublabel:
+        "Point de terminaison tiers ou proxy compatible Anthropic Messages",
+      protocolTag: "Anthropic",
+      searchExtra: "claude anthropic messages compatible proxy custom personnalisé",
+    }),
+    "custom-google": Object.freeze({
+      label: "Compatible Google Gemini",
+      sublabel:
+        "Point de terminaison personnalisé compatible Gemini Generative Language",
+      protocolTag: "Gemini",
+      searchExtra: "google gemini compatible proxy custom personnalisé",
+    }),
+  }),
+  providerModelCount: (count) => `${count} ${count === 1 ? "modèle" : "modèles"}`,
+  modelTagNoThinking: "Sans réflexion",
+  modelTagMinThinking: (level) => `Min ${level}`,
+
+  providerPickerAriaLabel: "Sélectionner un fournisseur",
+  providerPickerPlaceholder: "Sélectionner un fournisseur…",
+  providerPickerSearchPlaceholder:
+    "Rechercher un fournisseur (ex. DeepSeek, OpenAI, Ollama)…",
+  providerPickerEmptyText: "Aucun fournisseur correspondant",
+
+  modelPickerAriaLabel: "Sélectionner un modèle",
+  modelPickerPlaceholder: "Sélectionner un modèle…",
+  modelPickerSearchPlaceholder:
+    "Rechercher un ID ou nom de modèle, ou saisir un ID personnalisé…",
+  modelPickerEmptyText: "Aucun modèle correspondant",
+  modelPickerClearLabel: "Effacer la recherche",
+  modelPickerCustomCreate: (id) => `Utiliser le modèle personnalisé « ${id} »`,
+  modelPickerFooterAction: "Saisir un ID de modèle personnalisé…",
+  modelPickerCustomDisplayLabel: "ID de modèle personnalisé",
+  modelPickerCustomDisplayTag: "Perso",
+
+  destroyedError: "Détruit",
+  testBusyError: "Un test de connexion est déjà en cours",
+  configNotSaved: (err) => `Non enregistré : ${err}`,
+  configSaved: (provider, model) => `Enregistré : ${provider}/${model}`,
+  testNotStarted: (err) => `Test non démarré : ${err}`,
+  testLoading: "Test de connexion en cours…",
+  testFailed: (code, msg) => `Échec de connexion (${code}) : ${msg}`,
+  testSuccess: (latencyMs, thinkingLevel, sample) =>
+    `Connecté · ${latencyMs}ms · Réflexion ${thinkingLevel} · Exemple : « ${sample} »`,
+
+  prefsCardTitle: "Préférences de traduction",
+  prefsCardDesc:
+    "Style d’affichage global et langue cible. Synchronisé avec les pages ouvertes après enregistrement.",
+  displayModeLabel: "Mode d’affichage",
+  displayModeAside: "Pur CSS · Bascule sans perte en 0ms",
+  displayModeAriaLabel: "Mode d’affichage",
+  modeBilingualDemoOrig: "Good design is as little design as possible.",
+  modeBilingualDemoTrans: "Le bon design est aussi peu de design que possible.",
+  modeBilingualTitle: "Bilingue (par défaut)",
+  modeBilingualDesc:
+    "Affiche la traduction sous le texte original pour comparer facilement et garder les liens cliquables.",
+  modeReplaceDemoMain: "Le bon design est aussi peu de design que possible.",
+  modeReplaceDemoSub:
+    "Remplacement CSS sans perte ; restaurez l’original en un clic.",
+  modeReplaceTitle: "Traduction seule",
+  modeReplaceDesc:
+    "Masque l’original sans le supprimer et préserve la typographie. Les liens internes sont masqués tant que ce mode est actif.",
+  targetLangLabel: "Langue cible",
+  targetLangAside: "Ignore automatiquement les paragraphes de même langue",
+  targetLangHelp:
+    "Prend en charge 简体中文, 繁體中文, English, 日本語, 한국어, Français, Русский et हिन्दी. L’enregistrement met à jour la langue de l’interface, du menu contextuel et des erreurs, et s’applique aux nouveaux paragraphes.",
+  savePrefsBtn: "Enregistrer les préférences",
+  prefsSaveFailed: (err) => `Échec de l’enregistrement : ${err}`,
+  prefsSaved: "Préférences enregistrées",
+
+  cacheSectionLabel: "Cache de traduction local",
+  cacheSectionHelp:
+    "Conserve les traductions dans IndexedDB (isolées par fournisseur, modèle, Base URL et langue cible) pour un affichage instantané au rechargement.",
+  cacheStatsText: (persistentCount, persistentCapacity, memoryCount) =>
+    `${persistentCount} / ${persistentCapacity} persistés · ${memoryCount} en mémoire`,
+  cacheStatsMemoryOnly: (memoryCount, memoryCapacity) =>
+    `${memoryCount} / ${memoryCapacity} en mémoire`,
+  clearCacheBtn: "Vider le cache",
+  cacheClearing: "Nettoyage…",
+  cacheCleared: "Cache vidé",
+  cacheClearFailed: (err) => `Échec du nettoyage : ${err}`,
+
+  guideCardTitle: "Menu contextuel",
+  guideCardDesc:
+    "Aucun raccourci global ; le menu contextuel ne garde qu’un seul bouton « Traduire / Original ».",
+  guideStep1Prefix: "Faites un clic droit sur n’importe quelle page et sélectionnez ",
+  guideMenuItem: "Traduire / Original",
+  guideStep1Suffix: ".",
+  guideStep2:
+    "Cliquez à nouveau pour masquer la traduction et restaurer l’original en 0ms tout en gardant le cache.",
+  guideStep3:
+    "Gérez ici le mode d’affichage, la langue cible et le modèle (cliquez sur l’icône de la barre d’outils).",
+  guideMockItem: "Traduire / Original",
+
+  capsCardTitle: "Fonctionnement & confidentialité",
+  cap1Title: "Filtrage intelligent & découpage",
+  cap1Desc:
+    "Ignore les blocs de code, SVG, nœuds masqués, textes courts et symboles. Les paragraphes de plus de 3 000 caractères sont découpés sans perte en fin de phrase.",
+  cap2Title: "Coupe-circuit sur erreur fatale",
+  cap2Desc:
+    "En cas de modèle non configuré, d’échec d’authentification ou de modèle indisponible, un bandeau texte s’affiche et la file est mise en pause sans bascule silencieuse.",
+  cap3Title: "Cache persistant isolé & streaming",
+  cap3Desc:
+    "Cache LRU IndexedDB de 5 000 entrées plus 2 000 entrées en mémoire (isolées par fournisseur, modèle, URL et langue cible), avec rendu progressif et concurrence max de 4.",
+  cap4Title: "Stockage local & rendu sécurisé",
+  cap4Desc:
+    "Les clés API restent dans le stockage local du navigateur avec connexion directe sans relais tiers. Traductions et erreurs sont rendues en texte brut contre les XSS.",
+
+  metaVersionLabel: "Version",
+  metaCatalogLabel: (date) => `Catalogue ${date}`,
+  metaRuntime: "Chrome MV3 · Zéro démon local",
+});

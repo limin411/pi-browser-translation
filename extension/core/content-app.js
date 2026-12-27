@@ -9,13 +9,14 @@ import {
   shouldTranslateElement,
   TRANSLATE_SELECTOR,
 } from "./dom-extractor.js";
+import { getContentMessages, resolveUiLocale } from "./i18n-runtime.js";
 import {
   DEFAULT_CONFIG,
   MESSAGE_TYPES,
   normalizeConfig,
   PORT_NAMES,
   STREAM_EVENT_TYPES,
-} from "./protocol.js";
+} from "./protocol-constants.js";
 import {
   applyDisplayMode,
   clearErrorBanner,
@@ -48,6 +49,8 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
 
   let currentConfig = normalizeConfig(DEFAULT_CONFIG);
   let currentTargetLang = currentConfig.targetLang;
+  const getCurrentLocale = () => resolveUiLocale(currentTargetLang);
+  const getCopy = () => getContentMessages(getCurrentLocale());
   let enabled = false;
   let hasActivated = false;
   let displayModeTouched = false;
@@ -88,7 +91,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
         // Ignore disconnect failures.
       }
     }
-    rejectPendingStreams(() => true, "翻译连接已中断");
+    rejectPendingStreams(() => true, getCopy().streamDisconnected);
   }
 
   function ensureStreamPort() {
@@ -134,7 +137,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
         entry.resolve({
           ok: false,
           code: message.code || "UPSTREAM_ERROR",
-          error: message.error || "翻译请求失败",
+          error: message.error || getCopy().errorDefaultMessage,
         });
       }
     });
@@ -143,7 +146,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       if (streamPort === port) streamPort = null;
       rejectPendingStreams(
         (entry) => entry.port === port,
-        "翻译连接已中断，请重试",
+        getCopy().streamDisconnectedRetry,
       );
     });
 
@@ -366,6 +369,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       typeof adapter.messaging.openPort === "function"
         ? translateBatchStream
         : null,
+    getLocale: getCurrentLocale,
     onRender: (element, originalText, translatedText) =>
       renderTranslation(element, originalText, translatedText),
     onError: ({ code, error, fatal }) => {
@@ -373,6 +377,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
         doc,
         { code, error, fatal },
         {
+          locale: getCurrentLocale(),
           onOpenOptions: () => {
             const result = adapter.messaging.sendToBackground({
               type: MESSAGE_TYPES.OPEN_OPTIONS,

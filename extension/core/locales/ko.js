@@ -1,0 +1,276 @@
+export const KO_OPTIONS_MESSAGES = Object.freeze({
+  pageTitle: "Pi Pure Translator — 설정",
+  statusLoading: "불러오는 중…",
+  statusReady: (provider, model) => `준비됨 · ${provider}/${model}`,
+  statusReadyTitle: (provider, model) => `현재 활성 모델: ${provider}/${model}`,
+  statusUnconfigured: "모델 미설정",
+  statusUnconfiguredTitle: "클릭하여 AI 모델 설정",
+
+  navAriaLabel: "설정 분류",
+  navAi: "모델 설정",
+  navPreferences: "번역 환경",
+  navGuide: "사용 및 개인정보",
+
+  aiCardTitle: "AI 모델 연결",
+  aiCardDesc: "공급자와 모델을 선택하세요. API 키는 로컬 브라우저에만 저장됩니다",
+  dirtyBadge: "저장되지 않은 변경사항",
+  providerLabel: "공급자",
+  modelLabel: "모델",
+  refreshModelsBtn: "최신 모델 불러오기",
+  refreshModelsLoading: "불러오는 중…",
+  refreshModelsAriaLabel: "선택한 공급자 엔드포인트에서 최신 사용 가능 모델 목록 가져오기",
+  modelFetchBusyError: "모델 목록을 불러오는 중입니다",
+  modelFetchBlocked: (err) => `불러올 수 없음: ${err}`,
+  modelFetchLoading: "공급자에서 최신 모델 목록을 불러오는 중…",
+  modelFetchSuccess: (total, newCount) =>
+    newCount > 0
+      ? `온라인 모델 ${total}개를 불러왔습니다 (미등록 신규 모델 ${newCount}개 상단 표시)`
+      : `온라인 모델 ${total}개를 불러왔습니다 (내장 카탈로그와 동기화됨)`,
+  modelFetchSuccessCustom: (total) =>
+    `사용자 지정 엔드포인트에서 사용 가능한 모델 ${total}개를 불러왔습니다`,
+  modelFetchCachedHint: (total, newCount, timeLabel) =>
+    newCount > 0
+      ? `캐시된 온라인 모델 ${total}개 표시 중 (신규 ${newCount}개 · ${timeLabel})`
+      : `캐시된 온라인 모델 ${total}개 표시 중 (${timeLabel})`,
+  modelFetchCachedHintCustom: (total, timeLabel) =>
+    `캐시된 온라인 모델 ${total}개 표시 중 (${timeLabel})`,
+  modelFetchFailed: (code, msg) => `불러오기 실패 (${code}): ${msg}`,
+  modelGroupLiveNew: "온라인 조회 · 신규 모델",
+  modelGroupLiveAll: "온라인 조회 모델",
+  modelGroupBuiltin: "내장 모델 카탈로그",
+  modelTagLiveNew: "신규",
+  modelTagLive: "온라인",
+  timeJustNow: "방금 전",
+  timeMinutesAgo: (mins) => `${mins}분 전`,
+  timeHoursAgo: (hours) => `${hours}시간 전`,
+  timeDaysAgo: (days) => `${days}일 전`,
+  customModelPlaceholder: "모델 ID 입력 (예: qwen2.5:14b 또는 claude-sonnet-4-5)",
+  apiKeyOptionalTag: "선택",
+  apiKeyShowLabel: "API Key 표시",
+  apiKeyHideLabel: "API Key 숨기기",
+  apiKeyPlaceholderBuiltin: "sk-...",
+  apiKeyPlaceholderCustom: "선택 사항(서버 인증이 필요한 경우에만 입력)",
+  apiKeyHintBuiltin: "로컬 브라우저 저장소에만 보관되며 선택한 공급자 엔드포인트에 직접 연결합니다.",
+  apiKeyHintCustom: "로컬 Ollama / LM Studio는 비워 둘 수 있습니다. 인증이 필요한 게이트웨이라면 입력하세요.",
+
+  baseUrlToggleLabel: "사용자 지정 프록시 / Base URL",
+  baseUrlRequiredText: "Base URL",
+  baseUrlPlaceholderDefault: "비워 두면 공식 기본 URL 사용",
+  baseUrlPlaceholderWithDefault: (url) => `비워 두면 기본값 사용: ${url}`,
+  baseUrlPlaceholderCustom:
+    "예: http://127.0.0.1:11434/v1 또는 https://api.example.com/v1",
+  baseUrlMetaCustom: "사용자 지정",
+  baseUrlMetaDefault: (host) => `기본 ${host}`,
+  baseUrlHintCustom: "필수 항목입니다. 로컬 Ollama / LM Studio 또는 자체 호환 게이트웨이를 지원합니다.",
+  baseUrlHintRequiredBuiltin:
+    "필수 항목입니다. 이 공급자에서 할당된 전용 엔드포인트 Base URL을 입력하세요.",
+  providerBaseUrlOverrides: Object.freeze({
+    azure: Object.freeze({
+      placeholder:
+        "예: https://<resource>.openai.azure.com 또는 https://<resource>.ai.azure.com",
+      hint: "필수 항목입니다. Azure OpenAI / Foundry 리소스 URL을 입력하세요(/openai/v1 자동 보정).",
+    }),
+    "cloudflare-workers-ai": Object.freeze({
+      placeholder:
+        "https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1",
+      hint: "필수 항목입니다. <ACCOUNT_ID>를 Cloudflare Account ID로 바꾸세요.",
+    }),
+    "google-vertex": Object.freeze({
+      placeholder: "비워 두면 Vertex AI Express 기본 엔드포인트 사용",
+      hint: "Vertex AI Express API 키 사용 시 비워 둘 수 있으며, 프록시나 리전 엔드포인트가 필요하면 입력하세요.",
+    }),
+  }),
+  baseUrlHintWithDefault: (url) => `비워 두면 공식 기본 URL로 직접 연결합니다: ${url}`,
+  baseUrlHintFallback: "비워 두면 공급자의 기본 엔드포인트 URL을 사용합니다.",
+
+  testConnectionBtn: "연결 테스트",
+  resetConfigBtn: "변경 취소",
+  saveConfigBtn: "설정 저장",
+
+  thinkingEmpty:
+    "모델을 선택하면 낮은 지연 시간을 위해 최소 사고 단계(off 또는 low)로 자동 고정됩니다.",
+  thinkingCustom: (modelId) =>
+    `사용자 지정 모델 ${modelId}: 기본적으로 추가 사고를 사용하지 않습니다.`,
+  thinkingCustomDisabled: (modelId, label) =>
+    `사용자 지정 모델 ${modelId}: 사고 비활성화 매개변수를 명시적으로 전송합니다(${label}).`,
+  thinkingOff: "최소 사고 단계: off (추가 사고 비활성화 · 최저 지연 및 비용)",
+  thinkingClamped: (level) =>
+    `최소 사고 단계: ${level} (추론 필수 모델 · 최소 단계로 자동 고정됨)`,
+
+  customThinkingLabel: "사고 비활성화 호환 모드",
+  customThinkingHelp:
+    "사용자 지정 엔드포인트가 기본적으로 사고를 켜는 추론 모델이라면 비활성화 프로토콜을 지정해 첫 응답 지연을 크게 줄일 수 있습니다.",
+  customThinkingPickerAriaLabel: "사고 매개변수 호환 모드 선택",
+  customThinkingPickerPlaceholder: "자동 (추가 필드 미전송)",
+  customThinkingPickerSearchPlaceholder: "프로토콜 검색 (DeepSeek, Qwen, OpenAI 등)…",
+  customThinkingModes: Object.freeze({
+    auto: Object.freeze({
+      label: "자동 (기본값 · 미전송)",
+      sublabel: "표준 호환 요청 유지 (일반 비추론 모델에 적합)",
+    }),
+    "disabled-deepseek": Object.freeze({
+      label: "DeepSeek / 범용 thinking: disabled",
+      sublabel: "thinking: { type: \"disabled\" } 전송",
+    }),
+    "disabled-zai": Object.freeze({
+      label: "Z.AI / GLM (thinking: disabled)",
+      sublabel: "thinking: { type: \"disabled\" } 전송 (Z.AI / GLM 형식)",
+    }),
+    "disabled-qwen": Object.freeze({
+      label: "Qwen (enable_thinking: false)",
+      sublabel: "enable_thinking: false 전송",
+    }),
+    "disabled-qwen-chat-template": Object.freeze({
+      label: "Qwen vLLM/SGLang (chat_template_kwargs)",
+      sublabel: "chat_template_kwargs.enable_thinking: false 전송",
+    }),
+    "disabled-openai": Object.freeze({
+      label: "OpenAI (reasoning_effort: none)",
+      sublabel: "reasoning_effort: \"none\" 전송",
+    }),
+    "disabled-openrouter": Object.freeze({
+      label: "OpenRouter (reasoning.effort: none)",
+      sublabel: "reasoning: { effort: \"none\" } 전송",
+    }),
+    "disabled-anthropic": Object.freeze({
+      label: "Anthropic (thinking: disabled)",
+      sublabel: "Anthropic Messages API로 사고 비활성화",
+    }),
+    "disabled-google": Object.freeze({
+      label: "Google Gemini (thinkingConfig disabled)",
+      sublabel: "Gemini API로 사고 예산 비활성화",
+    }),
+  }),
+
+  providerGroups: Object.freeze({
+    "builtin-cn": Object.freeze({
+      groupLabel: "중국 주요 공급자",
+      shortTag: "중국",
+      tagTone: "neutral",
+    }),
+    "builtin-global": Object.freeze({
+      groupLabel: "글로벌 공급자",
+      shortTag: "글로벌",
+      tagTone: "neutral",
+    }),
+    custom: Object.freeze({
+      groupLabel: "사용자 지정 호환 프로토콜",
+      shortTag: "사용자 지정",
+      tagTone: "accent",
+    }),
+  }),
+  providerNameOverrides: Object.freeze({
+    "zai-coding-cn": "Z.AI Coding CN (Zhipu)",
+    "ant-ling": "Ant Ling",
+  }),
+  customProviders: Object.freeze({
+    "custom-openai": Object.freeze({
+      label: "OpenAI 호환 엔드포인트",
+      sublabel: "Ollama / LM Studio / OneAPI / 자체 호스팅 게이트웨이",
+      protocolTag: "OpenAI",
+      searchExtra:
+        "ollama lm studio oneapi openai compatible gateway self-hosted proxy custom 사용자 지정 프록시",
+    }),
+    "custom-anthropic": Object.freeze({
+      label: "Anthropic Messages 호환",
+      sublabel: "Anthropic Messages 호환 서드파티 또는 프록시 엔드포인트",
+      protocolTag: "Anthropic",
+      searchExtra: "claude anthropic messages compatible proxy custom 사용자 지정 프록시",
+    }),
+    "custom-google": Object.freeze({
+      label: "Google Gemini 호환",
+      sublabel: "Gemini Generative Language 호환 사용자 지정 엔드포인트",
+      protocolTag: "Gemini",
+      searchExtra: "google gemini compatible proxy custom 사용자 지정 프록시",
+    }),
+  }),
+  providerModelCount: (count) => `모델 ${count}개`,
+  modelTagNoThinking: "사고 없음",
+  modelTagMinThinking: (level) => `최소 ${level}`,
+
+  providerPickerAriaLabel: "공급자 선택",
+  providerPickerPlaceholder: "공급자 선택…",
+  providerPickerSearchPlaceholder: "공급자 검색 (예: DeepSeek, OpenAI, Ollama)…",
+  providerPickerEmptyText: "일치하는 공급자가 없습니다",
+
+  modelPickerAriaLabel: "모델 선택",
+  modelPickerPlaceholder: "모델 선택…",
+  modelPickerSearchPlaceholder: "모델 ID 또는 이름 검색, 또는 직접 ID 입력…",
+  modelPickerEmptyText: "일치하는 모델이 없습니다",
+  modelPickerClearLabel: "검색 지우기",
+  modelPickerCustomCreate: (id) => `사용자 지정 모델 “${id}” 사용`,
+  modelPickerFooterAction: "사용자 지정 모델 ID 직접 입력…",
+  modelPickerCustomDisplayLabel: "직접 입력한 모델 ID",
+  modelPickerCustomDisplayTag: "사용자 지정",
+
+  destroyedError: "종료됨",
+  testBusyError: "연결 테스트가 이미 진행 중입니다",
+  configNotSaved: (err) => `저장되지 않음: ${err}`,
+  configSaved: (provider, model) => `저장됨: ${provider}/${model}`,
+  testNotStarted: (err) => `테스트 시작 불가: ${err}`,
+  testLoading: "연결 테스트 중…",
+  testFailed: (code, msg) => `연결 실패 (${code}): ${msg}`,
+  testSuccess: (latencyMs, thinkingLevel, sample) =>
+    `연결 성공 · ${latencyMs}ms · 사고 단계 ${thinkingLevel} · 샘플 번역: “${sample}”`,
+
+  prefsCardTitle: "번역 환경설정",
+  prefsCardDesc: "전역 기본 표시 스타일 및 대상 언어. 저장하면 열려 있는 페이지에도 자동 동기화됩니다",
+  displayModeLabel: "표시 모드",
+  displayModeAside: "순수 CSS · 0ms 무손실 전환",
+  displayModeAriaLabel: "표시 모드",
+  modeBilingualDemoOrig: "Good design is as little design as possible.",
+  modeBilingualDemoTrans: "좋은 디자인은 가능한 한 최소한의 디자인이다.",
+  modeBilingualTitle: "이중 언어 비교 (기본값)",
+  modeBilingualDesc: "원문 아래에 번역을 표시해 대조 확인 및 원본 링크 클릭을 유지합니다.",
+  modeReplaceDemoMain: "좋은 디자인은 가능한 한 최소한의 디자인이다.",
+  modeReplaceDemoSub: "순수 CSS 무손실 교체로 언제든 원문을 즉시 복원할 수 있습니다.",
+  modeReplaceTitle: "번역만 표시 (원문 대체)",
+  modeReplaceDesc: "원문을 삭제하지 않고 숨기며 원래 타이포그래피를 복원합니다. 활성 중에는 문단 내 링크도 함께 숨겨집니다.",
+  targetLangLabel: "대상 언어",
+  targetLangAside: "동일 언어 문단 자동 건너뛰기",
+  targetLangHelp:
+    "简体中文, 繁體中文, English, 日本語, 한국어, Français, Русский, हिन्दी를 지원합니다. 저장 시 설정 화면·우클릭 메뉴·오류 메시지 언어가 함께 변경되며 새로 스캔되는 문단에 적용됩니다.",
+  savePrefsBtn: "환경설정 저장",
+  prefsSaveFailed: (err) => `저장 실패: ${err}`,
+  prefsSaved: "환경설정이 저장되었습니다",
+
+  cacheSectionLabel: "로컬 번역 캐시",
+  cacheSectionHelp:
+    "IndexedDB에 번역을 영구 저장(공급자·모델·Base URL·대상 언어별로 엄격 격리)하여 재시작이나 새로고침 시 즉시 표시합니다.",
+  cacheStatsText: (persistentCount, persistentCapacity, memoryCount) =>
+    `영구 ${persistentCount} / ${persistentCapacity}건 · 메모리 ${memoryCount}건`,
+  cacheStatsMemoryOnly: (memoryCount, memoryCapacity) =>
+    `메모리 ${memoryCount} / ${memoryCapacity}건`,
+  clearCacheBtn: "캐시 비우기",
+  cacheClearing: "비우는 중…",
+  cacheCleared: "캐시가 비워졌습니다",
+  cacheClearFailed: (err) => `비우기 실패: ${err}`,
+
+  guideCardTitle: "우클릭 메뉴 사용법",
+  guideCardDesc: "전역 단축키 점유 없음 · 우클릭 메뉴에 ‘번역 / 원문’ 토글 하나만 유지",
+  guideStep1Prefix: "아무 웹페이지에서 마우스 오른쪽 버튼을 클릭하고 ",
+  guideMenuItem: "번역 / 원문",
+  guideStep1Suffix: "을 선택하세요.",
+  guideStep2: "다시 클릭하면 번역 캐시를 유지한 채 0ms 만에 원문으로 복원됩니다.",
+  guideStep3:
+    "표시 모드, 대상 언어, 모델 설정은 모두 이 설정 페이지에서 관리합니다(툴바 아이콘 클릭).",
+  guideMockItem: "번역 / 원문",
+
+  capsCardTitle: "핵심 메커니즘 및 개인정보 보호",
+  cap1Title: "스마트 필터링 및 긴 문단 분할",
+  cap1Desc:
+    "코드 블록, SVG, 숨김 요소, 짧은 레이블 및 기호를 자동으로 건너뛰며, 3,000자를 넘는 문단은 문장 경계에서 무손실 분할 후 재조합합니다.",
+  cap2Title: "치명적 오류 차단기",
+  cap2Desc:
+    "모델 미설정, 인증 실패 또는 모델 사용 불가 시 일반 텍스트 배너를 표시하고 대기열을 즉시 일시 중지하며 다른 모델로 몰래 전환하지 않습니다.",
+  cap3Title: "격리된 영구 캐시 및 병렬 스트리밍",
+  cap3Desc:
+    "공급자·모델·URL·대상 언어별로 격리된 5,000건 IndexedDB LRU 캐시와 2,000건 메모리 캐시를 제공하며 최대 동시성 4로 스트리밍 렌더링합니다.",
+  cap4Title: "로컬 저장 및 안전한 렌더링",
+  cap4Desc:
+    "API 키는 로컬 브라우저에만 저장되고 선택한 엔드포인트로 직접 요청(중계 서버 없음)되며, XSS 방지를 위해 모든 번역과 오류는 일반 텍스트로 렌더링합니다.",
+
+  metaVersionLabel: "버전",
+  metaCatalogLabel: (date) => `내장 카탈로그 ${date}`,
+  metaRuntime: "Chrome MV3 · 로컬 데몬 불필요",
+});

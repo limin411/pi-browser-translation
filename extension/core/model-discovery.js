@@ -1,4 +1,4 @@
-import { DEFAULT_UI_LOCALE, formatErrorMessage } from "./i18n.js";
+import { DEFAULT_UI_LOCALE, formatErrorMessage } from "./i18n-errors.js";
 import {
   MAX_FETCHED_MODELS_PER_SCOPE,
   normalizeFetchedModelEntry,

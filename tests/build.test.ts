@@ -128,6 +128,16 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
       ]);
       expect(defaultBuild.exitCode).toBe(0);
 
+      const chromeLocales = [
+        "en",
+        "zh_CN",
+        "zh_TW",
+        "ja",
+        "ko",
+        "fr",
+        "ru",
+        "hi",
+      ];
       for (const relative of [
         "manifest.json",
         "background.js",
@@ -138,8 +148,22 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
         "icons/icon-32.png",
         "icons/icon-48.png",
         "icons/icon-128.png",
+        ...chromeLocales.map((loc) => `_locales/${loc}/messages.json`),
       ]) {
         expect(existsSync(path.join(outDir, relative))).toBe(true);
+      }
+
+      for (const loc of chromeLocales) {
+        const messages = JSON.parse(
+          readFileSync(
+            path.join(outDir, "_locales", loc, "messages.json"),
+            "utf8",
+          ),
+        );
+        expect(messages.extDescription?.message?.trim().length).toBeGreaterThan(
+          0,
+        );
+        expect(messages.actionTitle?.message?.trim().length).toBeGreaterThan(0);
       }
 
       for (const size of [16, 32, 48, 128]) {
@@ -156,6 +180,9 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
         readFileSync(path.join(outDir, "manifest.json"), "utf8"),
       );
       expect(manifest.manifest_version).toBe(3);
+      expect(manifest.default_locale).toBe("en");
+      expect(manifest.description).toBe("__MSG_extDescription__");
+      expect(manifest.action?.default_title).toBe("__MSG_actionTitle__");
       expect(manifest.version).toBe(packageJson.version);
       expect(manifest.version_name).toBeUndefined();
       expect(manifest.permissions).toEqual([
@@ -170,10 +197,12 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
       ]);
       expect("commands" in manifest).toBe(false);
 
-      // content.js must stay lightweight IIFE with no top-level imports/exports.
+      // content.js must stay lightweight IIFE with no top-level imports/exports and zero options/error dictionary bloat.
       const contentJs = readFileSync(path.join(outDir, "content.js"), "utf8");
       expect(/^\s*(import|export)\b/m.test(contentJs)).toBe(false);
       expect(Buffer.byteLength(contentJs, "utf8")).toBeLessThan(100_000);
+      expect(contentJs).not.toContain("OPTIONS_MESSAGES");
+      expect(contentJs).not.toContain("ERROR_TEMPLATES");
 
       // background.js must have zero static node: imports.
       const backgroundJs = readFileSync(
@@ -214,6 +243,8 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
       expect(listing).toContain("manifest.json");
       expect(listing).toContain("background.js");
       expect(listing).toContain("icons/icon-128.png");
+      expect(listing).toContain("_locales/en/messages.json");
+      expect(listing).toContain("_locales/hi/messages.json");
 
       const unknownTarget = runBuildCli([
         "--target",

@@ -51,8 +51,10 @@
           0 2px 8px -2px rgba(15, 23, 42, 0.06);
 
         --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text",
-          "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui,
-          sans-serif;
+          "PingFang SC", "PingFang TC", "Hiragino Sans", "Apple SD Gothic Neo",
+          "Segoe UI", "Microsoft YaHei", "Microsoft JhengHei", "Yu Gothic UI",
+          "Malgun Gothic", "Noto Sans", "Kohinoor Devanagari", "Nirmala UI",
+          system-ui, sans-serif;
         --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco,
           Consolas, monospace;
 
@@ -239,6 +241,7 @@
         align-items: center;
         justify-content: center;
         gap: 7px;
+        min-width: 0;
         height: 34px;
         padding: 0 12px;
         border: none;
@@ -249,8 +252,14 @@
         font-weight: 550;
         cursor: pointer;
         white-space: nowrap;
+        overflow: hidden;
         transition: background 0.15s ease, color 0.15s ease,
           box-shadow 0.15s ease;
+      }
+
+      .seg-tab > span {
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
 
       .seg-tab svg {
@@ -395,7 +404,8 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
+        flex-wrap: wrap;
+        gap: 6px 8px;
       }
 
       .field-label {
@@ -2042,7 +2052,7 @@
             <div class="field">
               <div class="field-head">
                 <span class="field-label" data-i18n="targetLangLabel">目标语言</span>
-                <span class="field-aside-hint" data-i18n="targetLangAside">中文目标自动跳过纯中文段落</span>
+                <span class="field-aside-hint" data-i18n="targetLangAside">自动跳过同语种段落</span>
               </div>
               <div
                 class="lang-grid"
@@ -2063,6 +2073,18 @@
                   <span class="radio-dot" aria-hidden="true"></span>
                 </label>
 
+                <label class="lang-option" for="target-lang-zh-tw">
+                  <input
+                    id="target-lang-zh-tw"
+                    class="sr-only"
+                    type="radio"
+                    name="targetLang"
+                    value="Traditional Chinese"
+                  />
+                  <span class="lang-option-title">繁體中文</span>
+                  <span class="radio-dot" aria-hidden="true"></span>
+                </label>
+
                 <label class="lang-option" for="target-lang-en">
                   <input
                     id="target-lang-en"
@@ -2074,9 +2096,69 @@
                   <span class="lang-option-title">English</span>
                   <span class="radio-dot" aria-hidden="true"></span>
                 </label>
+
+                <label class="lang-option" for="target-lang-ja">
+                  <input
+                    id="target-lang-ja"
+                    class="sr-only"
+                    type="radio"
+                    name="targetLang"
+                    value="Japanese"
+                  />
+                  <span class="lang-option-title">日本語</span>
+                  <span class="radio-dot" aria-hidden="true"></span>
+                </label>
+
+                <label class="lang-option" for="target-lang-ko">
+                  <input
+                    id="target-lang-ko"
+                    class="sr-only"
+                    type="radio"
+                    name="targetLang"
+                    value="Korean"
+                  />
+                  <span class="lang-option-title">한국어</span>
+                  <span class="radio-dot" aria-hidden="true"></span>
+                </label>
+
+                <label class="lang-option" for="target-lang-fr">
+                  <input
+                    id="target-lang-fr"
+                    class="sr-only"
+                    type="radio"
+                    name="targetLang"
+                    value="French"
+                  />
+                  <span class="lang-option-title">Français</span>
+                  <span class="radio-dot" aria-hidden="true"></span>
+                </label>
+
+                <label class="lang-option" for="target-lang-ru">
+                  <input
+                    id="target-lang-ru"
+                    class="sr-only"
+                    type="radio"
+                    name="targetLang"
+                    value="Russian"
+                  />
+                  <span class="lang-option-title">Русский</span>
+                  <span class="radio-dot" aria-hidden="true"></span>
+                </label>
+
+                <label class="lang-option" for="target-lang-hi">
+                  <input
+                    id="target-lang-hi"
+                    class="sr-only"
+                    type="radio"
+                    name="targetLang"
+                    value="Hindi"
+                  />
+                  <span class="lang-option-title">हिन्दी</span>
+                  <span class="radio-dot" aria-hidden="true"></span>
+                </label>
               </div>
               <p class="field-help" data-i18n="targetLangHelp">
-                仅支持简体中文与英文，保存后同步更新设置页语言并对新扫描段落生效。
+                支持简体中文、繁體中文、English、日本語、한국어、Français、Русский 与 हिन्दी；保存后同步更新界面、右键菜单及报错提示语言，并对新扫描段落生效。
               </p>
               <div id="target-lang-error" class="field-error" role="alert"></div>
             </div>

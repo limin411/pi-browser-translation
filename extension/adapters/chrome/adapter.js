@@ -424,6 +424,13 @@ export function createChromeAdapter() {
           // Ignore options page invocation failures.
         }
       },
+      async setActionTitle(title) {
+        const action = chromeApi?.action;
+        if (!action || typeof action.setTitle !== "function") return;
+        await invokeOptional(chromeApi, (cb) =>
+          action.setTitle({ title: String(title ?? "") }, cb),
+        );
+      },
     },
 
     meta: {

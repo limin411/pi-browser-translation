@@ -1,5 +1,6 @@
 import {
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -141,6 +142,13 @@ export async function buildExtension(
     path.join(adapterDir, "options.html"),
     path.join(outDir, "options.html"),
   );
+
+  const localesSourceDir = path.join(adapterDir, "_locales");
+  if (existsSync(localesSourceDir)) {
+    cpSync(localesSourceDir, path.join(outDir, "_locales"), {
+      recursive: true,
+    });
+  }
 
   const iconsDir = path.join(outDir, "icons");
   mkdirSync(iconsDir, { recursive: true });

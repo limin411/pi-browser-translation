@@ -3,7 +3,9 @@ import { createCustomSelect } from "./custom-select.js";
 import {
   formatErrorMessage,
   getOptionsMessages,
+  resolveSelectableTargetLang,
   resolveUiLocale,
+  TARGET_LANGUAGE_ENTRIES,
 } from "./i18n.js";
 import {
   buildFetchedModelsScopeKey,
@@ -33,17 +35,6 @@ import {
 const CUSTOM_MODEL_OPTION = "__custom__";
 
 const SECTION_KEYS = Object.freeze(["ai", "preferences", "guide"]);
-
-const TARGET_LANG_OPTIONS = Object.freeze({
-  ZH_CN: "Simplified Chinese",
-  EN: "English",
-});
-
-function resolveSelectableTargetLang(rawTargetLang) {
-  return resolveUiLocale(rawTargetLang) === "en"
-    ? TARGET_LANG_OPTIONS.EN
-    : TARGET_LANG_OPTIONS.ZH_CN;
-}
 
 function applyStaticI18n(doc, locale, dict) {
   try {
@@ -513,28 +504,14 @@ export function initOptionsApp(adapter, rootDocument) {
       el.setAttribute("value", DISPLAY_MODES.REPLACE);
     },
   );
-  const targetLangZhCn = ensureElement(
-    doc,
-    "target-lang-zh-cn",
-    "input",
-    prefsSection,
-    (el) => {
+  const targetLangRadios = TARGET_LANGUAGE_ENTRIES.map((entry) => ({
+    entry,
+    input: ensureElement(doc, entry.id, "input", prefsSection, (el) => {
       el.setAttribute("type", "radio");
       el.setAttribute("name", "targetLang");
-      el.setAttribute("value", TARGET_LANG_OPTIONS.ZH_CN);
-    },
-  );
-  const targetLangEn = ensureElement(
-    doc,
-    "target-lang-en",
-    "input",
-    prefsSection,
-    (el) => {
-      el.setAttribute("type", "radio");
-      el.setAttribute("name", "targetLang");
-      el.setAttribute("value", TARGET_LANG_OPTIONS.EN);
-    },
-  );
+      el.setAttribute("value", entry.value);
+    }),
+  }));
   const targetLangError = ensureElement(
     doc,
     "target-lang-error",
@@ -1387,17 +1364,17 @@ export function initOptionsApp(adapter, rootDocument) {
   }
 
   function readSelectedTargetLang() {
-    return targetLangEn.checked
-      ? TARGET_LANG_OPTIONS.EN
-      : TARGET_LANG_OPTIONS.ZH_CN;
+    const selected = targetLangRadios.find((item) => item.input.checked);
+    return selected ? selected.entry.value : DEFAULT_CONFIG.targetLang;
   }
 
   function populatePreferences() {
     modeBilingual.checked = config.displayMode !== DISPLAY_MODES.REPLACE;
     modeReplace.checked = config.displayMode === DISPLAY_MODES.REPLACE;
     const selectedLang = resolveSelectableTargetLang(config.targetLang);
-    targetLangZhCn.checked = selectedLang === TARGET_LANG_OPTIONS.ZH_CN;
-    targetLangEn.checked = selectedLang === TARGET_LANG_OPTIONS.EN;
+    for (const { entry, input } of targetLangRadios) {
+      input.checked = entry.value === selectedLang;
+    }
     lastTargetLangError = null;
     targetLangError.textContent = "";
   }
@@ -1850,8 +1827,8 @@ export function initOptionsApp(adapter, rootDocument) {
   clearCacheBtn?.addEventListener("click", () => {
     void clearCache();
   });
-  for (const radio of [targetLangZhCn, targetLangEn]) {
-    radio.addEventListener?.("change", () => {
+  for (const { input } of targetLangRadios) {
+    input.addEventListener?.("change", () => {
       lastTargetLangError = null;
       targetLangError.textContent = "";
     });

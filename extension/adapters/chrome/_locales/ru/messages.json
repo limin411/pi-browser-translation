@@ -1,0 +1,8 @@
+{
+  "extDescription": {
+    "message": "Лёгкое расширение для двуязычного текстового веб-перевода напрямую через @earendil-works/pi-ai (без локального демона)."
+  },
+  "actionTitle": {
+    "message": "Pi Pure Translator — Открыть настройки"
+  }
+}

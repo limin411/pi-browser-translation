@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
+  "default_locale": "en",
   "name": "Pi Pure Translator",
   "version": "0.1.0",
-  "description": "Lightweight plain-text bilingual web translator powered directly by @earendil-works/pi-ai (zero local daemon).",
+  "description": "__MSG_extDescription__",
   "permissions": [
     "storage",
     "activeTab",
@@ -24,7 +25,7 @@
     "128": "icons/icon-128.png"
   },
   "action": {
-    "default_title": "Pi Pure Translator — 打开设置",
+    "default_title": "__MSG_actionTitle__",
     "default_icon": {
       "16": "icons/icon-16.png",
       "32": "icons/icon-32.png",

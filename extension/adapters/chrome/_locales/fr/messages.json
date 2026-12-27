@@ -1,0 +1,8 @@
+{
+  "extDescription": {
+    "message": "Extension légère de traduction web bilingue en texte brut alimentée directement par @earendil-works/pi-ai (zéro démon local)."
+  },
+  "actionTitle": {
+    "message": "Pi Pure Translator — Ouvrir les paramètres"
+  }
+}

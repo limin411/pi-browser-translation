@@ -1,0 +1,8 @@
+{
+  "extDescription": {
+    "message": "Lightweight plain-text bilingual web translator powered directly by @earendil-works/pi-ai (zero local daemon)."
+  },
+  "actionTitle": {
+    "message": "Pi Pure Translator — Open Settings"
+  }
+}

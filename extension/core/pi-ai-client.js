@@ -7,7 +7,7 @@ import {
   createProvider,
 } from "@earendil-works/pi-ai/models";
 import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
-import { DEFAULT_UI_LOCALE, formatErrorMessage } from "./i18n.js";
+import { DEFAULT_UI_LOCALE, formatErrorMessage } from "./i18n-errors.js";
 import {
   buildSystemPrompt,
   createIncrementalTranslationParser,
