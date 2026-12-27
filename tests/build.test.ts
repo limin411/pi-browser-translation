@@ -25,6 +25,16 @@ import {
   normalizeBundleIdentifierText,
   parseSafariAppArgs,
 } from "../scripts/build-safari-app.ts";
+import {
+  buildDockerBuildArgs,
+  buildDockerCreateArgs,
+  buildDockerImageTag,
+  extractSshTarget,
+  isRemoteDockerHost,
+  parseQaDockerArgs,
+  SUPPORTED_QA_BROWSERS,
+  SUPPORTED_QA_MODES,
+} from "../scripts/qa-docker.ts";
 
 const repoRoot = path.resolve(import.meta.dir, "..");
 
@@ -107,7 +117,14 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
       "(?:/" +
         "Users/|/home/[A-Za-z0-9._-]+/|C:\\\\Users\\\\|\\b192\\.168\\.\\d{1,3}\\.\\d{1,3}\\b|\\b10\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\b|\\b172\\.(?:1[6-9]|2\\d|3[0-1])\\.\\d{1,3}\\.\\d{1,3}\\b)",
     );
-    const homeOffenders = ["extension", "scripts", "tests", "docs", ".github"]
+    const homeOffenders = [
+      "extension",
+      "scripts",
+      "tests",
+      "docs",
+      ".github",
+      "docker",
+    ]
       .map((dir) => path.join(repoRoot, dir))
       .flatMap((root) => scanFiles(root, forbiddenHomePattern));
     for (const rootDoc of [
@@ -857,6 +874,235 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
       ].join("\n"),
       changed: true,
     });
+  });
+
+  test("Docker QA orchestrator parses args, detects remote DOCKER_HOST targets, and builds docker commands deterministically", () => {
+    expect(SUPPORTED_QA_BROWSERS).toEqual(["firefox", "edge"]);
+    expect(SUPPORTED_QA_MODES).toEqual(["headless", "vnc"]);
+
+    expect(parseQaDockerArgs(["--browser", "firefox"])).toEqual({
+      browser: "firefox",
+      mode: "headless",
+      port: 6080,
+      noBuild: false,
+      commandArgs: [],
+    });
+    expect(
+      parseQaDockerArgs([
+        "--browser=edge",
+        "--mode=vnc",
+        "--port",
+        "6081",
+        "--no-build",
+        "--docker-host",
+        "ssh://user@example.com:2222",
+      ]),
+    ).toEqual({
+      browser: "edge",
+      mode: "vnc",
+      port: 6081,
+      noBuild: true,
+      dockerHost: "ssh://user@example.com:2222",
+      commandArgs: [],
+    });
+    expect(
+      parseQaDockerArgs([
+        "--browser",
+        "firefox",
+        "--mode",
+        "headless",
+        "--",
+        "bun",
+        "test",
+        "--watch",
+      ]),
+    ).toEqual({
+      browser: "firefox",
+      mode: "headless",
+      port: 6080,
+      noBuild: false,
+      commandArgs: ["bun", "test", "--watch"],
+    });
+    expect(parseQaDockerArgs(["--browser", "firefox", "--"])).toEqual({
+      browser: "firefox",
+      mode: "headless",
+      port: 6080,
+      noBuild: false,
+      commandArgs: [],
+    });
+
+    expect(() => parseQaDockerArgs([])).toThrow(/--browser/i);
+    expect(() => parseQaDockerArgs(["--browser", "chrome"])).toThrow(
+      /firefox|edge/i,
+    );
+    expect(() =>
+      parseQaDockerArgs(["--browser", "firefox", "--mode", "gui"]),
+    ).toThrow(/headless|vnc/i);
+    expect(() =>
+      parseQaDockerArgs(["--browser", "firefox", "--port", "0"]),
+    ).toThrow(/port/i);
+    expect(() =>
+      parseQaDockerArgs(["--browser", "firefox", "--port", "65536"]),
+    ).toThrow(/port/i);
+    expect(() =>
+      parseQaDockerArgs(["--browser", "firefox", "--port", "12.5"]),
+    ).toThrow(/port/i);
+    expect(() =>
+      parseQaDockerArgs(["--browser", "firefox", "--port", "abc"]),
+    ).toThrow(/port/i);
+    expect(() =>
+      parseQaDockerArgs(["--browser", "firefox", "--no-build=true"]),
+    ).toThrow(/does not accept a value/i);
+    expect(() =>
+      parseQaDockerArgs(["--browser", "firefox", "--docker-host", " "]),
+    ).toThrow(/non-empty/i);
+    expect(() => parseQaDockerArgs(["--browser"])).toThrow(/Missing value/i);
+    expect(() =>
+      parseQaDockerArgs(["--browser", "firefox", "--unknown"]),
+    ).toThrow(/Unknown argument/i);
+    expect(() => parseQaDockerArgs(["firefox"])).toThrow(/Unknown argument/i);
+
+    expect(isRemoteDockerHost("ssh://user@example.com")).toBe(true);
+    expect(isRemoteDockerHost("tcp://127.0.0.1:2375")).toBe(true);
+    expect(isRemoteDockerHost("http://127.0.0.1:2375")).toBe(true);
+    expect(isRemoteDockerHost("https://docker.example.com")).toBe(true);
+    expect(isRemoteDockerHost("")).toBe(false);
+    expect(isRemoteDockerHost("   ")).toBe(false);
+    expect(isRemoteDockerHost("unix:///var/run/docker.sock")).toBe(false);
+    expect(isRemoteDockerHost("npipe://./pipe/docker_engine")).toBe(false);
+
+    expect(
+      extractSshTarget("ssh://git@example.com:2222/project/repo.git"),
+    ).toBe("-p 2222 git@example.com");
+    expect(extractSshTarget("ssh://git@example.com")).toBe("git@example.com");
+    expect(extractSshTarget("ssh://example.com:2200")).toBe(
+      "-p 2200 example.com",
+    );
+    expect(extractSshTarget("tcp://127.0.0.1:2375")).toBeNull();
+    expect(extractSshTarget("unix:///var/run/docker.sock")).toBeNull();
+    expect(extractSshTarget("")).toBeNull();
+    expect(extractSshTarget("ssh://")).toBeNull();
+
+    expect(buildDockerImageTag("firefox")).toBe(
+      "pi-browser-translation-qa-firefox:local",
+    );
+    expect(buildDockerImageTag("edge")).toBe(
+      "pi-browser-translation-qa-edge:local",
+    );
+
+    expect(
+      buildDockerBuildArgs({
+        browser: "firefox",
+        dockerfilePath: "docker/Dockerfile.firefox",
+        contextDir: "docker",
+      }),
+    ).toEqual([
+      "build",
+      "-f",
+      "docker/Dockerfile.firefox",
+      "-t",
+      "pi-browser-translation-qa-firefox:local",
+      "docker",
+    ]);
+    expect(
+      buildDockerBuildArgs({
+        browser: "edge",
+        dockerfilePath: "docker/Dockerfile.edge",
+        contextDir: "docker",
+      }),
+    ).toEqual([
+      "build",
+      "--platform",
+      "linux/amd64",
+      "-f",
+      "docker/Dockerfile.edge",
+      "-t",
+      "pi-browser-translation-qa-edge:local",
+      "docker",
+    ]);
+
+    const firefoxTag = buildDockerImageTag("firefox");
+    const edgeTag = buildDockerImageTag("edge");
+    expect(
+      buildDockerCreateArgs({
+        browser: "firefox",
+        mode: "headless",
+        port: 6080,
+        tag: firefoxTag,
+        commandArgs: [],
+      }),
+    ).toEqual(["create", "--init", "--shm-size=2g", firefoxTag, "headless"]);
+    expect(
+      buildDockerCreateArgs({
+        browser: "edge",
+        mode: "headless",
+        port: 6080,
+        tag: edgeTag,
+        commandArgs: ["bun", "test", "tests/browser-dom.test.ts"],
+      }),
+    ).toEqual([
+      "create",
+      "--init",
+      "--shm-size=2g",
+      "--platform",
+      "linux/amd64",
+      edgeTag,
+      "headless",
+      "bun",
+      "test",
+      "tests/browser-dom.test.ts",
+    ]);
+    expect(
+      buildDockerCreateArgs({
+        browser: "firefox",
+        mode: "vnc",
+        port: 6081,
+        tag: firefoxTag,
+        commandArgs: [],
+      }),
+    ).toEqual([
+      "create",
+      "--init",
+      "--shm-size=2g",
+      "-i",
+      "-p",
+      "127.0.0.1:6081:6080",
+      firefoxTag,
+      "vnc",
+    ]);
+  });
+
+  test("Docker QA assets, package scripts, and orchestrator bundle are present", async () => {
+    const packageJson = JSON.parse(
+      readFileSync(path.join(repoRoot, "package.json"), "utf8"),
+    );
+    expect(packageJson.scripts["qa:firefox"]).toBe(
+      "bun run scripts/qa-docker.ts --browser firefox --mode headless",
+    );
+    expect(packageJson.scripts["qa:firefox:vnc"]).toBe(
+      "bun run scripts/qa-docker.ts --browser firefox --mode vnc",
+    );
+    expect(packageJson.scripts["qa:edge"]).toBe(
+      "bun run scripts/qa-docker.ts --browser edge --mode headless",
+    );
+    expect(packageJson.scripts["qa:edge:vnc"]).toBe(
+      "bun run scripts/qa-docker.ts --browser edge --mode vnc",
+    );
+
+    for (const repoFile of [
+      "docker/Dockerfile.firefox",
+      "docker/Dockerfile.edge",
+      "docker/entrypoint.sh",
+      ".dockerignore",
+    ]) {
+      expect(existsSync(path.join(repoRoot, repoFile))).toBe(true);
+    }
+
+    const qaDryRun = await Bun.build({
+      entrypoints: [path.join(repoRoot, "scripts", "qa-docker.ts")],
+      target: "bun",
+    });
+    expect(qaDryRun.success).toBe(true);
   });
 
   test("all active Markdown relative links resolve to existing files", () => {

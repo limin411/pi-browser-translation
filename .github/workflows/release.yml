@@ -14,8 +14,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  verify:
-    name: Verify, Package & Checksum Chrome MV3 Release
+  verify-linux:
+    name: Verify, Package & Checksum Multi-Browser Release
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -67,18 +67,57 @@ jobs:
       - name: Audit model catalog sync
         run: bun run check:models -- --offline
 
-      - name: Build Chrome MV3 release zip
-        run: bun run release:chrome
+      - name: Build and package all WebExtension targets
+        run: bun run release:all
+
+      - name: Audit Firefox build with AMO addons-linter
+        run: npx --yes addons-linter@latest dist/firefox
 
       - name: Run full test suite (including Headless Chrome CDP)
         run: bun test
 
-      - name: Generate SHA-256 checksum
+      - name: Install Microsoft Edge Stable
         run: |
-          ZIP_NAME="pi-browser-translation-chrome-v${{ steps.meta.outputs.version }}.zip"
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ca-certificates curl gnupg
+          sudo install -d -m 0755 /etc/apt/keyrings
+          curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | sudo gpg --dearmor --yes -o /etc/apt/keyrings/microsoft.gpg
+          sudo chmod 0644 /etc/apt/keyrings/microsoft.gpg
+          echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/microsoft.gpg] https://packages.microsoft.com/repos/edge stable main" | sudo tee /etc/apt/sources.list.d/microsoft-edge.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends microsoft-edge-stable
+
+      - name: Run Edge CDP test suite
+        run: PI_BROWSER_TARGET=edge EDGE_BIN=/usr/bin/microsoft-edge-stable bun test tests/browser-dom.test.ts
+
+      - name: Install Firefox and geckodriver
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ca-certificates curl
+          sudo install -d -m 0755 /etc/apt/keyrings
+          sudo curl -fsSL https://packages.mozilla.org/apt/repo-signing-key.gpg -o /etc/apt/keyrings/packages.mozilla.org.asc
+          echo "deb [signed-by=/etc/apt/keyrings/packages.mozilla.org.asc] https://packages.mozilla.org/apt mozilla main" | sudo tee /etc/apt/sources.list.d/mozilla.list >/dev/null
+          printf 'Package: *\nPin: origin packages.mozilla.org\nPin-Priority: 1000\n' | sudo tee /etc/apt/preferences.d/mozilla >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends firefox
+          curl -fsSL https://github.com/mozilla/geckodriver/releases/download/v0.36.0/geckodriver-v0.36.0-linux64.tar.gz -o /tmp/geckodriver.tar.gz
+          sudo tar -xzf /tmp/geckodriver.tar.gz -C /usr/local/bin
+          sudo chmod +x /usr/local/bin/geckodriver
+          /usr/bin/firefox --version
+          /usr/local/bin/geckodriver --version
+
+      - name: Run Headless Firefox E2E test suite
+        run: PI_REQUIRE_FIREFOX_TEST=1 FIREFOX_BIN=/usr/bin/firefox GECKODRIVER_BIN=/usr/local/bin/geckodriver bun test tests/browser-firefox.test.ts
+
+      - name: Generate SHA-256 checksums for all release ZIPs
+        run: |
+          VERSION="${{ steps.meta.outputs.version }}"
           cd dist
-          sha256sum "${ZIP_NAME}" > "${ZIP_NAME}.sha256"
-          cat "${ZIP_NAME}.sha256"
+          for TARGET in chrome edge firefox safari; do
+            ZIP_NAME="pi-browser-translation-${TARGET}-v${VERSION}.zip"
+            sha256sum "${ZIP_NAME}" > "${ZIP_NAME}.sha256"
+            cat "${ZIP_NAME}.sha256"
+          done
 
       - name: Extract release notes from CHANGELOG.md
         if: github.ref_type == 'tag'
@@ -111,16 +150,40 @@ jobs:
       - name: Upload workflow build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: pi-browser-translation-chrome-v${{ steps.meta.outputs.version }}
+          name: pi-browser-translation-v${{ steps.meta.outputs.version }}
           path: |
             dist/pi-browser-translation-chrome-v${{ steps.meta.outputs.version }}.zip
             dist/pi-browser-translation-chrome-v${{ steps.meta.outputs.version }}.zip.sha256
+            dist/pi-browser-translation-edge-v${{ steps.meta.outputs.version }}.zip
+            dist/pi-browser-translation-edge-v${{ steps.meta.outputs.version }}.zip.sha256
+            dist/pi-browser-translation-firefox-v${{ steps.meta.outputs.version }}.zip
+            dist/pi-browser-translation-firefox-v${{ steps.meta.outputs.version }}.zip.sha256
+            dist/pi-browser-translation-safari-v${{ steps.meta.outputs.version }}.zip
+            dist/pi-browser-translation-safari-v${{ steps.meta.outputs.version }}.zip.sha256
             dist/RELEASE_NOTES.md
           retention-days: 14
 
+  verify-safari:
+    name: Build Safari Web Extension & macOS App
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.14"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build Safari Web Extension & macOS app
+        run: bun run build:safari && bun run build:safari:app -- --build
+
   publish:
     name: Publish GitHub Release
-    needs: verify
+    needs: [verify-linux, verify-safari]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
@@ -129,22 +192,26 @@ jobs:
       - name: Download verified release artifacts
         uses: actions/download-artifact@v4
         with:
-          name: pi-browser-translation-chrome-v${{ needs.verify.outputs.version }}
+          name: pi-browser-translation-v${{ needs.verify-linux.outputs.version }}
           path: dist
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="${{ needs.verify.outputs.tag }}"
-          VERSION="${{ needs.verify.outputs.version }}"
-          ZIP_PATH="dist/pi-browser-translation-chrome-v${VERSION}.zip"
-          SUM_PATH="${ZIP_PATH}.sha256"
+          TAG="${{ needs.verify-linux.outputs.tag }}"
+          VERSION="${{ needs.verify-linux.outputs.version }}"
+          FILES=()
+          for TARGET in chrome edge firefox safari; do
+            ZIP_PATH="dist/pi-browser-translation-${TARGET}-v${VERSION}.zip"
+            SUM_PATH="${ZIP_PATH}.sha256"
+            FILES+=("${ZIP_PATH}" "${SUM_PATH}")
+          done
           FLAGS=(--notes-file dist/RELEASE_NOTES.md)
-          if [[ "${{ needs.verify.outputs.prerelease }}" == "true" ]]; then
+          if [[ "${{ needs.verify-linux.outputs.prerelease }}" == "true" ]]; then
             FLAGS+=(--prerelease)
           fi
-          gh release create "${TAG}" "${ZIP_PATH}" "${SUM_PATH}" \
+          gh release create "${TAG}" "${FILES[@]}" \
             --repo "${{ github.repository }}" \
             --verify-tag \
             --title "Pi Browser Translation ${TAG}" \

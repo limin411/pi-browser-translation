@@ -44,6 +44,10 @@
     "format": "biome format --write .",
     "check": "biome check .",
     "check:fix": "biome check --write .",
+    "qa:firefox": "bun run scripts/qa-docker.ts --browser firefox --mode headless",
+    "qa:firefox:vnc": "bun run scripts/qa-docker.ts --browser firefox --mode vnc",
+    "qa:edge": "bun run scripts/qa-docker.ts --browser edge --mode headless",
+    "qa:edge:vnc": "bun run scripts/qa-docker.ts --browser edge --mode vnc",
     "test": "bun test",
     "test:live": "PI_LIVE_TEST=1 bun test tests/live-pi-ai.test.ts"
   },

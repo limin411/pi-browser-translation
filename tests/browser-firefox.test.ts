@@ -94,13 +94,27 @@ function extractPromptText(body: any): string {
     .join("\n");
 }
 
+function extractLastTagContent(
+  text: string,
+  openTag: string,
+  closeTag: string,
+): string | null {
+  const end = text.lastIndexOf(closeTag);
+  if (end === -1) return null;
+  const start = text.lastIndexOf(openTag, end);
+  if (start === -1 || start >= end) return null;
+  return text.slice(start + openTag.length, end).trim();
+}
+
 function extractSegmentsFromPrompt(promptText: string): FixtureSegment[] {
-  const match = promptText.match(
-    /<segments_json>\s*([\s\S]*?)\s*<\/segments_json>/,
+  const raw = extractLastTagContent(
+    promptText,
+    "<segments_json>",
+    "</segments_json>",
   );
-  if (!match) return [];
+  if (raw === null) return [];
   try {
-    const parsed = JSON.parse(match[1]);
+    const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return parsed
       .filter(
@@ -126,6 +140,9 @@ function translateFixtureText(text: string): string {
   if (text.includes("划词弹窗测试")) {
     return "Selection Popover Test";
   }
+  if (text.includes("This English paragraph stays unchanged")) {
+    return text;
+  }
   return `Translated: ${text}`;
 }
 
@@ -150,10 +167,12 @@ async function handleChatCompletions(request: Request): Promise<Response> {
       )
       .join("\n")}\n`;
   } else {
-    const selectionMatch = promptText.match(
-      /<selection_text>\s*([\s\S]*?)\s*<\/selection_text>/,
-    );
-    const selectionText = selectionMatch ? selectionMatch[1].trim() : "";
+    const selectionText =
+      extractLastTagContent(
+        promptText,
+        "<selection_text>",
+        "</selection_text>",
+      ) ?? "";
     contentText = JSON.stringify({ t: translateFixtureText(selectionText) });
   }
 
@@ -677,6 +696,10 @@ firefoxDescribe(
         ],
         {
           cwd: tempRoot,
+          env: {
+            ...process.env,
+            MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1",
+          },
           stdin: "ignore",
           stdout: "pipe",
           stderr: "pipe",
