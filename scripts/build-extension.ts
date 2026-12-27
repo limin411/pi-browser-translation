@@ -14,7 +14,12 @@ import path from "node:path";
 import { packBuiltinCatalogSnapshot } from "../extension/core/catalog-packer.js";
 import { loadBuiltinCatalogSnapshot } from "../extension/core/provider-catalog-source.js";
 
-export const SUPPORTED_TARGETS = ["chrome"] as const;
+export const SUPPORTED_TARGETS = [
+  "chrome",
+  "edge",
+  "firefox",
+  "safari",
+] as const;
 export type ExtensionTarget = (typeof SUPPORTED_TARGETS)[number];
 
 export interface BuildExtensionOptions {
@@ -320,7 +325,8 @@ export async function buildExtension(
   const manifestSourcePath = path.join(adapterDir, "manifest.json");
   const manifest = JSON.parse(readFileSync(manifestSourcePath, "utf8"));
   manifest.version = versionFields.version;
-  if (versionFields.version_name !== undefined) {
+  const supportsVersionName = target === "chrome" || target === "edge";
+  if (supportsVersionName && versionFields.version_name !== undefined) {
     manifest.version_name = versionFields.version_name;
   } else {
     delete manifest.version_name;
@@ -330,16 +336,22 @@ export async function buildExtension(
     `${JSON.stringify(manifest, null, 2)}\n`,
   );
 
+  const sharedAssetsDir = path.join(
+    REPO_ROOT,
+    "extension",
+    "adapters",
+    "shared",
+  );
   copyFileSync(
-    path.join(adapterDir, "options.html"),
+    path.join(sharedAssetsDir, "options.html"),
     path.join(outDir, "options.html"),
   );
   copyFileSync(
-    path.join(adapterDir, "options.css"),
+    path.join(sharedAssetsDir, "options.css"),
     path.join(outDir, "options.css"),
   );
 
-  const localesSourceDir = path.join(adapterDir, "_locales");
+  const localesSourceDir = path.join(sharedAssetsDir, "_locales");
   const enLocaleFile = path.join(localesSourceDir, "en", "messages.json");
   if (!existsSync(enLocaleFile)) {
     throw new Error(`Missing required default locale file: ${enLocaleFile}`);
@@ -454,6 +466,21 @@ export async function main(
   argv: readonly string[] = Bun.argv.slice(2),
 ): Promise<void> {
   const parsed = parseBuildArgs(argv);
+  if (parsed.target === "all") {
+    if (parsed.outDir !== undefined) {
+      throw new Error("--target all cannot be combined with --out");
+    }
+    for (const target of SUPPORTED_TARGETS) {
+      await buildExtension({
+        target,
+        zip: parsed.zip,
+        ...(parsed.versionOverride !== undefined
+          ? { versionOverride: parsed.versionOverride }
+          : {}),
+      });
+    }
+    return;
+  }
   if (!isSupportedTarget(parsed.target)) {
     throw new Error(
       `unsupported target "${parsed.target}": expected one of ${SUPPORTED_TARGETS.join(", ")}`,

@@ -163,7 +163,7 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
   });
 
   test("Chrome MV3 build bundles @earendil-works/pi-ai cleanly, injects SemVer manifest, copies root assets/logo icons, and produces valid --zip", async () => {
-    expect(SUPPORTED_TARGETS).toEqual(["chrome"]);
+    expect(SUPPORTED_TARGETS).toEqual(["chrome", "edge", "firefox", "safari"]);
     expect(resolveManifestVersion("0.1.0")).toEqual({ version: "0.1.0" });
     expect(resolveManifestVersion("0.2.0-rc.1")).toEqual({
       version: "0.2.0",
@@ -351,9 +351,9 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
 
       const unknownTarget = runBuildCli([
         "--target",
-        "firefox",
+        "opera",
         "--out",
-        path.join(tempRoot, "firefox"),
+        path.join(tempRoot, "opera"),
       ]);
       expect(unknownTarget.exitCode).toBe(1);
 
@@ -389,6 +389,264 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
         ".github/ISSUE_TEMPLATE/provider_request.yml",
       ]) {
         expect(existsSync(path.join(repoRoot, repoFile))).toBe(true);
+      }
+    } finally {
+      rmSync(tempRoot, { recursive: true, force: true });
+    }
+  });
+
+  test("four-target WebExtension build pipeline builds chrome, edge, firefox, and safari with per-target manifests, assets, and strict bundle boundaries", () => {
+    const packageJson = JSON.parse(
+      readFileSync(path.join(repoRoot, "package.json"), "utf8"),
+    );
+    const expectedLocales = [
+      "en",
+      "zh_CN",
+      "zh_TW",
+      "ja",
+      "ko",
+      "fr",
+      "ru",
+      "hi",
+    ];
+    const tempRoot = mkdtempSync(path.join(tmpdir(), "pi-build-targets-"));
+
+    try {
+      const allWithOut = runBuildCli([
+        "--target",
+        "all",
+        "--out",
+        path.join(tempRoot, "all-out"),
+      ]);
+      expect(allWithOut.exitCode).toBe(1);
+      expect(allWithOut.stderr).toContain("--target all");
+      expect(allWithOut.stderr).toContain("--out");
+
+      const allBuild = runBuildCli(["--target", "all"]);
+      expect(allBuild.exitCode).toBe(0);
+
+      for (const target of SUPPORTED_TARGETS) {
+        const outDir = path.join(repoRoot, "dist", target);
+        for (const relative of [
+          "manifest.json",
+          "background.js",
+          "content.js",
+          "options.html",
+          "options.css",
+          "options.js",
+          "icons/icon-16.png",
+          "icons/icon-32.png",
+          "icons/icon-48.png",
+          "icons/icon-128.png",
+          ...expectedLocales.map((loc) => `_locales/${loc}/messages.json`),
+        ]) {
+          expect(existsSync(path.join(outDir, relative))).toBe(true);
+        }
+
+        for (const loc of expectedLocales) {
+          const messages = JSON.parse(
+            readFileSync(
+              path.join(outDir, "_locales", loc, "messages.json"),
+              "utf8",
+            ),
+          );
+          expect(
+            messages.extDescription?.message?.trim().length,
+          ).toBeGreaterThan(0);
+          expect(messages.actionTitle?.message?.trim().length).toBeGreaterThan(
+            0,
+          );
+        }
+
+        for (const size of [16, 32, 48, 128]) {
+          const builtIcon = readFileSync(
+            path.join(outDir, "icons", `icon-${size}.png`),
+          );
+          const sourceIcon = readFileSync(
+            path.join(repoRoot, "assets", "logo", `icon-${size}.png`),
+          );
+          expect(Buffer.compare(builtIcon, sourceIcon)).toBe(0);
+        }
+
+        const manifest = JSON.parse(
+          readFileSync(path.join(outDir, "manifest.json"), "utf8"),
+        );
+        expect(manifest.manifest_version).toBe(3);
+        expect(manifest.name).toBe("Pi Browser Translation");
+        expect(manifest.default_locale).toBe("en");
+        expect(manifest.description).toBe("__MSG_extDescription__");
+        expect(manifest.action?.default_title).toBe("__MSG_actionTitle__");
+        expect(manifest.version).toBe(packageJson.version);
+        expect(manifest.version_name).toBeUndefined();
+        expect("version_name" in manifest).toBe(false);
+        expect(manifest.permissions).toEqual([
+          "storage",
+          "activeTab",
+          "contextMenus",
+        ]);
+        expect(manifest.host_permissions).toEqual([
+          "https://*/*",
+          "http://127.0.0.1/*",
+          "http://localhost/*",
+          "http://[::1]/*",
+        ]);
+        expect(manifest.options_ui).toEqual({
+          page: "options.html",
+          open_in_tab: true,
+        });
+        expect(manifest.content_scripts).toEqual([
+          {
+            matches: ["http://*/*", "https://*/*"],
+            js: ["content.js"],
+            run_at: "document_idle",
+          },
+        ]);
+        expect("commands" in manifest).toBe(false);
+
+        if (target === "firefox") {
+          expect(manifest.background).toEqual({
+            scripts: ["background.js"],
+            type: "module",
+          });
+          expect(manifest.background.service_worker).toBeUndefined();
+          expect(manifest.browser_specific_settings).toEqual({
+            gecko: {
+              id: "pi-browser-translation@limin411.github.io",
+              strict_min_version: "140.0",
+              data_collection_permissions: { required: ["none"] },
+            },
+          });
+        } else {
+          expect(manifest.background).toEqual({
+            service_worker: "background.js",
+            type: "module",
+          });
+          expect(manifest.background.scripts).toBeUndefined();
+          expect(manifest.browser_specific_settings).toBeUndefined();
+        }
+
+        const contentJs = readFileSync(path.join(outDir, "content.js"), "utf8");
+        expect(/^\s*(import|export)\b/m.test(contentJs)).toBe(false);
+        expect(Buffer.byteLength(contentJs, "utf8")).toBeLessThan(100_000);
+        for (const forbidden of [
+          "OPTIONS_MESSAGES",
+          "STUDY_SECTION_LABELS",
+          "ERROR_TEMPLATES",
+          "VALIDATION_ERROR_TEMPLATES",
+          "CHROME_UI_MESSAGES",
+          "TARGET_LANGUAGE_ENTRIES",
+          "CUSTOM_THINKING_MODES",
+          "PROVIDER_CATALOG",
+          "contextMenus",
+          "openOptionsPage",
+          "onActionClicked",
+          "tabs",
+          "apiKey",
+          "ttsApiKey",
+          "ttsBaseUrl",
+          "speechSynthesis",
+          "SpeechSynthesisUtterance",
+        ]) {
+          expect(contentJs).not.toContain(forbidden);
+        }
+
+        const optionsJs = readFileSync(path.join(outDir, "options.js"), "utf8");
+        expect(Buffer.byteLength(optionsJs, "utf8")).toBeLessThan(260_000);
+        for (const forbidden of [
+          "amazon-bedrock",
+          "openai-codex",
+          "speechSynthesis",
+          "createPiAiTranslator",
+          "segments_json",
+        ]) {
+          expect(optionsJs).not.toContain(forbidden);
+        }
+        for (const localeFile of [
+          "zh-tw.js",
+          "en.js",
+          "ja.js",
+          "ko.js",
+          "fr.js",
+          "ru.js",
+          "hi.js",
+        ]) {
+          expect(existsSync(path.join(outDir, "locales", localeFile))).toBe(
+            true,
+          );
+        }
+
+        const backgroundJs = readFileSync(
+          path.join(outDir, "background.js"),
+          "utf8",
+        );
+        expect(Buffer.byteLength(backgroundJs, "utf8")).toBeLessThan(3_000_000);
+        expect(
+          /\bfrom\s*["']node:[^"']+["']|\bimport\s+["']node:[^"']+["']|\bimport\s*\(\s*"node:[^"]+"\s*\)|\brequire\s*\(\s*["']node:[^"']+["']\s*\)/.test(
+            backgroundJs,
+          ),
+        ).toBe(false);
+        expect(backgroundJs).not.toContain("speechSynthesis");
+        expect(backgroundJs).not.toContain("OPTIONS_MESSAGES");
+
+        const rcOutDir = path.join(tempRoot, `${target}-rc`);
+        const rcBuild = runBuildCli([
+          "--target",
+          target,
+          "--version",
+          "0.2.0-rc.1",
+          "--zip",
+          "--out",
+          rcOutDir,
+        ]);
+        expect(rcBuild.exitCode).toBe(0);
+        const rcManifest = JSON.parse(
+          readFileSync(path.join(rcOutDir, "manifest.json"), "utf8"),
+        );
+        expect(rcManifest.version).toBe("0.2.0");
+        if (target === "chrome" || target === "edge") {
+          expect(rcManifest.version_name).toBe("0.2.0-rc.1");
+        } else {
+          expect(rcManifest.version_name).toBeUndefined();
+          expect("version_name" in rcManifest).toBe(false);
+        }
+
+        const zipPath = path.join(
+          path.dirname(rcOutDir),
+          `pi-browser-translation-${target}-v0.2.0-rc.1.zip`,
+        );
+        expect(existsSync(zipPath)).toBe(true);
+        const unzipBin = Bun.which("unzip") ?? "/usr/bin/unzip";
+        const listingResult = Bun.spawnSync([unzipBin, "-l", zipPath], {
+          stdout: "pipe",
+          stderr: "pipe",
+        });
+        expect(listingResult.exitCode).toBe(0);
+        const listing = dataToText(listingResult.stdout);
+        for (const entry of [
+          "manifest.json",
+          "background.js",
+          "content.js",
+          "options.html",
+          "options.css",
+          "icons/icon-128.png",
+          "_locales/en/messages.json",
+          "_locales/hi/messages.json",
+          "locales/ja.js",
+        ]) {
+          expect(listing).toContain(entry);
+        }
+        const zipManifestResult = Bun.spawnSync(
+          [unzipBin, "-p", zipPath, "manifest.json"],
+          { stdout: "pipe", stderr: "pipe" },
+        );
+        expect(zipManifestResult.exitCode).toBe(0);
+        const zipManifest = JSON.parse(dataToText(zipManifestResult.stdout));
+        expect(zipManifest.version).toBe("0.2.0");
+        if (target === "chrome" || target === "edge") {
+          expect(zipManifest.version_name).toBe("0.2.0-rc.1");
+        } else {
+          expect("version_name" in zipManifest).toBe(false);
+        }
       }
     } finally {
       rmSync(tempRoot, { recursive: true, force: true });
