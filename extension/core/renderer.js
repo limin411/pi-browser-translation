@@ -22,7 +22,7 @@ const BASE_NODE_STYLES = `.pi-trans-node{display:inline;font-size:inherit;line-h
 const CJK_NODE_STYLES = ".pi-trans-node{letter-spacing:normal}";
 const ACTIVE_HIDE_ORIG_STYLES = `[data-pi-trans-has-node="1"]>:not(.pi-trans-node),[data-pi-trans-orig="1"]{display:none!important}`;
 const SHADOW_HIDDEN_STYLES = ".pi-trans-node{display:none!important}";
-const STYLES = `${BASE_NODE_STYLES}html[data-pi-target-script="cjk"] ${CJK_NODE_STYLES}html:not(.pi-trans-hidden) [data-pi-trans-has-node="1"]>:not(.pi-trans-node),html:not(.pi-trans-hidden) [data-pi-trans-orig="1"]{display:none!important}.pi-trans-hidden .pi-trans-node{display:none!important}.pi-trans-error-banner{position:fixed;top:16px;right:16px;z-index:2147483647;max-width:360px;padding:12px 14px;border-radius:8px;border:1px solid rgba(185,28,28,.35);background:#fef2f2;color:#7f1d1d;box-shadow:0 8px 24px rgba(15,23,42,.2);font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;& .pi-trans-error-title{margin:0 0 4px;font-size:13px;font-weight:700}& .pi-trans-error-message{margin:0 0 8px;word-break:break-word}& .pi-trans-error-code{display:inline-block;margin-bottom:8px;padding:1px 6px;border-radius:4px;background:rgba(185,28,28,.12);font:11px ui-monospace,SFMono-Regular,Menlo,monospace}& .pi-trans-error-actions{display:flex;gap:8px}& button{padding:4px 10px;border-radius:5px;border:1px solid rgba(185,28,28,.35);background:#fff;color:#7f1d1d;font:inherit;cursor:pointer}}${SELECTION_POPOVER_STYLES}`;
+const STYLES = `${BASE_NODE_STYLES}html[data-pi-target-script="cjk"] ${CJK_NODE_STYLES}html:not(.pi-trans-hidden) [data-pi-trans-has-node="1"]>:not(.pi-trans-node),html:not(.pi-trans-hidden) [data-pi-trans-orig="1"]{display:none!important}.pi-trans-hidden .pi-trans-node{display:none!important}.pi-trans-error-banner{position:fixed;top:16px;right:16px;z-index:2147483647;max-width:360px;padding:12px 14px;border-radius:8px;border:1px solid #b91c1c59;background:#fef2f2;color:#7f1d1d;box-shadow:0 8px 24px #0f172a33;font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;& .pi-trans-error-title{margin:0 0 4px;font-size:13px;font-weight:700}& .pi-trans-error-message{margin:0 0 8px;word-break:break-word}& .pi-trans-error-code{display:inline-block;margin-bottom:8px;padding:1px 6px;border-radius:4px;background:#b91c1c1f;font:11px ui-monospace,SFMono-Regular,Menlo,monospace}& .pi-trans-error-actions{display:flex;gap:8px}& button{padding:4px 10px;border-radius:5px;border:1px solid #b91c1c59;background:#fff;color:#7f1d1d;font:inherit;cursor:pointer}}${SELECTION_POPOVER_STYLES}`;
 void STYLES;
 
 export function injectStyles(doc) {
@@ -110,13 +110,18 @@ export function isStashedTextMutation(node) {
   return Boolean(node && stashedTextNodeSet.has(node) && node.nodeValue === "");
 }
 
-function findStyleInRoot(root, id) {
-  if (typeof root.getElementById === "function") {
-    const found = root.getElementById(id);
-    if (found) return found;
+const addReplaceHost = (doc, host) => {
+  let hosts = replaceHostsByDoc.get(doc);
+  if (!hosts) {
+    hosts = new Set();
+    replaceHostsByDoc.set(doc, hosts);
   }
-  return root.querySelector?.(`#${id}`) ?? null;
-}
+  hosts.add(host);
+  if (isTranslationActive(doc)) stashHostDirectText(host);
+};
+
+const findStyleInRoot = (root, id) =>
+  root.getElementById?.(id) ?? root.querySelector?.(`#${id}`) ?? null;
 
 function getShadowStateCss(doc) {
   const root = doc?.documentElement;
@@ -225,68 +230,60 @@ export function clearElementTranslation(element) {
   element.removeAttribute?.("data-pi-trans-src");
 }
 
-function removeNode(node) {
-  if (typeof node?.remove === "function") node.remove();
-  else node?.parentNode?.removeChild?.(node);
-}
+const removeNode = (n) =>
+  n?.remove ? n.remove() : n?.parentNode?.removeChild?.(n);
 
-function readStyle(fn, view, el) {
-  if (typeof fn !== "function") return null;
+const readStyle = (fn, view, el) => {
   try {
-    return fn.call(view ?? globalThis, el);
+    return typeof fn === "function" ? fn.call(view ?? globalThis, el) : null;
   } catch {
     return null;
   }
-}
+};
 
-function readCssProp(style, key, fallback) {
-  const v = style?.[key];
-  return typeof v === "string" && v && v !== "0px" && v !== "0" ? v : fallback;
-}
+const readCssProp = (s, k, fb) =>
+  typeof s?.[k] === "string" && s[k] && s[k] !== "0px" && s[k] !== "0"
+    ? s[k]
+    : fb;
 
-function isTransNode(child) {
-  if (!child) return false;
-  if (child.classList?.contains?.(TRANS_NODE_CLASS)) return true;
-  const cls = child.getAttribute?.("class");
-  return cls ? String(cls).split(/\s+/).includes(TRANS_NODE_CLASS) : false;
-}
+const isTransNode = (c) =>
+  Boolean(
+    c?.classList?.contains?.(TRANS_NODE_CLASS) ||
+      String(c?.getAttribute?.("class") || "")
+        .split(/\s+/)
+        .includes(TRANS_NODE_CLASS),
+  );
 
-function findSingleInlineWrapper(element, getComputedStyleFn, defaultView) {
-  let current = element;
-  for (let depth = 0; depth < 4; depth += 1) {
-    const nodes = current?.childNodes;
-    if (!nodes || typeof nodes.length !== "number") break;
+function findSingleInlineWrapper(el, getCS, view) {
+  let cur = el;
+  for (let d = 0; d < 4; d += 1) {
     if (
-      Array.from(nodes).some(
+      !cur?.childNodes?.length ||
+      Array.from(cur.childNodes).some(
         (n) => n?.nodeType === 3 && String(n.nodeValue ?? "").trim(),
       )
-    ) {
+    )
       break;
-    }
-    const kids = Array.from(current.children ?? []).filter(
-      (c) => !isTransNode(c),
-    );
-    if (kids.length !== 1) break;
-    const candidate = kids[0];
+    const kids = Array.from(cur.children ?? []).filter((c) => !isTransNode(c));
+    const cand = kids.length === 1 ? kids[0] : null;
     if (
-      !candidate ||
-      !SINGLE_WRAPPER_RE.test(candidate.tagName) ||
-      candidate.hidden ||
-      candidate.hasAttribute?.("hidden") ||
-      candidate.getAttribute?.("aria-hidden") === "true" ||
-      candidate.getAttribute?.("translate") === "no" ||
-      candidate.classList?.contains?.("notranslate") ||
-      candidate.matches?.(TRANSLATE_SELECTOR) ||
-      findLeadingBlockBoundary(candidate) ||
-      extractCleanText(candidate) !== extractCleanText(current)
-    ) {
+      !cand ||
+      !SINGLE_WRAPPER_RE.test(cand.tagName) ||
+      cand.hidden ||
+      cand.hasAttribute?.("hidden") ||
+      cand.getAttribute?.("aria-hidden") === "true" ||
+      cand.getAttribute?.("translate") === "no" ||
+      cand.classList?.contains?.("notranslate") ||
+      cand.matches?.(TRANSLATE_SELECTOR) ||
+      findLeadingBlockBoundary(cand) ||
+      extractCleanText(cand) !== extractCleanText(cur)
+    )
       break;
-    }
-    const c = readStyle(getComputedStyleFn, defaultView, candidate);
+    const c = readStyle(getCS, view, cand);
     if (c && (c.display === "none" || c.visibility === "hidden")) break;
-    current = candidate;
+    cur = cand;
   }
-  return current;
+  return cur;
 }
 
 const INLINE_TAG_RE = /<\/?[icv]\d+\s*\/?>/g;
@@ -315,9 +312,9 @@ function populateTransSpan(doc, span, translated, slots) {
   const root = doc.createElement("span");
   const stack = [{ el: root, kind: "", id: -1 }];
   const used = new Set();
-  let skipDepth = 0;
-  let malformed = false;
-  let lastIdx = 0;
+  let skip = 0;
+  let bad = false;
+  let last = 0;
   INLINE_TOKEN_RE.lastIndex = 0;
   for (
     let m = INLINE_TOKEN_RE.exec(translated);
@@ -325,57 +322,44 @@ function populateTransSpan(doc, span, translated, slots) {
     m = INLINE_TOKEN_RE.exec(translated)
   ) {
     const top = stack[stack.length - 1];
-    if (!skipDepth && m.index > lastIdx) {
-      top.el.appendChild(
-        doc.createTextNode(translated.slice(lastIdx, m.index)),
-      );
-    }
-    lastIdx = m.index + m[0].length;
+    if (!skip && m.index > last)
+      top.el.appendChild(doc.createTextNode(translated.slice(last, m.index)));
+    last = m.index + m[0].length;
     if (m[3]) {
       if (stack.length <= 1 || top.kind !== m[3] || top.id !== Number(m[4])) {
-        malformed = true;
+        bad = true;
         break;
       }
       stack.pop();
-      if (m[3] === "c") skipDepth -= 1;
+      if (m[3] === "c") skip -= 1;
       continue;
     }
-    const openKind = m[1] || "v";
-    const openId = Number(m[2] ?? m[5]);
-    const slot = slots[openId];
-    if (
-      skipDepth ||
-      !slot?.emitted ||
-      slot.kind !== openKind ||
-      used.has(openId)
-    ) {
-      malformed = true;
+    const kind = m[1] || "v";
+    const id = Number(m[2] ?? m[5]);
+    const slot = slots[id];
+    if (skip || !slot?.emitted || slot.kind !== kind || used.has(id)) {
+      bad = true;
       break;
     }
-    used.add(openId);
-    const el = cloneInlineNode(slot.node, openKind !== "i");
+    used.add(id);
+    const el = cloneInlineNode(slot.node, kind !== "i");
     top.el.appendChild(el);
-    if (openKind === "i") stack.push({ el, kind: "i", id: openId });
-    else if (openKind === "c") {
-      stack.push({ el: null, kind: "c", id: openId });
-      skipDepth += 1;
+    if (kind === "i") stack.push({ el, kind, id });
+    else if (kind === "c") {
+      stack.push({ el: null, kind, id });
+      skip += 1;
     }
   }
-  if (!malformed && !skipDepth && lastIdx < translated.length) {
-    root.appendChild(doc.createTextNode(translated.slice(lastIdx)));
-  }
-  const ok =
-    !malformed &&
-    !skipDepth &&
-    used.size > 0 &&
-    slots.every((s, i) => !s?.emitted || s.kind === "i" || used.has(i));
-  if (ok) {
-    for (const child of Array.from(root.childNodes ?? [])) {
-      span.appendChild(child);
-    }
-  } else {
-    span.textContent = stripInlineTags(translated);
-  }
+  if (!bad && !skip && last < translated.length)
+    root.appendChild(doc.createTextNode(translated.slice(last)));
+  if (
+    !bad &&
+    !skip &&
+    used.size &&
+    slots.every((s, i) => !s?.emitted || s.kind === "i" || used.has(i))
+  ) {
+    for (const c of Array.from(root.childNodes ?? [])) span.appendChild(c);
+  } else span.textContent = stripInlineTags(translated);
 }
 
 export function renderTranslation(
@@ -445,8 +429,7 @@ export function renderTranslation(
         : "";
   if (guardedLh) renderHost.style?.setProperty?.("--pi-orig-lh", guardedLh);
   else renderHost.style?.removeProperty?.("--pi-orig-lh");
-
-  if (!doc || typeof doc.createElement !== "function") return null;
+  if (!doc?.createElement) return null;
   const span = doc.createElement("span");
   span.className = TRANS_NODE_CLASS;
   span.setAttribute("translate", "no");
@@ -465,13 +448,7 @@ export function renderTranslation(
     markDone();
     element.removeAttribute?.("data-pi-trans-has-node");
     boundaryByHost.set(element, boundary);
-    let hosts = replaceHostsByDoc.get(doc);
-    if (!hosts) {
-      hosts = new Set();
-      replaceHostsByDoc.set(doc, hosts);
-    }
-    hosts.add(element);
-    if (isTranslationActive(doc)) stashHostDirectText(element);
+    addReplaceHost(doc, element);
     return span;
   }
   boundaryByHost.delete(element);
@@ -480,31 +457,15 @@ export function renderTranslation(
   markDone();
   renderHost.setAttribute("data-pi-trans-has-node", "1");
   renderHostByElement.set(element, renderHost);
-  let hosts = replaceHostsByDoc.get(doc);
-  if (!hosts) {
-    hosts = new Set();
-    replaceHostsByDoc.set(doc, hosts);
-  }
-  hosts.add(renderHost);
-  if (isTranslationActive(doc)) stashHostDirectText(renderHost);
+  addReplaceHost(doc, renderHost);
   return span;
 }
 
 export function clearErrorBanner(doc) {
   if (!doc) return;
-  const list =
-    typeof doc.querySelectorAll === "function"
-      ? doc.querySelectorAll(`.${ERROR_BANNER_CLASS}`)
-      : null;
-  if (list) {
-    for (const banner of Array.from(list)) removeNode(banner);
-    return;
-  }
-  let banner = doc.querySelector?.(`.${ERROR_BANNER_CLASS}`);
-  while (banner) {
-    removeNode(banner);
-    banner = doc.querySelector(`.${ERROR_BANNER_CLASS}`);
-  }
+  const list = doc.querySelectorAll?.(`.${ERROR_BANNER_CLASS}`);
+  if (list) for (const b of Array.from(list)) removeNode(b);
+  else removeNode(doc.querySelector?.(`.${ERROR_BANNER_CLASS}`));
 }
 
 export function showErrorBanner(doc, payload, actions = {}) {
@@ -528,39 +489,35 @@ export function showErrorBanner(doc, payload, actions = {}) {
     return n;
   };
 
+  const st =
+    !isStr && payload?.fatal === true
+      ? copy.errorBannerTitleFatal
+      : copy.errorBannerTitleTransient;
   const banner = mk("div", ERROR_BANNER_CLASS);
   banner.setAttribute("translate", "no");
   banner.setAttribute("role", "alert");
-  banner.appendChild(
-    mk(
-      "p",
-      "pi-trans-error-title",
-      !isStr && payload?.fatal === true
-        ? copy.errorBannerTitleFatal
-        : copy.errorBannerTitleTransient,
-    ),
-  );
+  banner.appendChild(mk("p", "pi-trans-error-title", st));
   banner.appendChild(mk("p", "pi-trans-error-message", message));
   if (code) banner.appendChild(mk("span", "pi-trans-error-code", code));
 
   const actionsEl = mk("div", "pi-trans-error-actions");
-  const openBtn = mk("button", "", copy.errorBannerOpenSettings);
-  openBtn.setAttribute("type", "button");
-  openBtn.addEventListener("click", () => {
+  const addBtn = (lbl, fn) => {
+    const b = mk("button", "", lbl);
+    b.setAttribute("type", "button");
+    b.addEventListener("click", fn);
+    actionsEl.appendChild(b);
+  };
+  addBtn(copy.errorBannerOpenSettings, () => {
     try {
       actions.onOpenOptions?.()?.catch?.(() => {});
     } catch {}
   });
-  const closeBtn = mk("button", "", copy.errorBannerClose);
-  closeBtn.setAttribute("type", "button");
-  closeBtn.addEventListener("click", () => {
+  addBtn(copy.errorBannerClose, () => {
     clearErrorBanner(doc);
     try {
       actions.onDismiss?.();
     } catch {}
   });
-  actionsEl.appendChild(openBtn);
-  actionsEl.appendChild(closeBtn);
   banner.appendChild(actionsEl);
   (doc.body || doc.documentElement)?.appendChild(banner);
   return banner;

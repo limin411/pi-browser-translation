@@ -47,6 +47,18 @@ export const ERROR_TEMPLATES = Object.freeze({
       `拉取 ${provider} 模型列表失败${detail ? `: ${detail}` : ""}`,
     unknownMessageType: () => "未知的消息类型",
     backgroundFailure: () => "后台处理失败",
+    ttsNotConfigured: () => "请先在设置页启用并配置朗读语音（TTS）接口",
+    ttsBaseUrlRequired: () => "请填写有效的语音接口 Base URL",
+    ttsModelRequired: () => "请填写语音模型 ID（如 gpt-4o-mini-tts）",
+    ttsVoiceRequired: () => "请填写语音音色名称（如 alloy）",
+    ttsInvalidVoice: () => "音色名称不得包含换行或控制字符",
+    ttsTimeout: () => "语音合成请求超时，请检查网络或地址后重试",
+    ttsAuthError: ({ detail }) =>
+      `语音接口鉴权失败，请检查 TTS API Key${detail ? `: ${detail}` : ""}`,
+    ttsRateLimited: ({ detail }) =>
+      `语音接口触发限流或额度不足${detail ? `: ${detail}` : ""}`,
+    ttsFailed: ({ detail }) => `语音合成失败${detail ? `: ${detail}` : ""}`,
+    ttsInvalidAudio: () => "语音接口未返回有效的音频数据",
   }),
 
   [UI_LOCALES.ZH_TW]: Object.freeze({
@@ -91,6 +103,18 @@ export const ERROR_TEMPLATES = Object.freeze({
       `取得 ${provider} 模型清單失敗${detail ? `: ${detail}` : ""}`,
     unknownMessageType: () => "未知的訊息類型",
     backgroundFailure: () => "背景處理失敗",
+    ttsNotConfigured: () => "請先在設定頁啟用並配置朗讀語音（TTS）介面",
+    ttsBaseUrlRequired: () => "請填寫有效的語音介面 Base URL",
+    ttsModelRequired: () => "請填寫語音模型 ID（如 gpt-4o-mini-tts）",
+    ttsVoiceRequired: () => "請填寫語音音色名稱（如 alloy）",
+    ttsInvalidVoice: () => "音色名稱不得包含換行或控制字元",
+    ttsTimeout: () => "語音合成請求逾時，請檢查網路或位址後重試",
+    ttsAuthError: ({ detail }) =>
+      `語音介面驗證失敗，請檢查 TTS API Key${detail ? `: ${detail}` : ""}`,
+    ttsRateLimited: ({ detail }) =>
+      `語音介面觸發限流或額度不足${detail ? `: ${detail}` : ""}`,
+    ttsFailed: ({ detail }) => `語音合成失敗${detail ? `: ${detail}` : ""}`,
+    ttsInvalidAudio: () => "語音介面未回傳有效的音訊資料",
   }),
 
   [UI_LOCALES.EN]: Object.freeze({
@@ -156,6 +180,29 @@ export const ERROR_TEMPLATES = Object.freeze({
         : `Failed to fetch models for ${provider}.`,
     unknownMessageType: () => "Unknown message type.",
     backgroundFailure: () => "Background request failed.",
+    ttsNotConfigured: () =>
+      "Enable and configure the Text-to-Speech (TTS) endpoint in Settings first.",
+    ttsBaseUrlRequired: () => "Please enter a valid TTS Base URL.",
+    ttsModelRequired: () =>
+      "Please enter a TTS model ID (e.g. gpt-4o-mini-tts).",
+    ttsVoiceRequired: () => "Please enter a TTS voice name (e.g. alloy).",
+    ttsInvalidVoice: () =>
+      "Voice name cannot contain newlines or control characters.",
+    ttsTimeout: () =>
+      "Speech synthesis timed out. Check your network or TTS Base URL and try again.",
+    ttsAuthError: ({ detail }) =>
+      detail
+        ? `TTS authentication failed. Please check your TTS API Key: ${detail}`
+        : "TTS authentication failed. Please check your TTS API Key.",
+    ttsRateLimited: ({ detail }) =>
+      detail
+        ? `TTS endpoint hit a rate limit or exceeded quota: ${detail}`
+        : "TTS endpoint hit a rate limit or exceeded quota.",
+    ttsFailed: ({ detail }) =>
+      detail
+        ? `Speech synthesis failed: ${detail}`
+        : "Speech synthesis failed.",
+    ttsInvalidAudio: () => "TTS endpoint did not return valid audio data.",
   }),
 
   [UI_LOCALES.JA]: Object.freeze({
@@ -209,6 +256,23 @@ export const ERROR_TEMPLATES = Object.freeze({
       `${provider} のモデル一覧の取得に失敗しました${detail ? `: ${detail}` : ""}`,
     unknownMessageType: () => "不明なメッセージタイプです",
     backgroundFailure: () => "バックグラウンド処理に失敗しました",
+    ttsNotConfigured: () =>
+      "先に設定ページで読み上げ音声（TTS）エンドポイントを有効にして設定してください",
+    ttsBaseUrlRequired: () => "有効な TTS Base URL を入力してください",
+    ttsModelRequired: () =>
+      "音声モデル ID（例: gpt-4o-mini-tts）を入力してください",
+    ttsVoiceRequired: () => "音声ボイス名（例: alloy）を入力してください",
+    ttsInvalidVoice: () => "ボイス名に改行や制御文字は使用できません",
+    ttsTimeout: () =>
+      "音声合成リクエストがタイムアウトしました。ネットワークまたは Base URL を確認してください",
+    ttsAuthError: ({ detail }) =>
+      `TTS 認証に失敗しました。TTS API Key を確認してください${detail ? `: ${detail}` : ""}`,
+    ttsRateLimited: ({ detail }) =>
+      `TTS エンドポイントがレート制限またはクォータ上限に達しました${detail ? `: ${detail}` : ""}`,
+    ttsFailed: ({ detail }) =>
+      `音声合成に失敗しました${detail ? `: ${detail}` : ""}`,
+    ttsInvalidAudio: () =>
+      "TTS エンドポイントから有効な音声データが返されませんでした",
   }),
 
   [UI_LOCALES.KO]: Object.freeze({
@@ -274,6 +338,29 @@ export const ERROR_TEMPLATES = Object.freeze({
         : `${provider} 모델 목록 조회에 실패했습니다.`,
     unknownMessageType: () => "알 수 없는 메시지 유형입니다.",
     backgroundFailure: () => "백그라운드 처리에 실패했습니다.",
+    ttsNotConfigured: () =>
+      "먼저 설정 페이지에서 읽기 음성(TTS) 엔드포인트를 활성화하고 구성해 주세요.",
+    ttsBaseUrlRequired: () => "유효한 TTS Base URL을 입력해 주세요.",
+    ttsModelRequired: () => "TTS 모델 ID(예: gpt-4o-mini-tts)를 입력해 주세요.",
+    ttsVoiceRequired: () => "TTS 음성 이름(예: alloy)을 입력해 주세요.",
+    ttsInvalidVoice: () =>
+      "음성 이름에는 줄바꿈이나 제어 문자를 포함할 수 없습니다.",
+    ttsTimeout: () =>
+      "음성 합성 시간이 초과되었습니다. 네트워크 또는 Base URL을 확인해 주세요.",
+    ttsAuthError: ({ detail }) =>
+      detail
+        ? `TTS 인증에 실패했습니다. TTS API Key를 확인해 주세요: ${detail}`
+        : "TTS 인증에 실패했습니다. TTS API Key를 확인해 주세요.",
+    ttsRateLimited: ({ detail }) =>
+      detail
+        ? `TTS 요청 한도 또는 할당량을 초과했습니다: ${detail}`
+        : "TTS 요청 한도 또는 할당량을 초과했습니다.",
+    ttsFailed: ({ detail }) =>
+      detail
+        ? `음성 합성에 실패했습니다: ${detail}`
+        : "음성 합성에 실패했습니다.",
+    ttsInvalidAudio: () =>
+      "TTS 엔드포인트가 유효한 오디오 데이터를 반환하지 않았습니다.",
   }),
 
   [UI_LOCALES.FR]: Object.freeze({
@@ -341,6 +428,30 @@ export const ERROR_TEMPLATES = Object.freeze({
         : `Impossible de récupérer les modèles pour ${provider}.`,
     unknownMessageType: () => "Type de message inconnu.",
     backgroundFailure: () => "Échec du traitement en arrière-plan.",
+    ttsNotConfigured: () =>
+      "Activez et configurez d’abord le point de terminaison de synthèse vocale (TTS) dans les paramètres.",
+    ttsBaseUrlRequired: () => "Veuillez saisir une Base URL TTS valide.",
+    ttsModelRequired: () =>
+      "Veuillez saisir un ID de modèle TTS (ex. gpt-4o-mini-tts).",
+    ttsVoiceRequired: () => "Veuillez saisir un nom de voix TTS (ex. alloy).",
+    ttsInvalidVoice: () =>
+      "Le nom de la voix ne doit contenir ni sauts de ligne ni caractères de contrôle.",
+    ttsTimeout: () =>
+      "La synthèse vocale a expiré. Vérifiez le réseau ou la Base URL TTS et réessayez.",
+    ttsAuthError: ({ detail }) =>
+      detail
+        ? `Échec d’authentification TTS. Vérifiez votre clé API TTS : ${detail}`
+        : "Échec d’authentification TTS. Vérifiez votre clé API TTS.",
+    ttsRateLimited: ({ detail }) =>
+      detail
+        ? `Limite de débit ou de quota atteinte pour le TTS : ${detail}`
+        : "Limite de débit ou de quota atteinte pour le TTS.",
+    ttsFailed: ({ detail }) =>
+      detail
+        ? `Échec de la synthèse vocale : ${detail}`
+        : "Échec de la synthèse vocale.",
+    ttsInvalidAudio: () =>
+      "Le point de terminaison TTS n’a pas renvoyé de données audio valides.",
   }),
 
   [UI_LOCALES.RU]: Object.freeze({
@@ -408,6 +519,27 @@ export const ERROR_TEMPLATES = Object.freeze({
         : `Не удалось загрузить список моделей ${provider}.`,
     unknownMessageType: () => "Неизвестный тип сообщения.",
     backgroundFailure: () => "Ошибка фоновой обработки.",
+    ttsNotConfigured: () =>
+      "Сначала включите и настройте эндпоинт озвучивания (TTS) в настройках.",
+    ttsBaseUrlRequired: () => "Введите корректный Base URL для TTS.",
+    ttsModelRequired: () =>
+      "Введите ID модели TTS (например, gpt-4o-mini-tts).",
+    ttsVoiceRequired: () => "Введите имя голоса TTS (например, alloy).",
+    ttsInvalidVoice: () =>
+      "Имя голоса не может содержать переносы строк или управляющие символы.",
+    ttsTimeout: () =>
+      "Превышено время ожидания синтеза речи. Проверьте сеть или Base URL TTS.",
+    ttsAuthError: ({ detail }) =>
+      detail
+        ? `Ошибка аутентификации TTS. Проверьте API Key для TTS: ${detail}`
+        : "Ошибка аутентификации TTS. Проверьте API Key для TTS.",
+    ttsRateLimited: ({ detail }) =>
+      detail
+        ? `Превышен лимит запросов или квоты TTS: ${detail}`
+        : "Превышен лимит запросов или квоты TTS.",
+    ttsFailed: ({ detail }) =>
+      detail ? `Ошибка синтеза речи: ${detail}` : "Ошибка синтеза речи.",
+    ttsInvalidAudio: () => "Эндпоинт TTS не вернул корректные аудиоданные.",
   }),
 
   [UI_LOCALES.HI]: Object.freeze({
@@ -471,6 +603,25 @@ export const ERROR_TEMPLATES = Object.freeze({
         : `${provider} के मॉडल प्राप्त करने में विफल।`,
     unknownMessageType: () => "अज्ञात संदेश प्रकार।",
     backgroundFailure: () => "बैकग्राउंड अनुरोध विफल रहा।",
+    ttsNotConfigured: () =>
+      "कृपया पहले सेटिंग्स में टेक्स्ट-टू-स्पीच (TTS) एंडपॉइंट सक्षम और कॉन्फ़िगर करें।",
+    ttsBaseUrlRequired: () => "कृपया एक मान्य TTS Base URL दर्ज करें।",
+    ttsModelRequired: () => "कृपया TTS मॉडल ID दर्ज करें (जैसे gpt-4o-mini-tts)।",
+    ttsVoiceRequired: () => "कृपया TTS आवाज़ का नाम दर्ज करें (जैसे alloy)।",
+    ttsInvalidVoice: () => "आवाज़ के नाम में नई पंक्ति या नियंत्रण वर्ण नहीं हो सकते।",
+    ttsTimeout: () =>
+      "स्पीच सिंथेसिस का समय समाप्त हो गया। नेटवर्क या TTS Base URL जाँचें।",
+    ttsAuthError: ({ detail }) =>
+      detail
+        ? `TTS प्रमाणीकरण विफल रहा। कृपया TTS API Key जाँचें: ${detail}`
+        : "TTS प्रमाणीकरण विफल रहा। कृपया TTS API Key जाँचें।",
+    ttsRateLimited: ({ detail }) =>
+      detail
+        ? `TTS एंडपॉइंट की दर सीमा या कोटा समाप्त हो गया: ${detail}`
+        : "TTS एंडपॉइंट की दर सीमा या कोटा समाप्त हो गया।",
+    ttsFailed: ({ detail }) =>
+      detail ? `स्पीच सिंथेसिस विफल रहा: ${detail}` : "स्पीच सिंथेसिस विफल रहा।",
+    ttsInvalidAudio: () => "TTS एंडपॉइंट ने मान्य ऑडियो डेटा नहीं लौटाया।",
   }),
 });
 

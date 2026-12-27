@@ -339,7 +339,34 @@ async function waitForValue(
   throw new Error(`Timed out waiting for ${label}`);
 }
 
-function chromeMockBootstrap() {
+function makeSilentWavBytes(sampleCount = 200, sampleRate = 8000): Uint8Array {
+  const dataSize = sampleCount * 2;
+  const buf = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(buf);
+  const writeStr = (off: number, s: string) => {
+    for (let i = 0; i < s.length; i += 1)
+      view.setUint8(off + i, s.charCodeAt(i));
+  };
+  writeStr(0, "RIFF");
+  view.setUint32(4, 36 + dataSize, true);
+  writeStr(8, "WAVE");
+  writeStr(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, "data");
+  view.setUint32(40, dataSize, true);
+  return new Uint8Array(buf);
+}
+
+const SILENT_WAV_BYTES = makeSilentWavBytes();
+const SILENT_WAV_BASE64 = Buffer.from(SILENT_WAV_BYTES).toString("base64");
+
+function chromeMockBootstrap(silentWavBase64) {
   const pagePath = window.location.pathname || "";
   const isOptions = pagePath.indexOf("options") !== -1;
   const store = isOptions
@@ -512,12 +539,42 @@ function chromeMockBootstrap() {
       }
       return Promise.resolve({ ok: true });
     }
+    if (type === "SPEAK_TEXT") {
+      window.__lastSpeakRequest = message;
+      return Promise.resolve({
+        ok: true,
+        audioBase64: silentWavBase64,
+        mimeType: "audio/wav",
+        cacheHit: false,
+      });
+    }
     if (type === "TRANSLATE_BATCH") {
       return Promise.resolve(buildTranslateResponse(message.texts));
     }
     if (type === "TRANSLATE_SELECTION_STUDY") {
+      window.__lastStudyRequest = message;
       if (message.text === "apple") {
-        return Promise.resolve({ ok: true, translation: "苹果", study: null });
+        return Promise.resolve({
+          ok: true,
+          translation: "苹果",
+          study: null,
+        });
+      }
+      if (message.text === "forsook") {
+        return Promise.resolve({
+          ok: true,
+          translation: "抛弃",
+          study: {
+            pos: "v. → forsake",
+            sections: [
+              {
+                key: "nuance",
+                label: "用法",
+                text: "书面语动词过去式",
+              },
+            ],
+          },
+        });
       }
       if (String(message.text || "").includes("ship on time")) {
         return Promise.resolve({
@@ -829,6 +886,15 @@ describe.skipIf(skipBrowserTest)(
                 { headers: { "Content-Type": "text/html; charset=utf-8" } },
               );
             }
+            if (pathname === "/mock-openai/v1/audio/speech") {
+              if (request.method === "OPTIONS") {
+                return new Response(null, { status: 204 });
+              }
+              return new Response(SILENT_WAV_BYTES, {
+                status: 200,
+                headers: { "Content-Type": "audio/wav" },
+              });
+            }
             if (pathname === "/mock-openai/v1/models") {
               return Response.json({
                 data: [
@@ -847,14 +913,20 @@ describe.skipIf(skipBrowserTest)(
               return (async () => {
                 const body = (await request.json()) as {
                   model?: string;
-                  messages?: Array<{ content?: unknown }>;
+                  messages?: Array<{ role?: string; content?: unknown }>;
                 };
-                const promptText = JSON.stringify(body.messages || []);
+                const userMsg =
+                  body.messages?.find((m) => m.role === "user")?.content ?? "";
+                const promptText =
+                  typeof userMsg === "string"
+                    ? userMsg
+                    : JSON.stringify(body.messages || []);
                 let contentText = '[{"id":0,"t":"你好，世界！"}]';
                 if (promptText.includes("<selection_text>")) {
                   contentText = promptText.includes("ubiquitous")
                     ? JSON.stringify({
                         t: "无处不在的",
+                        lang: "en",
                         p: "/juːˈbɪkwɪtəs/",
                         pos: "adj.",
                         parts: "ubique (到处) + -ous",
@@ -864,17 +936,28 @@ describe.skipIf(skipBrowserTest)(
                         exampleT: "智能手机无处不在。",
                         related: ["omnipresent"],
                       })
-                    : promptText.includes("ship on time")
+                    : promptText.includes("forsook")
                       ? JSON.stringify({
-                          t: "团队不仅按时交付，还将延迟减半。",
-                          structure:
-                            "Not only 置于句首引起倒装，强调两项成果。",
-                          expressions: [
-                            "ship on time — 按时交付",
-                            "cut latency in half — 将延迟减半",
-                          ],
+                          t: "抛弃",
+                          lang: "en",
+                          pos: "v.",
+                          lemma: "forsake",
+                          nuance: promptText.includes("<selection_context>")
+                            ? "结合上下文指主动舍弃旧习惯。"
+                            : "书面语动词过去式。",
                         })
-                      : JSON.stringify({ t: "苹果" });
+                      : promptText.includes("ship on time")
+                        ? JSON.stringify({
+                            t: "团队不仅按时交付，还将延迟减半。",
+                            lang: "en",
+                            structure:
+                              "Not only 置于句首引起倒装，强调两项成果。",
+                            expressions: [
+                              "ship on time — 按时交付",
+                              "cut latency in half — 将延迟减半",
+                            ],
+                          })
+                        : JSON.stringify({ t: "苹果", lang: "en" });
                 }
                 const sse = [
                   `data: ${JSON.stringify({
@@ -966,7 +1049,7 @@ describe.skipIf(skipBrowserTest)(
         await client.send("Runtime.enable");
         await client.send("Page.enable");
         await client.send("Page.addScriptToEvaluateOnNewDocument", {
-          source: `(${chromeMockBootstrap.toString()})();`,
+          source: `(${chromeMockBootstrap.toString()})(${JSON.stringify(SILENT_WAV_BASE64)});`,
         });
 
         // ===== Test 1: article.html with real built content.js =====
@@ -1439,6 +1522,70 @@ describe.skipIf(skipBrowserTest)(
         expect(sentPopState.imgCount).toBe(0);
         expect(sentPopState.xssUndefined).toBe(true);
 
+        // Real DOM Range selection captures containing sentence context, hides Listen when ttsEnabled=false,
+        // and plays /v1/audio/speech via AudioContext when ttsEnabled=true.
+        const ctxTtsState = await evaluate(
+          client,
+          `(async () => {
+            const p = document.createElement("p");
+            p.id = "study-ctx-p";
+            p.textContent = "Intro sentence. He forsook the old habit quietly. Outro sentence.";
+            document.body.appendChild(p);
+            const tn = p.firstChild;
+            const range = document.createRange();
+            const start = tn.nodeValue.indexOf("forsook");
+            range.setStart(tn, start);
+            range.setEnd(tn, start + 7);
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(range);
+            try {
+              await window.__triggerMessage({ type: "TRANSLATE_SELECTION", selectionText: "forsook" });
+              let deadline = Date.now() + 4000;
+              while (Date.now() < deadline) {
+                if (document.querySelector(".pi-trans-selection-popover .pi-sel-pos")?.textContent === "v. → forsake") break;
+                await new Promise((r) => setTimeout(r, 25));
+              }
+              const offPop = document.querySelector(".pi-trans-selection-popover");
+              const speakHiddenWhenOff = !offPop?.querySelector(".pi-sel-speak");
+
+              await chrome.storage.local.set({ ttsEnabled: true });
+              await window.__triggerMessage({ type: "TRANSLATE_SELECTION", selectionText: "forsook" });
+              deadline = Date.now() + 4000;
+              while (Date.now() < deadline) {
+                if (document.querySelector(".pi-trans-selection-popover .pi-sel-speak")) break;
+                await new Promise((r) => setTimeout(r, 25));
+              }
+              const pop = document.querySelector(".pi-trans-selection-popover");
+              const speakBtn = pop?.querySelector(".pi-sel-speak");
+              speakBtn?.click();
+              deadline = Date.now() + 4000;
+              while (Date.now() < deadline) {
+                if (window.__lastSpeakRequest && speakBtn?.getAttribute("aria-busy") === "false") break;
+                await new Promise((r) => setTimeout(r, 25));
+              }
+              const ttsErr = pop?.querySelector(".pi-sel-tts-err")?.textContent || "";
+              document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+              return {
+                capturedContext: window.__lastStudyRequest?.context || "",
+                pos: pop?.querySelector(".pi-sel-pos")?.textContent || "",
+                speakHiddenWhenOff,
+                speakRequestedText: window.__lastSpeakRequest?.text || "",
+                ttsErr,
+              };
+            } finally {
+              sel.removeAllRanges();
+            }
+          })()`,
+        );
+        expect(ctxTtsState.capturedContext).toBe(
+          "He forsook the old habit quietly.",
+        );
+        expect(ctxTtsState.pos).toBe("v. → forsake");
+        expect(ctxTtsState.speakHiddenWhenOff).toBe(true);
+        expect(ctxTtsState.speakRequestedText).toBe("forsook");
+        expect(ctxTtsState.ttsErr).toBe("");
+
         // ===== Test 2: options.html with real built options.js (Centered Single-Column + Custom Searchable Pickers) =====
         await client.send("Emulation.clearDeviceMetricsOverride");
         await client.navigate(`${baseUrl}/options.html`);
@@ -1647,6 +1794,18 @@ describe.skipIf(skipBrowserTest)(
               );
               const selectionStudyRadio = document.getElementById("selection-mode-study");
               if (selectionStudyRadio) selectionStudyRadio.click();
+              const ttsToggle = document.getElementById("tts-enabled-input");
+              const ttsPanel = document.getElementById("tts-panel");
+              const ttsInitiallyHidden = Boolean(ttsPanel?.hidden);
+              ttsToggle.checked = true;
+              ttsToggle.dispatchEvent(new Event("change", { bubbles: true }));
+              const ttsVisibleWhenChecked = Boolean(ttsPanel && !ttsPanel.hidden);
+              document.getElementById("tts-fill-from-ai-btn").click();
+              const ttsFilledKey = document.getElementById("tts-apikey-input").value;
+              const ttsFilledUrl = document.getElementById("tts-baseurl-input").value;
+              ttsToggle.checked = false;
+              ttsToggle.dispatchEvent(new Event("change", { bubbles: true }));
+              const ttsHiddenAgain = Boolean(ttsPanel?.hidden);
               const hasTargetLangInput = Boolean(document.getElementById("target-lang-input"));
               const hasTargetLangSearch = Boolean(document.getElementById("target-lang-picker-search"));
               document.getElementById("target-lang-picker-trigger").click();
@@ -1656,7 +1815,7 @@ describe.skipIf(skipBrowserTest)(
               document.querySelector('#target-lang-picker [data-option-value="English"]').click();
               const langBeforeSave = document.documentElement.lang;
               document.getElementById("save-prefs-btn").click();
-              return { initialLang, initialTitle, hasDisplayModeRadios, selectionFastChecked, hasTargetLangInput, hasTargetLangSearch, targetLangValues, langBeforeSave };
+              return { initialLang, initialTitle, hasDisplayModeRadios, selectionFastChecked, ttsInitiallyHidden, ttsVisibleWhenChecked, ttsFilledKey, ttsFilledUrl, ttsHiddenAgain, hasTargetLangInput, hasTargetLangSearch, targetLangValues, langBeforeSave };
             })())`,
           ),
         );
@@ -1664,6 +1823,11 @@ describe.skipIf(skipBrowserTest)(
         expect(i18nState.initialTitle).toBe("Pi Browser Translation — 设置");
         expect(i18nState.hasDisplayModeRadios).toBe(false);
         expect(i18nState.selectionFastChecked).toBe(true);
+        expect(i18nState.ttsInitiallyHidden).toBe(true);
+        expect(i18nState.ttsVisibleWhenChecked).toBe(true);
+        expect(i18nState.ttsFilledKey).toBe("sk-test-minimax");
+        expect(i18nState.ttsFilledUrl).toContain("http");
+        expect(i18nState.ttsHiddenAgain).toBe(true);
         expect(i18nState.hasTargetLangInput).toBe(false);
         expect(i18nState.hasTargetLangSearch).toBe(false);
         expect(i18nState.targetLangValues).toEqual([
@@ -2000,6 +2164,93 @@ describe.skipIf(skipBrowserTest)(
         expect(bgStudySimple.ok).toBe(true);
         expect(bgStudySimple.translation).toBe("苹果");
         expect(bgStudySimple.study).toBeNull();
+
+        const bgStudyCtxA = await evaluate(
+          client,
+          `window.__triggerMessage({ type: "TRANSLATE_SELECTION_STUDY", text: "forsook", context: "He forsook the old habit quietly." })`,
+        );
+        expect(bgStudyCtxA.ok).toBe(true);
+        expect(bgStudyCtxA.study?.pos).toBe("v. → forsake");
+        expect(bgStudyCtxA.study?.sections[0]?.text).toContain("结合上下文");
+        expect(bgStudyCtxA.meta?.cacheHit).toBe(false);
+
+        const bgStudyNoCtx = await evaluate(
+          client,
+          `window.__triggerMessage({ type: "TRANSLATE_SELECTION_STUDY", text: "forsook" })`,
+        );
+        expect(bgStudyNoCtx.ok).toBe(true);
+        expect(bgStudyNoCtx.study?.sections[0]?.text).toBe(
+          "书面语动词过去式。",
+        );
+        expect(bgStudyNoCtx.meta?.cacheHit).toBe(false);
+
+        const bgStudyCtxARepeat = await evaluate(
+          client,
+          `window.__triggerMessage({ type: "TRANSLATE_SELECTION_STUDY", text: "forsook", context: "He forsook the old habit quietly." })`,
+        );
+        expect(bgStudyCtxARepeat.meta?.cacheHit).toBe(true);
+
+        // Verify real built background.js executes /v1/audio/speech on SPEAK_TEXT & TEST_TTS, caches in IndexedDB, and clears on CLEAR_CACHE.
+        const ttsStore = JSON.stringify({
+          ...persistConfig,
+          ttsEnabled: true,
+          ttsBaseUrl: `${baseUrl}/mock-openai/v1`,
+          ttsApiKey: "sk-cdp-tts",
+          ttsModel: "tts-1",
+          ttsVoice: "alloy",
+        });
+        await evaluate(client, `chrome.storage.local.set(${ttsStore})`);
+        const bgSpeak1 = await evaluate(
+          client,
+          `window.__triggerMessage({ type: "SPEAK_TEXT", text: "forsook" })`,
+        );
+        expect(bgSpeak1.ok).toBe(true);
+        expect(bgSpeak1.cacheHit).toBe(false);
+        expect(bgSpeak1.audioBase64).toBe(SILENT_WAV_BASE64);
+        await Bun.sleep(100);
+
+        await client.navigate(`${baseUrl}/bg.html`);
+        await waitForValue(
+          client,
+          `typeof window.__hasMessageListeners === "function" && window.__hasMessageListeners()`,
+          5000,
+          "reloaded background bundle for TTS cache",
+        );
+        await evaluate(client, `chrome.storage.local.set(${ttsStore})`);
+        const bgSpeak2 = await evaluate(
+          client,
+          `window.__triggerMessage({ type: "SPEAK_TEXT", text: "forsook" })`,
+        );
+        expect(bgSpeak2.ok).toBe(true);
+        expect(bgSpeak2.cacheHit).toBe(true);
+
+        await evaluate(
+          client,
+          `window.__triggerMessage({ type: "CLEAR_CACHE" })`,
+        );
+        const bgSpeakAfterClear = await evaluate(
+          client,
+          `window.__triggerMessage({ type: "SPEAK_TEXT", text: "forsook" })`,
+        );
+        expect(bgSpeakAfterClear.ok).toBe(true);
+        expect(bgSpeakAfterClear.cacheHit).toBe(false);
+
+        const bgTestTts = await evaluate(
+          client,
+          `window.__triggerMessage({
+            type: "TEST_TTS",
+            locale: "en",
+            ttsConfig: {
+              ttsEnabled: false,
+              ttsBaseUrl: ${JSON.stringify(`${baseUrl}/mock-openai/v1`)},
+              ttsApiKey: "",
+              ttsModel: "tts-1",
+              ttsVoice: "alloy"
+            }
+          })`,
+        );
+        expect(bgTestTts.ok).toBe(true);
+        expect(bgTestTts.cacheHit).toBe(false);
 
         const bgStudySentence = await evaluate(
           client,

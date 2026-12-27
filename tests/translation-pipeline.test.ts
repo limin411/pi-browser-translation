@@ -18,18 +18,23 @@ import { initContentApp } from "../extension/core/content-app.js";
 import { extractCleanText } from "../extension/core/dom-extractor.js";
 import { createPiAiTranslator } from "../extension/core/pi-ai-client.js";
 import {
+  buildStudySystemPrompt,
   CUSTOM_PROVIDERS,
   classifyStudyKind,
   DEFAULT_CONTENT_PREFS,
   FATAL_ERROR_CODES,
+  formatStudyUserMessage,
   isStudySelectionCandidate,
+  MAX_STUDY_CONTEXT_CHARS,
   MESSAGE_TYPES,
   normalizeConfig,
   normalizeSelectionMode,
+  normalizeStudyContext,
   parseStudyResult,
   SELECTION_MODES,
   validateAiConfig,
   validateTranslateConfig,
+  validateTtsConfig,
 } from "../extension/core/protocol.js";
 import {
   applyTargetScript,
@@ -45,7 +50,21 @@ import {
   showErrorBanner,
   TRANS_NODE_CLASS,
 } from "../extension/core/renderer.js";
-import { createTranslatorService } from "../extension/core/translator-service.js";
+import {
+  captureSelectionContext,
+  showSelectionPopover,
+} from "../extension/core/selection-popover.js";
+import {
+  buildStudyCacheKey,
+  createTranslatorService,
+  formatStudyPayload,
+} from "../extension/core/translator-service.js";
+import {
+  buildTtsCacheKey,
+  createTtsService,
+  encodeBytesToBase64,
+  resolveTtsSpeechUrl,
+} from "../extension/core/tts-client.js";
 import { createDomStub } from "./fixtures/dom-stub.ts";
 import {
   createMockAdapter,
@@ -61,6 +80,11 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       apiKey: "",
       baseUrl: "",
       customThinkingMode: "auto",
+      ttsEnabled: false,
+      ttsBaseUrl: "",
+      ttsApiKey: "",
+      ttsModel: "",
+      ttsVoice: "",
       targetLang: "Simplified Chinese",
       selectionMode: "fast",
     });
@@ -80,6 +104,11 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       apiKey: "sk-1",
       baseUrl: "",
       customThinkingMode: "auto",
+      ttsEnabled: false,
+      ttsBaseUrl: "",
+      ttsApiKey: "",
+      ttsModel: "",
+      ttsVoice: "",
       targetLang: "Simplified Chinese",
       selectionMode: "fast",
     });
@@ -853,8 +882,10 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     expect(Object.keys(mock.calls.storageGet[0])).toEqual([
       "targetLang",
       "selectionMode",
+      "ttsEnabled",
     ]);
     expect("apiKey" in mock.calls.storageGet[0]).toBe(false);
+    expect("ttsApiKey" in mock.calls.storageGet[0]).toBe(false);
     ctrl.destroy();
   });
 
@@ -1254,6 +1285,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       t: "苹果",
       p: "",
       pos: "",
+      lemma: "",
       structure: "",
       expressions: [],
       parts: "",
@@ -1267,12 +1299,13 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     // Fenced JSON with wrapper prose, placeholders, string lists, and duplicate exampleT.
     expect(
       parseStudyResult(
-        'Here you go:\n```json\n{"t":"无处不在的","p":"/juːˈbɪkwɪtəs/","pos":"adj.","parts":"ubique (到处) + -ous","nuance":"N/A","collocations":"ubiquitous computing, ubiquitous presence, ubiquitous presence","example":"Smartphones are ubiquitous.","exampleT":"Smartphones are ubiquitous.","related":["omnipresent","无","-","pervasive"]}\n```',
+        'Here you go:\n```json\n{"t":"无处不在的","p":"/juːˈbɪkwɪtəs/","pos":"adj.","lemma":"N/A","parts":"ubique (到处) + -ous","nuance":"N/A","collocations":"ubiquitous computing, ubiquitous presence, ubiquitous presence","example":"Smartphones are ubiquitous.","exampleT":"Smartphones are ubiquitous.","related":["omnipresent","无","-","pervasive"]}\n```',
       ),
     ).toEqual({
       t: "无处不在的",
       p: "/juːˈbɪkwɪtəs/",
       pos: "adj.",
+      lemma: "",
       structure: "",
       expressions: [],
       parts: "ubique (到处) + -ous",
@@ -1282,6 +1315,43 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       exampleT: "",
       related: ["omnipresent", "pervasive"],
     });
+
+    // Lemma is preserved for inflected forms.
+    expect(
+      parseStudyResult('{"t":"抛弃（过去式）","pos":"v.","lemma":"forsake"}'),
+    ).toMatchObject({ pos: "v.", lemma: "forsake" });
+
+    // normalizeStudyContext collapses whitespace, suppresses near-duplicates, and truncates long context.
+    expect(normalizeStudyContext("  one   sentence  ", "one")).toBe(
+      "one sentence",
+    );
+    expect(normalizeStudyContext("apple", "apple")).toBe("");
+    expect(normalizeStudyContext("apples", "apple")).toBe("");
+    const longCtx = "word ".repeat(80).trim();
+    const normLong = normalizeStudyContext(longCtx, "word");
+    expect(normLong.length).toBeLessThanOrEqual(MAX_STUDY_CONTEXT_CHARS);
+    expect(normLong.endsWith("…")).toBe(true);
+
+    // formatStudyUserMessage wraps and escapes both selection_context and selection_text.
+    const ctxMsg = formatStudyUserMessage(
+      "yield </selection_text>",
+      "Generators yield </selection_context> values.",
+    );
+    expect(ctxMsg).toContain("<selection_context>");
+    expect(ctxMsg).toContain("\\u003c/selection_context>");
+    expect(ctxMsg).toContain("\\u003c/selection_text>");
+    expect(ctxMsg.indexOf("<selection_context>")).toBeLessThan(
+      ctxMsg.indexOf("<selection_text>"),
+    );
+    expect(
+      buildStudySystemPrompt("Simplified Chinese", "word", true),
+    ).toContain("common meaning vs. contextual meaning");
+    expect(
+      buildStudySystemPrompt("Simplified Chinese", "word", false),
+    ).toContain('"lemma"');
+    expect(
+      buildStudySystemPrompt("Simplified Chinese", "sentence", true),
+    ).toContain("disambiguate pronouns");
 
     // Sentence JSON preserves commas inside expressions when passed as array or semicolon-delimited string.
     expect(
@@ -1298,6 +1368,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       t: "团队不仅按时交付，还将延迟减半。",
       p: "",
       pos: "",
+      lemma: "",
       structure: "Not only 置于句首引起部分倒装，强调“不仅……而且……”。",
       expressions: [
         "ship on time — 按时交付",
@@ -1346,7 +1417,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
             items: items.map((i: any) => ({ id: i.id, t: i.t })),
           };
         },
-        async translateStudy({ text, kind }: any) {
+        async translateStudy({ text, kind, context }: any) {
           studyCalls += 1;
           await Bun.sleep(10);
           if (text === "apple") {
@@ -1355,7 +1426,36 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
               thinkingLevel: "off",
               api: "openai-completions",
               usage: { input: 20, output: 5, cacheRead: 0, totalTokens: 25 },
-              study: parseStudyResult('{"t":"苹果"}'),
+              study: parseStudyResult('{"t":"苹果","lang":"en"}'),
+            };
+          }
+          if (text === "forsook") {
+            return {
+              ok: true,
+              thinkingLevel: "off",
+              api: "openai-completions",
+              usage: { input: 30, output: 15, cacheRead: 0, totalTokens: 45 },
+              study: parseStudyResult(
+                '{"t":"抛弃","lang":"en","pos":"v.","lemma":"forsake"}',
+              ),
+            };
+          }
+          if (text === "yield") {
+            const isGen = String(context || "").includes("generator");
+            return {
+              ok: true,
+              thinkingLevel: "off",
+              api: "openai-completions",
+              usage: { input: 35, output: 20, cacheRead: 0, totalTokens: 55 },
+              study: parseStudyResult(
+                JSON.stringify({
+                  t: isGen ? "产出" : "让行",
+                  lang: "en",
+                  nuance: isGen
+                    ? "常见义为屈服，此处指生成器产出值。"
+                    : "交通场景指让行。",
+                }),
+              ),
             };
           }
           if (kind === "sentence") {
@@ -1462,6 +1562,64 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     expect(simpleRes.translation).toBe("苹果");
     expect(simpleRes.study).toBeNull();
 
+    // Lemma formats into pos badge when distinct from source, and is omitted when equal.
+    const lemmaRes = await service.translateStudy({
+      aiConfig,
+      targetLang: "Simplified Chinese",
+      text: "forsook",
+      locale: "zh-CN",
+    });
+    expect(lemmaRes.ok).toBe(true);
+    expect(lemmaRes.study?.pos).toBe("v. → forsake");
+    expect(
+      formatStudyPayload(
+        parseStudyResult('{"t":"抛弃","pos":"v.","lemma":"Forsake"}'),
+        "zh-CN",
+        "word",
+        "forsake",
+      )?.pos,
+    ).toBe("v.");
+
+    // Context-isolated cache: same word in two sentences misses cache separately; repeat hits cache.
+    const callsBeforeCtx = studyCalls;
+    const usagesBeforeCtx = usages.length;
+    const y1 = await service.translateStudy({
+      aiConfig,
+      targetLang: "Simplified Chinese",
+      text: "yield",
+      context: "The generator functions yield one value at a time.",
+      locale: "zh-CN",
+    });
+    const y2 = await service.translateStudy({
+      aiConfig,
+      targetLang: "Simplified Chinese",
+      text: "yield",
+      context: "Drivers must yield to pedestrians at crosswalks.",
+      locale: "zh-CN",
+    });
+    const y1Repeat = await service.translateStudy({
+      aiConfig,
+      targetLang: "Simplified Chinese",
+      text: "yield",
+      context: "The generator functions yield one value at a time.",
+      locale: "zh-CN",
+    });
+    expect(studyCalls - callsBeforeCtx).toBe(2);
+    expect(usages.length - usagesBeforeCtx).toBe(2);
+    expect(y1.translation).toBe("产出");
+    expect(y2.translation).toBe("让行");
+    expect(y1Repeat.meta.cacheHit).toBe(true);
+    expect(
+      buildStudyCacheKey(aiConfig, "Simplified Chinese", "yield"),
+    ).not.toBe(
+      buildStudyCacheKey(
+        aiConfig,
+        "Simplified Chinese",
+        "yield",
+        "The generator functions yield one value at a time.",
+      ),
+    );
+
     // Complex sentence returns hideTerm: true with structure, expressions, and nuance sections.
     const complexSentence =
       "Not only did the team ship on time, they also cut latency in half.";
@@ -1492,7 +1650,8 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     expect(simpleSentRes.ok).toBe(true);
     expect(simpleSentRes.study).toBeNull();
 
-    // pi-ai client translateStudy handles completeSimple, error redaction, and invalid JSON.
+    // pi-ai client translateStudy handles completeSimple, context forwarding, error redaction, and invalid JSON.
+    let capturedPrompt: any = null;
     const mockModels: any = {
       getProvider: () => ({ id: "deepseek" }),
       getModel: () => ({
@@ -1500,37 +1659,48 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
         api: "openai-completions",
         reasoning: false,
       }),
-      completeSimple: async () => ({
-        stopReason: "stop",
-        usage: { input: 10, output: 8, totalTokens: 18 },
-        content: [{ type: "text", text: '{"t":"苹果"}' }],
-      }),
+      completeSimple: async (_model: any, ctx: any) => {
+        capturedPrompt = ctx;
+        return {
+          stopReason: "stop",
+          usage: { input: 10, output: 8, totalTokens: 18 },
+          content: [{ type: "text", text: '{"t":"苹果","lang":"en"}' }],
+        };
+      },
     };
     const piClient = createPiAiTranslator({ models: mockModels });
     const piOk = await piClient.translateStudy({
       aiConfig,
       targetLang: "Simplified Chinese",
       text: "apple",
+      context: "I ate a red apple this morning.",
       locale: "zh-CN",
     });
     expect(piOk.ok).toBe(true);
     expect(piOk.study?.t).toBe("苹果");
     expect(piOk.usage?.totalTokens).toBe(18);
+    expect(capturedPrompt.messages[0].content).toContain("<selection_context>");
+    expect(capturedPrompt.messages[0].content).toContain(
+      "I ate a red apple this morning.",
+    );
 
     mockModels.completeSimple = async () => ({
       stopReason: "error",
-      errorMessage: "Unauthorized sk-study-test on secretword",
+      errorMessage:
+        "Unauthorized sk-study-test on secretword and Here is secretcontext around the term.",
     });
     const piErr = await piClient.translateStudy({
       aiConfig,
       targetLang: "Simplified Chinese",
       text: "secretword",
+      context: "Here is secretcontext around the term.",
       locale: "en",
     });
     expect(piErr.ok).toBe(false);
     expect(piErr.code).toBe("AUTH_ERROR");
     expect(piErr.error).not.toContain("sk-study-test");
     expect(piErr.error).not.toContain("secretword");
+    expect(piErr.error).not.toContain("secretcontext");
 
     mockModels.completeSimple = async () => ({
       stopReason: "stop",
@@ -1713,5 +1883,290 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     );
     expect(sent.at(-1).type).toBe(MESSAGE_TYPES.TRANSLATE_BATCH);
     ctrl.destroy();
+  });
+
+  test("captureSelectionContext strips injected translations and showSelectionPopover plays /v1/audio/speech via AudioContext", async () => {
+    // Context extraction slices containing sentence and strips .pi-trans-node noise.
+    const doc = createDomStub() as any;
+    const p = doc.createElement("p");
+    p.nodeType = 1;
+    p.textContent =
+      "First sentence here. Generators yield values lazily. Last sentence.";
+    const trans = doc.createElement("span");
+    trans.className = TRANS_NODE_CLASS;
+    trans.textContent = "多余译文";
+    p.appendChild(trans);
+    doc.body.appendChild(p);
+
+    const sources: any[] = [];
+    let resumed = 0;
+    class FakeAudioContext {
+      state = "suspended";
+      destination = {};
+      resume() {
+        resumed += 1;
+        this.state = "running";
+        return Promise.resolve();
+      }
+      decodeAudioData() {
+        return Promise.resolve({ duration: 0.25 });
+      }
+      createBufferSource() {
+        const src = {
+          buffer: null,
+          onended: null as (() => void) | null,
+          started: false,
+          stopped: false,
+          connect() {},
+          disconnect() {},
+          start() {
+            src.started = true;
+          },
+          stop() {
+            src.stopped = true;
+          },
+        };
+        sources.push(src);
+        return src;
+      }
+    }
+    doc.defaultView = {
+      AudioContext: FakeAudioContext,
+      getSelection: () => ({
+        rangeCount: 1,
+        getRangeAt: () => ({ commonAncestorContainer: p }),
+      }),
+    };
+    expect(captureSelectionContext(doc, "yield")).toBe(
+      "Generators yield values lazily.",
+    );
+
+    // Popover TTS button: loading -> playing -> stop, inline error, cancel on close, length cap, hidden when disabled.
+    let resolveSpeak: ((v: any) => void) | null = null;
+    const fakeB64 = encodeBytesToBase64(new Uint8Array([1, 2, 3, 4]));
+    const pop = showSelectionPopover(
+      doc,
+      { status: "ready", text: "产出", sourceText: "yield" },
+      {
+        locale: "zh-CN",
+        onSpeak: () =>
+          new Promise((resolve) => {
+            resolveSpeak = resolve;
+          }),
+      },
+    )!;
+    const speakBtn = pop.querySelector(".pi-sel-speak")!;
+    expect(speakBtn.textContent).toBe("朗读");
+    expect(speakBtn.getAttribute("aria-pressed")).toBe("false");
+
+    speakBtn.click();
+    expect(resumed).toBeGreaterThanOrEqual(1);
+    expect(speakBtn.textContent).toBe("加载中…");
+    expect(speakBtn.getAttribute("aria-busy")).toBe("true");
+    await waitFor(() => resolveSpeak !== null, 500, "onSpeak invoked");
+    resolveSpeak!({ ok: true, audioBase64: fakeB64, mimeType: "audio/mpeg" });
+    await waitFor(
+      () => speakBtn.textContent === "停止",
+      500,
+      "audio playback started",
+    );
+    expect(sources.length).toBe(1);
+    expect(sources[0].started).toBe(true);
+
+    // Closing popover stops active BufferSourceNode.
+    const btns = pop.querySelectorAll("button");
+    btns[btns.length - 1].click();
+    expect(sources[0].stopped).toBe(true);
+
+    // Failure surfaces inline error without falling back to browser voices.
+    const errPop = showSelectionPopover(
+      doc,
+      { status: "ready", text: "产出", sourceText: "yield" },
+      {
+        locale: "zh-CN",
+        onSpeak: async () => ({
+          ok: false,
+          code: "AUTH_ERROR",
+          error: "TTS key rejected",
+        }),
+      },
+    )!;
+    errPop.querySelector(".pi-sel-speak")!.click();
+    await waitFor(
+      () =>
+        errPop.querySelector(".pi-sel-tts-err")?.textContent ===
+        "TTS key rejected",
+      500,
+      "inline tts error shown",
+    );
+    errPop.querySelectorAll("button").at(-1)?.click();
+
+    // Long (>400 chars) selections or missing onSpeak hide the speak button.
+    const longPop = showSelectionPopover(
+      doc,
+      { status: "ready", text: "译文", sourceText: "a".repeat(401) },
+      {
+        locale: "zh-CN",
+        onSpeak: async () => ({ ok: true, audioBase64: fakeB64 }),
+      },
+    )!;
+    expect(longPop.querySelector(".pi-sel-speak")).toBeNull();
+    longPop.querySelectorAll("button").at(-1)?.click();
+
+    const offPop = showSelectionPopover(
+      doc,
+      { status: "ready", text: "你好", sourceText: "hello" },
+      { locale: "zh-CN" },
+    )!;
+    expect(offPop.querySelector(".pi-sel-speak")).toBeNull();
+  });
+
+  test("tts-client resolves URLs, validates config, caches L1/L2, deduplicates in-flight calls, and redacts errors", async () => {
+    expect(resolveTtsSpeechUrl("https://api.openai.com")).toBe(
+      "https://api.openai.com/v1/audio/speech",
+    );
+    expect(resolveTtsSpeechUrl("https://api.openai.com/v1/")).toBe(
+      "https://api.openai.com/v1/audio/speech",
+    );
+    expect(resolveTtsSpeechUrl("http://127.0.0.1:8880/v1/audio/speech")).toBe(
+      "http://127.0.0.1:8880/v1/audio/speech",
+    );
+    expect(
+      resolveTtsSpeechUrl(
+        "https://proxy.example.com/v1?api-version=2025-03-01",
+      ),
+    ).toBe("https://proxy.example.com/v1/audio/speech?api-version=2025-03-01");
+    expect(
+      resolveTtsSpeechUrl(
+        "https://proxy.example.com/openai/deployments/tts/audio/speech?api-version=2025-03-01",
+      ),
+    ).toBe(
+      "https://proxy.example.com/openai/deployments/tts/audio/speech?api-version=2025-03-01",
+    );
+    expect(validateTtsConfig({}, { locale: "en" })).toMatchObject({
+      ok: false,
+      code: "TTS_NOT_CONFIGURED",
+    });
+    expect(
+      validateTtsConfig(
+        {
+          ttsEnabled: true,
+          ttsBaseUrl: "http://127.0.0.1:8880/v1",
+          ttsApiKey: "",
+          ttsModel: "kokoro",
+          ttsVoice: "af_bella",
+        },
+        { locale: "en" },
+      ).ok,
+    ).toBe(true);
+
+    const calls: Array<{ url: string; headers: any; body: any }> = [];
+    const l2 = new Map<string, string>();
+    let mode: "ok" | "json200" | "401" = "ok";
+    const tts = createTtsService({
+      persistentCache: {
+        available: true,
+        capacity: 50,
+        async getMany(keys: string[]) {
+          const m = new Map<string, string>();
+          for (const k of keys) if (l2.has(k)) m.set(k, l2.get(k)!);
+          return m;
+        },
+        async setMany(entries: Array<{ key: string; value: string }>) {
+          for (const e of entries) l2.set(e.key, e.value);
+        },
+        async count() {
+          return l2.size;
+        },
+        async clear() {
+          l2.clear();
+        },
+      },
+      fetch: async (url: string, init: any) => {
+        calls.push({ url, headers: init.headers, body: JSON.parse(init.body) });
+        await Bun.sleep(10);
+        if (mode === "401") {
+          return new Response("Bad key sk-tts-secret for secretphrase", {
+            status: 401,
+          });
+        }
+        if (mode === "json200") {
+          return new Response('{"error":"bad"}', {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        return new Response(new Uint8Array([0x49, 0x44, 0x33, 0x03]), {
+          status: 200,
+          headers: { "content-type": "audio/mpeg" },
+        });
+      },
+    });
+    const cfg = {
+      ttsEnabled: true,
+      ttsBaseUrl: "https://api.openai.com/v1",
+      ttsApiKey: "sk-tts-secret",
+      ttsModel: "gpt-4o-mini-tts",
+      ttsVoice: "alloy",
+    };
+
+    const [a, b] = await Promise.all([
+      tts.synthesize({ ttsConfig: cfg, text: "Hello", locale: "en" }),
+      tts.synthesize({ ttsConfig: cfg, text: "Hello", locale: "en" }),
+    ]);
+    expect(calls.length).toBe(1);
+    expect(calls[0].url).toBe("https://api.openai.com/v1/audio/speech");
+    expect(calls[0].headers.Authorization).toBe("Bearer sk-tts-secret");
+    expect(calls[0].body).toEqual({
+      model: "gpt-4o-mini-tts",
+      input: "Hello",
+      voice: "alloy",
+      response_format: "mp3",
+    });
+    expect(a.ok && b.ok).toBe(true);
+    expect(a.cacheHit).toBe(false);
+    expect(b.cacheHit).toBe(true);
+    expect(l2.has(buildTtsCacheKey(cfg, "Hello"))).toBe(true);
+
+    // Localhost without API key omits Authorization header.
+    const localCfg = {
+      ttsEnabled: true,
+      ttsBaseUrl: "http://127.0.0.1:8880/v1",
+      ttsApiKey: "",
+      ttsModel: "kokoro",
+      ttsVoice: "af_bella",
+    };
+    const localRes = await tts.synthesize({
+      ttsConfig: localCfg,
+      text: "Local test",
+      locale: "en",
+    });
+    expect(localRes.ok).toBe(true);
+    expect(calls[1].headers.Authorization).toBeUndefined();
+
+    // HTTP 401 redacts both key and input text.
+    mode = "401";
+    const authErr = await tts.synthesize({
+      ttsConfig: cfg,
+      text: "secretphrase",
+      locale: "en",
+    });
+    expect(authErr.ok).toBe(false);
+    expect(authErr.code).toBe("AUTH_ERROR");
+    expect(authErr.error).not.toContain("sk-tts-secret");
+    expect(authErr.error).not.toContain("secretphrase");
+
+    // HTTP 200 returning JSON is rejected as invalid audio.
+    mode = "json200";
+    const badAudio = await tts.synthesize({
+      ttsConfig: cfg,
+      text: "Bad audio",
+      locale: "en",
+    });
+    expect(badAudio.ok).toBe(false);
+    expect(badAudio.code).toBe("UPSTREAM_ERROR");
+
+    await tts.clearCache();
+    expect(l2.size).toBe(0);
   });
 });

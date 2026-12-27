@@ -1,3 +1,4 @@
+import { playBase64Audio, unlockAudioContext } from "../audio-player.js";
 import { formatErrorMessage } from "../i18n.js";
 import {
   buildFetchedModelsScopeKey,
@@ -9,6 +10,7 @@ import {
   validateAiConfig,
   validateModelListRequest,
   validateTargetLang,
+  validateTtsConfig,
 } from "../protocol.js";
 import { getProviderCatalogEntry } from "../provider-catalog.js";
 import { setTone } from "./dom-helpers.js";
@@ -439,6 +441,7 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
       };
     }
     state.lastTargetLangError = null;
+    state.lastTtsError = null;
     state.lastPrefsStatus = null;
     callbacks.renderFeedbackStates();
 
@@ -453,20 +456,162 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
       return langCheck;
     }
 
+    const ttsDraft = callbacks.readTtsDraft();
+    let savedTts = ttsDraft;
+    if (ttsDraft.ttsEnabled) {
+      const ttsCheck = validateTtsConfig(ttsDraft, {
+        locale: state.currentLocale,
+        requireEnabled: true,
+      });
+      if (!ttsCheck.ok) {
+        state.lastTtsError = { draft: ttsDraft, requireEnabled: true };
+        state.lastPrefsStatus = { kind: "ttsInvalid", draft: ttsDraft };
+        callbacks.renderFeedbackStates();
+        return ttsCheck;
+      }
+      savedTts = ttsCheck.ttsConfig;
+    }
+
     const selectionMode = callbacks.readSelectedSelectionMode();
     state.config = normalizeConfig({
       ...state.config,
       targetLang: langCheck.targetLang,
       selectionMode,
+      ...savedTts,
     });
     await adapter.storage.set({
       targetLang: langCheck.targetLang,
       selectionMode: state.config.selectionMode,
+      ttsEnabled: state.config.ttsEnabled,
+      ttsBaseUrl: state.config.ttsBaseUrl,
+      ttsApiKey: state.config.ttsApiKey,
+      ttsModel: state.config.ttsModel,
+      ttsVoice: state.config.ttsVoice,
     });
     callbacks.applyLocale(state.config.targetLang);
     state.lastPrefsStatus = { kind: "saved" };
     callbacks.renderFeedbackStates();
     return { ok: true, config: state.config };
+  }
+
+  async function testTts() {
+    if (state.destroyed) {
+      return {
+        ok: false,
+        code: "BAD_REQUEST",
+        error: callbacks.t().destroyedError,
+      };
+    }
+    callbacks.stopTtsAudio?.();
+    if (state.testingTts) {
+      return { ok: false, code: "BUSY", error: callbacks.t().testBusyError };
+    }
+    state.lastTtsError = null;
+    const ttsDraft = callbacks.readTtsDraft();
+    const validation = validateTtsConfig(ttsDraft, {
+      locale: state.currentLocale,
+      requireEnabled: false,
+    });
+    if (!validation.ok) {
+      state.lastTtsError = { draft: ttsDraft, requireEnabled: false };
+      state.lastTtsTestResult = { kind: "blocked", draft: ttsDraft };
+      callbacks.renderFeedbackStates();
+      return validation;
+    }
+
+    const win = dom.ttsPanel?.ownerDocument?.defaultView ?? globalThis;
+    const ctx = unlockAudioContext(win);
+
+    state.testingTts = true;
+    if (dom.ttsTestBtn) {
+      dom.ttsTestBtn.setAttribute?.("disabled", "");
+      dom.ttsTestBtn.disabled = true;
+    }
+    state.lastTtsTestResult = { kind: "loading" };
+    callbacks.renderFeedbackStates();
+
+    let response;
+    try {
+      response = await adapter.messaging.sendToBackground({
+        type: MESSAGE_TYPES.TEST_TTS,
+        ttsConfig: validation.ttsConfig,
+        targetLang: callbacks.readSelectedTargetLang(),
+        locale: state.currentLocale,
+      });
+    } catch (err) {
+      response = {
+        ok: false,
+        code: "UPSTREAM_ERROR",
+        error:
+          err instanceof Error
+            ? err.message
+            : formatErrorMessage(state.currentLocale, "ttsFailed", {
+                detail: "",
+              }),
+      };
+    } finally {
+      state.testingTts = false;
+      if (dom.ttsTestBtn) {
+        dom.ttsTestBtn.removeAttribute?.("disabled");
+        dom.ttsTestBtn.disabled = false;
+      }
+    }
+
+    if (state.destroyed) {
+      return {
+        ok: false,
+        code: "BAD_REQUEST",
+        error: callbacks.t().destroyedError,
+      };
+    }
+
+    if (!response?.ok || !response.audioBase64) {
+      const code = response?.code || "UPSTREAM_ERROR";
+      const hasError = Boolean(response?.error);
+      const msg = hasError
+        ? response.error
+        : formatErrorMessage(state.currentLocale, "ttsFailed", { detail: "" });
+      state.lastTtsTestResult = {
+        kind: "fail",
+        code,
+        error: msg,
+        useDefaultError: !hasError,
+      };
+      callbacks.renderFeedbackStates();
+      return response || { ok: false, code, error: msg };
+    }
+
+    try {
+      let stop = null;
+      stop = await playBase64Audio(win, response.audioBase64, {
+        ctx,
+        onEnded: () => callbacks.clearTtsAudioStop?.(stop),
+      });
+      if (state.destroyed) {
+        stop();
+        return {
+          ok: false,
+          code: "BAD_REQUEST",
+          error: callbacks.t().destroyedError,
+        };
+      }
+      callbacks.setTtsAudioStop?.(stop);
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      if (state.destroyed) {
+        return { ok: false, code: "PLAYBACK_ERROR", error: errMsg };
+      }
+      state.lastTtsTestResult = { kind: "playFail", error: errMsg };
+      callbacks.renderFeedbackStates();
+      return { ok: false, code: "PLAYBACK_ERROR", error: errMsg };
+    }
+
+    state.lastTtsTestResult = {
+      kind: "success",
+      latencyMs: response.latencyMs ?? 0,
+    };
+    callbacks.renderFeedbackStates();
+    return response;
   }
 
   return {
@@ -479,5 +624,6 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
     saveConfig,
     testConnection,
     savePreferences,
+    testTts,
   };
 }

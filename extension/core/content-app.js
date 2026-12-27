@@ -39,6 +39,7 @@ import {
   syncHostReplaceText,
 } from "./renderer.js";
 import {
+  captureSelectionContext,
   captureSelectionRect,
   clearSelectionPopover,
   showSelectionPopover,
@@ -55,16 +56,12 @@ const isExtensionOwnedNode = (node) => {
   );
 };
 
-function isElementInViewport(element, doc) {
-  if (!element || typeof element.getBoundingClientRect !== "function") {
-    return false;
-  }
+function isInView(el, doc) {
   try {
-    const rect = element.getBoundingClientRect();
-    const viewHeight =
+    const r = el?.getBoundingClientRect?.();
+    const vh =
       doc?.defaultView?.innerHeight ?? doc?.documentElement?.clientHeight ?? 0;
-    if (!rect || viewHeight <= 0) return false;
-    return rect.bottom >= 0 && rect.top <= viewHeight;
+    return Boolean(r && vh > 0 && r.bottom >= 0 && r.top <= vh);
   } catch {
     return false;
   }
@@ -77,6 +74,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   const initialPrefs = normalizeContentPrefs(DEFAULT_CONTENT_PREFS);
   let currentTargetLang = initialPrefs.targetLang;
   let currentSelectionMode = initialPrefs.selectionMode;
+  let currentTtsEnabled = initialPrefs.ttsEnabled;
   const getCurrentLocale = () => resolveUiLocale(currentTargetLang);
   const getCopy = () => getContentMessages(getCurrentLocale());
   let enabled = false;
@@ -100,103 +98,81 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   injectStyles(doc);
   applyTargetScript(doc, currentTargetLang);
 
-  function rejectPendingStreams(predicate, errorMessage) {
-    for (const [requestId, entry] of Array.from(pendingStreams.entries())) {
-      if (predicate(entry)) {
-        pendingStreams.delete(requestId);
-        entry.resolve({
-          ok: false,
-          code: "UPSTREAM_ERROR",
-          error: errorMessage,
-        });
+  const rejectPendingStreams = (pred, error) => {
+    for (const [id, e] of Array.from(pendingStreams.entries())) {
+      if (pred(e)) {
+        pendingStreams.delete(id);
+        e.resolve({ ok: false, code: "UPSTREAM_ERROR", error });
       }
     }
-  }
-
-  function safeCall(fn) {
+  };
+  const safeCall = (fn) => {
     try {
       fn?.();
     } catch {}
-  }
-
-  function closeStreamPort() {
+  };
+  const closeStreamPort = () => {
     const port = streamPort;
     streamPort = null;
     safeCall(() => port?.disconnect?.());
     rejectPendingStreams(() => true, getCopy().streamDisconnected);
-  }
+  };
 
   function ensureStreamPort() {
     if (streamPort) return streamPort;
-    if (typeof adapter.messaging.openPort !== "function") return null;
-    const port = adapter.messaging.openPort(PORT_NAMES.TRANSLATE_STREAM);
+    const port = adapter.messaging.openPort?.(PORT_NAMES.TRANSLATE_STREAM);
     if (!port) return null;
-
-    port.onMessage?.((message) => {
-      if (!message) return;
-      const entry = pendingStreams.get(message.requestId);
-      if (!entry || entry.port !== port) return;
-
-      if (message.type === STREAM_EVENT_TYPES.ITEM) {
+    port.onMessage?.((m) => {
+      const e = m && pendingStreams.get(m.requestId);
+      if (!e || e.port !== port) return;
+      if (m.type === STREAM_EVENT_TYPES.ITEM) {
         if (
-          typeof message.index === "number" &&
-          message.index >= 0 &&
-          message.index < entry.translations.length &&
-          typeof message.text === "string"
+          typeof m.index === "number" &&
+          typeof m.text === "string" &&
+          m.index >= 0 &&
+          m.index < e.translations.length
         ) {
-          entry.translations[message.index] = message.text;
-          entry.onItem?.({
-            index: message.index,
-            text: message.text,
-            cacheHit: Boolean(message.cacheHit),
+          e.translations[m.index] = m.text;
+          e.onItem?.({
+            index: m.index,
+            text: m.text,
+            cacheHit: Boolean(m.cacheHit),
           });
         }
-        return;
-      }
-
-      if (message.type === STREAM_EVENT_TYPES.DONE) {
-        pendingStreams.delete(message.requestId);
-        entry.resolve({
-          ok: true,
-          translations: entry.translations,
-          meta: message.meta,
-        });
-        return;
-      }
-
-      if (message.type === STREAM_EVENT_TYPES.ERROR) {
-        pendingStreams.delete(message.requestId);
-        entry.resolve({
+      } else if (m.type === STREAM_EVENT_TYPES.DONE) {
+        pendingStreams.delete(m.requestId);
+        e.resolve({ ok: true, translations: e.translations, meta: m.meta });
+      } else if (m.type === STREAM_EVENT_TYPES.ERROR) {
+        pendingStreams.delete(m.requestId);
+        e.resolve({
           ok: false,
-          code: message.code || "UPSTREAM_ERROR",
-          error: message.error || getCopy().errorDefaultMessage,
+          code: m.code || "UPSTREAM_ERROR",
+          error: m.error || getCopy().errorDefaultMessage,
         });
       }
     });
-
     port.onDisconnect?.(() => {
       if (streamPort === port) streamPort = null;
       rejectPendingStreams(
-        (entry) => entry.port === port,
+        (e) => e.port === port,
         getCopy().streamDisconnectedRetry,
       );
     });
-
     streamPort = port;
     return port;
   }
 
   function tryPostOnPort(port, texts, onItem) {
     const requestId = `req-${++streamSeq}`;
-    let resolvePromise;
-    const promise = new Promise((resolve) => {
-      resolvePromise = resolve;
+    let resolve;
+    const promise = new Promise((r) => {
+      resolve = r;
     });
     pendingStreams.set(requestId, {
       port,
       translations: new Array(texts.length).fill(""),
       onItem,
-      resolve: resolvePromise,
+      resolve,
     });
     try {
       port.postMessage({ requestId, texts });
@@ -204,11 +180,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     } catch {
       pendingStreams.delete(requestId);
       if (streamPort === port) streamPort = null;
-      try {
-        port.disconnect?.();
-      } catch {
-        // Ignore disconnect failures on broken port.
-      }
+      safeCall(() => port.disconnect?.());
       return null;
     }
   }
@@ -226,31 +198,22 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     });
   }
 
-  function removeHiddenClass() {
-    doc?.documentElement?.classList?.remove?.(HIDDEN_CLASS);
+  const setHidden = (hide) => {
+    doc?.documentElement?.classList?.[hide ? "add" : "remove"]?.(HIDDEN_CLASS);
     syncDisplayState(doc);
-  }
-
-  function addHiddenClass() {
-    doc?.documentElement?.classList?.add?.(HIDDEN_CLASS);
-    syncDisplayState(doc);
-  }
+  };
 
   function disconnectObservers() {
-    if (mutationTimer !== null) {
-      clearTimeout(mutationTimer);
-      mutationTimer = null;
-    }
+    if (mutationTimer !== null) clearTimeout(mutationTimer);
+    mutationTimer = null;
     pendingMutationRoots.clear();
     pendingDoneRechecks.clear();
     mutationFullScanPending = false;
     safeCall(() => intersectionObserver?.disconnect?.());
-    intersectionObserver = null;
     safeCall(() => mutationObserver?.disconnect?.());
-    mutationObserver = null;
-    for (const observer of observedShadowRoots.values()) {
-      safeCall(() => observer?.disconnect?.());
-    }
+    intersectionObserver = mutationObserver = null;
+    for (const o of observedShadowRoots.values())
+      safeCall(() => o?.disconnect?.());
     observedShadowRoots.clear();
     observedElements = new Set();
   }
@@ -292,35 +255,23 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
 
   function scanElements(elements) {
     if (!enabled || !elements) return;
-    const highFallback = [];
-    const normalFallback = [];
-    for (const element of elements) {
-      if (!element || observedElements.has(element)) continue;
-      const transState = element.getAttribute?.("data-pi-trans-state");
-      if (transState === "pending" || transState === "done") continue;
-      if (!shouldTranslateElement(element, { targetLang: currentTargetLang })) {
+    for (const el of elements) {
+      if (!el || observedElements.has(el)) continue;
+      const st = el.getAttribute?.("data-pi-trans-state");
+      if (st === "pending" || st === "done") continue;
+      if (!shouldTranslateElement(el, { targetLang: currentTargetLang }))
         continue;
-      }
       if (intersectionObserver) {
-        observedElements.add(element);
+        observedElements.add(el);
         try {
-          intersectionObserver.observe?.(element);
+          intersectionObserver.observe?.(el);
+          continue;
         } catch {
-          observedElements.delete(element);
-          (isElementInViewport(element, doc)
-            ? highFallback
-            : normalFallback
-          ).push(element);
+          observedElements.delete(el);
         }
-      } else {
-        (isElementInViewport(element, doc)
-          ? highFallback
-          : normalFallback
-        ).push(element);
       }
+      enqueueBlock(el, isInView(el, doc) ? "high" : "normal");
     }
-    for (const element of highFallback) enqueueBlock(element, "high");
-    for (const element of normalFallback) enqueueBlock(element, "normal");
   }
 
   const getCtor = (name) =>
@@ -390,55 +341,37 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
 
   function handleMutationRecords(records) {
     if (!enabled) return;
-    if (!Array.isArray(records)) {
-      mutationFullScanPending = true;
-    } else {
-      let sawRelevant = false;
-      for (const record of records) {
-        if (!record) continue;
-        if (record.type === "characterData") {
+    if (!Array.isArray(records)) mutationFullScanPending = true;
+    else {
+      let rel = false;
+      for (const r of records) {
+        if (!r) continue;
+        if (r.type === "characterData") {
           if (
-            !isStashedTextMutation(record.target) &&
-            queueMutationTarget(record.target?.parentElement)
-          ) {
-            sawRelevant = true;
-          }
+            !isStashedTextMutation(r.target) &&
+            queueMutationTarget(r.target?.parentElement)
+          )
+            rel = true;
           continue;
         }
-        const added = Array.from(record.addedNodes ?? []);
-        const removed = Array.from(record.removedNodes ?? []);
+        const added = Array.from(r.addedNodes ?? []);
+        const removed = Array.from(r.removedNodes ?? []);
         if (!added.length && !removed.length) continue;
-        let hasExternalNode = false;
-        for (const node of added) {
-          if (!node || isExtensionOwnedNode(node)) continue;
-          hasExternalNode = true;
-          if (node.nodeType === 3) {
-            if (record.target && !isExtensionOwnedNode(record.target)) {
-              pendingMutationRoots.add(record.target);
-            }
-          } else if (node.nodeType !== 8) {
-            pendingMutationRoots.add(node);
-          }
+        let ext = false;
+        for (const n of added) {
+          if (!n || isExtensionOwnedNode(n)) continue;
+          ext = true;
+          if (n.nodeType === 3) {
+            if (r.target && !isExtensionOwnedNode(r.target))
+              pendingMutationRoots.add(r.target);
+          } else if (n.nodeType !== 8) pendingMutationRoots.add(n);
         }
-        if (
-          !hasExternalNode &&
-          removed.some((node) => node && !isExtensionOwnedNode(node))
-        ) {
-          hasExternalNode = true;
-        }
-        if (hasExternalNode && queueMutationTarget(record.target)) {
-          sawRelevant = true;
-        }
+        if (!ext && removed.some((n) => n && !isExtensionOwnedNode(n)))
+          ext = true;
+        if (ext && queueMutationTarget(r.target)) rel = true;
       }
-      if (
-        !sawRelevant &&
-        !mutationFullScanPending &&
-        pendingDoneRechecks.size === 0
-      ) {
-        return;
-      }
+      if (!rel && !mutationFullScanPending && !pendingDoneRechecks.size) return;
     }
-
     if (mutationTimer !== null) clearTimeout(mutationTimer);
     mutationTimer = setTimeout(() => {
       mutationTimer = null;
@@ -449,31 +382,25 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       mutationFullScanPending = false;
       pendingDoneRechecks.clear();
       pendingMutationRoots.clear();
-
       for (const host of rechecks) {
-        if (!host || host.isConnected === false) continue;
-        if (host.getAttribute?.("data-pi-trans-state") !== "done") continue;
-        const hadStashed = restoreHostDirectText(host);
-        const nextText = extractBlockText(host);
         if (
-          computeTextSignature(nextText) !==
+          !host ||
+          host.isConnected === false ||
+          host.getAttribute?.("data-pi-trans-state") !== "done"
+        )
+          continue;
+        const had = restoreHostDirectText(host);
+        if (
+          computeTextSignature(extractBlockText(host)) !==
           host.getAttribute?.("data-pi-trans-src")
         ) {
           clearElementTranslation(host);
           unobserveElement(host);
           roots.push(host);
-        } else if (hadStashed) {
-          syncHostReplaceText(doc, host);
-        }
+        } else if (had) syncHostReplaceText(doc, host);
       }
-
-      if (fullScan) {
-        scanDocument();
-      } else {
-        for (const root of roots) {
-          scanSubtree(root);
-        }
-      }
+      if (fullScan) scanDocument();
+      else for (const root of roots) scanSubtree(root);
     }, MUTATION_DEBOUNCE_MS);
   }
 
@@ -492,18 +419,16 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
             const normal = [];
             for (const entry of entries || []) {
               if (!enabled || entry?.isIntersecting === false) continue;
-              const target = entry?.target ?? entry;
-              if (!target) continue;
-              const st = target.getAttribute?.("data-pi-trans-state");
+              const t = entry?.target ?? entry;
+              if (!t) continue;
+              const st = t.getAttribute?.("data-pi-trans-state");
               if (st !== "pending" && st !== "done") {
                 const r = entry?.boundingClientRect;
-                const inView =
-                  r && vh > 0
-                    ? r.bottom >= 0 && r.top <= vh
-                    : isElementInViewport(target, doc);
-                (inView ? high : normal).push(target);
+                const inV =
+                  r && vh > 0 ? r.bottom >= 0 && r.top <= vh : isInView(t, doc);
+                (inV ? high : normal).push(t);
               }
-              unobserveElement(target);
+              unobserveElement(t);
             }
             for (const t of high) enqueueIfEligible(t, "high");
             for (const t of normal) enqueueIfEligible(t, "normal");
@@ -518,13 +443,12 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       try {
         mutationObserver = new MO(handleMutationRecords);
         const target = doc?.body || doc?.documentElement;
-        if (target) {
+        if (target)
           mutationObserver.observe(target, {
             childList: true,
             subtree: true,
             characterData: true,
           });
-        }
       } catch {
         mutationObserver = null;
       }
@@ -532,13 +456,11 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   }
 
   function openOptions() {
-    const result = adapter.messaging.sendToBackground({
+    const r = adapter.messaging.sendToBackground({
       type: MESSAGE_TYPES.OPEN_OPTIONS,
     });
-    if (result && typeof result.catch === "function") {
-      result.catch(() => {});
-    }
-    return result;
+    r?.catch?.(() => {});
+    return r;
   }
 
   async function translateSelection(rawText) {
@@ -556,9 +478,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
         text = String(
           doc?.defaultView?.getSelection?.()?.toString?.() ?? "",
         ).trim();
-      } catch {
-        text = "";
-      }
+      } catch {}
     }
     if (!text) {
       showPop(
@@ -567,19 +487,24 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       );
       return { ok: false, code: "EMPTY_SELECTION" };
     }
+    const useStudyCand = isStudySelectionCandidate(text);
+    const context = useStudyCand ? captureSelectionContext(doc, text) : "";
     if (!initSettled) {
       await ready;
       if (reqId !== selectionReqSeq) return { ok: false, code: "STALE" };
     }
     showPop({ status: "loading" });
     const useStudy =
-      currentSelectionMode === SELECTION_MODES.STUDY &&
-      isStudySelectionCandidate(text);
+      currentSelectionMode === SELECTION_MODES.STUDY && useStudyCand;
     let res;
     try {
       res = await adapter.messaging.sendToBackground(
         useStudy
-          ? { type: MESSAGE_TYPES.TRANSLATE_SELECTION_STUDY, text }
+          ? {
+              type: MESSAGE_TYPES.TRANSLATE_SELECTION_STUDY,
+              text,
+              ...(context ? { context } : {}),
+            }
           : {
               type: MESSAGE_TYPES.TRANSLATE_BATCH,
               texts: splitLongSegment(text, MAX_SEGMENT_CHARS),
@@ -595,28 +520,45 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     }
     if (reqId !== selectionReqSeq) return { ok: false, code: "STALE" };
     if (!res?.ok) {
+      const err = res || { ok: false, code: "UPSTREAM_ERROR" };
       showPop(
         {
           status: "error",
-          code: res?.code || "UPSTREAM_ERROR",
-          text: res?.error || getCopy().errorDefaultMessage,
+          code: err.code || "UPSTREAM_ERROR",
+          text: err.error || getCopy().errorDefaultMessage,
         },
         { onOpenOptions: openOptions },
       );
-      return res || { ok: false, code: "UPSTREAM_ERROR" };
+      return err;
     }
-    if (useStudy) {
-      const translated = String(res.translation ?? "").trim() || text;
-      const study = res.study ?? null;
-      showPop({ status: "ready", text: translated, sourceText: text, study });
-      return { ok: true, translation: translated, study };
-    }
+    const study = useStudy ? (res.study ?? null) : null;
     const translated =
-      combineChunkResults(
-        Array.isArray(res.translations) ? res.translations : [],
+      (useStudy
+        ? String(res.translation ?? "")
+        : combineChunkResults(
+            Array.isArray(res.translations) ? res.translations : [],
+          )
       ).trim() || text;
-    showPop({ status: "ready", text: translated });
-    return { ok: true, translation: translated };
+    showPop(
+      {
+        status: "ready",
+        text: translated,
+        sourceText: text,
+        ...(useStudy ? { study } : {}),
+      },
+      currentTtsEnabled
+        ? {
+            onSpeak: (t) =>
+              adapter.messaging.sendToBackground({
+                type: MESSAGE_TYPES.SPEAK_TEXT,
+                text: t,
+              }),
+          }
+        : undefined,
+    );
+    return useStudy
+      ? { ok: true, translation: translated, study }
+      : { ok: true, translation: translated };
   }
 
   const batchQueue = createBatchQueue({
@@ -656,7 +598,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
 
   function startTranslation() {
     clearErrorBanner(doc);
-    removeHiddenClass();
+    setHidden(false);
     if (!enabled) {
       enabled = true;
       batchQueue.enable();
@@ -677,7 +619,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     disconnectObservers();
     closeStreamPort();
     enabled = false;
-    addHiddenClass();
+    setHidden(true);
     return false;
   }
 
@@ -692,6 +634,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       const config = normalizeContentPrefs(raw);
       currentTargetLang = config.targetLang;
       currentSelectionMode = config.selectionMode;
+      currentTtsEnabled = config.ttsEnabled;
       applyTargetScript(doc, currentTargetLang);
     } catch {
       // Keep defaults if storage initialization fails.
@@ -701,39 +644,32 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     if (enabled) scanDocument();
   })();
 
-  const offStorage =
-    typeof adapter.storage.onChanged === "function"
-      ? adapter.storage.onChanged((changes) => {
-          if (!changes || typeof changes !== "object") return;
-          if (Object.hasOwn(changes, "targetLang")) {
-            currentTargetLang = normalizeContentPrefs({
-              targetLang: changes.targetLang?.newValue,
-            }).targetLang;
-            applyTargetScript(doc, currentTargetLang);
-          }
-          if (Object.hasOwn(changes, "selectionMode")) {
-            currentSelectionMode = normalizeContentPrefs({
-              selectionMode: changes.selectionMode?.newValue,
-            }).selectionMode;
-          }
-        })
-      : null;
-
-  const offMessage =
-    typeof adapter.messaging.onMessage === "function"
-      ? adapter.messaging.onMessage((message) => {
-          const type = message?.type;
-          if (type === MESSAGE_TYPES.TOGGLE_TRANSLATE) {
-            const nowEnabled = toggle();
-            return { ok: true, enabled: nowEnabled };
-          }
-          if (type === MESSAGE_TYPES.TRANSLATE_SELECTION) {
-            void translateSelection(message?.selectionText);
-            return { ok: true };
-          }
-          return { ok: true };
-        })
-      : null;
+  const offStorage = adapter.storage.onChanged?.((changes) => {
+    if (!changes || typeof changes !== "object") return;
+    if (Object.hasOwn(changes, "targetLang")) {
+      currentTargetLang = normalizeContentPrefs({
+        targetLang: changes.targetLang?.newValue,
+      }).targetLang;
+      applyTargetScript(doc, currentTargetLang);
+    }
+    if (Object.hasOwn(changes, "selectionMode")) {
+      currentSelectionMode = normalizeContentPrefs({
+        selectionMode: changes.selectionMode?.newValue,
+      }).selectionMode;
+    }
+    if (Object.hasOwn(changes, "ttsEnabled")) {
+      currentTtsEnabled = normalizeContentPrefs({
+        ttsEnabled: changes.ttsEnabled?.newValue,
+      }).ttsEnabled;
+    }
+  });
+  const offMessage = adapter.messaging.onMessage?.((message) => {
+    if (message?.type === MESSAGE_TYPES.TOGGLE_TRANSLATE)
+      return { ok: true, enabled: toggle() };
+    if (message?.type === MESSAGE_TYPES.TRANSLATE_SELECTION)
+      void translateSelection(message?.selectionText);
+    return { ok: true };
+  });
 
   function destroy() {
     selectionReqSeq += 1;

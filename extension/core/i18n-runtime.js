@@ -105,6 +105,9 @@ const CONTENT_MSG_KEYS = [
   "selCopy",
   "selCopied",
   "selEmpty",
+  "selSpeak",
+  "selSpeakLoading",
+  "selStop",
 ];
 
 const CONTENT_MSG_ROWS = {
@@ -121,6 +124,9 @@ const CONTENT_MSG_ROWS = {
     "复制",
     "已复制",
     "未检测到可翻译的选中文本",
+    "朗读",
+    "加载中…",
+    "停止",
   ],
   [UI_LOCALES.ZH_TW]: [
     "Pi 網頁翻譯已暫停",
@@ -135,6 +141,9 @@ const CONTENT_MSG_ROWS = {
     "複製",
     "已複製",
     "未偵測到可翻譯的選取文字",
+    "朗讀",
+    "載入中…",
+    "停止",
   ],
   [UI_LOCALES.EN]: [
     "Pi Web Translation Paused",
@@ -149,6 +158,9 @@ const CONTENT_MSG_ROWS = {
     "Copy",
     "Copied",
     "No selected text to translate.",
+    "Listen",
+    "Loading…",
+    "Stop",
   ],
   [UI_LOCALES.JA]: [
     "Pi ウェブ翻訳を一時停止しました",
@@ -163,6 +175,9 @@ const CONTENT_MSG_ROWS = {
     "コピー",
     "コピー済み",
     "翻訳できる選択テキストがありません",
+    "読み上げ",
+    "読込中…",
+    "停止",
   ],
   [UI_LOCALES.KO]: [
     "Pi 웹 번역 일시 중지됨",
@@ -177,6 +192,9 @@ const CONTENT_MSG_ROWS = {
     "복사",
     "복사됨",
     "번역할 선택 텍스트가 없습니다.",
+    "듣기",
+    "로딩 중…",
+    "중지",
   ],
   [UI_LOCALES.FR]: [
     "Traduction Web Pi en pause",
@@ -191,6 +209,9 @@ const CONTENT_MSG_ROWS = {
     "Copier",
     "Copié",
     "Aucun texte sélectionné à traduire.",
+    "Écouter",
+    "Chargement…",
+    "Arrêter",
   ],
   [UI_LOCALES.RU]: [
     "Веб-перевод Pi приостановлен",
@@ -205,6 +226,9 @@ const CONTENT_MSG_ROWS = {
     "Копировать",
     "Скопировано",
     "Нет выделенного текста для перевода.",
+    "Слушать",
+    "Загрузка…",
+    "Стоп",
   ],
   [UI_LOCALES.HI]: [
     "Pi वेब अनुवाद रोक दिया गया",
@@ -219,6 +243,9 @@ const CONTENT_MSG_ROWS = {
     "कॉपी करें",
     "कॉपी हो गया",
     "अनुवाद के लिए कोई चयनित पाठ नहीं है।",
+    "सुनें",
+    "लोड हो रहा है…",
+    "रोकें",
   ],
 };
 

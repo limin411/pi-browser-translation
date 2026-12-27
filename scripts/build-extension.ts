@@ -128,17 +128,33 @@ export async function buildExtension(
             }>;
           }>;
         };
+        const freq = new Map<number, number>();
+        for (const p of snapshot.providers) {
+          for (const m of p.models) {
+            const n = m.contextWindow || 0;
+            freq.set(n, (freq.get(n) || 0) + 1);
+          }
+        }
+        const cws: number[] = [];
+        const cwMap = new Map<number, number>();
+        for (const [n] of [...freq.entries()].sort((a, b) => b[1] - a[1])) {
+          cwMap.set(n, cws.length);
+          cws.push(n);
+        }
         const packedProviders = snapshot.providers.map((p) => [
           p.id,
           p.defaultApi,
           p.defaultBaseUrl,
-          p.models.map((m) => [
-            m.id,
-            m.name === m.id ? "" : m.name,
-            m.contextWindow || 0,
-            m.reasoning ? 1 : 0,
-            m.lowestThinkingLevel === "off" ? "" : m.lowestThinkingLevel,
-          ]),
+          p.models.map((m) => {
+            const nm = m.name === m.id ? 0 : m.name;
+            const ci = cwMap.get(m.contextWindow || 0) ?? 0;
+            if (!m.reasoning) return nm === 0 ? [m.id, ci] : [m.id, ci, nm];
+            const lvl =
+              m.lowestThinkingLevel && m.lowestThinkingLevel !== "off"
+                ? m.lowestThinkingLevel
+                : 1;
+            return [m.id, ci, nm, lvl];
+          }),
         ]);
         const contents = [
           "export const UNSUPPORTED_BROWSER_PROVIDERS = Object.freeze({});",
@@ -148,6 +164,7 @@ export async function buildExtension(
           '  return model.lowestThinkingLevel || "off";',
           "}",
           `const GENERATED_AT = ${JSON.stringify(snapshot.generatedAt)};`,
+          `const CWS = ${JSON.stringify(cws)};`,
           `const PACKED = ${JSON.stringify(packedProviders)};`,
           "const SNAPSHOT = {",
           "  generatedAt: GENERATED_AT,",
@@ -155,12 +172,12 @@ export async function buildExtension(
           "    id,",
           "    defaultApi,",
           "    defaultBaseUrl,",
-          "    models: models.map(([mid, name, contextWindow, reasoning, lvl]) => ({",
+          "    models: models.map(([mid, ci, nm, r]) => ({",
           "      id: mid,",
-          "      name: name || mid,",
-          "      contextWindow,",
-          "      reasoning: Boolean(reasoning),",
-          '      lowestThinkingLevel: lvl || "off",',
+          "      name: nm || mid,",
+          "      contextWindow: CWS[ci] || 0,",
+          "      reasoning: Boolean(r),",
+          '      lowestThinkingLevel: typeof r === "string" ? r : "off",',
           "    })),",
           "  })),",
           "};",

@@ -8,7 +8,6 @@ export function getChromeApi() {
     return null;
   }
 }
-
 export function getRuntimeLastError(api) {
   try {
     return api?.runtime?.lastError ?? null;
@@ -16,51 +15,39 @@ export function getRuntimeLastError(api) {
     return null;
   }
 }
-
-function toError(value, fallbackMessage) {
-  if (value instanceof Error) return value;
-  if (value && typeof value.message === "string" && value.message) {
-    return new Error(value.message);
-  }
-  const text = value === undefined ? "" : String(value);
-  return new Error(text || fallbackMessage);
-}
-
-function errorMessage(value) {
-  return value instanceof Error ? value.message : String(value);
-}
+const toError = (v, fb) =>
+  v instanceof Error
+    ? v
+    : new Error(
+        (typeof v?.message === "string" && v.message) || String(v ?? "") || fb,
+      );
+const errMsg = (v) => (v instanceof Error ? v.message : String(v));
 
 function invokeAsync(api, start) {
   return new Promise((resolve, reject) => {
     let settled = false;
-    const settle = (error, value) => {
+    const settle = (err, val) => {
       if (settled) return;
       settled = true;
-      if (error) reject(toError(error, "Chrome API call failed"));
-      else resolve(value);
+      if (err) reject(toError(err, "Chrome API call failed"));
+      else resolve(val);
     };
-
-    let returned;
+    let ret;
     try {
-      returned = start((value) => {
+      ret = start((val) => {
         const lastError = getRuntimeLastError(api);
-        if (lastError) {
-          settle(new Error(lastError.message || "Chrome API error"));
-        } else {
-          settle(null, value);
-        }
+        settle(
+          lastError ? new Error(lastError.message || "Chrome API error") : null,
+          val,
+        );
       });
     } catch (err) {
       settle(err);
       return;
     }
-
-    if (returned && typeof returned.then === "function") {
+    if (ret?.then) {
       try {
-        returned.then(
-          (value) => settle(null, value),
-          (err) => settle(err),
-        );
+        ret.then((v) => settle(null, v), settle);
       } catch (err) {
         settle(err);
       }
@@ -91,41 +78,37 @@ export function addListenerSafe(event, listener) {
 }
 
 export function wrapChromePort(rawPort) {
-  let disconnected = false;
-  const offDisconnectTrack = addListenerSafe(rawPort?.onDisconnect, () => {
-    disconnected = true;
+  let off = false;
+  const unsub = addListenerSafe(rawPort?.onDisconnect, () => {
+    off = true;
   });
-
   return {
     name: String(rawPort?.name ?? ""),
-    postMessage(message) {
-      if (disconnected || typeof rawPort?.postMessage !== "function") {
+    postMessage(msg) {
+      if (off || typeof rawPort?.postMessage !== "function")
         throw new Error("Chrome message port is disconnected");
-      }
       try {
-        rawPort.postMessage(message);
+        rawPort.postMessage(msg);
       } catch (err) {
-        disconnected = true;
+        off = true;
         throw err;
       }
     },
-    onMessage(handler) {
-      if (typeof handler !== "function") return () => {};
-      return addListenerSafe(rawPort?.onMessage, (message) =>
-        swallow(() => handler(message)),
-      );
-    },
-    onDisconnect(handler) {
-      if (typeof handler !== "function") return () => {};
-      return addListenerSafe(rawPort?.onDisconnect, () => {
-        disconnected = true;
-        swallow(handler);
-      });
-    },
+    onMessage: (h) =>
+      typeof h === "function"
+        ? addListenerSafe(rawPort?.onMessage, (m) => swallow(() => h(m)))
+        : () => {},
+    onDisconnect: (h) =>
+      typeof h === "function"
+        ? addListenerSafe(rawPort?.onDisconnect, () => {
+            off = true;
+            swallow(h);
+          })
+        : () => {},
     disconnect() {
-      if (disconnected) return;
-      disconnected = true;
-      swallow(offDisconnectTrack);
+      if (off) return;
+      off = true;
+      swallow(unsub);
       swallow(() => rawPort?.disconnect?.());
     },
   };
@@ -134,33 +117,31 @@ export function wrapChromePort(rawPort) {
 export function createChromeStorage(chromeApi) {
   return {
     async get(defaults) {
-      const fallback =
+      const fb =
         defaults && typeof defaults === "object" ? { ...defaults } : {};
       const area = chromeApi?.storage?.local;
-      if (!area || typeof area.get !== "function") return fallback;
+      if (typeof area?.get !== "function") return fb;
       try {
-        const result = await invokeAsync(chromeApi, (cb) =>
+        const res = await invokeAsync(chromeApi, (cb) =>
           area.get(defaults, cb),
         );
-        return result && typeof result === "object" ? result : fallback;
+        return res && typeof res === "object" ? res : fb;
       } catch {
-        return fallback;
+        return fb;
       }
     },
     async set(partial) {
       const area = chromeApi?.storage?.local;
-      if (!area || typeof area.set !== "function") {
+      if (typeof area?.set !== "function")
         throw new Error("chrome.storage.local.set is unavailable");
-      }
       await invokeAsync(chromeApi, (cb) => area.set(partial, cb));
     },
-    onChanged(callback) {
-      const event = chromeApi?.storage?.onChanged;
-      if (typeof callback !== "function") return () => {};
-      return addListenerSafe(event, (changes, areaName) => {
-        if (areaName === "local") swallow(() => callback(changes));
-      });
-    },
+    onChanged: (cb) =>
+      typeof cb === "function"
+        ? addListenerSafe(chromeApi?.storage?.onChanged, (ch, area) => {
+            if (area === "local") swallow(() => cb(ch));
+          })
+        : () => {},
   };
 }
 
@@ -178,44 +159,29 @@ export function createChromeContentMessaging(chromeApi) {
       if (typeof handler !== "function") return () => {};
       return addListenerSafe(event, (message, sender, sendResponse) => {
         let responded = false;
-        const respond = (value) => {
+        const respond = (v) => {
           if (responded) return;
           responded = true;
-          try {
-            if (typeof sendResponse === "function") sendResponse(value);
-          } catch {
-            // The channel may already be closed.
-          }
+          swallow(() => sendResponse?.(v));
         };
-
+        const fail = (err) =>
+          respond({
+            ok: false,
+            code: "INTERNAL_ERROR",
+            error: errMsg(err),
+          });
         let result;
         try {
           result = handler(message, sender);
         } catch (err) {
-          respond({
-            ok: false,
-            code: "INTERNAL_ERROR",
-            error: errorMessage(err),
-          });
+          fail(err);
           return false;
         }
-
         if (isThenable(result)) {
-          Promise.resolve(result).then(
-            (value) => respond(value),
-            (err) =>
-              respond({
-                ok: false,
-                code: "INTERNAL_ERROR",
-                error: errorMessage(err),
-              }),
-          );
+          Promise.resolve(result).then(respond, fail);
           return true;
         }
-
-        if (result !== undefined) {
-          respond(result);
-        }
+        if (result !== undefined) respond(result);
         return false;
       });
     },

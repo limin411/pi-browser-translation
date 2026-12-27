@@ -8,6 +8,7 @@ import {
   MAX_SEGMENT_CHARS,
   MAX_STUDY_SELECTION_CHARS,
   MAX_TEXTS_PER_BATCH,
+  normalizeStudyContext,
   validateAiConfig,
   validateTargetLang,
 } from "./protocol.js";
@@ -16,14 +17,26 @@ export function buildCacheKey(aiConfig, targetLang, text) {
   return `${aiConfig.provider}/${aiConfig.model}::${aiConfig.baseUrl || ""}::${targetLang}::${text}`;
 }
 
-export function buildStudyCacheKey(aiConfig, targetLang, text) {
-  return `study::${aiConfig.provider}/${aiConfig.model}::${aiConfig.baseUrl || ""}::${targetLang}::${text}`;
+function hashContext(text) {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `${text.length}:${(hash >>> 0).toString(16)}`;
+}
+
+export function buildStudyCacheKey(aiConfig, targetLang, text, context = "") {
+  const base = `study::${aiConfig.provider}/${aiConfig.model}::${aiConfig.baseUrl || ""}::${targetLang}::${text}`;
+  const cleanCtx = normalizeStudyContext(context, text);
+  return cleanCtx ? `${base}::ctx=${hashContext(cleanCtx)}` : base;
 }
 
 export function formatStudyPayload(
   parsed,
   locale = DEFAULT_UI_LOCALE,
   kind = "word",
+  sourceText = "",
 ) {
   if (!parsed || typeof parsed !== "object") return null;
   const labels = getStudySectionLabels(locale);
@@ -75,13 +88,23 @@ export function formatStudyPayload(
       text: parsed.related.join(" · "),
     });
   }
-  if (!parsed.p && !parsed.pos && sections.length === 0) {
+  const cleanSrc = typeof sourceText === "string" ? sourceText.trim() : "";
+  const rawLemma = typeof parsed.lemma === "string" ? parsed.lemma.trim() : "";
+  const lemma =
+    rawLemma && (!cleanSrc || rawLemma.toLowerCase() !== cleanSrc.toLowerCase())
+      ? rawLemma
+      : "";
+  const pos =
+    parsed.pos && lemma
+      ? `${parsed.pos} → ${lemma}`
+      : parsed.pos || (lemma ? `→ ${lemma}` : "");
+  if (!parsed.p && !pos && sections.length === 0) {
     return null;
   }
   return {
     ...(kind === "sentence" ? { hideTerm: true } : {}),
     ...(parsed.p ? { phonetic: parsed.p } : {}),
-    ...(parsed.pos ? { pos: parsed.pos } : {}),
+    ...(pos ? { pos } : {}),
     sections,
   };
 }
@@ -764,6 +787,7 @@ export function createTranslatorService(options) {
     aiConfig,
     targetLang,
     text,
+    context,
     timeoutMs,
     locale = DEFAULT_UI_LOCALE,
     signal,
@@ -794,12 +818,18 @@ export function createTranslatorService(options) {
       };
     }
 
+    const cleanContext = normalizeStudyContext(context, cleanText);
     const kind = classifyStudyKind(cleanText);
-    const key = buildStudyCacheKey(validatedAiConfig, validatedLang, cleanText);
+    const key = buildStudyCacheKey(
+      validatedAiConfig,
+      validatedLang,
+      cleanText,
+      cleanContext,
+    );
     const makeSuccess = (parsed, { cacheHit, thinkingLevel = "off" }) => ({
       ok: true,
       translation: parsed.t,
-      study: formatStudyPayload(parsed, locale, kind),
+      study: formatStudyPayload(parsed, locale, kind, cleanText),
       meta: {
         provider: validatedAiConfig.provider,
         model: validatedAiConfig.model,
@@ -879,6 +909,7 @@ export function createTranslatorService(options) {
             aiConfig: validatedAiConfig,
             targetLang: validatedLang,
             text: cleanText,
+            context: cleanContext,
             kind,
             timeoutMs,
             locale,
@@ -915,6 +946,7 @@ export function createTranslatorService(options) {
                   t: translatedText.trim(),
                   p: "",
                   pos: "",
+                  lemma: "",
                   structure: "",
                   expressions: [],
                   parts: "",

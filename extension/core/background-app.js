@@ -7,6 +7,7 @@ import { createPersistentCache } from "./persistent-cache.js";
 import { createPiAiTranslator } from "./pi-ai-client.js";
 import {
   DEFAULT_CONFIG,
+  DEFAULT_TTS_CACHE_CAPACITY,
   MESSAGE_TYPES,
   normalizeConfig,
   PORT_NAMES,
@@ -14,6 +15,7 @@ import {
   validateTranslateConfig,
 } from "./protocol.js";
 import { createTranslatorService } from "./translator-service.js";
+import { createTtsService } from "./tts-client.js";
 import { createUsageTracker } from "./usage-tracker.js";
 
 export const CONTEXT_MENU_IDS = Object.freeze({
@@ -60,6 +62,27 @@ export function initBackgroundApp(adapter, deps = {}) {
       });
     }
     return serviceInstance;
+  }
+
+  let ttsServiceInstance = deps.ttsService ?? null;
+  function getTtsService() {
+    if (!ttsServiceInstance) {
+      const persistentCache =
+        "ttsPersistentCache" in deps
+          ? deps.ttsPersistentCache
+          : createPersistentCache({
+              dbName: "pi-browser-translation-tts-cache",
+              storeName: "audio",
+              capacity: DEFAULT_TTS_CACHE_CAPACITY,
+            });
+      ttsServiceInstance = createTtsService({
+        persistentCache,
+        ...(typeof deps.ttsFetch === "function"
+          ? { fetch: deps.ttsFetch }
+          : {}),
+      });
+    }
+    return ttsServiceInstance;
   }
 
   const hasStorageOnChanged = typeof adapter.storage.onChanged === "function";
@@ -226,6 +249,7 @@ export function initBackgroundApp(adapter, deps = {}) {
           aiConfig: validation.aiConfig,
           targetLang: validation.config.targetLang,
           text: message?.text,
+          context: message?.context,
           locale: resolvedLocale,
         });
       }
@@ -254,7 +278,44 @@ export function initBackgroundApp(adapter, deps = {}) {
       }
 
       if (type === MESSAGE_TYPES.CLEAR_CACHE) {
-        return await getTranslatorService().clearCache();
+        const res = await getTranslatorService().clearCache();
+        await getTtsService().clearCache();
+        return res;
+      }
+
+      if (type === MESSAGE_TYPES.SPEAK_TEXT) {
+        const raw = await getRawConfig();
+        const config = normalizeConfig(raw);
+        errorLocale = resolveUiLocale(config.targetLang);
+        return await getTtsService().synthesize({
+          ttsConfig: config,
+          text: message?.text,
+          locale: errorLocale,
+          requireEnabled: true,
+        });
+      }
+
+      if (type === MESSAGE_TYPES.TEST_TTS) {
+        const raw = await getRawConfig();
+        const config = normalizeConfig(raw);
+        const targetLang =
+          typeof message?.targetLang === "string" && message.targetLang.trim()
+            ? message.targetLang
+            : config.targetLang;
+        errorLocale =
+          message && "locale" in message && message.locale !== undefined
+            ? normalizeUiLocale(message.locale)
+            : resolveUiLocale(targetLang);
+        return await getTtsService().synthesize({
+          ttsConfig: message?.ttsConfig,
+          text:
+            typeof message?.text === "string" && message.text.trim()
+              ? message.text
+              : "Hello! Voice playback is ready.",
+          locale: errorLocale,
+          bypassCache: true,
+          requireEnabled: false,
+        });
       }
 
       if (type === MESSAGE_TYPES.GET_USAGE_STATS) {

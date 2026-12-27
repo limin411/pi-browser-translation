@@ -44,6 +44,7 @@ import {
   normalizeConfig,
   normalizeCustomThinkingMode,
   normalizeFetchedModelsCache,
+  normalizeTtsConfig,
   SELECTION_MODES,
   TOKEN_USAGE_STORAGE_KEY,
 } from "./protocol.js";
@@ -76,7 +77,9 @@ export function initOptionsApp(adapter, rootDocument) {
     customModelMode: false,
     baseUrlExpanded: false,
     apiKeyVisible: false,
+    ttsApiKeyVisible: false,
     testing: false,
+    testingTts: false,
     fetchingModels: false,
     clearingCache: false,
     clearingUsage: false,
@@ -87,12 +90,15 @@ export function initOptionsApp(adapter, rootDocument) {
     lastConfigError: null,
     lastTestResult: null,
     lastTargetLangError: null,
+    lastTtsError: null,
+    lastTtsTestResult: null,
     lastPrefsStatus: null,
     lastCacheStats: null,
     lastCacheStatus: null,
     lastUsageStats: null,
     lastUsageStatus: null,
   };
+  let stopTtsAudioFn = null;
 
   const t = () => getOptionsMessages(state.currentLocale);
 
@@ -246,6 +252,8 @@ export function initOptionsApp(adapter, rootDocument) {
       lastConfigError: state.lastConfigError,
       lastTestResult: state.lastTestResult,
       lastTargetLangError: state.lastTargetLangError,
+      lastTtsError: state.lastTtsError,
+      lastTtsTestResult: state.lastTtsTestResult,
       lastPrefsStatus: state.lastPrefsStatus,
       lastCacheStatus: state.lastCacheStatus,
       lastUsageStatus: state.lastUsageStatus,
@@ -258,6 +266,12 @@ export function initOptionsApp(adapter, rootDocument) {
     dom.toggleApiKeyBtn.setAttribute(
       "aria-label",
       state.apiKeyVisible ? dict.apiKeyHideLabel : dict.apiKeyShowLabel,
+    );
+    dom.toggleTtsApiKeyBtn?.setAttribute(
+      "aria-label",
+      state.ttsApiKeyVisible
+        ? dict.ttsApiKeyHideLabel
+        : dict.ttsApiKeyShowLabel,
     );
   }
 
@@ -576,6 +590,26 @@ export function initOptionsApp(adapter, rootDocument) {
       : SELECTION_MODES.FAST;
   }
 
+  function readTtsDraft() {
+    return normalizeTtsConfig({
+      ttsEnabled: Boolean(dom.ttsEnabledInput?.checked),
+      ttsBaseUrl: dom.ttsBaseUrlInput?.value,
+      ttsApiKey: dom.ttsApiKeyInput?.value,
+      ttsModel: dom.ttsModelInput?.value,
+      ttsVoice: dom.ttsVoiceInput?.value,
+    });
+  }
+
+  function syncTtsPanelVisibility() {
+    setHidden(dom.ttsPanel, !dom.ttsEnabledInput?.checked);
+  }
+
+  function stopTtsAudio() {
+    const fn = stopTtsAudioFn;
+    stopTtsAudioFn = null;
+    if (fn) fn();
+  }
+
   function populatePreferences() {
     const selectedLang = resolveSelectableTargetLang(state.config.targetLang);
     state.selectedTargetLang = selectedLang;
@@ -583,8 +617,26 @@ export function initOptionsApp(adapter, rootDocument) {
     const isStudy = state.config.selectionMode === SELECTION_MODES.STUDY;
     if (dom.selectionModeFast) dom.selectionModeFast.checked = !isStudy;
     if (dom.selectionModeStudy) dom.selectionModeStudy.checked = isStudy;
+    if (dom.ttsEnabledInput) {
+      dom.ttsEnabledInput.checked = Boolean(state.config.ttsEnabled);
+    }
+    if (dom.ttsBaseUrlInput) {
+      dom.ttsBaseUrlInput.value = state.config.ttsBaseUrl || "";
+    }
+    if (dom.ttsApiKeyInput) {
+      dom.ttsApiKeyInput.value = state.config.ttsApiKey || "";
+    }
+    if (dom.ttsModelInput) {
+      dom.ttsModelInput.value = state.config.ttsModel || "";
+    }
+    if (dom.ttsVoiceInput) {
+      dom.ttsVoiceInput.value = state.config.ttsVoice || "";
+    }
+    syncTtsPanelVisibility();
     state.lastTargetLangError = null;
+    state.lastTtsError = null;
     dom.targetLangError.textContent = "";
+    if (dom.ttsError) dom.ttsError.textContent = "";
   }
 
   function applyLocale(nextLocale) {
@@ -689,6 +741,14 @@ export function initOptionsApp(adapter, rootDocument) {
       readAiDraft,
       readSelectedTargetLang,
       readSelectedSelectionMode,
+      readTtsDraft,
+      stopTtsAudio,
+      setTtsAudioStop(fn) {
+        stopTtsAudioFn = fn;
+      },
+      clearTtsAudioStop(fn) {
+        if (stopTtsAudioFn === fn) stopTtsAudioFn = null;
+      },
       applyConfigToForm,
       updateDirtyState,
       updateStatusViews,
@@ -825,6 +885,55 @@ export function initOptionsApp(adapter, rootDocument) {
   dom.clearUsageBtn?.addEventListener("click", () => {
     void actions.clearUsageStats();
   });
+  dom.ttsEnabledInput?.addEventListener("change", () => {
+    syncTtsPanelVisibility();
+    state.lastTtsError = null;
+    state.lastTtsTestResult = null;
+    renderFeedbackStates();
+  });
+  dom.ttsFillFromAiBtn?.addEventListener("click", () => {
+    const entry = getProviderCatalogEntry(state.selectedProviderId);
+    const url =
+      String(dom.baseUrlInput.value || "").trim() ||
+      entry?.defaultBaseUrl ||
+      "";
+    if (dom.ttsBaseUrlInput) dom.ttsBaseUrlInput.value = url;
+    if (dom.ttsApiKeyInput) dom.ttsApiKeyInput.value = dom.apiKeyInput.value;
+    state.lastTtsError = null;
+    state.lastTtsTestResult = null;
+    renderFeedbackStates();
+  });
+  dom.toggleTtsApiKeyBtn?.addEventListener("click", () => {
+    state.ttsApiKeyVisible = !state.ttsApiKeyVisible;
+    dom.ttsApiKeyInput.setAttribute(
+      "type",
+      state.ttsApiKeyVisible ? "text" : "password",
+    );
+    dom.toggleTtsApiKeyBtn.setAttribute(
+      "data-visible",
+      state.ttsApiKeyVisible ? "true" : "false",
+    );
+    dom.toggleTtsApiKeyBtn.setAttribute(
+      "aria-pressed",
+      state.ttsApiKeyVisible ? "true" : "false",
+    );
+    updateApiKeyToggleLabel();
+  });
+  dom.ttsTestBtn?.addEventListener("click", () => {
+    void actions.testTts();
+  });
+  for (const el of [
+    dom.ttsBaseUrlInput,
+    dom.ttsApiKeyInput,
+    dom.ttsModelInput,
+    dom.ttsVoiceInput,
+  ]) {
+    el?.addEventListener?.("input", () => {
+      state.lastTtsError = null;
+      state.lastTtsTestResult = null;
+      renderFeedbackStates();
+    });
+  }
 
   const offStorage =
     typeof adapter.storage.onChanged === "function"
@@ -855,6 +964,18 @@ export function initOptionsApp(adapter, rootDocument) {
           if (Object.hasOwn(changes, "selectionMode")) {
             next.selectionMode = changes.selectionMode?.newValue;
             prefsChanged = true;
+          }
+          for (const key of [
+            "ttsEnabled",
+            "ttsBaseUrl",
+            "ttsApiKey",
+            "ttsModel",
+            "ttsVoice",
+          ]) {
+            if (Object.hasOwn(changes, key)) {
+              next[key] = changes[key]?.newValue;
+              prefsChanged = true;
+            }
           }
           if (Object.hasOwn(changes, FETCHED_MODELS_STORAGE_KEY)) {
             state.fetchedModelsCache = normalizeFetchedModelsCache(
@@ -912,6 +1033,7 @@ export function initOptionsApp(adapter, rootDocument) {
 
   function destroy() {
     state.destroyed = true;
+    stopTtsAudio();
     providerPicker.destroy();
     modelPicker.destroy();
     customThinkingPicker?.destroy();
@@ -934,6 +1056,7 @@ export function initOptionsApp(adapter, rootDocument) {
     testConnection: actions.testConnection,
     resetAiFormToSaved: actions.resetAiFormToSaved,
     savePreferences: actions.savePreferences,
+    testTts: actions.testTts,
     switchSection: (sectionId) => applySectionVisibility(sectionId, true),
     getActiveSection: () => state.activeSection,
     getLocale: () => state.currentLocale,

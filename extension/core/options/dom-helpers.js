@@ -315,6 +315,58 @@ export function collectOptionsDom(doc) {
       el.checked = false;
     },
   );
+  const ttsEnabledInput = ensureElement(
+    doc,
+    "tts-enabled-input",
+    "input",
+    prefsSection,
+    (el) => {
+      el.setAttribute("type", "checkbox");
+      el.checked = false;
+    },
+  );
+  const ttsPanel = ensureElement(doc, "tts-panel", "div", prefsSection);
+  const ttsFillFromAiBtn = findById(doc, "tts-fill-from-ai-btn");
+  const ttsBaseUrlInput = ensureElement(
+    doc,
+    "tts-baseurl-input",
+    "input",
+    ttsPanel,
+    (el) => {
+      el.setAttribute("type", "url");
+    },
+  );
+  const ttsApiKeyInput = ensureElement(
+    doc,
+    "tts-apikey-input",
+    "input",
+    ttsPanel,
+    (el) => {
+      el.setAttribute("type", "password");
+    },
+  );
+  const toggleTtsApiKeyBtn = findById(doc, "toggle-tts-apikey-btn");
+  const ttsModelInput = ensureElement(
+    doc,
+    "tts-model-input",
+    "input",
+    ttsPanel,
+    (el) => {
+      el.setAttribute("type", "text");
+    },
+  );
+  const ttsVoiceInput = ensureElement(
+    doc,
+    "tts-voice-input",
+    "input",
+    ttsPanel,
+    (el) => {
+      el.setAttribute("type", "text");
+    },
+  );
+  const ttsError = ensureElement(doc, "tts-error", "div", ttsPanel);
+  const ttsTestBtn = findById(doc, "tts-test-btn");
+  const ttsTestResult = findById(doc, "tts-test-result");
   const savePrefsBtn = ensureElement(
     doc,
     "save-prefs-btn",
@@ -381,6 +433,17 @@ export function collectOptionsDom(doc) {
     targetLangError,
     selectionModeFast,
     selectionModeStudy,
+    ttsEnabledInput,
+    ttsPanel,
+    ttsFillFromAiBtn,
+    ttsBaseUrlInput,
+    ttsApiKeyInput,
+    toggleTtsApiKeyBtn,
+    ttsModelInput,
+    ttsVoiceInput,
+    ttsError,
+    ttsTestBtn,
+    ttsTestResult,
     savePrefsBtn,
     prefsStatus,
     cacheStatsMeta,

@@ -19,6 +19,7 @@ import {
   formatSegmentsUserMessage,
   formatStudyUserMessage,
   normalizeCustomThinkingMode,
+  normalizeStudyContext,
   parseStudyResult,
   parseTranslationArray,
   redactErrorText,
@@ -560,6 +561,7 @@ export function createPiAiTranslator(options = {}) {
     aiConfig,
     targetLang,
     text,
+    context: studyContext,
     kind,
     timeoutMs = defaultTimeoutMs,
     locale = DEFAULT_UI_LOCALE,
@@ -578,12 +580,17 @@ export function createPiAiTranslator(options = {}) {
     const { model, lowestThinking } = prepared;
     const studyKind =
       kind === "sentence" || kind === "word" ? kind : classifyStudyKind(text);
+    const cleanContext = normalizeStudyContext(studyContext, text);
     const context = {
-      systemPrompt: buildStudySystemPrompt(targetLang, studyKind),
+      systemPrompt: buildStudySystemPrompt(
+        targetLang,
+        studyKind,
+        Boolean(cleanContext),
+      ),
       messages: [
         {
           role: "user",
-          content: formatStudyUserMessage(text),
+          content: formatStudyUserMessage(text, cleanContext),
           timestamp: Date.now(),
         },
       ],
@@ -593,7 +600,7 @@ export function createPiAiTranslator(options = {}) {
       aiConfig,
       prepared,
       context,
-      sourceTexts: [text],
+      sourceTexts: cleanContext ? [text, cleanContext] : [text],
       timeoutMs,
       locale,
       externalSignal,

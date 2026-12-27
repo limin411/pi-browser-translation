@@ -1325,4 +1325,153 @@ describe("background-app & options-app offline tests", () => {
     );
     ctrl2.destroy();
   });
+
+  test("background-app routes SPEAK_TEXT/TEST_TTS and clears audio cache; options-app validates, fills, saves, and tests TTS", async () => {
+    const fakeAudio = btoa("ID3fakeaudio");
+    let ttsCleared = 0;
+    const synthCalls: any[] = [];
+    const bgMock = createMockAdapter({
+      provider: "openai",
+      model: "gpt-4o-mini",
+      apiKey: "sk-ai",
+      baseUrl: "https://api.openai.com/v1",
+      targetLang: "Simplified Chinese",
+      ttsEnabled: true,
+      ttsBaseUrl: "https://api.openai.com/v1",
+      ttsApiKey: "sk-tts",
+      ttsModel: "gpt-4o-mini-tts",
+      ttsVoice: "alloy",
+    });
+    const bg = initBackgroundApp(bgMock.adapter, {
+      ttsService: {
+        async synthesize(params: any) {
+          synthCalls.push(params);
+          return {
+            ok: true,
+            audioBase64: fakeAudio,
+            mimeType: "audio/mpeg",
+            cacheHit: false,
+            latencyMs: 42,
+          };
+        },
+        async clearCache() {
+          ttsCleared += 1;
+          return { ok: true };
+        },
+      },
+    });
+    const handler = bgMock.listeners.message[0];
+
+    const speakRes = await handler({
+      type: MESSAGE_TYPES.SPEAK_TEXT,
+      text: "Hello world",
+    });
+    expect(speakRes.ok).toBe(true);
+    expect(speakRes.audioBase64).toBe(fakeAudio);
+    expect(synthCalls[0].requireEnabled).toBe(true);
+
+    const testRes = await handler({
+      type: MESSAGE_TYPES.TEST_TTS,
+      locale: "en",
+      ttsConfig: {
+        ttsEnabled: false,
+        ttsBaseUrl: "http://127.0.0.1:8880/v1",
+        ttsApiKey: "",
+        ttsModel: "kokoro",
+        ttsVoice: "af_bella",
+      },
+    });
+    expect(testRes.ok).toBe(true);
+    expect(synthCalls[1].requireEnabled).toBe(false);
+    expect(synthCalls[1].bypassCache).toBe(true);
+
+    await handler({ type: MESSAGE_TYPES.CLEAR_CACHE });
+    expect(ttsCleared).toBe(1);
+    bg.destroy();
+
+    // options-app: toggle, validation blocking save, Fill from current AI model, Test Voice via AudioContext, persistence.
+    const optMock = createMockAdapter(
+      {
+        provider: "custom-openai",
+        model: "gpt-4o-mini",
+        apiKey: "sk-ai-copy",
+        baseUrl: "https://gateway.example/v1",
+        targetLang: "Simplified Chinese",
+      },
+      {
+        sendToBackground: async (msg: any) => {
+          if (msg.type === MESSAGE_TYPES.TEST_TTS) {
+            return {
+              ok: true,
+              audioBase64: fakeAudio,
+              mimeType: "audio/mpeg",
+              latencyMs: 37,
+            };
+          }
+          return { ok: true };
+        },
+      },
+    );
+    const doc = createDomStub() as any;
+    let started = 0;
+    doc.defaultView.AudioContext = class {
+      state = "running";
+      destination = {};
+      resume() {
+        return Promise.resolve();
+      }
+      decodeAudioData() {
+        return Promise.resolve({});
+      }
+      createBufferSource() {
+        return {
+          buffer: null,
+          onended: null,
+          connect() {},
+          disconnect() {},
+          start() {
+            started += 1;
+          },
+          stop() {},
+        };
+      }
+    };
+    const ctrl = initOptionsApp(optMock.adapter, doc);
+    await ctrl.ready;
+
+    const toggle = doc.getElementById("tts-enabled-input") as any;
+    const panel = doc.getElementById("tts-panel") as any;
+    expect(toggle.checked).toBe(false);
+    expect(panel.hidden).toBe(true);
+
+    toggle.checked = true;
+    toggle.dispatchEvent({ type: "change" });
+    expect(panel.hidden).toBe(false);
+
+    // Invalid enabled TTS blocks savePreferences cleanly.
+    const badSave = await ctrl.savePreferences();
+    expect(badSave.ok).toBe(false);
+    expect(doc.getElementById("tts-error")?.textContent.length).toBeGreaterThan(
+      0,
+    );
+
+    // Fill fields and test voice playback.
+    (doc.getElementById("tts-baseurl-input") as any).value =
+      "https://gateway.example/v1";
+    (doc.getElementById("tts-apikey-input") as any).value = "sk-ai-copy";
+    (doc.getElementById("tts-model-input") as any).value = "tts-1";
+    (doc.getElementById("tts-voice-input") as any).value = "alloy";
+
+    const testVoice = await ctrl.testTts();
+    expect(testVoice.ok).toBe(true);
+    expect(started).toBe(1);
+
+    const okSave = await ctrl.savePreferences();
+    expect(okSave.ok).toBe(true);
+    expect(optMock.store.ttsEnabled).toBe(true);
+    expect(optMock.store.ttsBaseUrl).toBe("https://gateway.example/v1");
+    expect(optMock.store.ttsModel).toBe("tts-1");
+    expect(optMock.store.ttsVoice).toBe("alloy");
+    ctrl.destroy();
+  });
 });

@@ -447,6 +447,153 @@
 
             <div class="field">
               <div class="field-head">
+                <span class="field-label" data-i18n="ttsSectionLabel">划词朗读（TTS）</span>
+                <span class="field-aside-hint" data-i18n="ttsSectionAside">兼容 /v1/audio/speech</span>
+              </div>
+              <label class="switch-row" for="tts-enabled-input">
+                <div class="switch-copy">
+                  <span class="switch-title" data-i18n="ttsEnableLabel">启用跨平台朗读</span>
+                  <span class="field-help" data-i18n="ttsEnableDesc">
+                    调用任意兼容 OpenAI /v1/audio/speech 的云端或本地服务（不使用浏览器系统语音）。
+                  </span>
+                </div>
+                <span class="switch">
+                  <input id="tts-enabled-input" type="checkbox" />
+                  <span class="switch-track" aria-hidden="true"></span>
+                </span>
+              </label>
+
+              <div id="tts-panel" class="tts-panel" hidden>
+                <div class="tts-panel-top">
+                  <button
+                    id="tts-fill-from-ai-btn"
+                    type="button"
+                    class="btn-inline"
+                    data-i18n="ttsFillFromAiBtn"
+                  >
+                    填入当前模型地址与 Key
+                  </button>
+                </div>
+
+                <div class="field">
+                  <label class="field-label" for="tts-baseurl-input" data-i18n="ttsBaseUrlLabel">TTS Base URL</label>
+                  <input
+                    id="tts-baseurl-input"
+                    type="url"
+                    class="control mono"
+                    autocomplete="off"
+                    spellcheck="false"
+                    placeholder="https://api.openai.com/v1 或 http://127.0.0.1:8880/v1"
+                    data-i18n-placeholder="ttsBaseUrlPlaceholder"
+                  />
+                </div>
+
+                <div class="field">
+                  <label class="field-label" for="tts-apikey-input" data-i18n="ttsApiKeyLabel">TTS API Key（本地服务可留空）</label>
+                  <div class="input-wrap">
+                    <input
+                      id="tts-apikey-input"
+                      type="password"
+                      class="control mono"
+                      autocomplete="off"
+                      spellcheck="false"
+                      placeholder="sk-..."
+                      data-i18n-placeholder="ttsApiKeyPlaceholder"
+                    />
+                    <button
+                      id="toggle-tts-apikey-btn"
+                      type="button"
+                      class="input-icon-btn"
+                      aria-label="显示 TTS API Key"
+                      aria-pressed="false"
+                      data-visible="false"
+                    >
+                      <svg
+                        class="icon-eye"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.9"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" />
+                        <circle cx="12" cy="12" r="3" />
+                      </svg>
+                      <svg
+                        class="icon-eye-off"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.9"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M9.9 4.2A10.7 10.7 0 0 1 12 4c6.5 0 10 8 10 8a18.5 18.5 0 0 1-2.2 3.2" />
+                        <path d="M6.6 6.6A18.3 18.3 0 0 0 2 12s3.5 8 10 8a10 10 0 0 0 5.4-1.6" />
+                        <path d="M14.1 14.1a3 3 0 1 1-4.2-4.2" />
+                        <path d="M2 2l20 20" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="tts-grid">
+                  <div class="field">
+                    <label class="field-label" for="tts-model-input" data-i18n="ttsModelLabel">语音模型</label>
+                    <input
+                      id="tts-model-input"
+                      type="text"
+                      class="control mono"
+                      autocomplete="off"
+                      spellcheck="false"
+                      placeholder="gpt-4o-mini-tts"
+                      data-i18n-placeholder="ttsModelPlaceholder"
+                    />
+                  </div>
+                  <div class="field">
+                    <label class="field-label" for="tts-voice-input" data-i18n="ttsVoiceLabel">音色</label>
+                    <input
+                      id="tts-voice-input"
+                      type="text"
+                      class="control mono"
+                      autocomplete="off"
+                      spellcheck="false"
+                      placeholder="alloy"
+                      data-i18n-placeholder="ttsVoicePlaceholder"
+                    />
+                  </div>
+                </div>
+
+                <p class="field-help" data-i18n="ttsHelp">
+                  音频通过 Web Audio 在内存中解码播放并本地缓存最近 150 条；完全不依赖操作系统语音包。
+                </p>
+                <div id="tts-error" class="field-error" role="alert"></div>
+                <div class="tts-test-row">
+                  <button
+                    id="tts-test-btn"
+                    type="button"
+                    class="btn"
+                    data-i18n="ttsTestBtn"
+                  >
+                    试听语音
+                  </button>
+                  <div
+                    id="tts-test-result"
+                    class="footer-status"
+                    role="status"
+                    aria-live="polite"
+                  ></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card-divider"></div>
+
+            <div class="field">
+              <div class="field-head">
                 <span class="field-label" data-i18n="cacheSectionLabel">本地翻译缓存</span>
                 <span id="cache-stats-meta" class="field-aside-hint"></span>
               </div>
