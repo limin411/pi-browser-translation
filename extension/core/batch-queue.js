@@ -52,28 +52,20 @@ export function createBatchQueue(options = {}) {
         : DEFAULT_UI_LOCALE,
     ).errorDefaultMessage;
 
-  const batchMaxItems =
-    Number.isInteger(options.batchMaxItems) && options.batchMaxItems > 0
-      ? options.batchMaxItems
-      : BATCH_MAX_ITEMS;
-  const batchMaxChars =
-    Number.isInteger(options.batchMaxChars) && options.batchMaxChars > 0
-      ? options.batchMaxChars
-      : BATCH_MAX_CHARS;
+  const posInt = (v, fb) => (Number.isInteger(v) && v > 0 ? v : fb);
+  const batchMaxItems = posInt(options.batchMaxItems, BATCH_MAX_ITEMS);
+  const batchMaxChars = posInt(options.batchMaxChars, BATCH_MAX_CHARS);
   const hasExplicitDelay =
     typeof options.batchDelayMs === "number" && options.batchDelayMs >= 0;
   const batchDelayMs = hasExplicitDelay ? options.batchDelayMs : BATCH_DELAY_MS;
-
-  const firstBatchMaxItems =
-    Number.isInteger(options.firstBatchMaxItems) &&
-    options.firstBatchMaxItems > 0
-      ? options.firstBatchMaxItems
-      : Math.min(FIRST_BATCH_MAX_ITEMS, batchMaxItems);
-  const firstBatchMaxChars =
-    Number.isInteger(options.firstBatchMaxChars) &&
-    options.firstBatchMaxChars > 0
-      ? options.firstBatchMaxChars
-      : Math.min(FIRST_BATCH_MAX_CHARS, batchMaxChars);
+  const firstBatchMaxItems = posInt(
+    options.firstBatchMaxItems,
+    Math.min(FIRST_BATCH_MAX_ITEMS, batchMaxItems),
+  );
+  const firstBatchMaxChars = posInt(
+    options.firstBatchMaxChars,
+    Math.min(FIRST_BATCH_MAX_CHARS, batchMaxChars),
+  );
   const firstBatchDelayMs =
     typeof options.firstBatchDelayMs === "number" &&
     options.firstBatchDelayMs >= 0
@@ -81,15 +73,8 @@ export function createBatchQueue(options = {}) {
       : hasExplicitDelay
         ? Math.min(FIRST_BATCH_DELAY_MS, batchDelayMs)
         : FIRST_BATCH_DELAY_MS;
-
-  const concurrency =
-    Number.isInteger(options.concurrency) && options.concurrency > 0
-      ? options.concurrency
-      : DEFAULT_BATCH_CONCURRENCY;
-  const maxSegmentChars =
-    Number.isInteger(options.maxSegmentChars) && options.maxSegmentChars > 0
-      ? options.maxSegmentChars
-      : MAX_SEGMENT_CHARS;
+  const concurrency = posInt(options.concurrency, DEFAULT_BATCH_CONCURRENCY);
+  const maxSegmentChars = posInt(options.maxSegmentChars, MAX_SEGMENT_CHARS);
 
   let enabled = false;
   let generation = 0;
@@ -180,6 +165,8 @@ export function createBatchQueue(options = {}) {
     const group = {
       element,
       originalText,
+      plainText: enqueueOptions?.plainText ?? originalText,
+      slots: enqueueOptions?.slots ?? null,
       generation,
       totalChunks: chunks.length,
       results: new Array(chunks.length),
@@ -254,7 +241,12 @@ export function createBatchQueue(options = {}) {
       group.completed = true;
       activeGroups.delete(group);
       const combined = combineChunkResults(group.results);
-      onRender(group.element, group.originalText, combined);
+      onRender(
+        group.element,
+        group.plainText,
+        combined,
+        group.slots ? { slots: group.slots } : undefined,
+      );
     }
     return true;
   }
@@ -290,52 +282,44 @@ export function createBatchQueue(options = {}) {
 
   async function processBatch(batch, reqGeneration) {
     let remaining = batch;
-
-    // Fast-path cache lookup: render cached items immediately without waiting
-    // for uncached segments in the same batch to return from the LLM.
-    if (typeof lookupCache === "function" && remaining.length > 0) {
-      let lookupRes = null;
+    if (typeof lookupCache === "function" && remaining.length) {
+      let res = null;
       try {
-        lookupRes = await lookupCache(remaining.map((task) => task.text));
-      } catch {
-        lookupRes = null;
-      }
+        res = await lookupCache(remaining.map((t) => t.text));
+      } catch {}
       if (!enabled || reqGeneration !== generation) return;
-
-      if (lookupRes?.ok && Array.isArray(lookupRes.hits)) {
-        const misses = [];
-        for (let i = 0; i < remaining.length; i += 1) {
-          const hit = lookupRes.hits[i];
-          if (typeof hit === "string" && hit.trim().length > 0) {
-            applyTaskResult(remaining[i], hit);
-          } else {
-            misses.push(remaining[i]);
+      if (res?.ok && Array.isArray(res.hits)) {
+        remaining = remaining.filter((task, i) => {
+          const hit = res.hits[i];
+          if (typeof hit === "string" && hit.trim()) {
+            applyTaskResult(task, hit);
+            return false;
           }
-        }
-        remaining = misses;
+          return true;
+        });
       }
     }
-
-    if (remaining.length === 0) return;
-
-    const texts = remaining.map((task) => task.text);
-    const renderedFlags = new Array(remaining.length).fill(false);
-
+    if (!remaining.length) return;
+    const texts = remaining.map((t) => t.text);
+    const done = new Array(remaining.length).fill(false);
     let response;
     try {
-      if (typeof translateBatchStream === "function") {
-        response = await translateBatchStream(texts, {
-          onItem: ({ index, text }) => {
-            if (!enabled || reqGeneration !== generation) return;
-            if (index < 0 || index >= remaining.length) return;
-            if (applyTaskResult(remaining[index], text)) {
-              renderedFlags[index] = true;
-            }
-          },
-        });
-      } else {
-        response = await translateBatch(texts);
-      }
+      response =
+        typeof translateBatchStream === "function"
+          ? await translateBatchStream(texts, {
+              onItem: ({ index, text }) => {
+                if (
+                  enabled &&
+                  reqGeneration === generation &&
+                  index >= 0 &&
+                  index < remaining.length &&
+                  applyTaskResult(remaining[index], text)
+                ) {
+                  done[index] = true;
+                }
+              },
+            })
+          : await translateBatch(texts);
     } catch (err) {
       response = {
         ok: false,
@@ -343,28 +327,23 @@ export function createBatchQueue(options = {}) {
         error: err instanceof Error ? err.message : getDefaultError(),
       };
     }
-
     if (!enabled || reqGeneration !== generation) return;
-
     if (!response?.ok) {
-      const unrendered = remaining.filter((_, i) => !renderedFlags[i]);
-      handleBatchError(unrendered, response);
+      handleBatchError(
+        remaining.filter((_, i) => !done[i]),
+        response,
+      );
       return;
     }
-
     const translations = Array.isArray(response.translations)
       ? response.translations
       : null;
-
-    for (let i = 0; i < remaining.length; i += 1) {
-      if (renderedFlags[i]) continue;
-      const translated = translations ? translations[i] : undefined;
-      if (typeof translated === "string" && translated.trim().length > 0) {
-        applyTaskResult(remaining[i], translated);
-      } else {
-        failTask(remaining[i]);
-      }
-    }
+    remaining.forEach((task, i) => {
+      if (done[i]) return;
+      const t = translations?.[i];
+      if (typeof t === "string" && t.trim()) applyTaskResult(task, t);
+      else failTask(task);
+    });
   }
 
   function meetsDispatchThreshold(limits) {
@@ -403,10 +382,17 @@ export function createBatchQueue(options = {}) {
     resolveFlushWaitersIfIdle();
   }
 
-  function scheduleFlush() {
-    if (!enabled || queuedCount() === 0) return;
-    if (activeWorkers.size >= concurrency) return;
+  function startTimer(ms) {
+    timer = setTimeout(() => {
+      timer = null;
+      dispatchAvailable({ fullOnly: false });
+    }, ms);
+  }
 
+  function scheduleFlush() {
+    if (!enabled || queuedCount() === 0 || activeWorkers.size >= concurrency) {
+      return;
+    }
     const limits = currentLimits();
     if (meetsDispatchThreshold(limits)) {
       clearTimer();
@@ -417,21 +403,11 @@ export function createBatchQueue(options = {}) {
         activeWorkers.size < concurrency &&
         timer === null
       ) {
-        const nextLimits = currentLimits();
-        timer = setTimeout(() => {
-          timer = null;
-          dispatchAvailable({ fullOnly: false });
-        }, nextLimits.delayMs);
+        startTimer(currentLimits().delayMs);
       }
       return;
     }
-
-    if (timer === null) {
-      timer = setTimeout(() => {
-        timer = null;
-        dispatchAvailable({ fullOnly: false });
-      }, limits.delayMs);
-    }
+    if (timer === null) startTimer(limits.delayMs);
   }
 
   function flush() {

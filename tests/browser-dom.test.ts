@@ -444,6 +444,27 @@ function chromeMockBootstrap() {
       if (text.indexOf("Updated mutable paragraph") !== -1) {
         return "已更新的可变段落译文";
       }
+      if (text.indexOf("Short English doc intro paragraph") !== -1) {
+        return "带 em 外边距的说明段落";
+      }
+      if (text.indexOf("Prompt text inside an em-padded") !== -1) {
+        return "带 em 内边距的单元格提示词";
+      }
+      if (text.indexOf("Scattered Pebbles") !== -1) {
+        return "散落的鹅卵石";
+      }
+      if (text.indexOf("Initial replace-mode mutable") !== -1) {
+        return "替换模式初始可变文本";
+      }
+      if (text.indexOf("Updated replace-mode mutable") !== -1) {
+        return "替换模式更新后文本";
+      }
+      if (text.indexOf("paste the full") !== -1) {
+        return '你需要粘贴完整的 <i0>提示词</i0> 并查看 <i1>文档</i1> 配合 <c2>鹅卵石</c2> <img src=x onerror="window.__xss=1">。';
+      }
+      if (text.indexOf("7 objects:") !== -1) {
+        return "7 个对象：<c0>GEO-pebble</c0>、<c1>GEO-pebble.001</c1><v2/>完成。";
+      }
       if (text.indexOf("Untranslated paragraph") !== -1) {
         return "";
       }
@@ -629,6 +650,8 @@ const ARTICLE_HTML = `<!doctype html>
       body { margin: 0; padding: 24px; font-family: sans-serif; background: #ffffff; color: #0f172a; }
       ul { margin: 12px 0; padding-left: 24px; }
       .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+      .em-doc p { margin: 1em 0; font-size: 16px; line-height: 1.25; letter-spacing: -0.02em; }
+      .em-doc table td, .em-doc table th { padding: 0.5em 0.75em; font-size: 14px; line-height: normal; }
     </style>
   </head>
   <body>
@@ -650,6 +673,21 @@ const ARTICLE_HTML = `<!doctype html>
     <p id="mutable-para" style="font-size: 16px;">Initial mutable paragraph text.</p>
     <div id="spa-card" style="font-size: 15px;">Modern single-page apps render prose inside div wrappers.</div>
     <div id="shadow-host"></div>
+    <section class="em-doc">
+      <p id="em-para">Short English doc intro paragraph with em margins.</p>
+      <p id="mutable-replace-para" style="font-size: 16px;">Initial replace-mode mutable text.</p>
+      <p id="rich-para" style="font-size: 16px;">You need to paste the full <strong class="hl-bold">Prompt</strong> and check <a id="rich-link" href="https://example.com/mcp" style="color: rgb(9, 105, 218);">the docs</a> with <code class="hl-code" style="font-family: monospace; background: rgb(241, 245, 249);">pebbles</code>.</p>
+      <table>
+        <tbody>
+          <tr>
+            <td id="em-td-prompt">Prompt text inside an em-padded table cell.</td>
+            <td id="em-td-link"><a id="em-cell-link" href="https://example.com/demo.blend" style="color: rgb(9, 105, 218); text-decoration: underline;">Scattered Pebbles</a></td>
+            <td id="rich-code-td">7 objects: <code class="hl-code">GEO-pebble</code>, <code class="hl-code">GEO-pebble.001</code><br>Done.</td>
+            <td id="pure-code-td"><code class="hl-code">GRP-rocks</code> → <code class="hl-code">GRP-pebble</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
     <table id="outside-table">
       <thead><tr><th id="tbl-num-th">2026</th></tr></thead>
       <tbody><tr><td id="outside-td">Simple table summary outside article container.</td></tr></tbody>
@@ -863,6 +901,12 @@ describe.skipIf(skipBrowserTest)(
         });
 
         // ===== Test 1: article.html with real built content.js =====
+        await client.send("Emulation.setDeviceMetricsOverride", {
+          width: 1280,
+          height: 1800,
+          deviceScaleFactor: 1,
+          mobile: false,
+        });
         await client.navigate(`${baseUrl}/article.html`);
         await waitForValue(
           client,
@@ -889,6 +933,12 @@ describe.skipIf(skipBrowserTest)(
             document.querySelector("#outside-td .pi-trans-node") &&
             document.querySelector("#spa-card .pi-trans-node") &&
             document.querySelector("#mutable-para .pi-trans-node") &&
+            document.querySelector("#em-para .pi-trans-node") &&
+            document.querySelector("#mutable-replace-para .pi-trans-node") &&
+            document.querySelector("#em-td-prompt .pi-trans-node") &&
+            document.querySelector("#em-cell-link > .pi-trans-node") &&
+            document.querySelector("#rich-para .pi-trans-node") &&
+            document.querySelector("#rich-code-td .pi-trans-node") &&
             document.getElementById("shadow-host")?.shadowRoot?.querySelector("#shadow-para .pi-trans-node") &&
             document.querySelector("#hn-comment > .pi-trans-node") &&
             document.querySelector("#hn-comment-p2 .pi-trans-node") &&
@@ -911,12 +961,20 @@ describe.skipIf(skipBrowserTest)(
               const hnTrans = document.querySelector("#hn-comment > .pi-trans-node");
               const hnP2 = document.getElementById("hn-comment-p2");
               const untranslated = document.getElementById("untranslated");
+              const emParaTrans = document.querySelector("#em-para .pi-trans-node");
+              const emTdTrans = document.querySelector("#em-td-prompt .pi-trans-node");
+              const emTdStyle = emTdTrans ? getComputedStyle(emTdTrans) : null;
               const shadowPara = document.getElementById("shadow-host")?.shadowRoot?.querySelector("#shadow-para .pi-trans-node");
               const sent = Array.isArray(window.__sentTexts) ? window.__sentTexts.join(" | ") : "";
               return {
                 titleDisplay: titleTrans ? getComputedStyle(titleTrans).display : "",
                 titleTransFs: titleTrans ? getComputedStyle(titleTrans).fontSize : "",
                 titleTransFw: titleTrans ? getComputedStyle(titleTrans).fontWeight : "",
+                emTdBorderLeftWidth: emTdStyle ? emTdStyle.borderLeftWidth : "",
+                emTdPaddingLeft: emTdStyle ? emTdStyle.paddingLeft : "",
+                emTdLetterSpacing: emTdStyle ? emTdStyle.letterSpacing : "",
+                emParaLetterSpacing: emParaTrans ? getComputedStyle(emParaTrans).letterSpacing : "",
+                emCellLinkHasTrans: Boolean(document.querySelector("#em-cell-link > .pi-trans-node")),
                 shortHeadingText: document.querySelector("#short-heading .pi-trans-node")?.textContent || "",
                 itemDisplay: itemTrans ? getComputedStyle(itemTrans).display : "",
                 flexRowAttr: flexItem ? flexItem.getAttribute("data-pi-trans-flex-row") : "",
@@ -950,8 +1008,13 @@ describe.skipIf(skipBrowserTest)(
           ),
         );
         expect(bilingualState.titleDisplay).toBe("block");
-        expect(bilingualState.titleTransFs).toBe("20px");
-        expect(bilingualState.titleTransFw).toBe("400");
+        expect(bilingualState.titleTransFs).toBe("26px");
+        expect(bilingualState.titleTransFw).toBe("500");
+        expect(bilingualState.emTdBorderLeftWidth).toBe("0px");
+        expect(bilingualState.emTdPaddingLeft).toBe("0px");
+        expect(bilingualState.emTdLetterSpacing).toBe("normal");
+        expect(bilingualState.emParaLetterSpacing).toBe("normal");
+        expect(bilingualState.emCellLinkHasTrans).toBe(true);
         expect(bilingualState.shortHeadingText).toBe("安装配置");
         expect(bilingualState.itemDisplay).toBe("block");
         expect(bilingualState.flexRowAttr).toBe("1");
@@ -959,7 +1022,7 @@ describe.skipIf(skipBrowserTest)(
         expect(bilingualState.flexTransTop).toBeGreaterThanOrEqual(
           bilingualState.flexOrigBottom - 1,
         );
-        expect(bilingualState.tightOrigLh).toBe("45.5px");
+        expect(bilingualState.tightOrigLh).toBe("49.7px");
         expect(bilingualState.srHasNode).toBe(false);
         expect(bilingualState.clipHasNode).toBe(false);
         expect(bilingualState.crumbHasNode).toBe(false);
@@ -1014,17 +1077,57 @@ describe.skipIf(skipBrowserTest)(
               const itemTrans = document.querySelector("#item .pi-trans-node");
               const para = document.getElementById("para");
               const link = document.getElementById("inline-link");
+              const emPara = document.getElementById("em-para");
+              const emParaTrans = document.querySelector("#em-para .pi-trans-node");
+              const emTdPrompt = document.getElementById("em-td-prompt");
+              const emTdPromptTrans = document.querySelector("#em-td-prompt .pi-trans-node");
+              const emTdLink = document.getElementById("em-td-link");
+              const emCellLink = document.getElementById("em-cell-link");
+              const richStrong = document.querySelector("#rich-para .pi-trans-node strong.hl-bold");
+              const richLink = document.querySelector("#rich-para .pi-trans-node a");
+              const richCode = document.querySelector("#rich-para .pi-trans-node code.hl-code");
+              const richTdCodes = Array.from(document.querySelectorAll("#rich-code-td .pi-trans-node code.hl-code")).map((el) => el.textContent);
+              const richTdHasBr = Boolean(document.querySelector("#rich-code-td .pi-trans-node br"));
+              const pureCodeHasTrans = Boolean(document.querySelector("#pure-code-td .pi-trans-node"));
+              const pureCodeCount = document.querySelectorAll("#pure-code-td code").length;
               const untranslated = document.getElementById("untranslated");
               const titleStyle = getComputedStyle(titleTrans);
               const itemStyle = getComputedStyle(itemTrans);
+              const emParaStyle = getComputedStyle(emPara);
+              const emTdStyle = getComputedStyle(emTdPrompt);
+              const emCellLinkStyle = getComputedStyle(emCellLink);
               const shadowTrans = document.getElementById("shadow-host")?.shadowRoot?.querySelector("#shadow-para .pi-trans-node");
               return {
-                titleOrigFs: title.style.getPropertyValue("--pi-orig-fs"),
+                titleComputedFs: getComputedStyle(title).fontSize,
                 titleOrigLh: title.style.getPropertyValue("--pi-orig-lh"),
                 titleTransFontSize: titleStyle.fontSize,
                 titleTransDisplay: titleStyle.display,
                 itemTransFontSize: itemStyle.fontSize,
                 itemTransDisplay: itemStyle.display,
+                emParaFontSize: emParaStyle.fontSize,
+                emParaMarginTop: emParaStyle.marginTop,
+                emParaTransLh: parseFloat(getComputedStyle(emParaTrans).lineHeight),
+                emTdPaddingLeft: emTdStyle.paddingLeft,
+                emTdPaddingTop: emTdStyle.paddingTop,
+                emTdTransLh: parseFloat(getComputedStyle(emTdPromptTrans).lineHeight),
+                emCellLinkDisplay: emCellLinkStyle.display,
+                emCellLinkColor: emCellLinkStyle.color,
+                emTdLinkText: emTdLink.textContent.trim(),
+                richStrongFw: richStrong ? getComputedStyle(richStrong).fontWeight : "",
+                richStrongText: richStrong ? richStrong.textContent : "",
+                richLinkHref: richLink ? richLink.getAttribute("href") : "",
+                richLinkColor: richLink ? getComputedStyle(richLink).color : "",
+                richLinkId: richLink ? richLink.id : "missing",
+                richLinkDisplay: richLink ? getComputedStyle(richLink).display : "",
+                richCodeText: richCode ? richCode.textContent : "",
+                richCodeBg: richCode ? getComputedStyle(richCode).backgroundColor : "",
+                richTdCodes,
+                richTdHasBr,
+                pureCodeHasTrans,
+                pureCodeCount,
+                imgCount: document.querySelectorAll("img").length,
+                xssUndefined: typeof window.__xss === "undefined",
+                paraText: para.textContent.trim(),
                 shadowTransDisplay: shadowTrans ? getComputedStyle(shadowTrans).display : "",
                 paraContainsLink: para.contains(link),
                 linkDisplay: getComputedStyle(link).display,
@@ -1035,18 +1138,63 @@ describe.skipIf(skipBrowserTest)(
             })())`,
           ),
         );
-        expect(replaceState.titleOrigFs).toBe("32px");
-        expect(replaceState.titleOrigLh).toBe("40px");
+        expect(replaceState.titleComputedFs).toBe("32px");
+        expect(replaceState.titleOrigLh).toBe("45.44px");
         expect(replaceState.titleTransFontSize).toBe("32px");
         expect(replaceState.titleTransDisplay).toBe("inline");
         expect(replaceState.itemTransFontSize).toBe("18px");
         expect(replaceState.itemTransDisplay).toBe("inline");
+        expect(replaceState.emParaFontSize).toBe("16px");
+        expect(replaceState.emParaMarginTop).toBe("16px");
+        expect(replaceState.emParaTransLh).toBeGreaterThanOrEqual(24);
+        expect(replaceState.emTdPaddingLeft).toBe("10.5px");
+        expect(replaceState.emTdPaddingTop).toBe("7px");
+        expect(replaceState.emTdTransLh).toBeGreaterThanOrEqual(21);
+        expect(replaceState.emCellLinkDisplay).not.toBe("none");
+        expect(replaceState.emCellLinkColor).toBe("rgb(9, 105, 218)");
+        expect(replaceState.emTdLinkText).toBe("散落的鹅卵石");
+        expect(replaceState.richStrongFw).toBe("700");
+        expect(replaceState.richStrongText).toBe("提示词");
+        expect(replaceState.richLinkHref).toBe("https://example.com/mcp");
+        expect(replaceState.richLinkColor).toBe("rgb(9, 105, 218)");
+        expect(replaceState.richLinkId).toBe("");
+        expect(replaceState.richLinkDisplay).not.toBe("none");
+        expect(replaceState.richCodeText).toBe("pebbles");
+        expect(replaceState.richCodeBg).toBe("rgb(241, 245, 249)");
+        expect(replaceState.richTdCodes).toEqual([
+          "GEO-pebble",
+          "GEO-pebble.001",
+        ]);
+        expect(replaceState.richTdHasBr).toBe(true);
+        expect(replaceState.pureCodeHasTrans).toBe(false);
+        expect(replaceState.pureCodeCount).toBe(2);
+        expect(replaceState.imgCount).toBe(0);
+        expect(replaceState.xssUndefined).toBe(true);
+        expect(replaceState.paraText).toContain("译文内容");
+        expect(replaceState.paraText).not.toContain("Read the");
         expect(replaceState.shadowTransDisplay).toBe("inline");
         expect(replaceState.paraContainsLink).toBe(true);
         expect(replaceState.linkDisplay).toBe("none");
         expect(replaceState.untranslatedFontSize).toBe("16px");
         expect(replaceState.untranslatedHasAttr).toBe(false);
         expect(replaceState.removeChildCalls).toBe(0);
+
+        // Verify in-place DOM text mutation while in Replace Mode triggers re-translation and re-stashes cleanly.
+        await evaluate(
+          client,
+          `document.getElementById("mutable-replace-para").firstChild.nodeValue = "Updated replace-mode mutable text.";`,
+        );
+        await waitForValue(
+          client,
+          `document.querySelector("#mutable-replace-para .pi-trans-node")?.textContent === "替换模式更新后文本"`,
+          5000,
+          "in-place mutable replace-mode re-translation",
+        );
+        const mutableReplaceText = await evaluate(
+          client,
+          `document.getElementById("mutable-replace-para").textContent.trim()`,
+        );
+        expect(mutableReplaceText).toBe("替换模式更新后文本");
 
         await evaluate(
           client,
@@ -1071,6 +1219,11 @@ describe.skipIf(skipBrowserTest)(
                 titleTransDisplay: getComputedStyle(titleTrans).display,
                 shadowTransDisplay: shadowTrans ? getComputedStyle(shadowTrans).display : "",
                 paraFontSize: getComputedStyle(para).fontSize,
+                paraText: para.textContent,
+                emTdPromptText: document.getElementById("em-td-prompt").textContent,
+                emCellLinkText: document.getElementById("em-cell-link").textContent,
+                richParaText: document.getElementById("rich-para").textContent,
+                richLinkDisplay: getComputedStyle(document.getElementById("rich-link")).display,
                 linkDisplay: getComputedStyle(link).display,
               };
             })())`,
@@ -1079,6 +1232,13 @@ describe.skipIf(skipBrowserTest)(
         expect(hiddenState.titleTransDisplay).toBe("none");
         expect(hiddenState.shadowTransDisplay).toBe("none");
         expect(hiddenState.paraFontSize).toBe("16px");
+        expect(hiddenState.paraText).toContain("Read the");
+        expect(hiddenState.emTdPromptText).toContain(
+          "Prompt text inside an em-padded",
+        );
+        expect(hiddenState.emCellLinkText).toContain("Scattered Pebbles");
+        expect(hiddenState.richParaText).toContain("paste the full");
+        expect(hiddenState.richLinkDisplay).not.toBe("none");
         expect(hiddenState.linkDisplay).not.toBe("none");
 
         await evaluate(
@@ -1173,6 +1333,7 @@ describe.skipIf(skipBrowserTest)(
         expect(selState.closedAfterEsc).toBe(true);
 
         // ===== Test 2: options.html with real built options.js (Centered Single-Column + Custom Searchable Pickers) =====
+        await client.send("Emulation.clearDeviceMetricsOverride");
         await client.navigate(`${baseUrl}/options.html`);
         await waitForValue(
           client,

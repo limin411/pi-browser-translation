@@ -27,11 +27,15 @@ import {
 } from "../extension/core/protocol.js";
 import {
   applyDisplayMode,
+  applyTargetScript,
+  clearElementTranslation,
   clearErrorBanner,
   ERROR_BANNER_CLASS,
   HIDDEN_CLASS,
   injectStyles,
+  isStashedTextMutation,
   renderTranslation,
+  restoreHostDirectText,
   STYLE_ELEMENT_ID,
   showErrorBanner,
   TRANS_NODE_CLASS,
@@ -318,7 +322,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     );
     expect(span?.children.length).toBe(0);
     expect(p.children[0]).toBe(link);
-    expect(p.style.getPropertyValue("--pi-orig-fs")).toBe("20px");
+    expect(p.style.getPropertyValue("--pi-orig-lh")).toBe("");
     expect(
       doc.styleCalls
         .filter((c) => c.element === p)
@@ -340,6 +344,26 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     });
     expect(flexLi.getAttribute("data-pi-trans-flex-row")).toBe("1");
     expect(flexLi.style.getPropertyValue("--pi-orig-lh")).toBe("45.76px");
+
+    applyTargetScript(doc, "Simplified Chinese");
+    expect(doc.documentElement.getAttribute("data-pi-target-script")).toBe(
+      "cjk",
+    );
+    const cjkPara = doc.createElement("p");
+    cjkPara.textContent = "Normal line height paragraph.";
+    doc.body.appendChild(cjkPara);
+    renderTranslation(cjkPara, cjkPara.textContent, "默认行高中文译文", {
+      getComputedStyle: () => ({
+        display: "block",
+        fontSize: "16px",
+        lineHeight: "normal",
+      }),
+    });
+    expect(cjkPara.style.getPropertyValue("--pi-orig-lh")).toBe("1.6");
+    applyTargetScript(doc, "English");
+    expect(
+      doc.documentElement.getAttribute("data-pi-target-script"),
+    ).toBeNull();
 
     const banner = showErrorBanner(doc, {
       code: "MODEL_NOT_CONFIGURED",
@@ -897,12 +921,14 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     ctrl.setDisplayMode("replace");
     const stateStyle = shadowRoot.querySelector("#pi-pure-trans-shadow-state");
     expect(stateStyle).not.toBeNull();
-    expect(stateStyle!.textContent).toContain("font-size:0!important");
+    expect(stateStyle!.textContent).toContain("display:inline!important");
+    expect(stateStyle!.textContent).not.toContain("font-size:0");
 
     ctrl.toggle();
     expect(stateStyle!.textContent).toContain("display:none!important");
     ctrl.toggle();
-    expect(stateStyle!.textContent).toContain("font-size:0!important");
+    expect(stateStyle!.textContent).toContain("display:inline!important");
+    expect(stateStyle!.textContent).not.toContain("font-size:0");
 
     // In-place text change inside a done element triggers clear + re-translation.
     para.textContent = "Updated dynamic paragraph text.";
@@ -1024,5 +1050,162 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     buttons[1].click();
     expect(doc.querySelector(".pi-trans-selection-popover")).toBeNull();
     ctrl.destroy();
+  });
+
+  test("replace mode stashes direct text nodes without overwriting SPA updates and descends into single inline wrappers", () => {
+    const doc = createDomStub();
+    applyDisplayMode(doc, "replace");
+
+    // Single inline wrapper <td><a>text</a></td> mounts translation inside <a>.
+    const td = doc.createElement("td") as any;
+    const link = doc.createElement("a") as any;
+    const linkTextNode = {
+      nodeType: 3,
+      nodeValue: "Scattered Pebbles",
+      parentNode: link,
+    };
+    Object.defineProperty(link, "childNodes", {
+      value: [linkTextNode],
+      configurable: true,
+    });
+    Object.defineProperty(td, "childNodes", {
+      value: [link],
+      configurable: true,
+    });
+    td.appendChild(link);
+    doc.body.appendChild(td);
+
+    // Keep clean text matching real DOM when text lives in childNodes.
+    Object.defineProperty(link, "textContent", {
+      get: () => linkTextNode.nodeValue,
+      configurable: true,
+    });
+    Object.defineProperty(td, "textContent", {
+      get: () => link.textContent,
+      configurable: true,
+    });
+
+    const span = renderTranslation(td, "Scattered Pebbles", "散落的鹅卵石");
+    expect(span).not.toBeNull();
+    expect(link.querySelector(`.${TRANS_NODE_CLASS}`)).toBe(span);
+    expect(td.getAttribute("data-pi-trans-has-node")).toBeNull();
+    expect(link.getAttribute("data-pi-trans-has-node")).toBe("1");
+    expect(linkTextNode.nodeValue).toBe("");
+    expect(isStashedTextMutation(linkTextNode)).toBe(true);
+
+    // Clear restores stashed text and removes markers from both td and nested <a>.
+    clearElementTranslation(td);
+    expect(linkTextNode.nodeValue).toBe("Scattered Pebbles");
+    expect(isStashedTextMutation(linkTextNode)).toBe(false);
+    expect(link.querySelector(`.${TRANS_NODE_CLASS}`)).toBeNull();
+    expect(link.getAttribute("data-pi-trans-has-node")).toBeNull();
+    expect(td.getAttribute("data-pi-trans-state")).toBeNull();
+
+    // SPA writing new text while stashed must NOT be overwritten by restoreHostDirectText.
+    renderTranslation(td, "Scattered Pebbles", "散落的鹅卵石");
+    expect(linkTextNode.nodeValue).toBe("");
+    linkTextNode.nodeValue = "Updated Pebbles";
+    expect(isStashedTextMutation(linkTextNode)).toBe(false);
+    expect(restoreHostDirectText(td)).toBe(true);
+    expect(linkTextNode.nodeValue).toBe("Updated Pebbles");
+  });
+
+  test("renderTranslation reconstructs inline slots safely, keeps verbatim code, strips IDs, escapes XSS, and falls back on malformed tags", () => {
+    const doc = createDomStub() as any;
+    doc.createTextNode = (text: string) => ({
+      nodeType: 3,
+      nodeValue: String(text),
+      textContent: String(text),
+    });
+    const origCreateElement = doc.createElement.bind(doc);
+    const enhance = (el: any, nodes: any[] = []) => {
+      const origAppend = el.appendChild.bind(el);
+      const origClone = el.cloneNode.bind(el);
+      el.nodeType = 1;
+      Object.defineProperty(el, "childNodes", {
+        get: () => nodes,
+        configurable: true,
+      });
+      el.appendChild = (child: any) => {
+        nodes.push(child);
+        return child?.nodeType === 3 ? child : origAppend(child);
+      };
+      el.cloneNode = (deep?: boolean) => {
+        const cloned = origClone(deep) as any;
+        const clonedNodes = deep
+          ? nodes.map((n) =>
+              n.nodeType === 3
+                ? doc.createTextNode(n.nodeValue)
+                : n.cloneNode(true),
+            )
+          : [];
+        return enhance(cloned, clonedNodes);
+      };
+      Object.defineProperty(el, "textContent", {
+        get: () =>
+          nodes.map((n) => n.textContent ?? n.nodeValue ?? "").join(""),
+        set: (value: string) => {
+          nodes.length = 0;
+          el.children.length = 0;
+          if (value !== "") nodes.push(doc.createTextNode(String(value)));
+        },
+        configurable: true,
+      });
+      return el;
+    };
+    doc.createElement = (tagName: string) =>
+      enhance(origCreateElement(tagName));
+
+    const p = doc.createElement("p");
+    const link = doc.createElement("a");
+    link.setAttribute("id", "dup-id");
+    link.setAttribute("href", "https://example.com/guide");
+    link.setAttribute("class", "doc-link");
+    link.textContent = "docs";
+    const code = doc.createElement("code");
+    code.setAttribute("id", "code-id");
+    code.setAttribute("class", "hl-code");
+    code.textContent = "pebbles";
+    const br = doc.createElement("br");
+    p.appendChild(link);
+    p.appendChild(code);
+    p.appendChild(br);
+    doc.body.appendChild(p);
+
+    const slots = [
+      { kind: "i", node: link, emitted: true },
+      { kind: "c", node: code, emitted: true },
+      { kind: "v", node: br, emitted: true },
+    ];
+
+    const span = renderTranslation(
+      p,
+      "Check docs with pebbles",
+      "查看 <i0>文档</i0> 配合 <c1>被改写的代码</c1><v2/> <img src=x onerror=alert(1)>",
+      { slots },
+    );
+    expect(span).not.toBeNull();
+    const clonedLink = span!.querySelector("a");
+    const clonedCode = span!.querySelector("code");
+    expect(clonedLink?.getAttribute("href")).toBe("https://example.com/guide");
+    expect(clonedLink?.getAttribute("class")).toBe("doc-link");
+    expect(clonedLink?.getAttribute("id")).toBeNull();
+    expect(clonedLink?.textContent).toBe("文档");
+    expect(clonedCode?.getAttribute("id")).toBeNull();
+    expect(clonedCode?.getAttribute("class")).toBe("hl-code");
+    expect(clonedCode?.textContent).toBe("pebbles");
+    expect(span!.querySelector("br")).not.toBeNull();
+    expect(span!.querySelectorAll("img").length).toBe(0);
+    expect(span!.textContent).toContain("<img src=x onerror=alert(1)>");
+
+    // Malformed / dropped tags fall back cleanly to stripped plain text.
+    const fallbackSpan = renderTranslation(
+      p,
+      "Check docs with pebbles",
+      "查看 <i0>文档 配合 pebbles",
+      { slots },
+    );
+    expect(fallbackSpan?.children.length).toBe(0);
+    expect(fallbackSpan?.textContent).toBe("查看 文档 配合 pebbles");
   });
 });

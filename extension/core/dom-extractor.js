@@ -19,40 +19,19 @@ const SKIP_TABLE_ANCESTOR_SELECTOR =
 
 const SPA_FORBIDDEN_CHILD_SELECTOR = `${BLOCK_SELECTOR}, table, ul, ol, pre, form, nav, footer, hr`;
 
-const HEADING_LABEL_TAGS = new Set([
-  "H1",
-  "H2",
-  "H3",
-  "H4",
-  "H5",
-  "H6",
-  "TH",
-  "DT",
-  "SUMMARY",
-  "FIGCAPTION",
-  "CAPTION",
-  "LEGEND",
-]);
-
-const PHRASING_TAGS = new Set([
-  "SPAN",
-  "A",
-  "EM",
-  "STRONG",
-  "B",
-  "I",
-  "U",
-  "S",
-  "MARK",
-  "SMALL",
-  "SUB",
-  "SUP",
-  "ABBR",
-  "TIME",
-  "CODE",
-  "BR",
-  "WBR",
-]);
+const HEADING_LABEL_RE = /^(?:H[1-6]|TH|DT|SUMMARY|FIGCAPTION|CAPTION|LEGEND)$/;
+const PHRASING_TAG_RE =
+  /^(?:SPAN|A|EM|STRONG|B|I|U|S|MARK|SMALL|SUB|SUP|ABBR|TIME|CODE|BR|WBR)$/;
+const ATOMIC_VOID_RE =
+  /^(?:BR|WBR|IMG|SVG|MATH|CANVAS|PICTURE|VIDEO|AUDIO|IFRAME|INPUT|BUTTON|SELECT)$/;
+const ATOMIC_CODE_RE = /^(?:CODE|KBD|SAMP|VAR)$/;
+const INLINE_WRAPPER_RE =
+  /^(?:A|STRONG|B|EM|I|U|S|DEL|INS|MARK|SMALL|SUB|SUP|ABBR|Q|CITE|DFN|TIME|SPAN)$/;
+const INLINE_SKIP_RE = /^(?:SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/;
+const INLINE_HIDDEN_SEL =
+  ".pi-trans-node, [role='tooltip'], .sr-only, .visually-hidden, .screen-reader-text";
+const PLACEHOLDER_RE = /<\/?[icv]\d+\s*\/?>/;
+const MAX_INLINE_SLOTS = 24;
 
 const RELATIVE_TIME_RE =
   /^\d+\s+(?:second|minute|hour|day|week|month|year)s?\s+ago$/i;
@@ -97,7 +76,7 @@ function isNonTranslatableToken(text) {
 
 function minCharsForElement(element) {
   const tag = element?.tagName;
-  if (tag && HEADING_LABEL_TAGS.has(tag)) return MIN_HEADING_CHARS;
+  if (tag && HEADING_LABEL_RE.test(tag)) return MIN_HEADING_CHARS;
   if (
     tag === "DIV" ||
     tag === "ARTICLE" ||
@@ -113,6 +92,13 @@ function minCharsForElement(element) {
     return MIN_SPA_LEAF_CHARS;
   }
   return MIN_PROSE_CHARS;
+}
+
+function removeAll(nodes) {
+  for (const node of nodes) {
+    if (typeof node.remove === "function") node.remove();
+    else node.parentNode?.removeChild?.(node);
+  }
 }
 
 function isVisuallyHiddenStyle(computed) {
@@ -136,23 +122,18 @@ function isVisuallyHiddenStyle(computed) {
   }
   const width = parseFloat(computed.width);
   const height = parseFloat(computed.height);
-  const overflowClipped =
-    computed.overflow === "hidden" ||
-    computed.overflow === "clip" ||
-    computed.overflowX === "hidden" ||
-    computed.overflowY === "hidden" ||
-    computed.overflowX === "clip" ||
-    computed.overflowY === "clip";
-  if (
+  const overflowClipped = [
+    computed.overflow,
+    computed.overflowX,
+    computed.overflowY,
+  ].some((v) => v === "hidden" || v === "clip");
+  return Boolean(
     overflowClipped &&
-    Number.isFinite(width) &&
-    Number.isFinite(height) &&
-    width <= 2 &&
-    height <= 2
-  ) {
-    return true;
-  }
-  return false;
+      Number.isFinite(width) &&
+      Number.isFinite(height) &&
+      width <= 2 &&
+      height <= 2,
+  );
 }
 
 function hasNavListAncestor(element) {
@@ -207,20 +188,11 @@ function isControlOnlyElement(element, minChars = MIN_PROSE_CHARS) {
   }
   if (typeof element.cloneNode !== "function") return false;
   const clone = element.cloneNode(true);
-  const controls =
+  removeAll(
     clone.querySelectorAll?.(
       `${CONTROL_ITEM_SELECTOR}, [aria-hidden='true'], [role='tooltip'], .sr-only, .visually-hidden, .screen-reader-text`,
-    ) ?? [];
-  for (const node of controls) {
-    if (typeof node.remove === "function") {
-      node.remove();
-    } else if (
-      node.parentNode &&
-      typeof node.parentNode.removeChild === "function"
-    ) {
-      node.parentNode.removeChild(node);
-    }
-  }
+    ) ?? [],
+  );
   const remaining = String(clone.textContent ?? "")
     .replace(/\s+/g, " ")
     .trim();
@@ -239,17 +211,7 @@ export function extractCleanText(element) {
   );
   if (hasHiddenChild && typeof element.cloneNode === "function") {
     const clone = element.cloneNode(true);
-    const nodes = clone.querySelectorAll?.(HIDDEN_CHILD_SELECTOR) ?? [];
-    for (const node of nodes) {
-      if (typeof node.remove === "function") {
-        node.remove();
-      } else if (
-        node.parentNode &&
-        typeof node.parentNode.removeChild === "function"
-      ) {
-        node.parentNode.removeChild(node);
-      }
-    }
+    removeAll(clone.querySelectorAll?.(HIDDEN_CHILD_SELECTOR) ?? []);
     rawText = clone.textContent ?? "";
   } else {
     rawText = element.textContent ?? "";
@@ -312,6 +274,96 @@ export function extractBlockText(element) {
   return extractCleanText(element);
 }
 
+export function extractTaggedBlock(element) {
+  const plainText = extractBlockText(element);
+  if (
+    !plainText ||
+    !element?.childNodes?.length ||
+    PLACEHOLDER_RE.test(plainText)
+  ) {
+    return { plainText, sendText: plainText, slots: null, skip: false };
+  }
+  const slots = [];
+  const pushSlot = (kind, node, emitted = true) => {
+    const id = slots.length;
+    slots.push({ kind, node, emitted });
+    return id;
+  };
+  const walk = (nodes, stopAtBlock) => {
+    let out = "";
+    for (const node of nodes) {
+      if (!node) continue;
+      if (node.nodeType === 3) {
+        out += node.nodeValue ?? "";
+        continue;
+      }
+      if (node.nodeType !== 1) continue;
+      if (stopAtBlock && node.matches?.(NESTED_BOUNDARY_SELECTOR)) break;
+      const tag = node.tagName;
+      if (
+        INLINE_SKIP_RE.test(tag) ||
+        node.hidden ||
+        node.hasAttribute?.("hidden") ||
+        node.matches?.(INLINE_HIDDEN_SEL)
+      ) {
+        continue;
+      }
+      if (ATOMIC_VOID_RE.test(tag)) {
+        out += `<v${pushSlot("v", node)}/>`;
+        continue;
+      }
+      if (node.getAttribute?.("aria-hidden") === "true") continue;
+      if (
+        ATOMIC_CODE_RE.test(tag) ||
+        node.getAttribute?.("translate") === "no" ||
+        node.classList?.contains?.("notranslate")
+      ) {
+        const raw = extractCleanText(node);
+        out += raw
+          ? `<c${pushSlot("c", node)}>${raw}</c${slots.length - 1}>`
+          : `<v${pushSlot("v", node)}/>`;
+        continue;
+      }
+      if (INLINE_WRAPPER_RE.test(tag)) {
+        const hasAttrs =
+          (node.attributes?.length ?? node.attributes?.size ?? 0) > 0;
+        if (tag === "SPAN" && !hasAttrs) {
+          out += walk(node.childNodes ?? [], false);
+          continue;
+        }
+        const id = pushSlot("i", node, false);
+        const inner = walk(node.childNodes ?? [], false);
+        if (inner.trim() || /<[cv]\d+/.test(inner)) {
+          slots[id].emitted = true;
+          out += `<i${id}>${inner}</i${id}>`;
+        }
+        continue;
+      }
+      out += walk(node.childNodes ?? [], false);
+    }
+    return out;
+  };
+  const sendText = walk(element.childNodes, true).replace(/\s+/g, " ").trim();
+  const emitted = slots.filter((s) => s.emitted);
+  if (
+    !emitted.length ||
+    slots.length > MAX_INLINE_SLOTS ||
+    sendText.length > MAX_SEGMENT_CHARS ||
+    (emitted.length === 1 &&
+      emitted[0].kind === "i" &&
+      sendText.startsWith("<i0>") &&
+      sendText.endsWith("</i0>"))
+  ) {
+    return { plainText, sendText: plainText, slots: null, skip: false };
+  }
+  const translatable = sendText
+    .replace(/<c\d+>[\s\S]*?<\/c\d+>/g, "")
+    .replace(/<\/?[iv]\d+\s*\/?>/g, "");
+  return LETTER_RE.test(translatable)
+    ? { plainText, sendText, slots, skip: false }
+    : { plainText, sendText: "", slots: null, skip: true };
+}
+
 function isTranslatableTableCell(element, text) {
   if (!element || (element.tagName !== "TD" && element.tagName !== "TH")) {
     return true;
@@ -331,16 +383,7 @@ function isShortHeaderLinkBar(element, text) {
   const clone = element.cloneNode(true);
   const links = clone.querySelectorAll?.("a") ?? [];
   if (links.length === 0) return false;
-  for (const node of links) {
-    if (typeof node.remove === "function") {
-      node.remove();
-    } else if (
-      node.parentNode &&
-      typeof node.parentNode.removeChild === "function"
-    ) {
-      node.parentNode.removeChild(node);
-    }
-  }
+  removeAll(links);
   const nonLink = String(clone.textContent ?? "")
     .replace(/\s+/g, " ")
     .trim();
@@ -365,7 +408,9 @@ function isInlineOnlyOrDirectText(element) {
       }
     }
   }
-  return children.every((child) => child && PHRASING_TAGS.has(child.tagName));
+  return children.every(
+    (child) => child && PHRASING_TAG_RE.test(child.tagName),
+  );
 }
 
 function hasSelectedAncestor(element, selectedSet) {
@@ -441,66 +486,44 @@ const TRADITIONAL_ONLY_HAN_RE =
 const NON_RUSSIAN_CYRILLIC_RE = /[іїєґђјљњћџўқғңұүһәө]/i;
 
 function isAlreadyInTargetLanguage(text, targetLang) {
-  const targetLocale = matchTargetLangLocale(targetLang);
-  if (!targetLocale) return false;
+  const loc = matchTargetLangLocale(targetLang);
+  if (!loc) return false;
   const nonWs = text.replace(/\s+/g, "");
-  if (nonWs.length === 0) return false;
-
-  const latinRatio = (nonWs.match(/[A-Za-z]/g) || []).length / nonWs.length;
-
-  if (targetLocale === UI_LOCALES.ZH_CN || targetLocale === UI_LOCALES.ZH_TW) {
-    const kanaCount = (
-      nonWs.match(/[\p{Script=Hiragana}\p{Script=Katakana}]/gu) || []
-    ).length;
-    if (kanaCount > 0) return false;
-    const hanRatio =
-      (nonWs.match(/\p{Script=Han}/gu) || []).length / nonWs.length;
-    if (hanRatio < 0.6 || latinRatio >= 0.2) return false;
-    if (
-      targetLocale === UI_LOCALES.ZH_CN &&
-      TRADITIONAL_ONLY_HAN_RE.test(nonWs)
-    ) {
+  if (!nonWs) return false;
+  const ratio = (re) => (nonWs.match(re) || []).length / nonWs.length;
+  const count = (re) => (nonWs.match(re) || []).length;
+  const latin = ratio(/[A-Za-z]/g);
+  const kanaRe = /[\p{Script=Hiragana}\p{Script=Katakana}]/gu;
+  if (loc === UI_LOCALES.ZH_CN || loc === UI_LOCALES.ZH_TW) {
+    if (count(kanaRe) > 0 || ratio(/\p{Script=Han}/gu) < 0.6 || latin >= 0.2) {
       return false;
     }
-    if (
-      targetLocale === UI_LOCALES.ZH_TW &&
-      SIMPLIFIED_ONLY_HAN_RE.test(nonWs)
-    ) {
-      return false;
-    }
-    return true;
+    return !(
+      (loc === UI_LOCALES.ZH_CN && TRADITIONAL_ONLY_HAN_RE.test(nonWs)) ||
+      (loc === UI_LOCALES.ZH_TW && SIMPLIFIED_ONLY_HAN_RE.test(nonWs))
+    );
   }
-
-  if (targetLocale === UI_LOCALES.JA) {
-    const kanaCount = (
-      nonWs.match(/[\p{Script=Hiragana}\p{Script=Katakana}]/gu) || []
-    ).length;
-    if (kanaCount < 2) return false;
-    const hanCount = (nonWs.match(/\p{Script=Han}/gu) || []).length;
-    return (kanaCount + hanCount) / nonWs.length >= 0.6 && latinRatio < 0.2;
+  if (loc === UI_LOCALES.JA) {
+    return (
+      count(kanaRe) >= 2 &&
+      ratio(/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/gu) >=
+        0.6 &&
+      latin < 0.2
+    );
   }
-
-  if (targetLocale === UI_LOCALES.KO) {
-    const hangulRatio =
-      (nonWs.match(/\p{Script=Hangul}/gu) || []).length / nonWs.length;
-    return hangulRatio >= 0.5 && latinRatio < 0.25;
+  if (loc === UI_LOCALES.KO) {
+    return ratio(/\p{Script=Hangul}/gu) >= 0.5 && latin < 0.25;
   }
-
-  if (targetLocale === UI_LOCALES.RU) {
-    if (NON_RUSSIAN_CYRILLIC_RE.test(nonWs)) return false;
-    const cyrillicRatio =
-      (nonWs.match(/\p{Script=Cyrillic}/gu) || []).length / nonWs.length;
-    return cyrillicRatio >= 0.6 && latinRatio < 0.2;
+  if (loc === UI_LOCALES.RU) {
+    return (
+      !NON_RUSSIAN_CYRILLIC_RE.test(nonWs) &&
+      ratio(/\p{Script=Cyrillic}/gu) >= 0.6 &&
+      latin < 0.2
+    );
   }
-
-  if (targetLocale === UI_LOCALES.HI) {
-    const devanagariRatio =
-      (nonWs.match(/\p{Script=Devanagari}/gu) || []).length / nonWs.length;
-    return devanagariRatio >= 0.6 && latinRatio < 0.2;
+  if (loc === UI_LOCALES.HI) {
+    return ratio(/\p{Script=Devanagari}/gu) >= 0.6 && latin < 0.2;
   }
-
-  // English and French share the Latin script with many European languages;
-  // leave same-language preservation to the translation prompt to avoid false skips.
   return false;
 }
 
@@ -517,6 +540,7 @@ export function shouldTranslateElement(element, options = {}) {
 
   const state = element.getAttribute?.("data-pi-trans-state");
   if (state === "pending" || state === "done") return false;
+  if (element.getAttribute?.("data-pi-trans-has-node") === "1") return false;
 
   if (element.closest?.(SKIP_ANCESTOR_SELECTOR)) return false;
   const hasChildBlock = Boolean(element.querySelector?.(BLOCK_SELECTOR));
@@ -580,57 +604,32 @@ export function splitLongSegment(text, maxChars = MAX_SEGMENT_CHARS) {
   const minBoundary = Math.max(1, Math.floor(maxChars * 0.5));
 
   while (offset < source.length) {
-    if (source.length - offset <= maxChars) {
+    const end = offset + maxChars;
+    if (end >= source.length) {
       chunks.push(source.slice(offset));
       break;
     }
-
-    const windowStart = offset;
-    const windowEnd = offset + maxChars;
     let cut = -1;
-
-    // Prefer sentence boundaries, keeping boundary punctuation with the
-    // preceding chunk. `. `, `! `, `? ` end after the trailing space; newline
-    // and CJK sentence punctuation end after one character.
-    for (let end = windowEnd; end >= windowStart + minBoundary; end -= 1) {
+    for (let i = end; i >= offset + minBoundary; i -= 1) {
       if (
-        end >= windowStart + 2 &&
-        (source[end - 2] === "." ||
-          source[end - 2] === "!" ||
-          source[end - 2] === "?") &&
-        source[end - 1] === " "
+        (i >= offset + 2 &&
+          /[.!?]/.test(source[i - 2]) &&
+          source[i - 1] === " ") ||
+        /[\n。！？।]/.test(source[i - 1])
       ) {
-        cut = end;
-        break;
-      }
-      const last = source[end - 1];
-      if (
-        last === "\n" ||
-        last === "。" ||
-        last === "！" ||
-        last === "？" ||
-        last === "।"
-      ) {
-        cut = end;
+        cut = i;
         break;
       }
     }
-
     if (cut === -1) {
-      for (let end = windowEnd; end >= windowStart + 1; end -= 1) {
-        const last = source[end - 1];
-        if (last === " " || last === "\t") {
-          cut = end;
+      for (let i = end; i > offset; i -= 1) {
+        if (source[i - 1] === " " || source[i - 1] === "\t") {
+          cut = i;
           break;
         }
       }
     }
-
-    if (cut === -1) {
-      cut = windowEnd;
-    }
-
-    if (cut <= offset) cut = windowEnd;
+    cut = cut > offset ? cut : end;
     chunks.push(source.slice(offset, cut));
     offset = cut;
   }

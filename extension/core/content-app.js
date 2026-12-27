@@ -9,6 +9,7 @@ import {
   collectTranslatableElements,
   computeTextSignature,
   extractBlockText,
+  extractTaggedBlock,
   MAX_SEGMENT_CHARS,
   shouldTranslateElement,
   splitLongSegment,
@@ -23,14 +24,18 @@ import {
 } from "./protocol-constants.js";
 import {
   applyDisplayMode,
+  applyTargetScript,
   clearElementTranslation,
   clearErrorBanner,
   HIDDEN_CLASS,
   injectStyles,
+  isStashedTextMutation,
   registerShadowRoot,
   renderTranslation,
+  restoreHostDirectText,
   showErrorBanner,
-  syncShadowStyles,
+  syncDisplayState,
+  syncHostReplaceText,
 } from "./renderer.js";
 import {
   captureSelectionRect,
@@ -104,6 +109,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
 
   injectStyles(doc);
   applyDisplayMode(doc, currentConfig.displayMode);
+  applyTargetScript(doc, currentTargetLang);
 
   function rejectPendingStreams(predicate, errorMessage) {
     for (const [requestId, entry] of Array.from(pendingStreams.entries())) {
@@ -118,16 +124,16 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     }
   }
 
+  function safeCall(fn) {
+    try {
+      fn?.();
+    } catch {}
+  }
+
   function closeStreamPort() {
     const port = streamPort;
     streamPort = null;
-    if (port) {
-      try {
-        port.disconnect?.();
-      } catch {
-        // Ignore disconnect failures.
-      }
-    }
+    safeCall(() => port?.disconnect?.());
     rejectPendingStreams(() => true, getCopy().streamDisconnected);
   }
 
@@ -233,12 +239,12 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
 
   function removeHiddenClass() {
     doc?.documentElement?.classList?.remove?.(HIDDEN_CLASS);
-    syncShadowStyles(doc);
+    syncDisplayState(doc);
   }
 
   function addHiddenClass() {
     doc?.documentElement?.classList?.add?.(HIDDEN_CLASS);
-    syncShadowStyles(doc);
+    syncDisplayState(doc);
   }
 
   function disconnectObservers() {
@@ -249,28 +255,12 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     pendingMutationRoots.clear();
     pendingDoneRechecks.clear();
     mutationFullScanPending = false;
-    if (intersectionObserver) {
-      try {
-        intersectionObserver.disconnect?.();
-      } catch {
-        // Ignore observer teardown failures.
-      }
-      intersectionObserver = null;
-    }
-    if (mutationObserver) {
-      try {
-        mutationObserver.disconnect?.();
-      } catch {
-        // Ignore observer teardown failures.
-      }
-      mutationObserver = null;
-    }
+    safeCall(() => intersectionObserver?.disconnect?.());
+    intersectionObserver = null;
+    safeCall(() => mutationObserver?.disconnect?.());
+    mutationObserver = null;
     for (const observer of observedShadowRoots.values()) {
-      try {
-        observer.disconnect?.();
-      } catch {
-        // Ignore shadow observer teardown failures.
-      }
+      safeCall(() => observer?.disconnect?.());
     }
     observedShadowRoots.clear();
     observedElements = new Set();
@@ -279,25 +269,36 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   function unobserveElement(element) {
     if (!element) return;
     observedElements.delete(element);
-    try {
-      intersectionObserver?.unobserve?.(element);
-    } catch {
-      // Ignore unobserve failures.
+    safeCall(() => intersectionObserver?.unobserve?.(element));
+  }
+
+  function enqueueBlock(element, priority) {
+    const { plainText, sendText, slots, skip } = extractTaggedBlock(element);
+    if (skip) {
+      element.setAttribute?.("data-pi-trans-state", "done");
+      element.setAttribute?.(
+        "data-pi-trans-src",
+        computeTextSignature(plainText),
+      );
+      return false;
     }
+    if (!sendText) return false;
+    return batchQueue.enqueueElement(element, sendText, {
+      priority,
+      plainText,
+      slots,
+    });
   }
 
   function enqueueIfEligible(element, priority = "normal") {
-    if (!enabled || !element) return false;
     if (
-      !shouldTranslateElement(element, {
-        targetLang: currentTargetLang,
-      })
+      !enabled ||
+      !element ||
+      !shouldTranslateElement(element, { targetLang: currentTargetLang })
     ) {
       return false;
     }
-    const text = extractBlockText(element);
-    if (!text) return false;
-    return batchQueue.enqueueElement(element, text, { priority });
+    return enqueueBlock(element, priority);
   }
 
   function scanElements(elements) {
@@ -305,15 +306,10 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     const highFallback = [];
     const normalFallback = [];
     for (const element of elements) {
-      if (!element) continue;
-      if (observedElements.has(element)) continue;
+      if (!element || observedElements.has(element)) continue;
       const transState = element.getAttribute?.("data-pi-trans-state");
       if (transState === "pending" || transState === "done") continue;
-      if (
-        !shouldTranslateElement(element, {
-          targetLang: currentTargetLang,
-        })
-      ) {
+      if (!shouldTranslateElement(element, { targetLang: currentTargetLang })) {
         continue;
       }
       if (intersectionObserver) {
@@ -322,50 +318,42 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
           intersectionObserver.observe?.(element);
         } catch {
           observedElements.delete(element);
-          // Fall back to immediate enqueue if observing fails.
-          if (isElementInViewport(element, doc)) highFallback.push(element);
-          else normalFallback.push(element);
+          (isElementInViewport(element, doc)
+            ? highFallback
+            : normalFallback
+          ).push(element);
         }
       } else {
-        if (isElementInViewport(element, doc)) highFallback.push(element);
-        else normalFallback.push(element);
+        (isElementInViewport(element, doc)
+          ? highFallback
+          : normalFallback
+        ).push(element);
       }
     }
-    for (const element of highFallback) {
-      batchQueue.enqueueElement(element, extractBlockText(element), {
-        priority: "high",
-      });
-    }
-    for (const element of normalFallback) {
-      batchQueue.enqueueElement(element, extractBlockText(element), {
-        priority: "normal",
-      });
-    }
+    for (const element of highFallback) enqueueBlock(element, "high");
+    for (const element of normalFallback) enqueueBlock(element, "normal");
   }
+
+  const getCtor = (name) =>
+    deps[name] ?? doc?.defaultView?.[name] ?? globalThis[name];
 
   function observeShadowRoot(shadowRoot) {
     if (!shadowRoot || observedShadowRoots.has(shadowRoot)) return;
     registerShadowRoot(doc, shadowRoot);
-    const view = doc?.defaultView ?? {};
-    const MutationObserverCtor =
-      deps.MutationObserver ??
-      view.MutationObserver ??
-      globalThis.MutationObserver;
-    if (typeof MutationObserverCtor === "function") {
-      try {
-        const obs = new MutationObserverCtor(handleMutationRecords);
-        obs.observe(shadowRoot, {
-          childList: true,
-          subtree: true,
-          characterData: true,
-        });
-        observedShadowRoots.set(shadowRoot, obs);
-      } catch {
-        // Ignore shadow root observer errors.
-      }
-    } else {
+    const MO = getCtor("MutationObserver");
+    if (typeof MO !== "function") {
       observedShadowRoots.set(shadowRoot, null);
+      return;
     }
+    try {
+      const obs = new MO(handleMutationRecords);
+      obs.observe(shadowRoot, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
+      observedShadowRoots.set(shadowRoot, obs);
+    } catch {}
   }
 
   function discoverShadowRoots(root, visited = new Set()) {
@@ -400,6 +388,17 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     scanSubtree(doc);
   }
 
+  function queueMutationTarget(el) {
+    if (!el || isExtensionOwnedNode(el)) return false;
+    const doneHost = el.closest?.("[data-pi-trans-state='done']");
+    if (doneHost && !isExtensionOwnedNode(doneHost)) {
+      pendingDoneRechecks.add(doneHost);
+    } else {
+      pendingMutationRoots.add(el);
+    }
+    return true;
+  }
+
   function handleMutationRecords(records) {
     if (!enabled) return;
     if (!Array.isArray(records)) {
@@ -409,21 +408,17 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       for (const record of records) {
         if (!record) continue;
         if (record.type === "characterData") {
-          const targetEl = record.target?.parentElement;
-          if (targetEl && !isExtensionOwnedNode(targetEl)) {
-            const doneHost = targetEl.closest?.("[data-pi-trans-state='done']");
-            if (doneHost && !isExtensionOwnedNode(doneHost)) {
-              pendingDoneRechecks.add(doneHost);
-            } else {
-              pendingMutationRoots.add(targetEl);
-            }
+          if (
+            !isStashedTextMutation(record.target) &&
+            queueMutationTarget(record.target?.parentElement)
+          ) {
             sawRelevant = true;
           }
           continue;
         }
         const added = Array.from(record.addedNodes ?? []);
         const removed = Array.from(record.removedNodes ?? []);
-        if (added.length === 0 && removed.length === 0) continue;
+        if (!added.length && !removed.length) continue;
         let hasExternalNode = false;
         for (const node of added) {
           if (!node || isExtensionOwnedNode(node)) continue;
@@ -436,26 +431,14 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
             pendingMutationRoots.add(node);
           }
         }
-        if (!hasExternalNode) {
-          for (const node of removed) {
-            if (node && !isExtensionOwnedNode(node)) {
-              hasExternalNode = true;
-              break;
-            }
-          }
+        if (
+          !hasExternalNode &&
+          removed.some((node) => node && !isExtensionOwnedNode(node))
+        ) {
+          hasExternalNode = true;
         }
-        if (hasExternalNode) {
+        if (hasExternalNode && queueMutationTarget(record.target)) {
           sawRelevant = true;
-          if (record.target && !isExtensionOwnedNode(record.target)) {
-            const doneHost = record.target.closest?.(
-              "[data-pi-trans-state='done']",
-            );
-            if (doneHost && !isExtensionOwnedNode(doneHost)) {
-              pendingDoneRechecks.add(doneHost);
-            } else {
-              pendingMutationRoots.add(record.target);
-            }
-          }
         }
       }
       if (
@@ -481,6 +464,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       for (const host of rechecks) {
         if (!host || host.isConnected === false) continue;
         if (host.getAttribute?.("data-pi-trans-state") !== "done") continue;
+        const hadStashed = restoreHostDirectText(host);
         const nextText = extractBlockText(host);
         if (
           computeTextSignature(nextText) !==
@@ -489,6 +473,8 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
           clearElementTranslation(host);
           unobserveElement(host);
           roots.push(host);
+        } else if (hadStashed) {
+          syncHostReplaceText(doc, host);
         }
       }
 
@@ -503,55 +489,35 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   }
 
   function startObservers() {
-    const view = doc?.defaultView ?? {};
-    const IntersectionObserverCtor =
-      deps.IntersectionObserver ??
-      view.IntersectionObserver ??
-      globalThis.IntersectionObserver;
-    const MutationObserverCtor =
-      deps.MutationObserver ??
-      view.MutationObserver ??
-      globalThis.MutationObserver;
-
-    if (
-      !intersectionObserver &&
-      typeof IntersectionObserverCtor === "function"
-    ) {
+    const IO = getCtor("IntersectionObserver");
+    const MO = getCtor("MutationObserver");
+    if (!intersectionObserver && typeof IO === "function") {
       try {
-        intersectionObserver = new IntersectionObserverCtor(
+        intersectionObserver = new IO(
           (entries) => {
-            const viewHeight =
+            const vh =
               doc?.defaultView?.innerHeight ??
               doc?.documentElement?.clientHeight ??
               0;
-            const highTargets = [];
-            const normalTargets = [];
+            const high = [];
+            const normal = [];
             for (const entry of entries || []) {
-              if (entry && entry.isIntersecting === false) continue;
+              if (!enabled || entry?.isIntersecting === false) continue;
               const target = entry?.target ?? entry;
               if (!target) continue;
-              if (!enabled) continue;
-              const transState = target.getAttribute?.("data-pi-trans-state");
-              if (transState === "pending" || transState === "done") {
-                unobserveElement(target);
-                continue;
+              const st = target.getAttribute?.("data-pi-trans-state");
+              if (st !== "pending" && st !== "done") {
+                const r = entry?.boundingClientRect;
+                const inView =
+                  r && vh > 0
+                    ? r.bottom >= 0 && r.top <= vh
+                    : isElementInViewport(target, doc);
+                (inView ? high : normal).push(target);
               }
-              const rect = entry?.boundingClientRect;
-              const inViewport =
-                rect && viewHeight > 0
-                  ? rect.bottom >= 0 && rect.top <= viewHeight
-                  : isElementInViewport(target, doc);
-              if (inViewport) highTargets.push(target);
-              else normalTargets.push(target);
-            }
-            for (const target of highTargets) {
-              enqueueIfEligible(target, "high");
               unobserveElement(target);
             }
-            for (const target of normalTargets) {
-              enqueueIfEligible(target, "normal");
-              unobserveElement(target);
-            }
+            for (const t of high) enqueueIfEligible(t, "high");
+            for (const t of normal) enqueueIfEligible(t, "normal");
           },
           { rootMargin: INTERSECTION_ROOT_MARGIN },
         );
@@ -559,10 +525,9 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
         intersectionObserver = null;
       }
     }
-
-    if (!mutationObserver && typeof MutationObserverCtor === "function") {
+    if (!mutationObserver && typeof MO === "function") {
       try {
-        mutationObserver = new MutationObserverCtor(handleMutationRecords);
+        mutationObserver = new MO(handleMutationRecords);
         const target = doc?.body || doc?.documentElement;
         if (target) {
           mutationObserver.observe(target, {
@@ -590,6 +555,12 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   async function translateSelection(rawText) {
     const reqId = ++selectionReqSeq;
     const anchorRect = captureSelectionRect(doc);
+    const showPop = (payload, extra) =>
+      showSelectionPopover(doc, payload, {
+        locale: getCurrentLocale(),
+        anchorRect,
+        ...extra,
+      });
     let text = typeof rawText === "string" ? rawText.trim() : "";
     if (!text) {
       try {
@@ -600,23 +571,19 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
         text = "";
       }
     }
-    const locale = getCurrentLocale();
     if (!text) {
-      showSelectionPopover(
-        doc,
+      showPop(
         { status: "error", text: getCopy().selEmpty },
-        { locale, anchorRect, onOpenOptions: openOptions },
+        { onOpenOptions: openOptions },
       );
       return { ok: false, code: "EMPTY_SELECTION" };
     }
-
-    showSelectionPopover(doc, { status: "loading" }, { locale, anchorRect });
-    const chunks = splitLongSegment(text, MAX_SEGMENT_CHARS);
+    showPop({ status: "loading" });
     let res;
     try {
       res = await adapter.messaging.sendToBackground({
         type: MESSAGE_TYPES.TRANSLATE_BATCH,
-        texts: chunks,
+        texts: splitLongSegment(text, MAX_SEGMENT_CHARS),
       });
     } catch (err) {
       res = {
@@ -627,29 +594,23 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       };
     }
     if (reqId !== selectionReqSeq) return { ok: false, code: "STALE" };
-
     if (!res?.ok) {
-      showSelectionPopover(
-        doc,
+      showPop(
         {
           status: "error",
           code: res?.code || "UPSTREAM_ERROR",
           text: res?.error || getCopy().errorDefaultMessage,
         },
-        { locale: getCurrentLocale(), anchorRect, onOpenOptions: openOptions },
+        { onOpenOptions: openOptions },
       );
       return res || { ok: false, code: "UPSTREAM_ERROR" };
     }
-
-    const translated = combineChunkResults(
-      Array.isArray(res.translations) ? res.translations : [],
-    ).trim();
-    showSelectionPopover(
-      doc,
-      { status: "ready", text: translated || text },
-      { locale: getCurrentLocale(), anchorRect },
-    );
-    return { ok: true, translation: translated || text };
+    const translated =
+      combineChunkResults(
+        Array.isArray(res.translations) ? res.translations : [],
+      ).trim() || text;
+    showPop({ status: "ready", text: translated });
+    return { ok: true, translation: translated };
   }
 
   const batchQueue = createBatchQueue({
@@ -668,8 +629,8 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
         ? translateBatchStream
         : null,
     getLocale: getCurrentLocale,
-    onRender: (element, originalText, translatedText) =>
-      renderTranslation(element, originalText, translatedText),
+    onRender: (element, originalText, translatedText, renderOpts) =>
+      renderTranslation(element, originalText, translatedText, renderOpts),
     onError: ({ code, error, fatal }) => {
       showErrorBanner(
         doc,
@@ -749,6 +710,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
           : config.displayMode,
       };
       currentTargetLang = config.targetLang;
+      applyTargetScript(doc, currentTargetLang);
       if (!displayModeTouched) {
         applyDisplayMode(doc, config.displayMode);
       }
@@ -776,6 +738,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
             currentTargetLang = normalizeContentPrefs({
               targetLang: changes.targetLang?.newValue,
             }).targetLang;
+            applyTargetScript(doc, currentTargetLang);
           }
         })
       : null;
@@ -809,16 +772,8 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     disconnectObservers();
     closeStreamPort();
     enabled = false;
-    try {
-      offStorage?.();
-    } catch {
-      // Ignore teardown failures.
-    }
-    try {
-      offMessage?.();
-    } catch {
-      // Ignore teardown failures.
-    }
+    safeCall(offStorage);
+    safeCall(offMessage);
   }
 
   return {

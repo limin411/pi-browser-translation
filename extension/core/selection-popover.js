@@ -2,7 +2,7 @@ import { DEFAULT_UI_LOCALE, getContentMessages } from "./i18n-runtime.js";
 
 export const SELECTION_POPOVER_CLASS = "pi-trans-selection-popover";
 
-export const SELECTION_POPOVER_STYLES = `.pi-trans-selection-popover{position:fixed;z-index:2147483647;width:min(380px,calc(100vw - 24px));padding:12px 14px;border-radius:10px;border:1px solid rgba(15,23,42,.14);background:#fff;color:#0f172a;box-shadow:0 12px 32px rgba(15,23,42,.18);font:13px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;box-sizing:border-box}.pi-trans-selection-popover .pi-sel-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-size:12px;font-weight:700;color:#334155}.pi-trans-selection-popover .pi-sel-body{max-height:240px;overflow-y:auto;white-space:pre-wrap;word-break:break-word;margin:0 0 8px}.pi-trans-selection-popover .pi-sel-body.is-muted{color:#64748b}.pi-trans-selection-popover .pi-sel-body.is-error{color:#7f1d1d}.pi-trans-selection-popover .pi-sel-code{display:inline-block;margin-bottom:8px;padding:1px 6px;border-radius:4px;background:rgba(185,28,28,.12);color:#7f1d1d;font:11px ui-monospace,SFMono-Regular,Menlo,monospace}.pi-trans-selection-popover .pi-sel-actions{display:flex;gap:8px;justify-content:flex-end}.pi-trans-selection-popover button{padding:4px 10px;border-radius:6px;border:1px solid rgba(15,23,42,.16);background:#f8fafc;color:#0f172a;font:12px inherit;cursor:pointer}`;
+export const SELECTION_POPOVER_STYLES = `.pi-trans-selection-popover{position:fixed;z-index:2147483647;width:min(380px,calc(100vw - 24px));padding:12px 14px;border-radius:10px;border:1px solid rgba(15,23,42,.14);background:#fff;color:#0f172a;box-shadow:0 12px 32px rgba(15,23,42,.18);font:13px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;box-sizing:border-box;& .pi-sel-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-size:12px;font-weight:700;color:#334155}& .pi-sel-body{max-height:240px;overflow-y:auto;white-space:pre-wrap;word-break:break-word;margin:0 0 8px;&.is-muted{color:#64748b}&.is-error{color:#7f1d1d}}& .pi-sel-code{display:inline-block;margin-bottom:8px;padding:1px 6px;border-radius:4px;background:rgba(185,28,28,.12);color:#7f1d1d;font:11px ui-monospace,SFMono-Regular,Menlo,monospace}& .pi-sel-actions{display:flex;gap:8px;justify-content:flex-end}& button{padding:4px 10px;border-radius:6px;border:1px solid rgba(15,23,42,.16);background:#f8fafc;color:#0f172a;font:12px inherit;cursor:pointer}}`;
 
 const cleanupByDoc = new WeakMap();
 
@@ -13,30 +13,27 @@ function removeEl(node) {
 }
 
 function positionPopover(doc, el, rect) {
-  const view = doc?.defaultView ?? {};
-  const vw = view.innerWidth ?? doc?.documentElement?.clientWidth ?? 0;
-  const vh = view.innerHeight ?? doc?.documentElement?.clientHeight ?? 0;
-  if (
-    !rect ||
-    (!rect.width && !rect.height) ||
-    vw <= 0 ||
-    vh <= 0 ||
-    !el.style?.setProperty
-  ) {
-    el.style?.setProperty?.("top", "16px");
-    el.style?.setProperty?.("right", "16px");
+  const st = el.style;
+  if (!st?.setProperty) return;
+  const vw =
+    doc?.defaultView?.innerWidth ?? doc?.documentElement?.clientWidth ?? 0;
+  const vh =
+    doc?.defaultView?.innerHeight ?? doc?.documentElement?.clientHeight ?? 0;
+  if (!rect || (!rect.width && !rect.height) || vw <= 0 || vh <= 0) {
+    st.setProperty("top", "16px");
+    st.setProperty("right", "16px");
     return;
   }
-  const width = Math.min(380, Math.max(180, vw - 24));
-  const estHeight = 160;
-  const left = Math.max(12, Math.min(rect.left, vw - width - 12));
-  const belowTop = rect.bottom + 8;
-  const top =
-    belowTop + estHeight <= vh - 12
-      ? belowTop
-      : Math.max(12, rect.top - estHeight - 8);
-  el.style.setProperty("left", `${Math.round(left)}px`);
-  el.style.setProperty("top", `${Math.round(top)}px`);
+  const w = Math.min(380, Math.max(180, vw - 24));
+  const below = rect.bottom + 8;
+  st.setProperty(
+    "left",
+    `${Math.round(Math.max(12, Math.min(rect.left, vw - w - 12)))}px`,
+  );
+  st.setProperty(
+    "top",
+    `${Math.round(below + 160 <= vh - 12 ? below : Math.max(12, rect.top - 168))}px`,
+  );
 }
 
 export function clearSelectionPopover(doc) {
@@ -46,15 +43,14 @@ export function clearSelectionPopover(doc) {
     cleanupByDoc.delete(doc);
     cleanup();
   }
-  if (typeof doc.querySelectorAll === "function") {
-    for (const el of Array.from(
-      doc.querySelectorAll(`.${SELECTION_POPOVER_CLASS}`),
-    )) {
-      removeEl(el);
-    }
+  const list =
+    typeof doc.querySelectorAll === "function"
+      ? doc.querySelectorAll(`.${SELECTION_POPOVER_CLASS}`)
+      : null;
+  if (list) {
+    for (const el of Array.from(list)) removeEl(el);
   } else {
-    const el = doc.querySelector?.(`.${SELECTION_POPOVER_CLASS}`);
-    if (el) removeEl(el);
+    removeEl(doc.querySelector?.(`.${SELECTION_POPOVER_CLASS}`));
   }
 }
 
@@ -86,46 +82,39 @@ export function showSelectionPopover(doc, payload, actions = {}) {
   const text = String(payload?.text ?? "");
   const code = typeof payload?.code === "string" ? payload.code : "";
 
-  const popover = doc.createElement("div");
-  popover.className = SELECTION_POPOVER_CLASS;
-  popover.setAttribute("class", SELECTION_POPOVER_CLASS);
+  const mk = (tag, cls, txt) => {
+    const n = doc.createElement(tag);
+    if (cls) n.className = cls;
+    if (txt !== undefined) n.textContent = txt;
+    return n;
+  };
+  const popover = mk("div", SELECTION_POPOVER_CLASS);
   popover.setAttribute("translate", "no");
   popover.setAttribute("role", status === "error" ? "alert" : "dialog");
   popover.setAttribute("aria-label", copy.selTitle);
-
-  const head = doc.createElement("div");
-  head.className = "pi-sel-head";
-  head.textContent = copy.selTitle;
-  popover.appendChild(head);
-
-  const body = doc.createElement("div");
-  body.className =
-    status === "loading"
-      ? "pi-sel-body is-muted"
-      : status === "error"
-        ? "pi-sel-body is-error"
-        : "pi-sel-body";
-  body.textContent =
-    status === "loading"
-      ? copy.selLoading
-      : text || (status === "error" ? copy.errorDefaultMessage : "");
-  popover.appendChild(body);
-
+  popover.appendChild(mk("div", "pi-sel-head", copy.selTitle));
+  popover.appendChild(
+    mk(
+      "div",
+      status === "loading"
+        ? "pi-sel-body is-muted"
+        : status === "error"
+          ? "pi-sel-body is-error"
+          : "pi-sel-body",
+      status === "loading"
+        ? copy.selLoading
+        : text || (status === "error" ? copy.errorDefaultMessage : ""),
+    ),
+  );
   if (status === "error" && code) {
-    const codeEl = doc.createElement("span");
-    codeEl.className = "pi-sel-code";
-    codeEl.textContent = code;
-    popover.appendChild(codeEl);
+    popover.appendChild(mk("span", "pi-sel-code", code));
   }
-
-  const actionsEl = doc.createElement("div");
-  actionsEl.className = "pi-sel-actions";
+  const actionsEl = mk("div", "pi-sel-actions");
 
   let resetCopyTimer = null;
   if (status === "ready" && text) {
-    const copyBtn = doc.createElement("button");
+    const copyBtn = mk("button", "", copy.selCopy);
     copyBtn.setAttribute("type", "button");
-    copyBtn.textContent = copy.selCopy;
     copyBtn.addEventListener("click", () => {
       const done = () => {
         copyBtn.textContent = copy.selCopied;
@@ -138,36 +127,26 @@ export function showSelectionPopover(doc, payload, actions = {}) {
       try {
         const nav = doc.defaultView?.navigator ?? globalThis.navigator;
         const p = nav?.clipboard?.writeText?.(text);
-        if (p && typeof p.then === "function") {
-          p.then(done, () => {});
-        } else {
-          done();
-        }
-      } catch {
-        // Ignore clipboard permission failures.
-      }
+        if (p && typeof p.then === "function") p.then(done, () => {});
+        else done();
+      } catch {}
     });
     actionsEl.appendChild(copyBtn);
   }
 
   if (status === "error" && typeof actions.onOpenOptions === "function") {
-    const optBtn = doc.createElement("button");
+    const optBtn = mk("button", "", copy.errorBannerOpenSettings);
     optBtn.setAttribute("type", "button");
-    optBtn.textContent = copy.errorBannerOpenSettings;
     optBtn.addEventListener("click", () => {
       try {
-        const r = actions.onOpenOptions();
-        if (r && typeof r.catch === "function") r.catch(() => {});
-      } catch {
-        // Ignore host UI failures.
-      }
+        actions.onOpenOptions()?.catch?.(() => {});
+      } catch {}
     });
     actionsEl.appendChild(optBtn);
   }
 
-  const closeBtn = doc.createElement("button");
+  const closeBtn = mk("button", "", copy.errorBannerClose);
   closeBtn.setAttribute("type", "button");
-  closeBtn.textContent = copy.errorBannerClose;
   closeBtn.addEventListener("click", () => {
     clearSelectionPopover(doc);
     actions.onDismiss?.();
@@ -186,12 +165,8 @@ export function showSelectionPopover(doc, payload, actions = {}) {
     }
   };
   const onMouseDown = (event) => {
-    const target = event?.target;
-    if (!target) return;
-    if (typeof popover.contains === "function" && popover.contains(target)) {
-      return;
-    }
-    let cur = target;
+    let cur = event?.target;
+    if (!cur || popover.contains?.(cur)) return;
     while (cur) {
       if (cur === popover) return;
       cur = cur.parentNode;

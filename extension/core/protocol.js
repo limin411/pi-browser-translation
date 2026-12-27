@@ -458,6 +458,7 @@ Translation rules:
 - Produce natural, accurate, faithful prose appropriate to the context; do not omit, summarize, or add commentary.
 - Keep technical terms, API/symbol names, code snippets, CLI commands/flags, file paths, package names, version numbers, URLs, emails, and established brand or proper names intact when appropriate.
 - Do not add Markdown formatting, HTML tags, or wrapper quotes that are not in the source.
+- When a source segment contains inline formatting placeholders (<i0>...</i0>, <c0>...</c0>, or <v0/>), keep every placeholder tag and its exact ID in the natural translated position: translate text inside <iN>...</iN>, keep text inside <cN>...</cN> verbatim, and never drop, rename, or invent placeholder tags.
 - If a segment is already in ${targetLang} or consists solely of code, URLs, or untranslatable identifiers, keep its original text unchanged.
 
 Output rules:

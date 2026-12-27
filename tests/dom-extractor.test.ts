@@ -3,6 +3,7 @@ import {
   collectTranslatableElements,
   computeTextSignature,
   extractCleanText,
+  extractTaggedBlock,
   MAX_SEGMENT_CHARS,
   MIN_HEADING_CHARS,
   MIN_PROSE_CHARS,
@@ -371,5 +372,99 @@ describe("dom-extractor offline tests", () => {
       expect(chunk.length).toBeGreaterThan(0);
       expect(chunk.length).toBeLessThanOrEqual(3000);
     }
+  });
+
+  test("extractTaggedBlock serializes mixed inline nodes, skips plain spans, preserves single outer wrappers, skips pure code, and ignores literal placeholders", () => {
+    const doc = createDomStub();
+    const textNode = (v: string) => ({ nodeType: 3, nodeValue: v });
+    const withChildNodes = (el: any, nodes: any[]) => {
+      el.nodeType = 1;
+      Object.defineProperty(el, "childNodes", {
+        value: nodes,
+        configurable: true,
+      });
+      Object.defineProperty(el, "textContent", {
+        get: () =>
+          nodes
+            .map((n) => (n.nodeType === 3 ? n.nodeValue : n.textContent))
+            .join(""),
+        configurable: true,
+      });
+      return el;
+    };
+
+    // Mixed <p> with unstyled <span>, <strong>, <a>, <code>, <br>, <svg>
+    const plainSpan = withChildNodes(doc.createElement("span"), [
+      textNode("Read "),
+    ]);
+    const strong = withChildNodes(doc.createElement("strong"), [
+      textNode("full"),
+    ]);
+    const link = withChildNodes(doc.createElement("a"), [textNode("docs")]);
+    link.setAttribute("href", "https://example.com");
+    const code = withChildNodes(doc.createElement("code"), [
+      textNode("pebbles"),
+    ]);
+    const br = withChildNodes(doc.createElement("br"), []);
+    const svg = withChildNodes(doc.createElement("svg"), []);
+    svg.setAttribute("aria-hidden", "true");
+    const p = withChildNodes(doc.createElement("p"), [
+      plainSpan,
+      strong,
+      textNode(" "),
+      link,
+      textNode(" "),
+      code,
+      br,
+      svg,
+    ]);
+    const mixed = extractTaggedBlock(p);
+    expect(mixed.skip).toBe(false);
+    expect(mixed.sendText).toBe(
+      "Read <i0>full</i0> <i1>docs</i1> <c2>pebbles</c2><v3/><v4/>",
+    );
+    expect(mixed.slots?.map((s: any) => s.kind)).toEqual([
+      "i",
+      "i",
+      "c",
+      "v",
+      "v",
+    ]);
+
+    // Single outer wrapper <td><a>Scattered Pebbles</a></td> leaves slots null
+    const singleLink = withChildNodes(doc.createElement("a"), [
+      textNode("Scattered Pebbles"),
+    ]);
+    singleLink.setAttribute("href", "/demo");
+    const singleTd = withChildNodes(doc.createElement("td"), [singleLink]);
+    expect(extractTaggedBlock(singleTd)).toEqual({
+      plainText: "Scattered Pebbles",
+      sendText: "Scattered Pebbles",
+      slots: null,
+      skip: false,
+    });
+
+    // Pure-code cell <td><code>GRP-rocks</code> → <code>GRP-pebble</code></td> skips translation
+    const c1 = withChildNodes(doc.createElement("code"), [
+      textNode("GRP-rocks"),
+    ]);
+    const c2 = withChildNodes(doc.createElement("code"), [
+      textNode("GRP-pebble"),
+    ]);
+    const pureTd = withChildNodes(doc.createElement("td"), [
+      c1,
+      textNode(" → "),
+      c2,
+    ]);
+    expect(extractTaggedBlock(pureTd).skip).toBe(true);
+
+    // Literal <i0> in source text falls back safely to plain text
+    const literalP = withChildNodes(doc.createElement("p"), [
+      textNode("Use placeholder <i0> carefully "),
+      withChildNodes(doc.createElement("strong"), [textNode("now")]),
+    ]);
+    const literalRes = extractTaggedBlock(literalP);
+    expect(literalRes.slots).toBeNull();
+    expect(literalRes.sendText).toBe(literalRes.plainText);
   });
 });

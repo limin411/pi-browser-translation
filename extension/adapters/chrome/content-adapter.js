@@ -78,16 +78,16 @@ export function isThenable(value) {
   }
 }
 
+function swallow(fn) {
+  try {
+    fn?.();
+  } catch {}
+}
+
 export function addListenerSafe(event, listener) {
   if (!event || typeof event.addListener !== "function") return () => {};
   event.addListener(listener);
-  return () => {
-    try {
-      event.removeListener?.(listener);
-    } catch {
-      // Ignore listener teardown failures.
-    }
-  };
+  return () => swallow(() => event.removeListener?.(listener));
 }
 
 export function wrapChromePort(rawPort) {
@@ -111,38 +111,22 @@ export function wrapChromePort(rawPort) {
     },
     onMessage(handler) {
       if (typeof handler !== "function") return () => {};
-      return addListenerSafe(rawPort?.onMessage, (message) => {
-        try {
-          handler(message);
-        } catch {
-          // Ignore port message handler errors.
-        }
-      });
+      return addListenerSafe(rawPort?.onMessage, (message) =>
+        swallow(() => handler(message)),
+      );
     },
     onDisconnect(handler) {
       if (typeof handler !== "function") return () => {};
       return addListenerSafe(rawPort?.onDisconnect, () => {
         disconnected = true;
-        try {
-          handler();
-        } catch {
-          // Ignore port disconnect handler errors.
-        }
+        swallow(handler);
       });
     },
     disconnect() {
       if (disconnected) return;
       disconnected = true;
-      try {
-        offDisconnectTrack();
-      } catch {
-        // Ignore teardown errors.
-      }
-      try {
-        rawPort?.disconnect?.();
-      } catch {
-        // Ignore disconnect errors.
-      }
+      swallow(offDisconnectTrack);
+      swallow(() => rawPort?.disconnect?.());
     },
   };
 }
@@ -174,12 +158,7 @@ export function createChromeStorage(chromeApi) {
       const event = chromeApi?.storage?.onChanged;
       if (typeof callback !== "function") return () => {};
       return addListenerSafe(event, (changes, areaName) => {
-        if (areaName !== "local") return;
-        try {
-          callback(changes);
-        } catch {
-          // Ignore subscriber errors.
-        }
+        if (areaName === "local") swallow(() => callback(changes));
       });
     },
   };
