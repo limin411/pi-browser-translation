@@ -154,6 +154,10 @@ export function createOptionsDomStub(
     el.setAttribute("value", "study");
     (el as any).checked = false;
   });
+  make(doc, "dictionary-enabled-input", "input", prefsSection, (el) => {
+    el.setAttribute("type", "checkbox");
+    (el as any).checked = true;
+  });
   make(doc, "save-prefs-btn", "button", prefsSection, (el) => {
     el.setAttribute("type", "button");
     el.textContent = "Save Preferences";

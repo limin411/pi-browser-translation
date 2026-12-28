@@ -853,6 +853,60 @@ describe("Shared WebExtension adapters", () => {
     });
   });
 
+  test("background assets.fetchText resolves extension URLs, validates relative paths, and surfaces load failures", async () => {
+    const fetchedUrls: string[] = [];
+    const adapter = createWebExtensionAdapter({
+      browserName: "chrome",
+      apiFlavor: "chrome",
+      api: {
+        runtime: {
+          getURL: (path: string) => `chrome-extension://ext-id/${path}`,
+          getManifest: () => ({ version: "0.5.0" }),
+        },
+      },
+      fetchImpl: async (url: string) => {
+        fetchedUrls.push(url);
+        return {
+          ok: true,
+          status: 200,
+          text: async () => '{"settings":"设置"}',
+        };
+      },
+    });
+    expect(await adapter.assets.fetchText("dict/en-zh-cn.json")).toBe(
+      '{"settings":"设置"}',
+    );
+    expect(fetchedUrls).toEqual([
+      "chrome-extension://ext-id/dict/en-zh-cn.json",
+    ]);
+
+    for (const badPath of ["", "/dict/a.json", "../secret", "dict\\a.json"]) {
+      await expect(adapter.assets.fetchText(badPath)).rejects.toThrow(
+        /Invalid extension asset path/,
+      );
+    }
+
+    const failing = createWebExtensionAdapter({
+      browserName: "firefox",
+      apiFlavor: "browser",
+      promiseNative: true,
+      api: {
+        runtime: {
+          getURL: (path: string) => `moz-extension://ext-id/${path}`,
+          getManifest: () => ({ version: "0.5.0" }),
+        },
+      },
+      fetchImpl: async () => ({
+        ok: false,
+        status: 404,
+        text: async () => "missing",
+      }),
+    });
+    await expect(
+      failing.assets.fetchText("dict/en-zh-cn.json"),
+    ).rejects.toThrow(/Failed to load extension asset/);
+  });
+
   test("permissions helper supports promise-native browser.* APIs, sync request calls, fail-open contains, and change subscriptions", async () => {
     const onAdded = makeEvent();
     const onRemoved = makeEvent();

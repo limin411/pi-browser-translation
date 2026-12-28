@@ -98,6 +98,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       shortcutTogglePage: "Alt+KeyP",
       shortcutTranslateSelection: "Alt+KeyT",
       shortcutSpeakSelection: "Alt+KeyS",
+      dictionaryEnabled: true,
     });
     expect(normalizeSelectionMode("study")).toBe(SELECTION_MODES.STUDY);
     expect(normalizeSelectionMode("unknown")).toBe(SELECTION_MODES.FAST);
@@ -125,6 +126,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       shortcutTogglePage: "Alt+KeyP",
       shortcutTranslateSelection: "Alt+KeyT",
       shortcutSpeakSelection: "Alt+KeyS",
+      dictionaryEnabled: true,
     });
 
     expect(validateTranslateConfig({})).toMatchObject({
@@ -870,6 +872,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       expect(assertBrowserAdapter(fullAdapter)).toBe(fullAdapter);
       expect(typeof fullAdapter.messaging.onConnect).toBe("function");
       expect(Object.keys(fullAdapter).sort()).toEqual([
+        "assets",
         "contextMenus",
         "messaging",
         "meta",
@@ -1101,6 +1104,86 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     buttons[1].click();
     expect(doc.querySelector(".pi-trans-selection-popover")).toBeNull();
     ctrl.destroy();
+  });
+
+  test("selection popover labels offline dictionary hits and clears the badge for AI results", async () => {
+    const doc = createDomStub();
+    const mock = createMockAdapter(
+      { targetLang: "Simplified Chinese", selectionMode: "fast" },
+      {
+        sendToBackground: async (msg: any) => {
+          if (msg.type === MESSAGE_TYPES.TRANSLATE_BATCH) {
+            if (msg.texts.length === 1 && msg.texts[0] === "Settings") {
+              return {
+                ok: true,
+                translations: ["设置"],
+                meta: {
+                  dictionaryHits: 1,
+                  cacheHits: 0,
+                  translated: 0,
+                  total: 1,
+                },
+              };
+            }
+            return {
+              ok: true,
+              translations: msg.texts.map((t: string) => `AI:${t}`),
+              meta: {
+                dictionaryHits: 0,
+                cacheHits: 0,
+                translated: 1,
+                total: 1,
+              },
+            };
+          }
+          return { ok: true };
+        },
+      },
+    );
+    const ctrl = initContentApp(mock.adapter, doc);
+    await ctrl.ready;
+
+    await mock.listeners.message[0]({
+      type: MESSAGE_TYPES.TRANSLATE_SELECTION,
+      selectionText: "Settings",
+    });
+    await waitFor(
+      () =>
+        doc.querySelector(".pi-trans-selection-popover .pi-sel-body")
+          ?.textContent === "设置",
+      1000,
+      "dictionary popover ready",
+    );
+    const dictPop = doc.querySelector(".pi-trans-selection-popover")!;
+    expect(dictPop.querySelector(".pi-sel-dict")?.textContent).toBe("离线词典");
+    expect(dictPop.querySelector(".pi-sel-body")?.textContent).toBe("设置");
+
+    // Reusing the popover for an AI result must clear the stale dictionary badge.
+    await mock.listeners.message[0]({
+      type: MESSAGE_TYPES.TRANSLATE_SELECTION,
+      selectionText: "Settings page",
+    });
+    await waitFor(
+      () =>
+        doc.querySelector(".pi-trans-selection-popover .pi-sel-body")
+          ?.textContent === "AI:Settings page",
+      1000,
+      "AI popover ready",
+    );
+    const aiPop = doc.querySelector(".pi-trans-selection-popover")!;
+    expect(aiPop.querySelector(".pi-sel-dict")).toBeNull();
+    ctrl.destroy();
+
+    // The badge is localized with the content UI locale.
+    const enDoc = createDomStub();
+    showSelectionPopover(
+      enDoc,
+      { status: "ready", text: "设置", dictionary: true },
+      { locale: "en" },
+    );
+    expect(enDoc.querySelector(".pi-sel-dict")?.textContent).toBe(
+      "Offline dictionary",
+    );
   });
 
   test("translation-only mode stashes direct text nodes without overwriting SPA updates and descends into single inline wrappers", () => {
@@ -1870,6 +1953,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       "multi-line fallback rendered",
     );
     expect(sent.at(-1).type).toBe(MESSAGE_TYPES.TRANSLATE_BATCH);
+    expect(sent.at(-1).skipDictionary).toBe(true);
 
     await mock.listeners.message[0]({
       type: MESSAGE_TYPES.TRANSLATE_SELECTION,
@@ -1898,6 +1982,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       "fast mode switch applied",
     );
     expect(sent.at(-1).type).toBe(MESSAGE_TYPES.TRANSLATE_BATCH);
+    expect(sent.at(-1).skipDictionary).toBeUndefined();
     ctrl.destroy();
   });
 

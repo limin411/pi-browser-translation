@@ -253,6 +253,9 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
   selectionModeStudyTitle: "학습 모드",
   selectionModeStudyDesc:
     "단어·구문·단문에 필요한 경우에만 발음, 구성, 문장 구조, 핵심 표현, 예문을 보여 주며 쉬운 표현은 간결하게 표시합니다.",
+  dictionaryEnabledLabel: "오프라인 사전 우선 치환",
+  dictionaryEnabledDesc:
+    "중국어 간체로 번역할 때 독립된 영어 단어를 내장 오프라인 사전으로 먼저 치환합니다. 네트워크 요청·캐시 읽기/쓰기·토큰 사용량이 없으며, 일치하지 않는 텍스트는 설정된 AI 모델을 사용합니다. 학습 모드는 AI를 유지합니다.",
   ttsCardTitle: "선택 읽기(TTS)",
   ttsCardDesc:
     "우클릭 메뉴에 독립 기능 ‘선택한 텍스트 읽기’를 추가합니다(OpenAI /v1/audio/speech 호환).",

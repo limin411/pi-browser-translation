@@ -118,11 +118,55 @@ function readExtensionIdentity(api) {
   return identity;
 }
 
+function createBackgroundAssets(api, fetchImpl) {
+  return {
+    async fetchText(relativePath) {
+      const cleanPath =
+        typeof relativePath === "string" ? relativePath.trim() : "";
+      if (
+        !cleanPath ||
+        cleanPath.startsWith("/") ||
+        cleanPath.includes("..") ||
+        cleanPath.includes("\\")
+      ) {
+        throw new Error("Invalid extension asset path");
+      }
+      const runtime = api?.runtime;
+      let url = cleanPath;
+      if (runtime && typeof runtime.getURL === "function") {
+        try {
+          const resolved = runtime.getURL(cleanPath);
+          if (typeof resolved === "string" && resolved) url = resolved;
+        } catch {
+          // Fall back to the relative path if URL resolution fails.
+        }
+      }
+      const fetcher = fetchImpl ?? (typeof fetch === "function" ? fetch : null);
+      if (typeof fetcher !== "function") {
+        throw new Error("fetch is unavailable");
+      }
+      const response = await fetcher(url);
+      if (
+        !response ||
+        response.ok === false ||
+        (typeof response.status === "number" && response.status >= 400)
+      ) {
+        throw new Error(`Failed to load extension asset: ${cleanPath}`);
+      }
+      if (typeof response.text !== "function") {
+        throw new Error(`Extension asset response is not text: ${cleanPath}`);
+      }
+      return await response.text();
+    },
+  };
+}
+
 export function createWebExtensionAdapter({
   browserName = "chrome",
   apiFlavor = "chrome",
   api: providedApi,
   promiseNative: explicitPromiseNative,
+  fetchImpl: providedFetchImpl,
 } = {}) {
   const api = providedApi ?? getExtensionApi(apiFlavor);
   const promiseNative = resolvePromiseNative(
@@ -139,6 +183,7 @@ export function createWebExtensionAdapter({
   return {
     storage: createWebExtensionStorage(api, shared),
     ...(permissions ? { permissions } : {}),
+    assets: createBackgroundAssets(api, providedFetchImpl),
 
     messaging: {
       ...createWebExtensionContentMessaging(api, shared),

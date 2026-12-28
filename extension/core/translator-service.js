@@ -1,6 +1,8 @@
 import { createDeferred, LRUCache, Semaphore } from "./concurrency.js";
 import { DEFAULT_UI_LOCALE, formatErrorMessage } from "./i18n-errors.js";
+import { matchTargetLangLocale, UI_LOCALES } from "./i18n-locales.js";
 import { getStudySectionLabels } from "./i18n-study.js";
+import { isProtectedTermText } from "./protected-terms.js";
 import {
   CUSTOM_THINKING_MODES,
   classifyStudyKind,
@@ -166,14 +168,66 @@ export function createTranslatorService(options) {
   const semaphore = options.semaphore ?? new Semaphore(DEFAULT_MAX_CONCURRENCY);
   const onUsage =
     typeof options.onUsage === "function" ? options.onUsage : null;
+  const dictionarySource = options?.dictionary;
+  const dictionaryLookup =
+    typeof dictionarySource === "function"
+      ? dictionarySource
+      : dictionarySource && typeof dictionarySource.lookup === "function"
+        ? (text) => dictionarySource.lookup(text)
+        : null;
   const inFlight = new Map();
   const studyInFlight = new Map();
+
+  async function lookupDictionaryText(text) {
+    if (!dictionaryLookup || isProtectedTermText(text)) return null;
+    try {
+      const value = await dictionaryLookup(text);
+      return typeof value === "string" && value.trim() ? value.trim() : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function canUseDictionary(validatedLang, dictionaryEnabled) {
+    return (
+      Boolean(dictionaryLookup) &&
+      dictionaryEnabled !== false &&
+      matchTargetLangLocale(validatedLang) === UI_LOCALES.ZH_CN
+    );
+  }
+
+  async function resolveDictionaryHits(
+    validatedLang,
+    normalizedTexts,
+    dictionaryEnabled,
+    signal,
+    onHit,
+  ) {
+    const values = new Array(normalizedTexts.length).fill(null);
+    let count = 0;
+    if (!canUseDictionary(validatedLang, dictionaryEnabled)) {
+      return { values, count };
+    }
+    for (let i = 0; i < normalizedTexts.length; i += 1) {
+      if (signal?.aborted) break;
+      const text = normalizedTexts[i];
+      if (!text) continue;
+      const value = await lookupDictionaryText(text);
+      if (signal?.aborted) break;
+      if (!value) continue;
+      values[i] = value;
+      count += 1;
+      onHit?.(i, value);
+    }
+    return { values, count };
+  }
 
   async function resolveCachedValues(
     validatedAiConfig,
     validatedLang,
     normalizedTexts,
     origin = "",
+    skipIndices = null,
   ) {
     const hits = new Array(normalizedTexts.length).fill(null);
     const missingKeys = [];
@@ -181,7 +235,7 @@ export function createTranslatorService(options) {
 
     for (let i = 0; i < normalizedTexts.length; i += 1) {
       const text = normalizedTexts[i];
-      if (!text) continue;
+      if (!text || skipIndices?.has(i)) continue;
       const key = buildCacheKey(validatedAiConfig, validatedLang, text, origin);
       const mem = cache.get(key);
       if (mem !== undefined) {
@@ -219,6 +273,7 @@ export function createTranslatorService(options) {
     texts,
     origin = "",
     locale = DEFAULT_UI_LOCALE,
+    dictionaryEnabled = true,
   }) {
     const aiCheck = validateAiConfig(aiConfig, { locale });
     if (!aiCheck.ok) return aiCheck;
@@ -243,17 +298,41 @@ export function createTranslatorService(options) {
     const normalizedTexts = texts.map((item) =>
       typeof item === "string" ? item.trim() : "",
     );
-    const hits = await resolveCachedValues(
+    const dictionaryResult = await resolveDictionaryHits(
+      langCheck.targetLang,
+      normalizedTexts,
+      dictionaryEnabled,
+    );
+    const skipIndices = new Set();
+    for (let i = 0; i < dictionaryResult.values.length; i += 1) {
+      if (dictionaryResult.values[i] !== null) skipIndices.add(i);
+    }
+    const cachedHits = await resolveCachedValues(
       aiCheck.aiConfig,
       langCheck.targetLang,
       normalizedTexts,
       origin,
+      skipIndices,
     );
+    const hits = new Array(normalizedTexts.length).fill(null);
     let cacheHits = 0;
-    for (const hit of hits) {
-      if (typeof hit === "string" && hit.length > 0) cacheHits += 1;
+    for (let i = 0; i < normalizedTexts.length; i += 1) {
+      if (dictionaryResult.values[i] !== null) {
+        hits[i] = dictionaryResult.values[i];
+      } else if (
+        typeof cachedHits[i] === "string" &&
+        cachedHits[i].length > 0
+      ) {
+        hits[i] = cachedHits[i];
+        cacheHits += 1;
+      }
     }
-    return { ok: true, hits, cacheHits };
+    return {
+      ok: true,
+      hits,
+      cacheHits,
+      dictionaryHits: dictionaryResult.count,
+    };
   }
 
   async function getCacheStats() {
@@ -304,6 +383,7 @@ export function createTranslatorService(options) {
     locale = DEFAULT_UI_LOCALE,
     onItem,
     signal,
+    dictionaryEnabled = true,
   }) {
     const startedAt = Date.now();
     const aiCheck = validateAiConfig(aiConfig, { locale });
@@ -366,11 +446,32 @@ export function createTranslatorService(options) {
       }
     };
 
+    const dictionaryResult = await resolveDictionaryHits(
+      validatedLang,
+      normalizedTexts,
+      dictionaryEnabled,
+      signal,
+      (index, value) => emitItem(index, value, false),
+    );
+
+    if (signal?.aborted) {
+      return {
+        ok: false,
+        code: "ABORTED",
+        error: formatErrorMessage(locale, "aborted"),
+      };
+    }
+
+    const skipCacheIndices = new Set();
+    for (let i = 0; i < dictionaryResult.values.length; i += 1) {
+      if (dictionaryResult.values[i] !== null) skipCacheIndices.add(i);
+    }
     const cachedValues = await resolveCachedValues(
       validatedAiConfig,
       validatedLang,
       normalizedTexts,
       origin,
+      skipCacheIndices,
     );
 
     if (signal?.aborted) {
@@ -393,6 +494,7 @@ export function createTranslatorService(options) {
     for (let i = 0; i < normalizedTexts.length; i += 1) {
       const text = normalizedTexts[i];
       if (!text) continue;
+      if (dictionaryResult.values[i] !== null) continue;
 
       const cached = cachedValues[i];
       if (cached !== null) {
@@ -743,6 +845,7 @@ export function createTranslatorService(options) {
         thinkingPolicy: "lowest-forced",
         thinkingLevel,
         total: normalizedTexts.length,
+        dictionaryHits: dictionaryResult.count,
         cacheHits,
         dedupedInFlight,
         translated,

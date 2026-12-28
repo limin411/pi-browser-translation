@@ -23,7 +23,7 @@ const SHADOW_STATE_STYLE_ID = "pi-pure-trans-shadow-state";
 export const TRANS_NODE_CLASS = "pi-trans-node";
 export const ERROR_BANNER_CLASS = "pi-trans-error-banner";
 export const HIDDEN_CLASS = "pi-trans-hidden";
-const SINGLE_WRAPPER_RE = /^(?:A|STRONG|B|EM|I|U|S|MARK|SMALL|SPAN)$/;
+const SINGLE_WRAPPER_RE = /^(?:A|STRONG|B|EM|I|U|S|MARK|SMALL|SPAN|DIV)$/;
 
 const BASE_NODE_STYLES = `.pi-trans-node{display:inline;font-size:inherit;line-height:var(--pi-orig-lh,inherit);font-weight:inherit;font-style:inherit;text-decoration:inherit;color:inherit;overflow-wrap:break-word}`;
 const CJK_NODE_STYLES = ".pi-trans-node{letter-spacing:normal}";
@@ -287,6 +287,7 @@ function findWrap(el, getCS, view, elSt) {
 }
 
 const INLINE_TAG_RE = /<\/?[icv]\d+\s*\/?>/g;
+const HAS_INLINE_TOKEN_RE = /<\/?[icv]\d+\s*\/?>/;
 const INLINE_TOKEN_RE = /<(i|c)(\d+)>|<\/(i|c)(\d+)>|<v(\d+)\s*\/?>/g;
 const UNSAFE_CLONE_ATTR_RE =
   /^(?:on|autofocus$|autoplay$|accesskey$|name$|form$)/i;
@@ -399,7 +400,18 @@ function fillSpan(doc, span, tr, slots) {
       break;
     }
     used.add(id);
-    const el = cloneInl(slot.node, kind !== "i");
+    const el =
+      typeof slot.text === "string"
+        ? typeof doc.createTextNode === "function"
+          ? doc.createTextNode(slot.text)
+          : doc.createElement("span")
+        : cloneInl(slot.node, kind !== "i");
+    if (
+      typeof slot.text === "string" &&
+      typeof doc.createTextNode !== "function"
+    ) {
+      el.textContent = slot.text;
+    }
     top.el.appendChild(el);
     if (kind === "i") st.push({ el, kind, id });
     else if (kind === "c") {
@@ -430,6 +442,7 @@ export function renderTranslation(
   const orig = String(originalText ?? "").trim();
   const tr = String(translatedText ?? "").trim();
   const slots = options?.slots?.length ? options.slots : null;
+  const effectiveSlots = slots && HAS_INLINE_TOKEN_RE.test(tr) ? slots : null;
   const plain = stripTags(tr).trim();
   const origSig = computeTextSignature(orig);
   const markDone = () => {
@@ -455,15 +468,17 @@ export function renderTranslation(
     options.getComputedStyle ??
     view?.getComputedStyle ??
     globalThis.getComputedStyle;
+  const elSt = readStyle(getCS, view, element);
   const prevHost = hostByEl.get(element);
   restoreHostDirectText(element);
   if (prevHost && prevHost !== element) stripNodes(prevHost);
   stripNodes(element);
 
-  const elSt = readStyle(getCS, view, element);
   const bound = findLeadingBlockBoundary(element);
   const [host, hs] =
-    !bound && !slots ? findWrap(element, getCS, view, elSt) : [element, elSt];
+    !bound && !effectiveSlots
+      ? findWrap(element, getCS, view, elSt)
+      : [element, elSt];
 
   if (prevHost && prevHost !== host) {
     clearAttrs(prevHost);
@@ -494,7 +509,7 @@ export function renderTranslation(
   const span = doc.createElement("span");
   span.className = TRANS_NODE_CLASS;
   span.setAttribute("translate", "no");
-  fillSpan(doc, span, tr, slots);
+  fillSpan(doc, span, tr, effectiveSlots);
 
   if (bound && typeof element.insertBefore === "function") {
     hostByEl.delete(element);

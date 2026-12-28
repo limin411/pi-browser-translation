@@ -237,6 +237,7 @@ export function collectOptionsDom(doc) {
     targetLangError: findById(doc, "target-lang-error"),
     selectionModeFast: findById(doc, "selection-mode-fast"),
     selectionModeStudy: findById(doc, "selection-mode-study"),
+    dictionaryEnabledInput: findById(doc, "dictionary-enabled-input"),
     ttsEnabledInput: findById(doc, "tts-enabled-input"),
     ttsPanel: findById(doc, "tts-panel"),
     ttsFillFromAiBtn: findById(doc, "tts-fill-from-ai-btn"),

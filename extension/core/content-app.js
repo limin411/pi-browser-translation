@@ -15,6 +15,7 @@ import {
   computeTextSignature,
   extractBlockText,
   extractTaggedBlock,
+  isPotentialTranslationCandidate,
   MAX_SEGMENT_CHARS,
   shouldTranslateElement,
   splitLongSegment,
@@ -58,6 +59,9 @@ const OWN_SEL =
   ".pi-trans-node, .pi-trans-error-banner, .pi-trans-selection-popover, .pi-trans-speech-bar, #pi-pure-trans-style, #pi-pure-trans-shadow-state";
 const OBS_CFG = { childList: true, subtree: true, characterData: true };
 const MUTATION_MAX_WAIT_MS = 1500;
+const SCAN_SLICE_BUDGET_MS = 50;
+const SCAN_SLICE_MAX_ITEMS = 100;
+const HOST_PRUNE_INTERVAL_MS = 15_000;
 const isFn = (v) => typeof v === "function";
 const toArr = (v) => Array.from(v ?? []);
 const has = Object.hasOwn;
@@ -120,6 +124,16 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   const shadowObs = new Map();
   let obsEls = new WeakSet();
   let initSettled = false;
+  const scanSliceBudgetMs =
+    typeof deps.scanSliceBudgetMs === "number" && deps.scanSliceBudgetMs > 0
+      ? deps.scanSliceBudgetMs
+      : SCAN_SLICE_BUDGET_MS;
+  let scanJobs = [];
+  let scanScheduled = false;
+  let scanRunning = false;
+  let scanIdleHandle = null;
+  let scanEpoch = 0;
+  let lastHostPruneAt = 0;
   const storageUpdatedKeys = new Set();
 
   let streamPort = null;
@@ -243,6 +257,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     rechecks.clear();
     pendingDirty = new WeakSet();
     fullScan = false;
+    cancelPendingScans();
     safeCall(() => io?.disconnect?.());
     safeCall(() => mo?.disconnect?.());
     io = mo = null;
@@ -274,27 +289,70 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       ? false
       : enqBlock(el, priority);
 
-  function scanEls(els) {
-    if (!enabled || !els) return;
-    for (const el of els) {
-      if (!el || obsEls.has(el)) continue;
-      const st = attr(el, "data-pi-trans-state");
-      if (st === "pending" || st === "done") continue;
-      if (!shouldTranslateElement(el, { targetLang })) continue;
-      if (io) {
-        obsEls.add(el);
-        try {
-          io.observe?.(el);
-          continue;
-        } catch {
-          obsEls.delete(el);
-        }
+  const getCtor = (n) => deps[n] ?? doc?.defaultView?.[n] ?? globalThis[n];
+
+  function processScanCandidate(el, epoch) {
+    if (!enabled || epoch !== scanEpoch) return;
+    if (!el || obsEls.has(el)) return;
+    const st = attr(el, "data-pi-trans-state");
+    if (st === "pending" || st === "done") return;
+    if (io) {
+      if (!isPotentialTranslationCandidate(el, { targetLang })) return;
+      obsEls.add(el);
+      try {
+        io.observe?.(el);
+        return;
+      } catch {
+        obsEls.delete(el);
       }
-      enqBlock(el, isInView(el, doc) ? "high" : "normal");
+    }
+    if (!shouldTranslateElement(el, { targetLang })) return;
+    enqBlock(el, isInView(el, doc) ? "high" : "normal");
+  }
+
+  function requestScanIdle(cb) {
+    const win = doc?.defaultView;
+    const ric =
+      deps.requestIdleCallback ??
+      win?.requestIdleCallback ??
+      globalThis.requestIdleCallback;
+    if (isFn(ric)) {
+      try {
+        return { kind: "idle", id: ric(cb, { timeout: 50 }) };
+      } catch {}
+    }
+    const setT = deps.setTimeout ?? globalThis.setTimeout;
+    return { kind: "timeout", id: setT(cb, 0) };
+  }
+
+  function cancelScanIdle(handle) {
+    if (!handle) return;
+    if (handle.kind === "idle") {
+      const win = doc?.defaultView;
+      const cic =
+        deps.cancelIdleCallback ??
+        win?.cancelIdleCallback ??
+        globalThis.cancelIdleCallback;
+      try {
+        cic?.(handle.id);
+      } catch {}
+    } else {
+      const clearT = deps.clearTimeout ?? globalThis.clearTimeout;
+      try {
+        clearT?.(handle.id);
+      } catch {}
     }
   }
 
-  const getCtor = (n) => deps[n] ?? doc?.defaultView?.[n] ?? globalThis[n];
+  function cancelPendingScans() {
+    scanEpoch += 1;
+    scanJobs = [];
+    scanScheduled = false;
+    if (scanIdleHandle) {
+      cancelScanIdle(scanIdleHandle);
+      scanIdleHandle = null;
+    }
+  }
 
   function obsShadow(sr) {
     if (!sr || shadowObs.has(sr)) return;
@@ -311,39 +369,163 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     } catch {}
   }
 
-  function findShadows(root, seen = new Set()) {
-    if (!enabled || !root) return;
-    const visitHost = (el) => {
-      const sr = el?.shadowRoot;
-      if (!sr || seen.has(sr) || isOwn(el)) return;
-      seen.add(sr);
-      const isNew = !shadowObs.has(sr);
-      obsShadow(sr);
-      if (isNew) scanTree(sr, seen);
-    };
-    if (root.shadowRoot) visitHost(root);
-    if (isFn(doc?.createTreeWalker)) {
-      try {
-        const walker = doc.createTreeWalker(root, 1 /* SHOW_ELEMENT */);
-        let cur = walker.nextNode();
-        while (cur) {
-          if (cur.shadowRoot) visitHost(cur);
-          cur = walker.nextNode();
+  function visitShadowHost(el, seen, epoch) {
+    if (!enabled || epoch !== scanEpoch) return;
+    const sr = el?.shadowRoot;
+    if (!sr || seen.has(sr) || isOwn(el)) return;
+    seen.add(sr);
+    const isNew = !shadowObs.has(sr);
+    obsShadow(sr);
+    if (isNew) enqueueScanRoot(sr, seen, epoch);
+  }
+
+  function runScanJobs() {
+    if (!enabled || scanRunning) return;
+    const epoch = scanEpoch;
+    scanRunning = true;
+    const startedAt = Date.now();
+    let processed = 0;
+    let yielded = false;
+    try {
+      while (enabled && epoch === scanEpoch && scanJobs.length) {
+        const job = scanJobs[0];
+        if (!job || job.epoch !== scanEpoch) {
+          scanJobs.shift();
+          continue;
         }
-        return;
-      } catch {}
-    }
-    if (isFn(root.querySelectorAll)) {
-      for (const el of toArr(root.querySelectorAll("*"))) {
-        if (el?.shadowRoot) visitHost(el);
+        if (job.type === "candidates") {
+          while (job.index < job.items.length) {
+            processScanCandidate(job.items[job.index++], epoch);
+            processed += 1;
+            if (
+              processed >= SCAN_SLICE_MAX_ITEMS ||
+              Date.now() - startedAt >= scanSliceBudgetMs
+            ) {
+              yielded = true;
+              break;
+            }
+          }
+          if (yielded) break;
+          scanJobs.shift();
+          continue;
+        }
+        if (job.type === "shadowWalker") {
+          let cur = null;
+          try {
+            cur = job.walker.nextNode();
+          } catch {
+            cur = null;
+          }
+          if (!cur) {
+            scanJobs.shift();
+            continue;
+          }
+          visitShadowHost(cur, job.seenSr, epoch);
+          processed += 1;
+          if (
+            processed >= SCAN_SLICE_MAX_ITEMS ||
+            Date.now() - startedAt >= scanSliceBudgetMs
+          ) {
+            yielded = true;
+            break;
+          }
+          continue;
+        }
+        if (job.type === "shadowList") {
+          while (job.index < job.items.length) {
+            const cur = job.items[job.index++];
+            if (cur?.shadowRoot) visitShadowHost(cur, job.seenSr, epoch);
+            processed += 1;
+            if (
+              processed >= SCAN_SLICE_MAX_ITEMS ||
+              Date.now() - startedAt >= scanSliceBudgetMs
+            ) {
+              yielded = true;
+              break;
+            }
+          }
+          if (yielded) break;
+          scanJobs.shift();
+          continue;
+        }
+        scanJobs.shift();
       }
+    } finally {
+      scanRunning = false;
+    }
+    if (yielded && enabled && epoch === scanEpoch && scanJobs.length > 0) {
+      requestScanSlice(epoch);
     }
   }
 
-  function scanTree(root, seenSr = new Set()) {
-    if (!enabled || !root || root.isConnected === false || isOwn(root)) return;
-    scanEls(collectTranslatableElements(root));
-    findShadows(root, seenSr);
+  function requestScanSlice(epoch = scanEpoch) {
+    if (!enabled || scanScheduled || scanRunning || scanJobs.length === 0) {
+      return;
+    }
+    scanScheduled = true;
+    scanIdleHandle = requestScanIdle(() => {
+      scanScheduled = false;
+      scanIdleHandle = null;
+      if (!enabled || epoch !== scanEpoch) return;
+      runScanJobs();
+    });
+  }
+
+  function enqueueScanRoot(
+    root,
+    seenSr = new Set(),
+    epoch = scanEpoch,
+    priority = "normal",
+  ) {
+    if (
+      !enabled ||
+      epoch !== scanEpoch ||
+      !root ||
+      root.isConnected === false ||
+      isOwn(root)
+    ) {
+      return;
+    }
+    const jobs = [];
+    const candidates = collectTranslatableElements(root);
+    if (candidates.length > 0) {
+      jobs.push({ type: "candidates", items: candidates, index: 0, epoch });
+    }
+    const rootShadow = root.shadowRoot;
+    if (rootShadow && !seenSr.has(rootShadow) && !isOwn(root)) {
+      seenSr.add(rootShadow);
+      const isNew = !shadowObs.has(rootShadow);
+      obsShadow(rootShadow);
+      if (isNew) enqueueScanRoot(rootShadow, seenSr, epoch, priority);
+    }
+    let walker = null;
+    if (isFn(doc?.createTreeWalker)) {
+      try {
+        walker = doc.createTreeWalker(root, 1 /* SHOW_ELEMENT */);
+      } catch {
+        walker = null;
+      }
+    }
+    if (walker) {
+      jobs.push({ type: "shadowWalker", walker, seenSr, epoch });
+    } else if (isFn(root.querySelectorAll)) {
+      jobs.push({
+        type: "shadowList",
+        items: toArr(root.querySelectorAll("*")),
+        index: 0,
+        seenSr,
+        epoch,
+      });
+    }
+    if (jobs.length > 0) {
+      if (priority === "high") scanJobs.unshift(...jobs);
+      else scanJobs.push(...jobs);
+    }
+    if (!scanRunning) runScanJobs();
+  }
+
+  function scanTree(root, seenSr = new Set(), priority = "normal") {
+    enqueueScanRoot(root, seenSr, scanEpoch, priority);
   }
 
   const scanDoc = () => enabled && isFn(doc?.querySelectorAll) && scanTree(doc);
@@ -381,16 +563,19 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     mutFirstAt = 0;
     if (!enabled) return;
 
-    // Periodically prune detached shadow observers and replaced hosts on long-lived SPAs.
-    for (const [sr, obs] of toArr(shadowObs.entries())) {
-      if (sr.host?.isConnected === false) {
-        safeCall(() => obs?.disconnect?.());
-        shadowObs.delete(sr);
-      }
-    }
-    pruneDisconnectedHosts(doc);
-
     const fs = fullScan;
+    const now = Date.now();
+    // Periodically prune detached shadow observers and replaced hosts on long-lived SPAs.
+    if (fs || now - lastHostPruneAt >= HOST_PRUNE_INTERVAL_MS) {
+      lastHostPruneAt = now;
+      for (const [sr, obs] of toArr(shadowObs.entries())) {
+        if (sr.host?.isConnected === false) {
+          safeCall(() => obs?.disconnect?.());
+          shadowObs.delete(sr);
+        }
+      }
+      pruneDisconnectedHosts(doc);
+    }
     const rc = toArr(rechecks);
     const rt = toArr(mutRoots);
     fullScan = false;
@@ -417,7 +602,9 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       }
     }
     if (fs) scanDoc();
-    else for (const root of dedupeRoots(rt)) scanTree(root);
+    else {
+      for (const root of dedupeRoots(rt)) scanTree(root, new Set(), "high");
+    }
   }
 
   function onMut(records) {
@@ -664,6 +851,9 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
           : {
               type: MESSAGE_TYPES.TRANSLATE_BATCH,
               texts: splitLongSegment(text, MAX_SEGMENT_CHARS),
+              ...(selMode === SELECTION_MODES.STUDY
+                ? { skipDictionary: true }
+                : {}),
             },
       );
     } catch (e) {
@@ -683,11 +873,13 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
             Array.isArray(res.translations) ? res.translations : [],
           )
       ).trim() || text;
+    const fromDictionary = !isSt && Number(res?.meta?.dictionaryHits) > 0;
     showPop({
       status: "ready",
       text: out,
       sourceText: text,
       ...(isSt ? { study } : {}),
+      ...(fromDictionary ? { dictionary: true } : {}),
     });
     return isSt
       ? { ok: true, translation: out, study }
@@ -695,7 +887,6 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   }
 
   const batchQueue = createBatchQueue({
-    lookupCache: (texts) => sendBg({ type: MESSAGE_TYPES.CACHE_LOOKUP, texts }),
     translateBatch: (texts) =>
       sendBg({ type: MESSAGE_TYPES.TRANSLATE_BATCH, texts }),
     translateBatchStream: isFn(adapter.messaging.openPort) ? streamBatch : null,
@@ -841,6 +1032,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       if (nextLang !== targetLang) {
         targetLang = nextLang;
         if (uiInjected) applyTargetScript(doc, targetLang);
+        cancelPendingScans();
         clearAllTranslations();
         if (enabled) scanDoc();
       }

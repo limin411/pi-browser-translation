@@ -262,6 +262,9 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
   selectionModeStudyTitle: "Mode étude",
   selectionModeStudyDesc:
     "Ajoute phonétique, formation, usage, exemple ou structure et expressions clés si utile ; les mots et phrases simples restent épurés.",
+  dictionaryEnabledLabel: "Prioriser le dictionnaire hors ligne",
+  dictionaryEnabledDesc:
+    "Lors d’une traduction vers le chinois simplifié, remplacez d’abord les mots anglais isolés par le dictionnaire hors ligne intégré, sans requête réseau, lecture/écriture de cache ni consommation de jetons. Les textes non reconnus utilisent le modèle IA configuré ; le mode Étude reste assuré par l’IA.",
   ttsCardTitle: "Lecture audio (TTS)",
   ttsCardDesc:
     "Action indépendante « Lire la sélection » dans le menu contextuel, compatible avec tout service OpenAI /v1/audio/speech.",

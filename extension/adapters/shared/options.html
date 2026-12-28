@@ -541,6 +541,23 @@
             <div class="card-divider"></div>
 
             <div class="field">
+              <label class="switch-row" for="dictionary-enabled-input">
+                <div class="switch-copy">
+                  <span class="switch-title" data-i18n="dictionaryEnabledLabel">离线词典优先替换</span>
+                  <span class="field-help" data-i18n="dictionaryEnabledDesc">
+                    翻译为简体中文时，优先使用内置离线词典替换独立英文单词，不发起网络请求、不读写缓存、不计入用量；未命中内容仍使用已配置的 AI 模型，学习模式保持不变。
+                  </span>
+                </div>
+                <span class="switch">
+                  <input id="dictionary-enabled-input" type="checkbox" checked />
+                  <span class="switch-track" aria-hidden="true"></span>
+                </span>
+              </label>
+            </div>
+
+            <div class="card-divider"></div>
+
+            <div class="field">
               <div class="field-head">
                 <span class="field-label" data-i18n="cacheSectionLabel">本地翻译缓存</span>
                 <span id="cache-stats-meta" class="field-aside-hint"></span>

@@ -244,6 +244,9 @@ export const ZH_TW_OPTIONS_MESSAGES = Object.freeze({
   selectionModeStudyTitle: "學習模式",
   selectionModeStudyDesc:
     "詞彙、片語與單句依需求補充音標、構詞、句式結構、關鍵詞或例句；簡單詞句不強行堆砌內容。",
+  dictionaryEnabledLabel: "離線詞典優先替換",
+  dictionaryEnabledDesc:
+    "翻譯為簡體中文時，優先使用內建離線詞典替換獨立英文單詞，不發起網路請求、不讀寫快取、不計入用量；未命中內容仍使用已設定的 AI 模型，學習模式保持不變。",
   ttsCardTitle: "劃詞朗讀（TTS）",
   ttsCardDesc:
     "獨立右鍵選單「朗讀選取文字」，相容任意 OpenAI /v1/audio/speech 服務",

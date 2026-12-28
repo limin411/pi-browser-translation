@@ -765,6 +765,12 @@ export function initOptionsApp(adapter, rootDocument) {
       : SELECTION_MODES.FAST;
   }
 
+  function readDictionaryEnabled() {
+    return dom.dictionaryEnabledInput
+      ? Boolean(dom.dictionaryEnabledInput.checked)
+      : state.config.dictionaryEnabled !== false;
+  }
+
   function readTtsDraft() {
     return normalizeTtsConfig({
       ttsEnabled: Boolean(dom.ttsEnabledInput?.checked),
@@ -792,6 +798,10 @@ export function initOptionsApp(adapter, rootDocument) {
     const isStudy = state.config.selectionMode === SELECTION_MODES.STUDY;
     if (dom.selectionModeFast) dom.selectionModeFast.checked = !isStudy;
     if (dom.selectionModeStudy) dom.selectionModeStudy.checked = isStudy;
+    if (dom.dictionaryEnabledInput) {
+      dom.dictionaryEnabledInput.checked =
+        state.config.dictionaryEnabled !== false;
+    }
     state.lastTargetLangError = null;
     dom.targetLangError.textContent = "";
   }
@@ -994,6 +1004,7 @@ export function initOptionsApp(adapter, rootDocument) {
       readAiDraft,
       readSelectedTargetLang,
       readSelectedSelectionMode,
+      readDictionaryEnabled,
       readTtsDraft,
       readShortcutsDraft,
       populateShortcuts,
@@ -1562,6 +1573,10 @@ export function initOptionsApp(adapter, rootDocument) {
           }
           if (Object.hasOwn(changes, "selectionMode")) {
             next.selectionMode = changes.selectionMode?.newValue;
+            prefsChanged = true;
+          }
+          if (Object.hasOwn(changes, "dictionaryEnabled")) {
+            next.dictionaryEnabled = changes.dictionaryEnabled?.newValue;
             prefsChanged = true;
           }
           for (const key of [

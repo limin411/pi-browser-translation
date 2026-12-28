@@ -479,6 +479,15 @@ function chromeMockBootstrap(silentWavBase64) {
       if (text.indexOf("Tight Heading Line Height") !== -1) {
         return "紧凑行高标题译文";
       }
+      if (text.indexOf("JavaScript Guide") !== -1) {
+        return "JavaScript 指南";
+      }
+      if (text.indexOf("Installation Guide") !== -1) {
+        return "安装指南";
+      }
+      if (text.indexOf("Getting Started") !== -1) {
+        return "快速开始";
+      }
       if (text.indexOf("Object-oriented comparison") !== -1) {
         return "表格正文单元格译文";
       }
@@ -514,6 +523,61 @@ function chromeMockBootstrap(silentWavBase64) {
       }
       if (text.indexOf("Short English doc intro paragraph") !== -1) {
         return "带 em 外边距的说明段落";
+      }
+      if (text.indexOf("Model configuration description") !== -1) {
+        return "嵌套表格单元格译文";
+      }
+      if (text === "Last pushed") {
+        return "最后推送";
+      }
+      if (text === "Multi-platform") {
+        return "多平台";
+      }
+      if (text.indexOf("Run this in a sandbox") !== -1) {
+        return "在沙箱中运行";
+      }
+      if (
+        text.indexOf("Learn more about") !== -1 &&
+        text.indexOf("sbx") !== -1
+      ) {
+        return "了解 <c0>docker</c0> <c1>sbx</c1> 的更多信息";
+      }
+      if (text === "Why") {
+        return "为什么";
+      }
+      if (text === "Overview") {
+        return "概览";
+      }
+      if (text === "What is a Container") {
+        return "什么是容器";
+      }
+      if (text.indexOf("Footer Privacy Policy") !== -1) {
+        return "页脚隐私政策";
+      }
+      if (text.indexOf("Sign in") !== -1) {
+        return "登录";
+      }
+      if (text.indexOf("Sign up") !== -1) {
+        return "注册";
+      }
+      if (text === "Notifications") {
+        return "通知";
+      }
+      if (text.indexOf("Search") !== -1 && text.indexOf("Docker Hub") !== -1) {
+        return "搜索 <c0>Docker Hub</c0> ⌘K";
+      }
+      if (
+        text.indexOf("Docker Desktop") !== -1 &&
+        text.indexOf("Kubernetes") !== -1 &&
+        text.indexOf("workloads") !== -1
+      ) {
+        return "<c0>Docker Desktop</c0> 运行 <c1>Kubernetes</c1> 工作负载。";
+      }
+      if (text.indexOf("Footer Navigation") !== -1) {
+        return "页脚导航";
+      }
+      if (text.indexOf("Cookies Settings") !== -1) {
+        return "Cookie 设置";
       }
       if (text.indexOf("Prompt text inside an em-padded") !== -1) {
         return "带 em 内边距的单元格提示词";
@@ -696,7 +760,7 @@ function chromeMockBootstrap(silentWavBase64) {
     },
     runtime: {
       lastError: undefined,
-      getManifest: () => ({ version: "0.4.0", version_name: "0.4.0" }),
+      getManifest: () => ({ version: "0.5.0", version_name: "0.5.0" }),
       onMessage: {
         addListener: (listener) => {
           runtimeMessageListeners.push(listener);
@@ -800,6 +864,25 @@ const ARTICLE_HTML = `<!doctype html>
     <h2 id="clip-heading" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0);">Clipped Repository Heading</h2>
     <h2 id="tight-lh" style="font-size: 35px; line-height: 28px;">Tight Heading Line Height</h2>
     <ol aria-label="Breadcrumb"><li id="crumb-item" style="display: flex;">JavaScript Guide</li></ol>
+    <nav aria-label="Table of contents"><ul><li id="toc-item">Installation Guide</li></ul></nav>
+    <aside class="docs-sidebar"><div class="sidebar-nav"><a id="side-link" href="#guide">Getting Started</a></div></aside>
+    <header>
+      <button id="search-button" type="button">Search Docker Hub ⌘K</button>
+      <a id="header-login" href="/login">Sign in</a>
+      <a id="header-signup" href="https://app.docker.com/signup">Sign up</a>
+      <nav aria-label="Main navigation"><ul><li id="header-nav-item">Product Features</li></ul></nav>
+    </header>
+    <footer>
+      <section aria-labelledby="footer-why-heading">
+        <h6 id="footer-why-heading">Why</h6>
+        <a id="footer-overview" href="https://www.docker.com/why-docker" target="_blank" rel="noopener noreferrer">Overview</a>
+        <a id="footer-what" href="https://www.docker.com/resources/what-container" target="_blank" rel="noopener noreferrer">What is a Container</a>
+        <a id="footer-desktop" href="https://www.docker.com/products/docker-desktop" target="_blank" rel="noopener noreferrer">Docker Desktop</a>
+      </section>
+      <p id="footer-item">Footer Privacy Policy</p>
+      <nav aria-label="Footer navigation"><ul><li id="footer-nav-item">Footer Navigation</li></ul></nav>
+      <button id="footer-cookies" type="button">Cookies Settings</button>
+    </footer>
     <ul class="pager"><li id="prev-item"><a rel="prev" href="#prev">Previous Chapter</a></li></ul>
     <ul class="actions"><li id="action-item"><button>Notifications</button><span>15k</span></li></ul>
     <p id="para" style="font-size: 16px; line-height: 24px;">Read the <a id="inline-link" href="https://example.com/guide">official guide</a> for browser details.</p>
@@ -831,6 +914,21 @@ const ARTICLE_HTML = `<!doctype html>
       <thead><tr><th id="tbl-num-th">2026</th></tr></thead>
       <tbody><tr><td id="outside-td">Simple table summary outside article container.</td></tr></tbody>
     </table>
+    <table id="wrapped-td-table">
+      <tbody>
+        <tr>
+          <td id="wrapped-td"><div class="cell-wrap"><span id="wrapped-td-text" class="cell-text">Model configuration description text inside nested wrappers.</span></div></td>
+        </tr>
+      </tbody>
+    </table>
+    <div><span id="short-label" data-slot="section-label">Last pushed</span></div>
+    <div><span id="hyphen-label" class="badge">Multi-platform</span></div>
+    <div id="cta-card">
+      <h4>Try this kit heading</h4>
+      <a id="content-cta" href="https://example.com/sandbox">Run this in a sandbox<span class="sr-only"> (opens in a new tab)</span></a>
+    </div>
+    <div><a id="content-more" href="https://example.com/docs">Learn more about docker sbx</a></div>
+    <p id="protected-mixed">Docker Desktop runs Kubernetes workloads reliably.</p>
     <article>
       <table>
         <thead><tr><th id="tbl-short-th">Feature</th></tr></thead>
@@ -927,6 +1025,16 @@ describe.skipIf(skipBrowserTest)(
               {
                 headers: {
                   "Content-Type": "text/javascript; charset=utf-8",
+                },
+              },
+            );
+          }
+          if (pathname === "/dict/en-zh-cn.json") {
+            return new Response(
+              readFileSync(path.join(buildDir, "dict", "en-zh-cn.json")),
+              {
+                headers: {
+                  "Content-Type": "application/json; charset=utf-8",
                 },
               },
             );
@@ -1202,12 +1310,30 @@ describe.skipIf(skipBrowserTest)(
             document.querySelector("#title .pi-trans-node") &&
             document.querySelector("#short-heading .pi-trans-node") &&
             document.querySelector("#para .pi-trans-node") &&
+            document.querySelector("#crumb-item .pi-trans-node") &&
+            document.querySelector("#toc-item .pi-trans-node") &&
+            document.querySelector("#side-link .pi-trans-node") &&
             document.querySelector("#item .pi-trans-node") &&
             document.querySelector("#flex-item .pi-trans-node") &&
             document.querySelector("#tight-lh .pi-trans-node") &&
             document.querySelector("#tbl-short-th .pi-trans-node") &&
             document.querySelector("#tbl-prose-td .pi-trans-node") &&
             document.querySelector("#outside-td .pi-trans-node") &&
+            document.querySelector("#wrapped-td .pi-trans-node") &&
+            document.querySelector("#wrapped-td-text.cell-text .pi-trans-node") &&
+            document.querySelector("#short-label .pi-trans-node") &&
+            document.querySelector("#hyphen-label .pi-trans-node") &&
+            document.querySelector("#content-cta .pi-trans-node") &&
+            document.querySelector("#content-more .pi-trans-node") &&
+            document.querySelector("#footer-why-heading .pi-trans-node") &&
+            document.querySelector("#footer-overview .pi-trans-node") &&
+            document.querySelector("#footer-what .pi-trans-node") &&
+            document.querySelector("#footer-item .pi-trans-node") &&
+            document.querySelector("#search-button .pi-trans-node") &&
+            document.querySelector("#header-login .pi-trans-node") &&
+            document.querySelector("#header-signup .pi-trans-node") &&
+            document.querySelector("#protected-mixed .pi-trans-node") &&
+            document.querySelector("#action-item button .pi-trans-node") &&
             document.querySelector("#spa-card .pi-trans-node") &&
             document.querySelector("#mutable-para .pi-trans-node") &&
             document.querySelector("#em-para .pi-trans-node") &&
@@ -1224,6 +1350,54 @@ describe.skipIf(skipBrowserTest)(
         8000,
         "translation-only translations",
       );
+
+      const newCoverage = JSON.parse(
+        await evaluate(
+          client,
+          `JSON.stringify({
+              wrappedCell: document.querySelector("#wrapped-td .pi-trans-node")?.textContent,
+              wrappedSpanKept: document.querySelector("#wrapped-td-text")?.classList.contains("cell-text"),
+              shortLabel: document.querySelector("#short-label .pi-trans-node")?.textContent,
+              hyphenLabel: document.querySelector("#hyphen-label .pi-trans-node")?.textContent,
+              cta: document.querySelector("#content-cta .pi-trans-node")?.textContent,
+              ctaHref: document.querySelector("#content-cta")?.getAttribute("href"),
+              more: document.querySelector("#content-more .pi-trans-node")?.textContent,
+              headerLoginTranslated: Boolean(document.querySelector("#header-login .pi-trans-node") || document.querySelector("#header-login[data-pi-trans-state]")),
+              headerLogin: document.querySelector("#header-login .pi-trans-node")?.textContent,
+              headerSignup: document.querySelector("#header-signup .pi-trans-node")?.textContent,
+              searchButton: document.querySelector("#search-button .pi-trans-node")?.textContent,
+              protectedMixed: document.querySelector("#protected-mixed .pi-trans-node")?.textContent,
+              footerDesktopTranslated: Boolean(document.querySelector("#footer-desktop .pi-trans-node") || document.querySelector("#footer-desktop[data-pi-trans-state]")),
+              footerWhy: document.querySelector("#footer-why-heading .pi-trans-node")?.textContent,
+              footerOverview: document.querySelector("#footer-overview .pi-trans-node")?.textContent,
+              footerOverviewHref: document.querySelector("#footer-overview")?.getAttribute("href"),
+              footerWhat: document.querySelector("#footer-what .pi-trans-node")?.textContent,
+              footerWhatHref: document.querySelector("#footer-what")?.getAttribute("href"),
+              footerItem: document.querySelector("#footer-item .pi-trans-node")?.textContent,
+            })`,
+        ),
+      );
+      expect(newCoverage).toEqual({
+        wrappedCell: "嵌套表格单元格译文",
+        wrappedSpanKept: true,
+        shortLabel: "最后推送",
+        hyphenLabel: "多平台",
+        cta: "在沙箱中运行",
+        ctaHref: "https://example.com/sandbox",
+        more: "了解 docker sbx 的更多信息",
+        headerLoginTranslated: true,
+        headerLogin: "登录",
+        headerSignup: "注册",
+        searchButton: "搜索 Docker Hub ⌘K",
+        protectedMixed: "Docker Desktop 运行 Kubernetes 工作负载。",
+        footerDesktopTranslated: false,
+        footerWhy: "为什么",
+        footerOverview: "概览",
+        footerOverviewHref: "https://www.docker.com/why-docker",
+        footerWhat: "什么是容器",
+        footerWhatHref: "https://www.docker.com/resources/what-container",
+        footerItem: "页脚隐私政策",
+      });
 
       const activeState = JSON.parse(
         await evaluate(
@@ -1265,9 +1439,26 @@ describe.skipIf(skipBrowserTest)(
                 srHasNode: Boolean(document.querySelector("#sr-heading .pi-trans-node")),
                 clipHasNode: Boolean(document.querySelector("#clip-heading .pi-trans-node")),
                 crumbHasNode: Boolean(document.querySelector("#crumb-item .pi-trans-node")),
+                crumbText: document.querySelector("#crumb-item .pi-trans-node")?.textContent || "",
+                tocHasNode: Boolean(document.querySelector("#toc-item .pi-trans-node")),
+                tocText: document.querySelector("#toc-item .pi-trans-node")?.textContent || "",
+                sideHasNode: Boolean(document.querySelector("#side-link .pi-trans-node")),
+                sideText: document.querySelector("#side-link .pi-trans-node")?.textContent || "",
+                sideLinkHref: document.querySelector("#side-link")?.getAttribute("href") || "",
+                headerNavHasNode: Boolean(document.querySelector("#header-nav-item .pi-trans-node")),
+                footerHasNode: Boolean(document.querySelector("#footer-item .pi-trans-node")),
+                footerNavHasNode: Boolean(document.querySelector("#footer-nav-item .pi-trans-node")),
+                footerCookiesHasNode: Boolean(document.querySelector("#footer-cookies .pi-trans-node")),
+                footerCookiesText: document.querySelector("#footer-cookies .pi-trans-node")?.textContent,
                 prevHasNode: Boolean(document.querySelector("#prev-item .pi-trans-node")),
                 actionHasNode: Boolean(document.querySelector("#action-item .pi-trans-node")),
-                sentIncludesHidden: /Hidden Navigation|Clipped Repository|JavaScript Guide|Previous Chapter|Notifications/.test(sent),
+                actionButtonText: document.querySelector("#action-item button .pi-trans-node")?.textContent,
+                actionItemState: document.querySelector("#action-item")?.getAttribute("data-pi-trans-state") || "",
+                sentIncludesHidden: /Hidden Navigation|Clipped Repository|Previous Chapter|Product Features|Footer Navigation/.test(sent),
+                sentIncludesExactProtected: Array.isArray(window.__sentTexts) && window.__sentTexts.indexOf("Docker Desktop") !== -1,
+                sentIncludesNav: /JavaScript Guide|Installation Guide|Getting Started|Footer Privacy Policy|What is a Container/.test(sent),
+                sentIncludesButtons: /Sign in|Sign up|Search .*Docker Hub|Cookies Settings|Notifications/.test(sent),
+                sentPreservesProtectedTags: sent.indexOf("<c0>Docker Desktop</c0>") !== -1 && sent.indexOf("<c1>Kubernetes</c1>") !== -1,
                 tblShortThText: document.querySelector("#tbl-short-th .pi-trans-node")?.textContent || "",
                 tblNumThHasNode: Boolean(document.querySelector("#tbl-num-th .pi-trans-node")),
                 tblProseTdText: document.querySelector("#tbl-prose-td .pi-trans-node")?.textContent || "",
@@ -1331,10 +1522,27 @@ describe.skipIf(skipBrowserTest)(
       expect(activeState.tightOrigLh).toBe("49.7px");
       expect(activeState.srHasNode).toBe(false);
       expect(activeState.clipHasNode).toBe(false);
-      expect(activeState.crumbHasNode).toBe(false);
+      expect(activeState.crumbHasNode).toBe(true);
+      expect(activeState.crumbText).toBe("JavaScript 指南");
+      expect(activeState.tocHasNode).toBe(true);
+      expect(activeState.tocText).toBe("安装指南");
+      expect(activeState.sideHasNode).toBe(true);
+      expect(activeState.sideText).toBe("快速开始");
+      expect(activeState.sideLinkHref).toBe("#guide");
+      expect(activeState.headerNavHasNode).toBe(false);
+      expect(activeState.footerHasNode).toBe(true);
+      expect(activeState.footerNavHasNode).toBe(false);
+      expect(activeState.footerCookiesHasNode).toBe(true);
+      expect(activeState.footerCookiesText).toBe("Cookie 设置");
       expect(activeState.prevHasNode).toBe(false);
-      expect(activeState.actionHasNode).toBe(false);
+      expect(activeState.actionHasNode).toBe(true);
+      expect(activeState.actionButtonText).toBe("通知");
+      expect(activeState.actionItemState).toBe("");
       expect(activeState.sentIncludesHidden).toBe(false);
+      expect(activeState.sentIncludesExactProtected).toBe(false);
+      expect(activeState.sentIncludesNav).toBe(true);
+      expect(activeState.sentIncludesButtons).toBe(true);
+      expect(activeState.sentPreservesProtectedTags).toBe(true);
       expect(activeState.tblShortThText).toBe("功能特性");
       expect(activeState.tblNumThHasNode).toBe(false);
       expect(activeState.tblProseTdText).toBe("表格正文单元格译文");
@@ -1953,7 +2161,7 @@ describe.skipIf(skipBrowserTest)(
             const navItems = document.querySelectorAll("[data-nav-target]");
             return (
               badge &&
-              badge.textContent.trim() === "v0.4.0" &&
+              badge.textContent.trim() === "v0.5.0" &&
               navItems.length === 6 &&
               pill &&
               pill.textContent.includes("MiniMax-M3.1-Flash")
@@ -2126,7 +2334,7 @@ describe.skipIf(skipBrowserTest)(
             })())`,
         ),
       );
-      expect(optionsState.badge).toBe("v0.4.0");
+      expect(optionsState.badge).toBe("v0.5.0");
       expect(optionsState.pillText).toContain("minimax-cn/MiniMax-M3.1-Flash");
       expect(optionsState.thinkingText).toContain("low");
       expect(optionsState.testResultText).toContain("AUTH_ERROR");
@@ -2518,6 +2726,20 @@ describe.skipIf(skipBrowserTest)(
       );
       expect(stats1.persistentAvailable).toBe(true);
       expect(stats1.persistentCount).toBeGreaterThanOrEqual(1);
+
+      // Offline dictionary asset loads inside the real Chrome MV3 background bundle
+      // and resolves hits without cache writes or upstream usage.
+      const dictResult = await evaluate(
+        client,
+        `window.__triggerMessage({
+            type: "TRANSLATE_BATCH",
+            texts: ["Settings", "Docs", "Management"]
+          })`,
+      );
+      expect(dictResult.ok).toBe(true);
+      expect(dictResult.translations).toEqual(["设置", "文档", "管理"]);
+      expect(dictResult.meta.dictionaryHits).toBe(3);
+      expect(dictResult.meta.cacheHits).toBe(0);
 
       // Verify GET_USAGE_STATS & CLEAR_USAGE_STATS recorded actual TRANSLATE_BATCH SSE usage inside Chrome V8.
       const usageStats = await evaluate(

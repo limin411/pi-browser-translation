@@ -1,4 +1,5 @@
 import { matchTargetLangLocale, UI_LOCALES } from "./i18n-runtime.js";
+import { isProtectedTermText, splitProtectedTerms } from "./protected-terms.js";
 
 const SR_SEL = ".sr-only, .visually-hidden, .screen-reader-text";
 const SPA_TAG_RE = /^(?:DIV|ARTICLE|SECTION|SPAN)$/;
@@ -6,13 +7,15 @@ const SPA_TAG_RE = /^(?:DIV|ARTICLE|SECTION|SPAN)$/;
 export const BLOCK_SELECTOR =
   "p, li, h1, h2, h3, h4, h5, h6, blockquote, dd, dt, summary, figcaption, caption, legend";
 
-export const TRANSLATE_SELECTOR = `${BLOCK_SELECTOR}, td, th, div.commtext, span.titleline, [data-testid='tweetText']`;
+export const TRANSLATE_SELECTOR = `${BLOCK_SELECTOR}, td, th, button, div.commtext, span.titleline, [data-testid='tweetText']`;
 
 export const SPA_CANDIDATE_SELECTOR = "div, article, section, span";
 
 export const NESTED_BOUNDARY_SELECTOR = `${BLOCK_SELECTOR}, ul, ol, pre, table, div, section, article, hr`;
 
-export const SKIP_ANCESTOR_SELECTOR = `pre, code, script, style, noscript, svg, math, textarea, input, select, button, nav, footer, [role='navigation'], [role='menu'], [role='toolbar'], [role='tablist'], [role='tab'], [role='menubar'], [role='listbox'], [contenteditable]:not([contenteditable='false']), [translate='no'], .notranslate, ${SR_SEL}, .pi-trans-node, .pi-trans-error-banner, .pi-trans-selection-popover, .pi-trans-speech-bar`;
+const HARD_SKIP_ANCESTOR_SELECTOR = `pre, code, script, style, noscript, svg, math, textarea, input, select, [role='menu'], [role='toolbar'], [role='tablist'], [role='tab'], [role='menubar'], [role='listbox'], [contenteditable]:not([contenteditable='false']), [translate='no'], .notranslate, ${SR_SEL}, .pi-trans-node, .pi-trans-error-banner, .pi-trans-selection-popover, .pi-trans-speech-bar`;
+
+export const SKIP_ANCESTOR_SELECTOR = `${HARD_SKIP_ANCESTOR_SELECTOR}, nav, [role='navigation']`;
 
 const SKIP_TBL_SEL =
   "[role='grid'], [role='treegrid'], [role='presentation'], [role='none'], [aria-labelledby='folders-and-files']";
@@ -42,10 +45,12 @@ const URL_OR_EMAIL_RE = /^(?:https?:\/\/|mailto:|www\.)\S+$/i;
 const HANDLE_RE = /^@[\w.-]+$/;
 const DATE_LIKE_RE =
   /^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?$/;
-const CODE_IDENT_RE = /^[\w$]+(?:[._:/-][\w$]+)+$/;
+const CODE_IDENT_RE = /^(?=[^._/:$]*[._/:$])[\w$]+(?:[._:/-][\w$]+)+$/;
+const HASH_DIGEST_RE = /^(?:sha(?:1|224|256|384|512):)?[a-f0-9]{32,}$/i;
 const LETTER_RE = /\p{L}/u;
 
 export const MIN_HEADING_CHARS = 2;
+export const MIN_NAV_LABEL_CHARS = 2;
 export const MIN_PROSE_CHARS = 4;
 export const MIN_SPA_LEAF_CHARS = 12;
 export const MIN_SEGMENT_CHARS = MIN_PROSE_CHARS;
@@ -70,13 +75,62 @@ function isNonTrans(text) {
     RELATIVE_TIME_RE.test(text) ||
     URL_OR_EMAIL_RE.test(text) ||
     HANDLE_RE.test(text) ||
-    DATE_LIKE_RE.test(text)
+    DATE_LIKE_RE.test(text) ||
+    HASH_DIGEST_RE.test(text)
   );
 }
 
+const BREADCRUMB_TOKEN_RE = /\bbreadcrumbs?\b/i;
+const TOC_TOKEN_RE =
+  /\b(?:toc|table[\s_-]*of[\s_-]*contents|outline|on[\s_-]*this[\s_-]*page)\b/i;
+const SIDEBAR_NAV_TOKEN_RE =
+  /\b(?:sidebar[\s_-]*(?:nav|navigation|outline|toc|tree)|side[\s_-]*nav|sidenav|docs?[\s_-]*(?:nav|navigation|sidebar)|nav[\s_-]*sidebar)\b/i;
+const NAV_ANCHOR_FORBID_SEL = `${BLOCK_SELECTOR}, table, ul, ol, pre, form, nav, footer, hr`;
+const CONTENT_ANCHOR_FORBID_SEL = `${NAV_ANCHOR_FORBID_SEL}, header, footer, article, section, div, button, input, select, textarea`;
+
+function navAttrText(el) {
+  const cls =
+    el?.getAttribute?.("class") ??
+    (typeof el?.className === "string" ? el.className : "");
+  const aria = el?.getAttribute?.("aria-label") ?? "";
+  const id = el?.getAttribute?.("id") ?? "";
+  const testId = el?.getAttribute?.("data-testid") ?? "";
+  return `${cls} ${aria} ${id} ${testId}`;
+}
+
+export function getRecognizedNavKind(el) {
+  if (!el?.tagName) return "";
+  if (
+    !/^(?:NAV|ASIDE|DIV|SECTION|OL|UL)$/.test(String(el.tagName).toUpperCase())
+  ) {
+    return "";
+  }
+  const attrs = navAttrText(el);
+  if (BREADCRUMB_TOKEN_RE.test(attrs)) return "breadcrumb";
+  if (TOC_TOKEN_RE.test(attrs)) return "toc";
+  if (SIDEBAR_NAV_TOKEN_RE.test(attrs)) return "sidebar";
+  return "";
+}
+
+export function getRecognizedNavContext(el) {
+  for (
+    let cur = el?.parentElement, depth = 0;
+    cur && depth < 10;
+    cur = cur.parentElement, depth += 1
+  ) {
+    const kind = getRecognizedNavKind(cur);
+    if (kind) return { kind, container: cur };
+  }
+  return null;
+}
+
 function minChars(el) {
+  if (getRecognizedNavContext(el)) return MIN_NAV_LABEL_CHARS;
   const tag = el?.tagName;
-  if (tag && HEADING_LABEL_RE.test(tag)) return MIN_HEADING_CHARS;
+  if (tag && (HEADING_LABEL_RE.test(tag) || tag === "BUTTON")) {
+    return MIN_HEADING_CHARS;
+  }
+  if (tag === "SPAN") return MIN_PROSE_CHARS;
   return tag && SPA_TAG_RE.test(tag) && !el.matches?.(TRANSLATE_SELECTOR)
     ? MIN_SPA_LEAF_CHARS
     : MIN_PROSE_CHARS;
@@ -113,23 +167,39 @@ function isVisHidden(c) {
 function inNavList(el) {
   for (
     let cur = el?.parentElement, d = 0;
-    cur && d < 6;
+    cur && d < 8;
     cur = cur.parentElement, d += 1
   ) {
-    const t = cur.tagName;
+    const tag = cur.tagName;
+    const cls = cur.getAttribute?.("class") || "";
+    const label = cur.getAttribute?.("aria-label") || "";
+    const id = cur.getAttribute?.("id") || "";
+    if (/\b(?:pagination|pager|paging)\b/i.test(`${cls} ${id} ${label}`)) {
+      return true;
+    }
+    if (/\ba11y-menu\b/i.test(cls)) return true;
     if (
-      /^(?:OL|UL|NAV|DIV)$/.test(t) &&
-      /\b(?:breadcrumbs?(?:-bar)?|pagination|a11y-menu)\b/i.test(
-        cur.getAttribute?.("class") || "",
-      )
+      /^(?:OL|UL|NAV)$/.test(tag) &&
+      /\b(?:breadcrumbs?|pagination|navigation|a11y-menu)\b/i.test(label) &&
+      !getRecognizedNavKind(cur)
     ) {
       return true;
     }
+  }
+  return false;
+}
+
+function isBlockedElementContext(el) {
+  const navCtx = getRecognizedNavContext(el);
+  if (navCtx && navCtx.kind !== "breadcrumb" && el.closest?.("header")) {
+    return true;
+  }
+  if (navCtx && el.closest?.("footer")) return true;
+  for (let cur = el; cur; cur = cur.parentElement) {
+    if (cur.matches?.(HARD_SKIP_ANCESTOR_SELECTOR)) return true;
     if (
-      /^(?:OL|UL|NAV)$/.test(t) &&
-      /\b(?:breadcrumbs?|pagination|navigation)\b/i.test(
-        cur.getAttribute?.("aria-label") || "",
-      )
+      cur.matches?.("nav, [role='navigation']") &&
+      !getRecognizedNavKind(cur)
     ) {
       return true;
     }
@@ -210,15 +280,22 @@ export function findLeadingBlockBoundary(element) {
   if (!element?.childNodes || element.childNodes.length === 0) {
     return null;
   }
+  let sawContent = false;
   for (const child of element.childNodes) {
+    if (!child) continue;
+    if (child.nodeType === 3) {
+      if (String(child.nodeValue ?? "").trim()) sawContent = true;
+      continue;
+    }
+    if (child.nodeType !== 1) continue;
     if (
-      child &&
-      child.nodeType === 1 &&
       typeof child.matches === "function" &&
       child.matches(NESTED_BOUNDARY_SELECTOR)
     ) {
-      return child;
+      return sawContent ? child : null;
     }
+    if (child.matches?.(HIDE_CHILD_SEL)) continue;
+    if (extractCleanText(child)) sawContent = true;
   }
   return null;
 }
@@ -257,6 +334,7 @@ function containsUnsafeEmbedOrCustomEl(node) {
 }
 
 export function extractTaggedBlock(element) {
+  const boundary = findLeadingBlockBoundary(element);
   const plainText = extractBlockText(element);
   if (
     !plainText ||
@@ -267,15 +345,34 @@ export function extractTaggedBlock(element) {
   }
   const slots = [];
   let unsafeAbort = false;
-  const push = (kind, node, emitted = true) =>
-    slots.push({ kind, node, emitted }) - 1;
+  const push = (kind, node, emitted = true, text = null) =>
+    slots.push({
+      kind,
+      node,
+      emitted,
+      ...(text === null ? {} : { text }),
+    }) - 1;
   const walk = (nodes, stopAtBlock) => {
     let out = "";
     for (const n of nodes) {
       if (unsafeAbort) return "";
       if (!n) continue;
       if (n.nodeType === 3) {
-        out += n.nodeValue ?? "";
+        const value = n.nodeValue ?? "";
+        const parts = splitProtectedTerms(value);
+        if (parts.length === 1 && !parts[0].protected) {
+          out += value;
+          continue;
+        }
+        for (const part of parts) {
+          if (!part.text) continue;
+          if (part.protected) {
+            const id = push("c", null, true, part.text);
+            out += `<c${id}>${part.text}</c${id}>`;
+          } else {
+            out += part.text;
+          }
+        }
         continue;
       }
       if (n.nodeType !== 1) continue;
@@ -330,7 +427,9 @@ export function extractTaggedBlock(element) {
     }
     return out;
   };
-  const sendText = walk(element.childNodes, true).replace(/\s+/g, " ").trim();
+  const sendText = walk(element.childNodes, Boolean(boundary))
+    .replace(/\s+/g, " ")
+    .trim();
   const emitted = slots.filter((s) => s.emitted);
   if (
     unsafeAbort ||
@@ -368,6 +467,7 @@ function isTransCell(el, text) {
 }
 
 function isShortLinkBar(el, text) {
+  if (getRecognizedNavContext(el)) return false;
   if (text.length >= 25 || !el.closest?.("header, aside") || !el.cloneNode)
     return false;
   const clone = el.cloneNode(true);
@@ -399,25 +499,64 @@ function hasSelAnc(el, set) {
   return false;
 }
 
+function isAnchorOnlyLeaf(el) {
+  const anchors = el?.querySelectorAll?.("a") ?? [];
+  if (anchors.length !== 1) return false;
+  const anchor = anchors[0];
+  if (!anchor || anchor.closest?.("a") !== anchor) return false;
+  const hasDirectText = Array.from(el.childNodes ?? []).some(
+    (n) => n?.nodeType === 3 && String(n.nodeValue ?? "").trim(),
+  );
+  if (hasDirectText) return false;
+  const elText = extractCleanText(el);
+  return Boolean(elText) && elText === extractCleanText(anchor);
+}
+
 export function isSpaLeafCandidate(el) {
   if (!el || !SPA_TAG_RE.test(el.tagName || "")) return false;
+  if (getRecognizedNavKind(el)) return false;
+  const navCtx = getRecognizedNavContext(el);
+  if (navCtx && el.closest?.("a")) return false;
   if (
-    el.closest?.(SKIP_ANCESTOR_SELECTOR) ||
+    isBlockedElementContext(el) ||
+    inNavList(el) ||
     el.parentElement?.closest?.(TRANSLATE_SELECTOR) ||
     el.querySelector?.(TRANSLATE_SELECTOR) ||
     el.querySelector?.(SPA_FORBID_SEL) ||
     hasTextBox(el) ||
-    !isInlineLeaf(el)
+    !isInlineLeaf(el) ||
+    isAnchorOnlyLeaf(el)
   ) {
     return false;
   }
   const text = extractCleanText(el);
+  const min = minChars(el);
   return (
-    text.length >= MIN_SPA_LEAF_CHARS &&
+    text.length >= min &&
     !isNonTrans(text) &&
     !CODE_IDENT_RE.test(text) &&
-    !isShortLinkBar(el, text)
+    !(isShortLinkBar(el, text) && !navCtx)
   );
+}
+
+function isNavAnchorCandidate(el) {
+  if (!el || String(el.tagName).toUpperCase() !== "A") return false;
+  if (getRecognizedNavKind(el) || !getRecognizedNavContext(el)) return false;
+  if (el.closest?.("a") !== el) return false;
+  if (el.querySelector?.(NAV_ANCHOR_FORBID_SEL)) return false;
+  if (isBlockedElementContext(el) || inNavList(el)) return false;
+  if (el.matches?.("a[rel='prev'], a[rel='next']")) return false;
+  return true;
+}
+
+function isContentAnchorCandidate(el) {
+  if (!el || String(el.tagName).toUpperCase() !== "A") return false;
+  if (getRecognizedNavContext(el)) return isNavAnchorCandidate(el);
+  if (el.closest?.("a") !== el) return false;
+  if (isBlockedElementContext(el) || inNavList(el)) return false;
+  if (el.matches?.("a[rel='prev'], a[rel='next']")) return false;
+  if (el.querySelector?.(CONTENT_ANCHOR_FORBID_SEL)) return false;
+  return true;
 }
 
 export function collectTranslatableElements(root) {
@@ -427,6 +566,17 @@ export function collectTranslatableElements(root) {
   if (root.matches?.(sel)) raw.push(root);
   if (root.querySelectorAll)
     for (const e of root.querySelectorAll(sel)) raw.push(e);
+
+  const extraAnchors = [];
+  if (root.matches?.("a") && isContentAnchorCandidate(root)) {
+    extraAnchors.push(root);
+  }
+  if (root.querySelectorAll) {
+    for (const anchor of root.querySelectorAll("a")) {
+      if (isContentAnchorCandidate(anchor)) extraAnchors.push(anchor);
+    }
+  }
+
   const out = [];
   const seen = new Set();
   for (const el of raw) {
@@ -438,6 +588,12 @@ export function collectTranslatableElements(root) {
       seen.add(el);
       out.push(el);
     }
+  }
+  for (const el of extraAnchors) {
+    if (!el || seen.has(el) || hasSelAnc(el, seen)) continue;
+    if (!isContentAnchorCandidate(el)) continue;
+    seen.add(el);
+    out.push(el);
   }
   return out;
 }
@@ -482,51 +638,77 @@ function isTargetLang(text, targetLang) {
   );
 }
 
-export function shouldTranslateElement(el, options = {}) {
-  if (!el) return false;
+function prepareTranslationCandidate(el, options = {}) {
+  if (!el) return null;
+  if (getRecognizedNavKind(el)) return null;
   const targetLang = options.targetLang ?? "Simplified Chinese";
-  const view = el.ownerDocument?.defaultView;
-  const getCS =
-    options.getComputedStyle ??
-    view?.getComputedStyle ??
-    globalThis.getComputedStyle;
   const st = el.getAttribute?.("data-pi-trans-state");
   if (
     st === "pending" ||
     st === "done" ||
     el.isContentEditable ||
     el.getAttribute?.("data-pi-trans-has-node") === "1" ||
-    el.closest?.(SKIP_ANCESTOR_SELECTOR)
+    isBlockedElementContext(el) ||
+    inNavList(el) ||
+    el.matches?.("a[rel='prev'], a[rel='next']")
   ) {
-    return false;
+    return null;
   }
   const hasBlk = Boolean(el.querySelector?.(BLOCK_SELECTOR));
-  if ((hasBlk && !findLeadingBlockBoundary(el)) || inNavList(el)) return false;
+  if (hasBlk && !findLeadingBlockBoundary(el)) return null;
   const min = minChars(el);
   if (
-    isCtrlOnly(el, min) ||
     el.hidden ||
     el.hasAttribute?.("hidden") ||
     el.getAttribute?.("aria-hidden") === "true" ||
     el.closest?.("[hidden], [aria-hidden='true']")
   ) {
+    return null;
+  }
+  const text = hasBlk ? extractLeadingText(el) : extractBlockText(el);
+  const navCtx = getRecognizedNavContext(el);
+  if (
+    isProtectedTermText(text) ||
+    text.length < min ||
+    isNonTrans(text) ||
+    (/^skip to\s/i.test(text) &&
+      (String(el.tagName).toUpperCase() === "A" ||
+        Boolean(el.querySelector?.("a")))) ||
+    (((SPA_TAG_RE.test(String(el.tagName || "")) &&
+      !el.matches?.(TRANSLATE_SELECTOR)) ||
+      navCtx) &&
+      CODE_IDENT_RE.test(text)) ||
+    !isTransCell(el, text) ||
+    isTargetLang(text, targetLang)
+  ) {
+    return null;
+  }
+  return { min, view: el.ownerDocument?.defaultView, text };
+}
+
+export function isPotentialTranslationCandidate(el, options = {}) {
+  return Boolean(prepareTranslationCandidate(el, options));
+}
+
+export function shouldTranslateElement(el, options = {}) {
+  const prepared = prepareTranslationCandidate(el, options);
+  if (!prepared) return false;
+  if (
+    prepared.min === MIN_SPA_LEAF_CHARS &&
+    isShortLinkBar(el, prepared.text)
+  ) {
     return false;
   }
+  if (isCtrlOnly(el, prepared.min)) return false;
+  const view = prepared.view;
+  const getCS =
+    options.getComputedStyle ??
+    view?.getComputedStyle ??
+    globalThis.getComputedStyle;
   if (typeof getCS === "function") {
     try {
       if (isVisHidden(getCS.call(view ?? globalThis, el))) return false;
     } catch {}
-  }
-  const text = hasBlk ? extractLeadingText(el) : extractBlockText(el);
-  if (
-    text.length < min ||
-    isNonTrans(text) ||
-    (min === MIN_SPA_LEAF_CHARS &&
-      (CODE_IDENT_RE.test(text) || isShortLinkBar(el, text))) ||
-    !isTransCell(el, text) ||
-    isTargetLang(text, targetLang)
-  ) {
-    return false;
   }
   return true;
 }

@@ -543,10 +543,12 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
     }
 
     const selectionMode = callbacks.readSelectedSelectionMode();
+    const dictionaryEnabled = callbacks.readDictionaryEnabled();
     try {
       await adapter.storage.set({
         targetLang: langCheck.targetLang,
         selectionMode,
+        dictionaryEnabled,
       });
     } catch (err) {
       const error = err instanceof Error ? err.message : String(err);
@@ -567,6 +569,7 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
       ...state.config,
       targetLang: langCheck.targetLang,
       selectionMode,
+      dictionaryEnabled,
     });
     await callbacks.applyLocale(state.config.targetLang);
     state.lastPrefsStatus = { kind: "saved" };

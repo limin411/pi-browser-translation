@@ -5,7 +5,13 @@
 
 ---
 
-## Recently Shipped (`v0.4.0`)
+## Recently Shipped (`v0.5.0`)
+
+- [x] [v0.5.0 Development Plan](plans/v0.5.0.md) — Implemented the built-in offline English → Simplified Chinese dictionary fast path (79,909 semantically cleaned single-gloss entries including inflected forms, default-on toggle, selection badge), protected brand/product terms, conservative breadcrumb/TOC/sidebar navigation translation, visible button/footer content coverage, and prioritized performance workstreams (single-round-trip batches, time-sliced scans, memoized validation, render/prune optimizations).
+  - Hardened Study Mode so every selection path stays AI-only, including non-candidate batch fallbacks (`skipDictionary: true`).
+  - Expanded DOM coverage for wrapped table cells, short labels, hyphenated words, standalone content links, and non-navigation footer directory/legal content while keeping primary navigation, menus, toolbars, tabs, and icon-only controls skipped.
+
+### Earlier (`v0.4.0`)
 
 - [x] **Multi-Browser Support: Chrome, Edge, Firefox, and Safari (macOS)**
   - Extracted a shared WebExtension adapter layer (`extension/adapters/shared/`) with thin Chrome, Edge, Firefox, and Safari adapters and a 4-target build/release pipeline (`bun run build:all`, `bun run release:all`, `bun run build:safari:app -- --build`).

@@ -153,7 +153,7 @@ describe("dom-extractor offline tests", () => {
       shouldTranslateElement(
         makeTextElement(doc, "JavaScript Guide", "li", breadcrumb),
       ),
-    ).toBe(false);
+    ).toBe(true);
 
     const prevLi = doc.createElement("li");
     const prevLink = doc.createElement("a");
@@ -203,7 +203,7 @@ describe("dom-extractor offline tests", () => {
       shouldTranslateElement(
         makeTextElement(doc, "Introduction", "li", crumbList),
       ),
-    ).toBe(false);
+    ).toBe(true);
 
     const skipLi = doc.createElement("li");
     const skipLink = doc.createElement("a");
@@ -355,6 +355,622 @@ describe("dom-extractor offline tests", () => {
     expect(computeTextSignature("Hello world")).not.toBe(
       computeTextSignature("Hello planet"),
     );
+  });
+
+  test("translates breadcrumbs, TOC, outline, and sidebar navigation conservatively while skipping primary chrome and controls", () => {
+    const doc = createDomStub();
+
+    const breadcrumbNav = doc.createElement("nav");
+    breadcrumbNav.setAttribute("aria-label", "Breadcrumb");
+    const breadcrumbList = doc.createElement("ol");
+    breadcrumbNav.appendChild(breadcrumbList);
+    const homeCrumb = makeTextElement(doc, "Home", "li", breadcrumbList);
+    const homeLink = doc.createElement("a");
+    homeLink.setAttribute("href", "/");
+    homeLink.textContent = "Home";
+    homeCrumb.textContent = "";
+    homeCrumb.appendChild(homeLink);
+    const apiCrumb = makeTextElement(doc, "API", "li", breadcrumbList);
+    const separatorCrumb = makeTextElement(doc, "/", "li", breadcrumbList);
+    doc.body.appendChild(breadcrumbNav);
+    expect(shouldTranslateElement(homeCrumb)).toBe(true);
+    expect(shouldTranslateElement(apiCrumb)).toBe(true);
+    expect(shouldTranslateElement(separatorCrumb)).toBe(false);
+
+    const tocNav = doc.createElement("nav");
+    tocNav.setAttribute("aria-label", "Table of contents");
+    const tocItem = makeTextElement(doc, "Getting Started", "li", tocNav);
+    doc.body.appendChild(tocNav);
+    expect(shouldTranslateElement(tocItem)).toBe(true);
+
+    const tocDiv = doc.createElement("div");
+    tocDiv.className = "toc-container";
+    const tocAnchor = doc.createElement("a");
+    tocAnchor.setAttribute("href", "#intro");
+    tocAnchor.textContent = "Overview";
+    tocDiv.appendChild(tocAnchor);
+    doc.body.appendChild(tocDiv);
+    expect(shouldTranslateElement(tocAnchor)).toBe(true);
+
+    const outlineDiv = doc.createElement("div");
+    outlineDiv.className = "outline";
+    const outlineItem = makeTextElement(doc, "Overview", "li", outlineDiv);
+    doc.body.appendChild(outlineDiv);
+    expect(shouldTranslateElement(outlineItem)).toBe(true);
+
+    const sidebar = doc.createElement("aside");
+    sidebar.className = "docs-sidebar";
+    const sideNav = doc.createElement("div");
+    sideNav.className = "sidebar-nav";
+    const sideAnchor = doc.createElement("a");
+    sideAnchor.setAttribute("href", "/guide");
+    sideAnchor.textContent = "Guide";
+    sideNav.appendChild(sideAnchor);
+    sidebar.appendChild(sideNav);
+    doc.body.appendChild(sidebar);
+    expect(shouldTranslateElement(sideAnchor)).toBe(true);
+
+    const docsNav = doc.createElement("nav");
+    docsNav.className = "docs-nav";
+    const docsLink = doc.createElement("a");
+    docsLink.setAttribute("href", "/docs");
+    docsLink.textContent = "Docs";
+    docsNav.appendChild(docsLink);
+    doc.body.appendChild(docsNav);
+    expect(shouldTranslateElement(docsLink)).toBe(true);
+
+    // Same-language navigation labels skip normally.
+    const chineseCrumb = makeTextElement(
+      doc,
+      "这是中文导航标题内容",
+      "li",
+      breadcrumbList,
+    );
+    expect(
+      shouldTranslateElement(chineseCrumb, {
+        targetLang: "Simplified Chinese",
+      }),
+    ).toBe(false);
+
+    // Header/footer primary nav remain skipped.
+    const header = doc.createElement("header");
+    const headerNav = doc.createElement("nav");
+    headerNav.setAttribute("aria-label", "Main navigation");
+    const headerList = doc.createElement("ul");
+    headerNav.appendChild(headerList);
+    const headerItem = makeTextElement(doc, "Documentation", "li", headerList);
+    header.appendChild(headerNav);
+    doc.body.appendChild(header);
+    expect(shouldTranslateElement(headerItem)).toBe(false);
+
+    const footer = doc.createElement("footer");
+    const footerNav = doc.createElement("nav");
+    footerNav.setAttribute("aria-label", "Table of contents");
+    const footerItem = makeTextElement(doc, "Privacy Policy", "li", footerNav);
+    footer.appendChild(footerNav);
+    doc.body.appendChild(footer);
+    expect(shouldTranslateElement(footerItem)).toBe(false);
+
+    const genericNav = doc.createElement("nav");
+    const genericItem = makeTextElement(
+      doc,
+      "Product Features",
+      "li",
+      genericNav,
+    );
+    doc.body.appendChild(genericNav);
+    expect(shouldTranslateElement(genericItem)).toBe(false);
+
+    // Pagination, menus, toolbars, tablists, and button controls stay skipped even in recognized nav containers.
+    const pagination = doc.createElement("div");
+    pagination.className = "pagination";
+    expect(
+      shouldTranslateElement(
+        makeTextElement(doc, "Next Page", "li", pagination),
+      ),
+    ).toBe(false);
+    const ariaPagination = doc.createElement("nav");
+    ariaPagination.setAttribute("aria-label", "Pagination");
+    expect(
+      shouldTranslateElement(
+        makeTextElement(doc, "Page Two", "li", ariaPagination),
+      ),
+    ).toBe(false);
+
+    const navPagination = doc.createElement("nav");
+    navPagination.setAttribute("aria-label", "Table of contents");
+    const pagerList = doc.createElement("ol");
+    pagerList.className = "pagination";
+    navPagination.appendChild(pagerList);
+    doc.body.appendChild(navPagination);
+    expect(
+      shouldTranslateElement(
+        makeTextElement(doc, "Next Page", "li", pagerList),
+      ),
+    ).toBe(false);
+
+    const menu = doc.createElement("div");
+    menu.setAttribute("role", "menu");
+    const menuLink = doc.createElement("a");
+    menuLink.textContent = "Settings";
+    menu.appendChild(menuLink);
+    doc.body.appendChild(menu);
+    expect(shouldTranslateElement(menuLink)).toBe(false);
+
+    const toolbar = doc.createElement("div");
+    toolbar.setAttribute("role", "toolbar");
+    const toolbarItem = makeTextElement(doc, "Formatting", "li", toolbar);
+    doc.body.appendChild(toolbar);
+    expect(shouldTranslateElement(toolbarItem)).toBe(false);
+
+    const tablist = doc.createElement("div");
+    tablist.setAttribute("role", "tablist");
+    const tabItem = makeTextElement(doc, "Details", "li", tablist);
+    doc.body.appendChild(tablist);
+    expect(shouldTranslateElement(tabItem)).toBe(false);
+
+    const controlNav = doc.createElement("nav");
+    controlNav.className = "sidebar-nav";
+    const buttonLi = doc.createElement("li");
+    const button = doc.createElement("button");
+    button.textContent = "Collapse";
+    buttonLi.appendChild(button);
+    controlNav.appendChild(buttonLi);
+    const roleButton = doc.createElement("a");
+    roleButton.setAttribute("role", "button");
+    roleButton.textContent = "Copy Link";
+    controlNav.appendChild(roleButton);
+    const componentButton = doc.createElement("a");
+    componentButton.setAttribute("data-component", "Button");
+    componentButton.textContent = "Star 15k";
+    controlNav.appendChild(componentButton);
+    const prevLink = doc.createElement("a");
+    prevLink.setAttribute("rel", "prev");
+    prevLink.textContent = "Previous Chapter";
+    controlNav.appendChild(prevLink);
+    const skipLink = doc.createElement("a");
+    skipLink.setAttribute("href", "#main");
+    skipLink.textContent = "Skip to main content";
+    controlNav.appendChild(skipLink);
+    doc.body.appendChild(controlNav);
+    expect(shouldTranslateElement(buttonLi)).toBe(false);
+    expect(shouldTranslateElement(button)).toBe(true);
+    expect(shouldTranslateElement(roleButton)).toBe(true);
+    expect(shouldTranslateElement(componentButton)).toBe(true);
+    expect(shouldTranslateElement(prevLink)).toBe(false);
+    expect(shouldTranslateElement(skipLink)).toBe(false);
+
+    // Collection includes standalone nav anchors/labels but never double-selects li + inner anchor.
+    const collectDoc = createDomStub();
+    const nav = collectDoc.createElement("nav");
+    nav.setAttribute("aria-label", "Breadcrumb");
+    const ol = collectDoc.createElement("ol");
+    const li = makeTextElement(collectDoc, "", "li", ol);
+    const liLink = collectDoc.createElement("a");
+    liLink.textContent = "Home";
+    li.appendChild(liLink);
+    nav.appendChild(ol);
+    const toc = collectDoc.createElement("div");
+    toc.className = "toc";
+    const standalone = collectDoc.createElement("a");
+    standalone.textContent = "Guide";
+    toc.appendChild(standalone);
+    collectDoc.body.appendChild(nav);
+    collectDoc.body.appendChild(toc);
+    const collected = collectTranslatableElements(collectDoc);
+    expect(collected).toContain(li);
+    expect(collected).not.toContain(liLink);
+    expect(collected).toContain(standalone);
+    expect(collected).not.toContain(toc);
+  });
+
+  test("translates table cells with nested wrapper containers and short or hyphenated span labels", () => {
+    const doc = createDomStub();
+    const textNode = (value: string) => ({ nodeType: 3, nodeValue: value });
+    const withChildNodes = (el: any, nodes: any[]) => {
+      el.nodeType = 1;
+      Object.defineProperty(el, "childNodes", {
+        value: nodes,
+        configurable: true,
+      });
+      Object.defineProperty(el, "textContent", {
+        get: () =>
+          nodes
+            .map((n) => (n.nodeType === 3 ? n.nodeValue : n.textContent))
+            .join(""),
+        configurable: true,
+      });
+      return el;
+    };
+
+    const table = doc.createElement("table");
+    const row = doc.createElement("tr");
+    table.appendChild(row);
+    const td = makeTextElement(doc, "", "td", row);
+    const wrapper = doc.createElement("div");
+    wrapper.className = "flex flex-col gap-0.5";
+    const span = doc.createElement("span");
+    span.className = "text-sm";
+    withChildNodes(span, [
+      textNode(
+        "pi model as provider/model or an Anthropic model ID; empty keeps the CLI default",
+      ),
+    ]);
+    wrapper.appendChild(span);
+    withChildNodes(wrapper, [span]);
+    td.appendChild(wrapper);
+    withChildNodes(td, [wrapper]);
+    doc.body.appendChild(table);
+    expect(shouldTranslateElement(td)).toBe(true);
+    const tagged = extractTaggedBlock(td);
+    expect(tagged.skip).toBe(false);
+    expect(tagged.plainText).toContain("pi model as provider/model");
+    expect(tagged.sendText).toBe(
+      "<i0><c1>pi</c1> model as provider/model or an <c2>Anthropic</c2> model ID; empty keeps the CLI default</i0>",
+    );
+    expect(
+      tagged.slots
+        ?.filter((slot: any) => slot.kind === "c")
+        .map((slot: any) => slot.text),
+    ).toEqual(["pi", "Anthropic"]);
+
+    const table2 = doc.createElement("table");
+    const row2 = doc.createElement("tr");
+    table2.appendChild(row2);
+    const td2 = makeTextElement(doc, "", "td", row2);
+    const wrapper2 = doc.createElement("div");
+    wrapper2.className = "flex flex-col gap-0.5";
+    const firstSpan = doc.createElement("span");
+    firstSpan.className = "text-sm";
+    withChildNodes(firstSpan, [
+      textNode(
+        "Thinking level (settings.json `defaultThinkingLevel`); empty keeps pi's default of medium",
+      ),
+    ]);
+    const secondSpan = doc.createElement("span");
+    secondSpan.className = "text-muted-foreground text-xs";
+    withChildNodes(secondSpan, [
+      textNode("Options: off, minimal, low, medium, high, xhigh, max"),
+    ]);
+    wrapper2.appendChild(firstSpan);
+    wrapper2.appendChild(secondSpan);
+    withChildNodes(wrapper2, [firstSpan, secondSpan]);
+    td2.appendChild(wrapper2);
+    withChildNodes(td2, [wrapper2]);
+    doc.body.appendChild(table2);
+    expect(shouldTranslateElement(td2)).toBe(true);
+    const tagged2 = extractTaggedBlock(td2);
+    expect(tagged2.skip).toBe(false);
+    expect(tagged2.sendText).toContain("Thinking level");
+    expect(tagged2.sendText).toContain("Options:");
+    expect(tagged2.sendText).toContain("<c1>pi</c1>");
+    expect(tagged2.slots?.length).toBe(3);
+
+    const lastPushedWrap = doc.createElement("div");
+    const lastPushed = makeTextElement(
+      doc,
+      "Last pushed",
+      "span",
+      lastPushedWrap,
+    );
+    const type = makeTextElement(doc, "Type", "span");
+    const workload = makeTextElement(doc, "WORKLOAD", "span");
+    const multiPlatform = makeTextElement(doc, "Multi-platform", "span");
+    const shortDiv = makeTextElement(doc, "Too short", "div");
+    const identSpan = makeTextElement(
+      doc,
+      "my_package.sub_module.handler",
+      "span",
+    );
+    const digest = makeTextElement(
+      doc,
+      "sha256:80647ffa5b36b0b2a92e03441f965fd9f49e7631eb69926e6dfb00eee5a1463a",
+      "p",
+    );
+    doc.body.appendChild(lastPushedWrap);
+    expect(shouldTranslateElement(lastPushed)).toBe(true);
+    expect(shouldTranslateElement(type)).toBe(true);
+    expect(shouldTranslateElement(workload)).toBe(true);
+    expect(shouldTranslateElement(multiPlatform)).toBe(true);
+    expect(shouldTranslateElement(shortDiv)).toBe(false);
+    expect(shouldTranslateElement(identSpan)).toBe(false);
+    expect(shouldTranslateElement(digest)).toBe(false);
+    const collected = collectTranslatableElements(doc);
+    expect(collected).toContain(lastPushed);
+    expect(collected).toContain(type);
+    expect(collected).toContain(workload);
+    expect(collected).toContain(multiPlatform);
+    expect(collected).not.toContain(shortDiv);
+    expect(collected).not.toContain(identSpan);
+  });
+
+  test("translates visible text buttons and button-like anchors while skipping empty and control-container buttons", () => {
+    const doc = createDomStub();
+
+    const search = makeTextElement(doc, "Search Docker Hub", "button");
+    search.setAttribute("type", "button");
+    const ok = makeTextElement(doc, "OK", "button");
+    const iconOnly = doc.createElement("button");
+    iconOnly.setAttribute("aria-label", "Copy to clipboard");
+    const toolbar = doc.createElement("div");
+    toolbar.setAttribute("role", "toolbar");
+    const toolbarButton = makeTextElement(doc, "Bold", "button", toolbar);
+
+    const actionItem = doc.createElement("li");
+    const actionButton = makeTextElement(
+      doc,
+      "Show more details",
+      "button",
+      actionItem,
+    );
+
+    const roleButton = makeTextElement(doc, "Copy Link", "a");
+    roleButton.setAttribute("role", "button");
+    const componentButton = makeTextElement(doc, "Star 15k", "a");
+    componentButton.setAttribute("data-component", "Button");
+
+    const header = doc.createElement("header");
+    const signIn = makeTextElement(doc, "Sign in", "a", header);
+    signIn.setAttribute("href", "/login");
+    const headerNav = doc.createElement("nav");
+    const headerNavLink = makeTextElement(doc, "Docs", "a", headerNav);
+    headerNavLink.setAttribute("href", "/docs");
+    header.appendChild(headerNav);
+
+    const footer = doc.createElement("footer");
+    const cookies = makeTextElement(doc, "Cookies Settings", "button", footer);
+    const footerNav = doc.createElement("nav");
+    footerNav.setAttribute("aria-label", "Footer navigation");
+    const footerNavButton = makeTextElement(doc, "Close", "button", footerNav);
+    footer.appendChild(footerNav);
+
+    const tablist = doc.createElement("div");
+    tablist.setAttribute("role", "tablist");
+    const tabButton = makeTextElement(doc, "Overview", "button", tablist);
+
+    for (const el of [
+      search,
+      ok,
+      iconOnly,
+      toolbar,
+      actionItem,
+      roleButton,
+      componentButton,
+      header,
+      footer,
+      tablist,
+    ]) {
+      doc.body.appendChild(el);
+    }
+
+    expect(shouldTranslateElement(search)).toBe(true);
+    expect(shouldTranslateElement(ok)).toBe(true);
+    expect(shouldTranslateElement(iconOnly)).toBe(false);
+    expect(shouldTranslateElement(toolbarButton)).toBe(false);
+    expect(shouldTranslateElement(actionItem)).toBe(false);
+    expect(shouldTranslateElement(actionButton)).toBe(true);
+    expect(shouldTranslateElement(roleButton)).toBe(true);
+    expect(shouldTranslateElement(componentButton)).toBe(true);
+    expect(shouldTranslateElement(signIn)).toBe(true);
+    expect(shouldTranslateElement(headerNavLink)).toBe(false);
+    expect(shouldTranslateElement(cookies)).toBe(true);
+    expect(shouldTranslateElement(footerNavButton)).toBe(false);
+    expect(shouldTranslateElement(tabButton)).toBe(false);
+
+    const collected = collectTranslatableElements(doc);
+    const translatable = collected.filter((el) => shouldTranslateElement(el));
+    expect(translatable).toContain(search);
+    expect(translatable).toContain(ok);
+    expect(translatable).toContain(actionButton);
+    expect(translatable).toContain(roleButton);
+    expect(translatable).toContain(componentButton);
+    expect(translatable).toContain(signIn);
+    expect(translatable).toContain(cookies);
+    expect(translatable).not.toContain(iconOnly);
+    expect(translatable).not.toContain(toolbarButton);
+    expect(translatable).not.toContain(footerNavButton);
+    expect(translatable).not.toContain(tabButton);
+  });
+
+  test("translates non-navigation footer directory content and buttons while skipping footer nav", () => {
+    const doc = createDomStub();
+    const footer = doc.createElement("footer");
+
+    const whySection = doc.createElement("section");
+    whySection.setAttribute("aria-labelledby", "footer-why-heading");
+    const whyHeading = makeTextElement(doc, "Why", "h6", whySection);
+    whyHeading.setAttribute("id", "footer-why-heading");
+    const overview = makeTextElement(doc, "Overview", "a", whySection);
+    overview.setAttribute("href", "https://www.docker.com/why-docker");
+    const container = makeTextElement(
+      doc,
+      "What is a Container",
+      "a",
+      whySection,
+    );
+    container.setAttribute(
+      "href",
+      "https://www.docker.com/resources/what-container",
+    );
+
+    const productsSection = doc.createElement("section");
+    const productsHeading = makeTextElement(
+      doc,
+      "Products",
+      "h6",
+      productsSection,
+    );
+    const desktop = makeTextElement(
+      doc,
+      "Docker Desktop",
+      "a",
+      productsSection,
+    );
+    desktop.setAttribute(
+      "href",
+      "https://www.docker.com/products/docker-desktop",
+    );
+
+    const copyright = makeTextElement(
+      doc,
+      "© 2026 Docker, Inc. All rights reserved.",
+      "p",
+      footer,
+    );
+
+    const footerNav = doc.createElement("nav");
+    footerNav.setAttribute("aria-label", "Footer navigation");
+    const navItem = makeTextElement(doc, "Privacy Policy", "li", footerNav);
+    const footerButton = makeTextElement(doc, "Cookies Settings", "button");
+
+    footer.appendChild(whySection);
+    footer.appendChild(productsSection);
+    footer.appendChild(footerNav);
+    footer.appendChild(footerButton);
+    doc.body.appendChild(footer);
+
+    expect(shouldTranslateElement(whyHeading)).toBe(true);
+    expect(shouldTranslateElement(overview)).toBe(true);
+    expect(shouldTranslateElement(container)).toBe(true);
+    expect(shouldTranslateElement(productsHeading)).toBe(true);
+    expect(shouldTranslateElement(desktop)).toBe(false);
+    expect(shouldTranslateElement(copyright)).toBe(true);
+    expect(shouldTranslateElement(navItem)).toBe(false);
+    expect(shouldTranslateElement(footerButton)).toBe(true);
+
+    const collected = collectTranslatableElements(footer);
+    expect(collected).toContain(overview);
+    expect(collected).toContain(container);
+    expect(collected).toContain(whyHeading);
+    expect(collected).toContain(copyright);
+    expect(collected.filter((el) => shouldTranslateElement(el))).not.toContain(
+      desktop,
+    );
+    expect(collected.filter((el) => shouldTranslateElement(el))).not.toContain(
+      navItem,
+    );
+    expect(collected).toContain(footerButton);
+  });
+
+  test("collects standalone content anchors and action buttons while skipping navigation and inline links", () => {
+    const doc = createDomStub();
+    const card = doc.createElement("div");
+    makeTextElement(doc, "Try this kit heading", "h4", card);
+    const cta = makeTextElement(doc, "Run this in a sandbox", "a", card);
+    cta.setAttribute("href", "https://example.com/sandbox");
+
+    const wrapper = doc.createElement("div");
+    const more = makeTextElement(
+      doc,
+      "Learn more about docker sbx",
+      "a",
+      wrapper,
+    );
+    more.setAttribute("href", "https://example.com/docs");
+
+    const soleWrap = doc.createElement("div");
+    const sole = makeTextElement(
+      doc,
+      "Read the full configuration guide",
+      "a",
+      soleWrap,
+    );
+    sole.setAttribute("href", "/guide");
+
+    const header = doc.createElement("header");
+    const signIn = makeTextElement(doc, "Sign in", "a", header);
+    signIn.setAttribute("href", "/login");
+    const control = makeTextElement(doc, "Copy Link", "a");
+    control.setAttribute("role", "button");
+
+    const paragraph = doc.createElement("p");
+    const inline = makeTextElement(doc, "official guide", "a", paragraph);
+    inline.setAttribute("href", "/guide");
+
+    doc.body.appendChild(card);
+    doc.body.appendChild(wrapper);
+    doc.body.appendChild(soleWrap);
+    doc.body.appendChild(header);
+    doc.body.appendChild(control);
+    doc.body.appendChild(paragraph);
+
+    expect(shouldTranslateElement(cta)).toBe(true);
+    expect(shouldTranslateElement(more)).toBe(true);
+    expect(shouldTranslateElement(sole)).toBe(true);
+    expect(shouldTranslateElement(signIn)).toBe(true);
+    expect(shouldTranslateElement(control)).toBe(true);
+
+    const collected = collectTranslatableElements(doc);
+    expect(collected).toContain(cta);
+    expect(collected).toContain(more);
+    expect(collected).toContain(sole);
+    expect(collected).not.toContain(soleWrap);
+    expect(collected).toContain(signIn);
+    expect(collected).toContain(control);
+    expect(collected).toContain(paragraph);
+    expect(collected).not.toContain(inline);
+  });
+
+  test("skips standalone protected terms and preserves them inside mixed text via code slots", () => {
+    const doc = createDomStub();
+    const brandLink = makeTextElement(doc, "Docker Desktop", "a");
+    brandLink.setAttribute(
+      "href",
+      "https://www.docker.com/products/docker-desktop",
+    );
+    const productHeading = makeTextElement(doc, "Kubernetes", "h6");
+    const sentence = makeTextElement(
+      doc,
+      "Docker Desktop runs Kubernetes workloads.",
+      "p",
+    );
+    doc.body.appendChild(brandLink);
+    doc.body.appendChild(productHeading);
+    doc.body.appendChild(sentence);
+
+    expect(shouldTranslateElement(brandLink)).toBe(false);
+    expect(shouldTranslateElement(productHeading)).toBe(false);
+    expect(shouldTranslateElement(sentence)).toBe(true);
+    const collected = collectTranslatableElements(doc).filter((el) =>
+      shouldTranslateElement(el),
+    );
+    expect(collected).not.toContain(brandLink);
+    expect(collected).not.toContain(productHeading);
+
+    const textNode = (value: string) => ({ nodeType: 3, nodeValue: value });
+    const withChildNodes = (el: any, nodes: any[]) => {
+      el.nodeType = 1;
+      Object.defineProperty(el, "childNodes", {
+        value: nodes,
+        configurable: true,
+      });
+      Object.defineProperty(el, "textContent", {
+        get: () =>
+          nodes
+            .map((n) => (n.nodeType === 3 ? n.nodeValue : n.textContent))
+            .join(""),
+        configurable: true,
+      });
+      return el;
+    };
+    const mixed = withChildNodes(doc.createElement("p"), [
+      textNode("Docker Desktop runs Kubernetes workloads."),
+    ]);
+    const res = extractTaggedBlock(mixed);
+    expect(res.plainText).toBe("Docker Desktop runs Kubernetes workloads.");
+    expect(res.sendText).toBe(
+      "<c0>Docker Desktop</c0> runs <c1>Kubernetes</c1> workloads.",
+    );
+    expect(res.slots?.map((slot: any) => [slot.kind, slot.text])).toEqual([
+      ["c", "Docker Desktop"],
+      ["c", "Kubernetes"],
+    ]);
+    expect(res.skip).toBe(false);
+
+    const onlyProtected = withChildNodes(doc.createElement("p"), [
+      textNode("Docker Hub"),
+    ]);
+    expect(extractTaggedBlock(onlyProtected).skip).toBe(true);
   });
 
   test("splitLongSegment splits >3000-char paragraphs losslessly at sentence boundaries", () => {
