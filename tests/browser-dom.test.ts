@@ -2569,12 +2569,12 @@ describe.skipIf(skipBrowserTest)(
         client,
         `window.__triggerMessage({
             type: "TRANSLATE_BATCH",
-            texts: ["Settings", "Docs"]
+            texts: ["Settings", "Docs", "Management"]
           })`,
       );
       expect(dictResult.ok).toBe(true);
-      expect(dictResult.translations).toEqual(["设置", "文档"]);
-      expect(dictResult.meta.dictionaryHits).toBe(2);
+      expect(dictResult.translations).toEqual(["设置", "文档", "经营；支配"]);
+      expect(dictResult.meta.dictionaryHits).toBe(3);
       expect(dictResult.meta.cacheHits).toBe(0);
 
       // Verify GET_USAGE_STATS & CLEAR_USAGE_STATS recorded actual TRANSLATE_BATCH SSE usage inside Chrome V8.

@@ -104,25 +104,42 @@ describe("offline dictionary fast path", () => {
     ).toThrow(/at least 3/i);
   });
 
-  test("repository dictionary source is valid and covers at least 5,000 entries", async () => {
+  test("repository dictionary source is valid, sorted, and covers the expanded vocabulary", async () => {
     const source = await Bun.file(repoDictionaryFile).text();
     const entries = parseDictionaryTsv(source, {
       minEntries: MIN_DICTIONARY_ENTRIES,
     });
     expect(MIN_DICTIONARY_ENTRIES).toBe(5000);
-    expect(entries.length).toBeGreaterThanOrEqual(5000);
+    expect(entries.length).toBeGreaterThanOrEqual(80000);
+    expect(
+      entries.every(([key], i) => i === 0 || entries[i - 1][0] < key),
+    ).toBe(true);
     const map = new Map(entries);
     expect(map.get("settings")).toBe("设置");
     expect(map.get("docs")).toBe("文档");
     expect(map.get("breadcrumbs")).toContain("面包屑");
     expect(map.get("sidebar")).toBe("侧边栏");
     expect(map.get("outline")).toBe("大纲");
+    expect(map.get("management")).toBe("经营；支配");
+    expect(map.get("translations")).toBe("翻译");
+    expect(map.get("running")).toBe("赛跑；流出");
+    expect(map.get("apples")).toBe("苹果；家伙");
     expect(map.get("unknownword")).toBeUndefined();
-    for (const [key, value] of entries) {
-      expect(key).toMatch(/^[a-z]+$/);
-      expect(value.length).toBeLessThanOrEqual(20);
-      expect(typeof value).toBe("string");
-    }
+    const invalid = entries.filter(
+      ([key, value]) =>
+        !/^[a-z]+$/.test(key) ||
+        typeof value !== "string" ||
+        value.length > 20 ||
+        !/[\u4e00-\u9fff]/.test(value),
+    );
+    expect(invalid).toEqual([]);
+
+    // The TSV source must round-trip through the shipped JSON storage format.
+    const serialized = serializeDictionaryJson(entries);
+    const parsed = parseDictionaryJson(serialized);
+    expect(parsed?.size).toBe(entries.length);
+    expect(parsed?.get("settings")).toBe("设置");
+    expect(parsed?.get("management")).toBe("经营；支配");
   });
 
   test("JSON serialization is deterministic and parsing rejects malformed assets", () => {

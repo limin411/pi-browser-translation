@@ -1,19 +1,20 @@
 # Offline Dictionary Source (English → Simplified Chinese)
 
-`en-zh-cn.tsv` is the curated source wordlist for the built-in offline dictionary fast path. It is intentionally **English → Simplified Chinese only** for `v0.5.0` and is compiled at build time into a compact lazy runtime asset (`dist/<target>/dict/en-zh-cn.json`) for all four extension targets.
+`en-zh-cn.tsv` is the source wordlist for the built-in offline dictionary fast path. It is intentionally **English → Simplified Chinese only** for `v0.5.0` and is compiled at build time into a compact lazy runtime asset (`dist/<target>/dict/en-zh-cn.json`) for all four extension targets.
 
-## Scope & Editorial Rules
+## Coverage & Editorial Rules
 
 - Lowercase ASCII single words (`[a-z]+`) only; one entry per line: `word<TAB>translation`.
 - Keys are strict single English tokens. Matching is case-insensitive and trims surrounding punctuation/whitespace at runtime; there is **no runtime lemmatization**.
-- Common noun plural forms are stored directly as their own entries so standalone plural words can match without stemming.
+- The current source contains **80,209** unique entries (~2.5 MB compiled JSON): ECDICT-derived headwords with a corpus frequency rank (BNC/FRQ) or learner/exam marker (Oxford, Collins, CET, Kaoyan, TOEFL, IELTS, GRE, 中考, 高考), their common/inflected forms (`exchange` types `s`, `d`, `p`, `i`, `3`, `r`, `t`), plus curated repository overrides.
+- Common noun plurals and other inflected forms are stored directly as their own entries so standalone inflected words can match without stemming.
 - Translations are concise, plain-text Simplified Chinese glosses (at most 20 characters, no HTML, no line breaks) suitable for standalone UI labels, navigation items, settings rows, and general high-frequency words.
 - Highly ambiguous function words (articles, pronouns, prepositions, conjunctions, auxiliary verbs) are excluded so unmatched/risky text falls back to AI contextual translation.
-- Entries are reviewed/spot-checked; ambiguous or improper-noun entries are excluded where practical. The runtime dictionary is only a fast path (`Preferences → Prefer offline dictionary replacements`, default on) and never replaces configured-model AI translation for full sentences or unmatched words.
+- Curated UI/navigation/settings/technical mappings are maintained in this repository and take precedence (for example `settings`, `docs`, `breadcrumbs`, `sidebar`, `outline`). Bulk general entries are generated from ECDICT through deterministic filtering/validation and spot-checked; rare unranked ECDICT headwords (~240k) are intentionally omitted to keep the lazy asset light and fast to parse. The runtime dictionary is only a fast path (`Preferences → Prefer offline dictionary replacements`, default on) and never replaces configured-model AI translation for full sentences or unmatched words.
 
 ## Provenance & License
 
-The initial draft glosses for general high-frequency entries were generated from [ECDICT](https://github.com/skywind3000/ECDICT) (MIT License, Copyright (c) 2025 Linwei), then filtered, normalized, and combined with manually curated web-UI / navigation / settings / technical-documentation glosses maintained in this repository. ECDICT-derived entries remain subject to the MIT License below:
+General vocabulary glosses are derived from [ECDICT](https://github.com/skywind3000/ECDICT) (MIT License, Copyright (c) 2025 Linwei), filtered for single lowercase words, concise Simplified Chinese glosses, and learner/corpus relevance, expanded with ECDICT inflected forms, and combined with manually curated web-UI / navigation / settings / technical-documentation glosses maintained in this repository. ECDICT-derived entries remain subject to the MIT License below:
 
 ```text
 MIT License
@@ -47,4 +48,4 @@ SOFTWARE.
 - a translation is empty, longer than 20 characters, contains control characters/newlines/tabs/`<`/`>`, or has no Chinese character;
 - the file contains fewer than 5,000 unique entries.
 
-The build emits a sorted-key `dict/en-zh-cn.json` asset into each target output directory. The TSV source and this README are not packaged into extension builds.
+The build emits a sorted-key `dict/en-zh-cn.json` asset (~2.5 MB for the current 80,209 entries) into each target output directory. The TSV source and this README are not packaged into extension builds.

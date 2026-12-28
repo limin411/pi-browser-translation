@@ -437,6 +437,7 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
       "hi",
     ];
     const tempRoot = mkdtempSync(path.join(tmpdir(), "pi-build-targets-"));
+    const dictionaryAssets = new Map<string, string>();
 
     try {
       const allWithOut = runBuildCli([
@@ -475,16 +476,26 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
           path.join(outDir, "dict", "en-zh-cn.json"),
           "utf8",
         );
+        dictionaryAssets.set(target, dictionaryRaw);
         expect(Buffer.byteLength(dictionaryRaw, "utf8")).toBeLessThan(
-          1_000_000,
+          4_000_000,
         );
         const dictionary = JSON.parse(dictionaryRaw);
-        expect(Object.keys(dictionary).length).toBeGreaterThanOrEqual(5000);
+        const dictionaryKeys = Object.keys(dictionary);
+        expect(dictionaryKeys.length).toBeGreaterThanOrEqual(80000);
+        expect(
+          dictionaryKeys.every(
+            (key, index) => index === 0 || dictionaryKeys[index - 1] < key,
+          ),
+        ).toBe(true);
         expect(dictionary.settings).toBe("设置");
         expect(dictionary.docs).toBe("文档");
         expect(dictionary.breadcrumbs).toContain("面包屑");
         expect(dictionary.sidebar).toBe("侧边栏");
         expect(dictionary.outline).toBe("大纲");
+        expect(dictionary.management).toBe("经营；支配");
+        expect(dictionary.translations).toBe("翻译");
+        expect(dictionary.apples).toBe("苹果；家伙");
         expect(existsSync(path.join(outDir, "dictionary"))).toBe(false);
 
         for (const loc of expectedLocales) {
@@ -695,6 +706,7 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
           expect("version_name" in zipManifest).toBe(false);
         }
       }
+      expect(new Set(dictionaryAssets.values()).size).toBe(1);
     } finally {
       rmSync(tempRoot, { recursive: true, force: true });
     }
