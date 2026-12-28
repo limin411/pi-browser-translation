@@ -12,7 +12,7 @@ flowchart LR
   Storage["WebExtension storage.local<br/>(Chrome / Edge / Firefox / Safari)<br/>+ IndexedDB L2 Cache"]
   Provider["User-Configured AI Provider<br/>(OpenAI / Anthropic / Gemini / 39 Built-in / Ollama)<br/>+ Optional /v1/audio/speech TTS"]
 
-  Page <-->|"CACHE_LOOKUP + runtime.connect JSONL Stream"| BG
+  Page <-->|"runtime.connect JSONL Stream (single round-trip)"| BG
   Options <-->|"Config, TEST_CONNECTION, TEST_TTS, LIST_MODELS, Cache & Usage Stats"| BG
   Options <-->|"Settings & Fetched Models"| Storage
   BG <-->|"Settings & Persistent LRU Cache"| Storage
@@ -31,7 +31,8 @@ extension/
 │   ├── shortcuts.js              # Reserved browser/OS shortcut detection & 3-way conflict validation
 │   ├── output-parsers.js         # Bounded JSON/NDJSON/Study parsers with line resync & preamble recovery
 │   ├── protocol.js               # Full MESSAGE_TYPES, AI/TTS validation, prompts, redaction & re-export facade
-│   ├── dom-extractor.js          # Visibility/noise filtering, SPA leaf/table/mixed extraction, chunking, text signatures
+│   ├── dom-extractor.js          # Visibility/noise filtering, breadcrumb/TOC/sidebar nav extraction, SPA leaf/table/mixed extraction, chunking, text signatures
+│   ├── offline-dictionary.js     # Strict EN→zh-CN single-word matcher, TSV/JSON validation & lazy dictionary asset loader
 │   ├── batch-queue.js            # Viewport-prioritized batching, generation tokens, circuit breaker
 │   ├── renderer.js               # Non-destructive translation-only rendering, safe inline cloning (SVG ID remap), Shadow DOM styles & error banner
 │   ├── selection-popover.js      # Draggable plain-text selection popover (in-place update, Escape stack) & speech bar
@@ -46,7 +47,7 @@ extension/
 │   ├── usage-tracker.js          # Serialized 7-day local token usage accumulator in WebExtension storage.local
 │   ├── model-discovery.js        # On-demand multi-protocol /models fetcher
 │   ├── persistent-cache.js       # IndexedDB L2 persistent LRU cache (5,000 entries)
-│   ├── translator-service.js     # L1 memory LRU(2000) + L2 IndexedDB, in-flight dedup, Semaphore(4), onUsage hook
+│   ├── translator-service.js     # Offline dictionary fast path, L1 memory LRU(2000) + L2 IndexedDB, in-flight dedup, Semaphore(4), onUsage hook
 │   ├── background-app.js         # Context menus (page/link toggle, selection translate & optional Read Aloud), cached config, routing, TTS, usage & permission checks
 │   ├── custom-select.js          # Accessible searchable dropdown picker component
 │   ├── options-app.js            # Settings page orchestrator (including optional host-permission banner)
@@ -60,9 +61,12 @@ extension/
 │   ├── i18n-study.js             # Localized study-card section labels (background/options only, 8 locales)
 │   ├── i18n.js                   # Thin aggregated i18n facade
 │   └── locales/*.js              # Modular settings UI dictionaries (en, zh-cn, zh-tw, ja, ko, fr, ru, hi)
+├── dictionary/
+│   ├── en-zh-cn.tsv              # Curated EN→Simplified Chinese wordlist source (>= 5,000 entries)
+│   └── README.md                 # Dictionary scope, editorial rules, provenance & MIT attribution
 └── adapters/
     ├── shared/                   # Shared WebExtension adapter & UI layer (single source of truth)
-    │   ├── background-adapter.js # Callback (chrome.*) & Promise-native (browser.*) background adapter
+    │   ├── background-adapter.js # Callback (chrome.*) & Promise-native (browser.*) background adapter + assets.fetchText
     │   ├── content-adapter.js    # Lean read-only storage + messaging content adapter & API flavor detection
     │   ├── options-adapter.js    # Settings adapter (storage + sendToBackground + meta + optional permissions)
     │   ├── permissions-helper.js # Optional host-permission domain (requiredOrigins, contains, request, onChanged)
@@ -108,22 +112,22 @@ assets/
    - **In-page custom shortcuts (`#shortcuts` tab)**: binds `shortcutTogglePage` (`Alt+KeyP`, works with **empty selection** to toggle whole-page translation / 0ms restore), `shortcutTranslateSelection` (`Alt+KeyT`), and `shortcutSpeakSelection` (`Alt+KeyS`), matched via physical `KeyboardEvent.code`, ignoring repeat/IME composition/editable targets, with 3-way conflict prevention and platform-aware reserved browser/OS shortcut rejection.
 2. `content-app.js` toggles page state:
    - If translations already exist, pure CSS toggles visibility in `0ms` without re-requesting the model (including synced styles in open Shadow DOM roots).
-   - Otherwise, `dom-extractor.js` collects translatable blocks (`p`, `li`, `h1`–`h6`, `blockquote`, `dd`, `dt`, `summary`, `figcaption`, `caption`, `legend`), short headings/table headers (`>= 2` chars with letters), ordinary tables (skipping file-tree/grid tables, filenames, and relative times), SPA leaf `div`/`span`/`article`/`section` blocks (`>= 12` chars), Hacker News headlines, mixed containers with leading bare text, and open Shadow DOM trees. It intentionally skips navigation bars (`<nav>`), footers (`<footer>`), breadcrumbs/pagination, buttons/controls, code/SVG, visually hidden nodes, and same-script paragraphs to protect layout and save tokens. `MutationObserver` ignores extension-owned nodes, scans dirty subtrees incrementally, and re-translates `done` elements on in-place `characterData`/text changes via `data-pi-trans-src` signatures. Segments `> 3000` characters split losslessly at sentence boundaries (including CJK and Devanagari `।`).
+   - Otherwise, `dom-extractor.js` collects translatable blocks (`p`, `li`, `h1`–`h6`, `blockquote`, `dd`, `dt`, `summary`, `figcaption`, `caption`, `legend`), short headings/table headers (`>= 2` chars with letters), ordinary tables (skipping file-tree/grid tables, filenames, and relative times), SPA leaf `div`/`span`/`article`/`section` blocks (`>= 12` chars), Hacker News headlines, mixed containers with leading bare text, open Shadow DOM trees, and **breadcrumbs + in-page TOC/outline/sidebar navigation** (conservative semantic/attribute + common class detection, no setting toggle; labels `>= 2` chars). It intentionally keeps header/footer primary navigation, generic `<nav>`/`<footer>` chrome, pagination, menus, toolbars, tablists, buttons/controls, code/SVG, visually hidden nodes, and same-script paragraphs skipped to protect layout and save tokens. `MutationObserver` ignores extension-owned nodes, scans dirty subtrees incrementally (prioritized high), and re-translates `done` elements on in-place `characterData`/text changes via `data-pi-trans-src` signatures. Initial and large-tree scans are time-sliced (`<= 50 ms` / `100` items per slice) with idle yields, incremental shadow-root tree-walker discovery, and cheap prefiltering so computed-style/control-clone checks are deferred until an element is observed (`IntersectionObserver`) and evaluated once. Segments `> 3000` characters split losslessly at sentence boundaries (including CJK and Devanagari `।`).
 3. `batch-queue.js` schedules viewport-visible nodes ahead of offscreen nodes using adaptive batch sizes (`5` items for the initial visible batch, `10` items / `3000` chars for subsequent batches, up to `3` concurrent in-flight batches per tab).
-4. Before streaming a batch, `content-app.js` runs a fast `CACHE_LOOKUP` against the background runtime so cached paragraphs render immediately.
-5. Uncached segments stream over a WebExtension runtime port (`runtime.connect`, port name `pi-trans-stream`). The background runtime runs `translator-service.js`:
-   - **L1 + L2 cache**: in-memory `LRUCache(2000)` backed by persistent IndexedDB (`5000` entries), strictly isolated by `(provider, model, baseUrl, targetLang, text)`.
+4. Each batch uses a **single WebExtension round-trip** over `runtime.connect` (`pi-trans-stream`) — the page path no longer sends a separate `CACHE_LOOKUP` preflight. The background runtime runs `translator-service.js`:
+   - **Offline dictionary fast path**: when `targetLang` resolves to Simplified Chinese, `dictionaryEnabled` is not `false`, and config validation succeeds, strict standalone English single tokens are matched against the lazily loaded bundled `dict/en-zh-cn.json` asset (built from `extension/dictionary/en-zh-cn.tsv`, `>= 5,000` EN→zh-CN entries, case-insensitive, surrounding punctuation/whitespace trimmed, no runtime lemmatization with common plurals stored directly). Matches emit `ITEM`/translations immediately with **zero network requests, zero L1/L2 cache reads/writes, and zero token-usage records**; unmatched text falls back to cache/AI, and Study Mode remains AI-only. Tagged blocks with `<cN>`/`<vN/>` or multi-slot inline markup never match; single-wrapper links render via the existing `findWrap` path. Selection fast-translation popovers surface `meta.dictionaryHits > 0` as a localized “Offline dictionary” (`离线词典`) badge; Study Mode never shows the badge.
+   - **L1 + L2 cache**: in-memory `LRUCache(2000)` backed by persistent IndexedDB (`5000` entries), strictly isolated by `(provider, model, baseUrl, targetLang, text)`; dictionary hits skip L2 and cache results resolve once per unique batch.
    - **In-flight deduplication**: identical segments requested across concurrent batches/tabs share a single upstream call.
    - **Concurrency limit**: `Semaphore(4)` bounds simultaneous upstream provider requests.
-   - **Incremental JSONL rendering**: as the LLM emits translated lines, `pi-ai-client.js` parses items incrementally and streams `ITEM` events back to `renderer.js` for progressive rendering.
-6. Fatal configuration/auth/model/permission errors (`MODEL_NOT_CONFIGURED`, `AUTH_ERROR`, `MODEL_UNAVAILABLE`, `PERMISSION_REQUIRED`) display a plain-text top-right banner and immediately trip the queue circuit breaker with **zero silent fallback**. `PERMISSION_REQUIRED` is emitted when a network action fails while `permissions.contains` reports that the manifest `host_permissions` origins are not granted (e.g., Firefox temporary add-ons or Safari website-access defaults).
+   - **Incremental JSONL rendering**: as the LLM emits translated lines, `pi-ai-client.js` parses items incrementally and streams `ITEM` events back to `renderer.js` for progressive rendering (cached and dictionary hits stream as immediate `ITEM` events).
+5. Fatal configuration/auth/model/permission errors (`MODEL_NOT_CONFIGURED`, `AUTH_ERROR`, `MODEL_UNAVAILABLE`, `PERMISSION_REQUIRED`) display a plain-text top-right banner and immediately trip the queue circuit breaker with **zero silent fallback**. `PERMISSION_REQUIRED` is emitted when a network action fails while `permissions.contains` reports that the manifest `host_permissions` origins are not granted (e.g., Firefox temporary add-ons or Safari website-access defaults). Background config normalization/validation is memoized per `configGeneration` (invalidated by relevant `storage.onChanged` events) and preserves TOCTOU guards.
 
 ### 3.2 Non-Destructive Translation-Only Rendering
 
 `renderer.js` injects a scoped `<style>` sheet and appends `.pi-trans-node` nodes via pure DOM APIs (`textContent` / `createTextNode` + `cloneNode`, zero `innerHTML`) without moving or removing original DOM nodes (preserving React/Vue/SPA references):
 
 - **Translation-only rendering**: stashes direct text nodes in a `WeakMap` and hides original sibling nodes via pure CSS while preserving native `em` margins, table padding, and CJK typography guardrails (`letter-spacing: normal` and readable `line-height` floor).
-- **Inline rich formatting**: single inline wrappers (e.g., `<td><a>...</a></td>`) keep their original element intact; mixed inline segments serialize formatting tags (`<iN>`, `<cN>`, `<vN/>`) and reconstruct shallow/deep clones safely without duplicate `id` attributes while keeping `<code>` verbatim.
+- **Inline rich formatting**: single inline wrappers (e.g., `<td><a>...</a></td>`) keep their original element intact, including token-less offline dictionary replacements inside nested single-wrapper chains; mixed inline segments serialize formatting tags (`<iN>`, `<cN>`, `<vN/>`) and reconstruct shallow/deep clones safely without duplicate `id` attributes while keeping `<code>` verbatim. Style reads are performed before DOM mutations, and detached-host pruning is throttled to a bounded interval.
 - **0ms restore**: toggling translation off restores 100% of original text nodes, elements, and links instantly in `0ms` (including open Shadow DOM roots).
 
 ### 3.3 Provider Catalog, Lowest Thinking & Live Model Discovery
@@ -146,7 +150,7 @@ Eight locales (`zh-CN`, `zh-TW`, `en`, `ja`, `ko`, `fr`, `ru`, `hi`) are kept in
 
 ## 4. Build Isolation & Enforced Static Boundaries
 
-[`scripts/build-extension.ts`](../scripts/build-extension.ts) compiles three strictly separated bundles from each target directory (`extension/adapters/{chrome,edge,firefox,safari}/`) into `dist/<target>/` — or all four targets with `--target all` / `bun run build:all` — copying shared `options.html`, `options.css`, `_locales/`, and `icons/` from `extension/adapters/shared/` and `assets/logo/`. The same bundle boundaries are enforced identically across all four targets:
+[`scripts/build-extension.ts`](../scripts/build-extension.ts) compiles three strictly separated bundles from each target directory (`extension/adapters/{chrome,edge,firefox,safari}/`) into `dist/<target>/` — or all four targets with `--target all` / `bun run build:all` — copying shared `options.html`, `options.css`, `_locales/`, and `icons/` from `extension/adapters/shared/` and `assets/logo/`, and validating `extension/dictionary/en-zh-cn.tsv` (`>= 5,000` entries) to emit the lazy `dict/en-zh-cn.json` asset. The dictionary toggle (`dictionaryEnabled`, default `true`) lives in Preferences with 8-language copy. The same bundle boundaries are enforced identically across all four targets:
 
 | Artifact | Format | Bundle Boundary |
 | --- | --- | --- |
@@ -156,6 +160,7 @@ Eight locales (`zh-CN`, `zh-TW`, `en`, `ja`, `ko`, `fr`, `ru`, `hi`) are kept in
 | `options.html` + `options.css` | Static assets | Copied from `extension/adapters/shared/` with zero inline CSS bloat |
 | `_locales/*/messages.json` | Manifest locales | Copied from `extension/adapters/shared/_locales/` for all 8 locales |
 | `icons/icon-{16,32,48,128}.png` | PNG assets | Copied byte-for-byte from `assets/logo/` SSOT |
+| `dict/en-zh-cn.json` | Lazy runtime dictionary asset | Generated deterministically from validated `extension/dictionary/en-zh-cn.tsv` (`>= 5,000` lowercase ASCII keys, concise zh-CN glosses); fetched only in background for Simplified Chinese with dictionary on, never bundled into `content.js` |
 
 ### 4.1 Four-Target Manifest Matrix
 

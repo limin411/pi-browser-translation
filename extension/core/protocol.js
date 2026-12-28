@@ -123,6 +123,8 @@ export const DEFAULT_TTS_CONFIG = Object.freeze({
   ttsVoice: "",
 });
 
+export const DEFAULT_DICTIONARY_ENABLED = true;
+
 export const DEFAULT_CONFIG = Object.freeze({
   provider: "",
   model: "",
@@ -131,6 +133,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   customThinkingMode: CUSTOM_THINKING_MODES.AUTO,
   ...DEFAULT_TTS_CONFIG,
   ...DEFAULT_CONTENT_PREFS,
+  dictionaryEnabled: DEFAULT_DICTIONARY_ENABLED,
 });
 
 export const FETCHED_MODELS_STORAGE_KEY = "fetchedModelsCache";
@@ -187,11 +190,23 @@ export function normalizeTtsConfig(raw) {
   };
 }
 
+export function normalizeDictionaryPrefs(raw) {
+  const source =
+    raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  return {
+    dictionaryEnabled:
+      typeof source.dictionaryEnabled === "boolean"
+        ? source.dictionaryEnabled
+        : DEFAULT_DICTIONARY_ENABLED,
+  };
+}
+
 export function normalizeConfig(rawConfig) {
   return {
     ...normalizeAiConfig(rawConfig),
     ...normalizeTtsConfig(rawConfig),
     ...normalizeContentPrefs(rawConfig),
+    ...normalizeDictionaryPrefs(rawConfig),
   };
 }
 

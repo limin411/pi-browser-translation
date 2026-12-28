@@ -261,7 +261,11 @@ export function createBatchQueue(options = {}) {
   async function processBatch(batch, g) {
     try {
       let rem = batch;
-      if (typeof lookupCache === "function" && rem.length) {
+      if (
+        typeof lookupCache === "function" &&
+        typeof translateBatchStream !== "function" &&
+        rem.length
+      ) {
         let res = null;
         try {
           res = await lookupCache(rem.map((t) => t.text));

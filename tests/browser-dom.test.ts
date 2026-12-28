@@ -479,6 +479,15 @@ function chromeMockBootstrap(silentWavBase64) {
       if (text.indexOf("Tight Heading Line Height") !== -1) {
         return "紧凑行高标题译文";
       }
+      if (text.indexOf("JavaScript Guide") !== -1) {
+        return "JavaScript 指南";
+      }
+      if (text.indexOf("Installation Guide") !== -1) {
+        return "安装指南";
+      }
+      if (text.indexOf("Getting Started") !== -1) {
+        return "快速开始";
+      }
       if (text.indexOf("Object-oriented comparison") !== -1) {
         return "表格正文单元格译文";
       }
@@ -800,6 +809,10 @@ const ARTICLE_HTML = `<!doctype html>
     <h2 id="clip-heading" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0);">Clipped Repository Heading</h2>
     <h2 id="tight-lh" style="font-size: 35px; line-height: 28px;">Tight Heading Line Height</h2>
     <ol aria-label="Breadcrumb"><li id="crumb-item" style="display: flex;">JavaScript Guide</li></ol>
+    <nav aria-label="Table of contents"><ul><li id="toc-item">Installation Guide</li></ul></nav>
+    <aside class="docs-sidebar"><div class="sidebar-nav"><a id="side-link" href="#guide">Getting Started</a></div></aside>
+    <header><nav aria-label="Main navigation"><ul><li id="header-nav-item">Product Features</li></ul></nav></header>
+    <footer><p id="footer-item">Footer Privacy Policy</p></footer>
     <ul class="pager"><li id="prev-item"><a rel="prev" href="#prev">Previous Chapter</a></li></ul>
     <ul class="actions"><li id="action-item"><button>Notifications</button><span>15k</span></li></ul>
     <p id="para" style="font-size: 16px; line-height: 24px;">Read the <a id="inline-link" href="https://example.com/guide">official guide</a> for browser details.</p>
@@ -927,6 +940,16 @@ describe.skipIf(skipBrowserTest)(
               {
                 headers: {
                   "Content-Type": "text/javascript; charset=utf-8",
+                },
+              },
+            );
+          }
+          if (pathname === "/dict/en-zh-cn.json") {
+            return new Response(
+              readFileSync(path.join(buildDir, "dict", "en-zh-cn.json")),
+              {
+                headers: {
+                  "Content-Type": "application/json; charset=utf-8",
                 },
               },
             );
@@ -1202,6 +1225,9 @@ describe.skipIf(skipBrowserTest)(
             document.querySelector("#title .pi-trans-node") &&
             document.querySelector("#short-heading .pi-trans-node") &&
             document.querySelector("#para .pi-trans-node") &&
+            document.querySelector("#crumb-item .pi-trans-node") &&
+            document.querySelector("#toc-item .pi-trans-node") &&
+            document.querySelector("#side-link .pi-trans-node") &&
             document.querySelector("#item .pi-trans-node") &&
             document.querySelector("#flex-item .pi-trans-node") &&
             document.querySelector("#tight-lh .pi-trans-node") &&
@@ -1265,9 +1291,18 @@ describe.skipIf(skipBrowserTest)(
                 srHasNode: Boolean(document.querySelector("#sr-heading .pi-trans-node")),
                 clipHasNode: Boolean(document.querySelector("#clip-heading .pi-trans-node")),
                 crumbHasNode: Boolean(document.querySelector("#crumb-item .pi-trans-node")),
+                crumbText: document.querySelector("#crumb-item .pi-trans-node")?.textContent || "",
+                tocHasNode: Boolean(document.querySelector("#toc-item .pi-trans-node")),
+                tocText: document.querySelector("#toc-item .pi-trans-node")?.textContent || "",
+                sideHasNode: Boolean(document.querySelector("#side-link .pi-trans-node")),
+                sideText: document.querySelector("#side-link .pi-trans-node")?.textContent || "",
+                sideLinkHref: document.querySelector("#side-link")?.getAttribute("href") || "",
+                headerNavHasNode: Boolean(document.querySelector("#header-nav-item .pi-trans-node")),
+                footerHasNode: Boolean(document.querySelector("#footer-item .pi-trans-node")),
                 prevHasNode: Boolean(document.querySelector("#prev-item .pi-trans-node")),
                 actionHasNode: Boolean(document.querySelector("#action-item .pi-trans-node")),
-                sentIncludesHidden: /Hidden Navigation|Clipped Repository|JavaScript Guide|Previous Chapter|Notifications/.test(sent),
+                sentIncludesHidden: /Hidden Navigation|Clipped Repository|Previous Chapter|Notifications|Product Features|Footer Privacy Policy/.test(sent),
+                sentIncludesNav: /JavaScript Guide|Installation Guide|Getting Started/.test(sent),
                 tblShortThText: document.querySelector("#tbl-short-th .pi-trans-node")?.textContent || "",
                 tblNumThHasNode: Boolean(document.querySelector("#tbl-num-th .pi-trans-node")),
                 tblProseTdText: document.querySelector("#tbl-prose-td .pi-trans-node")?.textContent || "",
@@ -1331,10 +1366,19 @@ describe.skipIf(skipBrowserTest)(
       expect(activeState.tightOrigLh).toBe("49.7px");
       expect(activeState.srHasNode).toBe(false);
       expect(activeState.clipHasNode).toBe(false);
-      expect(activeState.crumbHasNode).toBe(false);
+      expect(activeState.crumbHasNode).toBe(true);
+      expect(activeState.crumbText).toBe("JavaScript 指南");
+      expect(activeState.tocHasNode).toBe(true);
+      expect(activeState.tocText).toBe("安装指南");
+      expect(activeState.sideHasNode).toBe(true);
+      expect(activeState.sideText).toBe("快速开始");
+      expect(activeState.sideLinkHref).toBe("#guide");
+      expect(activeState.headerNavHasNode).toBe(false);
+      expect(activeState.footerHasNode).toBe(false);
       expect(activeState.prevHasNode).toBe(false);
       expect(activeState.actionHasNode).toBe(false);
       expect(activeState.sentIncludesHidden).toBe(false);
+      expect(activeState.sentIncludesNav).toBe(true);
       expect(activeState.tblShortThText).toBe("功能特性");
       expect(activeState.tblNumThHasNode).toBe(false);
       expect(activeState.tblProseTdText).toBe("表格正文单元格译文");
@@ -2518,6 +2562,20 @@ describe.skipIf(skipBrowserTest)(
       );
       expect(stats1.persistentAvailable).toBe(true);
       expect(stats1.persistentCount).toBeGreaterThanOrEqual(1);
+
+      // Offline dictionary asset loads inside the real Chrome MV3 background bundle
+      // and resolves hits without cache writes or upstream usage.
+      const dictResult = await evaluate(
+        client,
+        `window.__triggerMessage({
+            type: "TRANSLATE_BATCH",
+            texts: ["Settings", "Docs"]
+          })`,
+      );
+      expect(dictResult.ok).toBe(true);
+      expect(dictResult.translations).toEqual(["设置", "文档"]);
+      expect(dictResult.meta.dictionaryHits).toBe(2);
+      expect(dictResult.meta.cacheHits).toBe(0);
 
       // Verify GET_USAGE_STATS & CLEAR_USAGE_STATS recorded actual TRANSLATE_BATCH SSE usage inside Chrome V8.
       const usageStats = await evaluate(

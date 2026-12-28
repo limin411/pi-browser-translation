@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Built-in offline English → Simplified Chinese dictionary fast path**: added `extension/dictionary/en-zh-cn.tsv` (8,306 curated entries, ECDICT MIT attribution) compiled at build time into a lazy `dict/en-zh-cn.json` asset for all four targets; strict single-word matching (case-insensitive, surrounding punctuation/whitespace trimmed, no runtime lemmatization, common plurals stored directly) resolves standalone words before cache/network for page and selection-fast translation with zero network/cache/usage work, while unmatched text, non-zh-CN targets, and Study Mode stay AI-powered; added the default-on Preferences toggle (`dictionaryEnabled`) localized across all 8 locales and background asset loading via the shared adapter.
+- **Breadcrumb, TOC, outline & sidebar navigation translation**: conservatively extracts breadcrumb trails and in-page table-of-contents/outline/sidebar navigation labels (no setting toggle) with preserved single-wrapper links, while keeping header/footer primary navigation, generic `<nav>`/`<footer>` chrome, pagination, menus, toolbars, tablists, and button controls skipped.
+- **Offline dictionary selection badge**: selection fast-translation popovers display a localized “Offline dictionary” badge (`离线词典`) when the result came from the built-in dictionary (`meta.dictionaryHits > 0`), and clear it when the same popover is reused for AI results; Study Mode remains AI-only with no dictionary badge.
+
+### Changed
+
+- **Selection popover dictionary indicator**: surfaced the background `meta.dictionaryHits` signal in the content selection flow so users can tell at a glance whether a looked-up word was replaced locally without a network request.
+- **Single-round-trip streaming & time-sliced scanning**: removed the page-path `CACHE_LOOKUP` preflight (each batch now resolves dictionary/cache once in the background and streams cached/local `ITEM`s immediately), introduced idle-sliced viewport/priority scanning with incremental shadow-root discovery and deferred computed-style/control checks, memoized normalized/validated background config per `configGeneration` with TOCTOU guards, read renderer styles before DOM mutations, and throttled detached-host pruning.
+
+### Performance
+
+- Reduced per-batch IPC from 2 to 1 on the streaming page path, bounded initial scan slices to `<= 50 ms` / `100` items so the first batch dispatches before long-page scanning completes, kept the dictionary lazy on the background side, and added structural tests with no absolute wall-clock CI gates (`content.js` ≈ 93 KB, `background.js` ≈ 2.55 MB, `options.js` ≈ 223 KB).
+
 ## [0.4.0] - 2026-12-28
 
 ### Added

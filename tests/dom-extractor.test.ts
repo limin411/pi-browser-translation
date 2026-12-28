@@ -153,7 +153,7 @@ describe("dom-extractor offline tests", () => {
       shouldTranslateElement(
         makeTextElement(doc, "JavaScript Guide", "li", breadcrumb),
       ),
-    ).toBe(false);
+    ).toBe(true);
 
     const prevLi = doc.createElement("li");
     const prevLink = doc.createElement("a");
@@ -203,7 +203,7 @@ describe("dom-extractor offline tests", () => {
       shouldTranslateElement(
         makeTextElement(doc, "Introduction", "li", crumbList),
       ),
-    ).toBe(false);
+    ).toBe(true);
 
     const skipLi = doc.createElement("li");
     const skipLink = doc.createElement("a");
@@ -355,6 +355,212 @@ describe("dom-extractor offline tests", () => {
     expect(computeTextSignature("Hello world")).not.toBe(
       computeTextSignature("Hello planet"),
     );
+  });
+
+  test("translates breadcrumbs, TOC, outline, and sidebar navigation conservatively while skipping primary chrome and controls", () => {
+    const doc = createDomStub();
+
+    const breadcrumbNav = doc.createElement("nav");
+    breadcrumbNav.setAttribute("aria-label", "Breadcrumb");
+    const breadcrumbList = doc.createElement("ol");
+    breadcrumbNav.appendChild(breadcrumbList);
+    const homeCrumb = makeTextElement(doc, "Home", "li", breadcrumbList);
+    const homeLink = doc.createElement("a");
+    homeLink.setAttribute("href", "/");
+    homeLink.textContent = "Home";
+    homeCrumb.textContent = "";
+    homeCrumb.appendChild(homeLink);
+    const apiCrumb = makeTextElement(doc, "API", "li", breadcrumbList);
+    const separatorCrumb = makeTextElement(doc, "/", "li", breadcrumbList);
+    doc.body.appendChild(breadcrumbNav);
+    expect(shouldTranslateElement(homeCrumb)).toBe(true);
+    expect(shouldTranslateElement(apiCrumb)).toBe(true);
+    expect(shouldTranslateElement(separatorCrumb)).toBe(false);
+
+    const tocNav = doc.createElement("nav");
+    tocNav.setAttribute("aria-label", "Table of contents");
+    const tocItem = makeTextElement(doc, "Getting Started", "li", tocNav);
+    doc.body.appendChild(tocNav);
+    expect(shouldTranslateElement(tocItem)).toBe(true);
+
+    const tocDiv = doc.createElement("div");
+    tocDiv.className = "toc-container";
+    const tocAnchor = doc.createElement("a");
+    tocAnchor.setAttribute("href", "#intro");
+    tocAnchor.textContent = "Overview";
+    tocDiv.appendChild(tocAnchor);
+    doc.body.appendChild(tocDiv);
+    expect(shouldTranslateElement(tocAnchor)).toBe(true);
+
+    const outlineDiv = doc.createElement("div");
+    outlineDiv.className = "outline";
+    const outlineItem = makeTextElement(doc, "Overview", "li", outlineDiv);
+    doc.body.appendChild(outlineDiv);
+    expect(shouldTranslateElement(outlineItem)).toBe(true);
+
+    const sidebar = doc.createElement("aside");
+    sidebar.className = "docs-sidebar";
+    const sideNav = doc.createElement("div");
+    sideNav.className = "sidebar-nav";
+    const sideAnchor = doc.createElement("a");
+    sideAnchor.setAttribute("href", "/guide");
+    sideAnchor.textContent = "Guide";
+    sideNav.appendChild(sideAnchor);
+    sidebar.appendChild(sideNav);
+    doc.body.appendChild(sidebar);
+    expect(shouldTranslateElement(sideAnchor)).toBe(true);
+
+    const docsNav = doc.createElement("nav");
+    docsNav.className = "docs-nav";
+    const docsLink = doc.createElement("a");
+    docsLink.setAttribute("href", "/docs");
+    docsLink.textContent = "Docs";
+    docsNav.appendChild(docsLink);
+    doc.body.appendChild(docsNav);
+    expect(shouldTranslateElement(docsLink)).toBe(true);
+
+    // Same-language navigation labels skip normally.
+    const chineseCrumb = makeTextElement(
+      doc,
+      "这是中文导航标题内容",
+      "li",
+      breadcrumbList,
+    );
+    expect(
+      shouldTranslateElement(chineseCrumb, {
+        targetLang: "Simplified Chinese",
+      }),
+    ).toBe(false);
+
+    // Header/footer primary nav remain skipped.
+    const header = doc.createElement("header");
+    const headerNav = doc.createElement("nav");
+    headerNav.setAttribute("aria-label", "Main navigation");
+    const headerList = doc.createElement("ul");
+    headerNav.appendChild(headerList);
+    const headerItem = makeTextElement(doc, "Documentation", "li", headerList);
+    header.appendChild(headerNav);
+    doc.body.appendChild(header);
+    expect(shouldTranslateElement(headerItem)).toBe(false);
+
+    const footer = doc.createElement("footer");
+    const footerNav = doc.createElement("nav");
+    footerNav.setAttribute("aria-label", "Table of contents");
+    const footerItem = makeTextElement(doc, "Privacy Policy", "li", footerNav);
+    footer.appendChild(footerNav);
+    doc.body.appendChild(footer);
+    expect(shouldTranslateElement(footerItem)).toBe(false);
+
+    const genericNav = doc.createElement("nav");
+    const genericItem = makeTextElement(
+      doc,
+      "Product Features",
+      "li",
+      genericNav,
+    );
+    doc.body.appendChild(genericNav);
+    expect(shouldTranslateElement(genericItem)).toBe(false);
+
+    // Pagination, menus, toolbars, tablists, and button controls stay skipped even in recognized nav containers.
+    const pagination = doc.createElement("div");
+    pagination.className = "pagination";
+    expect(
+      shouldTranslateElement(
+        makeTextElement(doc, "Next Page", "li", pagination),
+      ),
+    ).toBe(false);
+    const ariaPagination = doc.createElement("nav");
+    ariaPagination.setAttribute("aria-label", "Pagination");
+    expect(
+      shouldTranslateElement(
+        makeTextElement(doc, "Page Two", "li", ariaPagination),
+      ),
+    ).toBe(false);
+
+    const navPagination = doc.createElement("nav");
+    navPagination.setAttribute("aria-label", "Table of contents");
+    const pagerList = doc.createElement("ol");
+    pagerList.className = "pagination";
+    navPagination.appendChild(pagerList);
+    doc.body.appendChild(navPagination);
+    expect(
+      shouldTranslateElement(
+        makeTextElement(doc, "Next Page", "li", pagerList),
+      ),
+    ).toBe(false);
+
+    const menu = doc.createElement("div");
+    menu.setAttribute("role", "menu");
+    const menuLink = doc.createElement("a");
+    menuLink.textContent = "Settings";
+    menu.appendChild(menuLink);
+    doc.body.appendChild(menu);
+    expect(shouldTranslateElement(menuLink)).toBe(false);
+
+    const toolbar = doc.createElement("div");
+    toolbar.setAttribute("role", "toolbar");
+    const toolbarItem = makeTextElement(doc, "Formatting", "li", toolbar);
+    doc.body.appendChild(toolbar);
+    expect(shouldTranslateElement(toolbarItem)).toBe(false);
+
+    const tablist = doc.createElement("div");
+    tablist.setAttribute("role", "tablist");
+    const tabItem = makeTextElement(doc, "Details", "li", tablist);
+    doc.body.appendChild(tablist);
+    expect(shouldTranslateElement(tabItem)).toBe(false);
+
+    const controlNav = doc.createElement("nav");
+    controlNav.className = "sidebar-nav";
+    const buttonLi = doc.createElement("li");
+    const button = doc.createElement("button");
+    button.textContent = "Collapse";
+    buttonLi.appendChild(button);
+    controlNav.appendChild(buttonLi);
+    const roleButton = doc.createElement("a");
+    roleButton.setAttribute("role", "button");
+    roleButton.textContent = "Copy Link";
+    controlNav.appendChild(roleButton);
+    const componentButton = doc.createElement("a");
+    componentButton.setAttribute("data-component", "Button");
+    componentButton.textContent = "Star 15k";
+    controlNav.appendChild(componentButton);
+    const prevLink = doc.createElement("a");
+    prevLink.setAttribute("rel", "prev");
+    prevLink.textContent = "Previous Chapter";
+    controlNav.appendChild(prevLink);
+    const skipLink = doc.createElement("a");
+    skipLink.setAttribute("href", "#main");
+    skipLink.textContent = "Skip to main content";
+    controlNav.appendChild(skipLink);
+    doc.body.appendChild(controlNav);
+    expect(shouldTranslateElement(buttonLi)).toBe(false);
+    expect(shouldTranslateElement(roleButton)).toBe(false);
+    expect(shouldTranslateElement(componentButton)).toBe(false);
+    expect(shouldTranslateElement(prevLink)).toBe(false);
+    expect(shouldTranslateElement(skipLink)).toBe(false);
+
+    // Collection includes standalone nav anchors/labels but never double-selects li + inner anchor.
+    const collectDoc = createDomStub();
+    const nav = collectDoc.createElement("nav");
+    nav.setAttribute("aria-label", "Breadcrumb");
+    const ol = collectDoc.createElement("ol");
+    const li = makeTextElement(collectDoc, "", "li", ol);
+    const liLink = collectDoc.createElement("a");
+    liLink.textContent = "Home";
+    li.appendChild(liLink);
+    nav.appendChild(ol);
+    const toc = collectDoc.createElement("div");
+    toc.className = "toc";
+    const standalone = collectDoc.createElement("a");
+    standalone.textContent = "Guide";
+    toc.appendChild(standalone);
+    collectDoc.body.appendChild(nav);
+    collectDoc.body.appendChild(toc);
+    const collected = collectTranslatableElements(collectDoc);
+    expect(collected).toContain(li);
+    expect(collected).not.toContain(liLink);
+    expect(collected).toContain(standalone);
+    expect(collected).not.toContain(toc);
   });
 
   test("splitLongSegment splits >3000-char paragraphs losslessly at sentence boundaries", () => {

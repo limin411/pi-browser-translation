@@ -461,6 +461,7 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
           "options.html",
           "options.css",
           "options.js",
+          "dict/en-zh-cn.json",
           "icons/icon-16.png",
           "icons/icon-32.png",
           "icons/icon-48.png",
@@ -469,6 +470,22 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
         ]) {
           expect(existsSync(path.join(outDir, relative))).toBe(true);
         }
+
+        const dictionaryRaw = readFileSync(
+          path.join(outDir, "dict", "en-zh-cn.json"),
+          "utf8",
+        );
+        expect(Buffer.byteLength(dictionaryRaw, "utf8")).toBeLessThan(
+          1_000_000,
+        );
+        const dictionary = JSON.parse(dictionaryRaw);
+        expect(Object.keys(dictionary).length).toBeGreaterThanOrEqual(5000);
+        expect(dictionary.settings).toBe("设置");
+        expect(dictionary.docs).toBe("文档");
+        expect(dictionary.breadcrumbs).toContain("面包屑");
+        expect(dictionary.sidebar).toBe("侧边栏");
+        expect(dictionary.outline).toBe("大纲");
+        expect(existsSync(path.join(outDir, "dictionary"))).toBe(false);
 
         for (const loc of expectedLocales) {
           const messages = JSON.parse(
@@ -661,6 +678,7 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
           "_locales/en/messages.json",
           "_locales/hi/messages.json",
           "locales/ja.js",
+          "dict/en-zh-cn.json",
         ]) {
           expect(listing).toContain(entry);
         }
@@ -1128,6 +1146,8 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
     addMarkdownFile(path.join("assets", "logo", "README.md"));
     addMarkdownFile(path.join("docs", "ARCHITECTURE.md"));
     addMarkdownFile(path.join("docs", "ROADMAP.md"));
+    addMarkdownFile(path.join("docs", "plans", "v0.5.0.md"));
+    addMarkdownFile(path.join("extension", "dictionary", "README.md"));
 
     const brokenLinks: string[] = [];
     let checkedLinkCount = 0;

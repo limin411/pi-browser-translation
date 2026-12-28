@@ -3,6 +3,7 @@ import { getChromeUiMessages } from "./i18n-browser-ui.js";
 import { DEFAULT_UI_LOCALE, formatErrorMessage } from "./i18n-errors.js";
 import { normalizeUiLocale, resolveUiLocale } from "./i18n-runtime.js";
 import { fetchProviderModels } from "./model-discovery.js";
+import { createOfflineDictionary } from "./offline-dictionary.js";
 import { createPersistentCache } from "./persistent-cache.js";
 import { createPiAiTranslator } from "./pi-ai-client.js";
 import {
@@ -194,6 +195,18 @@ export function initBackgroundApp(adapter, deps = {}) {
   const usageTracker =
     deps.usageTracker ?? createUsageTracker({ storage: adapter.storage });
 
+  const dictionary =
+    "dictionary" in deps
+      ? deps.dictionary
+      : createOfflineDictionary({
+          fetchText:
+            typeof deps.fetchDictionaryText === "function"
+              ? deps.fetchDictionaryText
+              : typeof adapter.assets?.fetchText === "function"
+                ? (relativePath) => adapter.assets.fetchText(relativePath)
+                : undefined,
+        });
+
   let serviceInstance = deps.translatorService ?? null;
   function getTranslatorService() {
     if (!serviceInstance) {
@@ -205,6 +218,7 @@ export function initBackgroundApp(adapter, deps = {}) {
       serviceInstance = createTranslatorService({
         translator,
         persistentCache,
+        dictionary,
         onUsage: (usage) => {
           void Promise.resolve(
             usageTracker.recordTranslationUsage(usage),
@@ -238,8 +252,17 @@ export function initBackgroundApp(adapter, deps = {}) {
     return ttsServiceInstance;
   }
 
+  const normalizeConfigFn =
+    typeof deps.normalizeConfig === "function"
+      ? deps.normalizeConfig
+      : normalizeConfig;
+  const validateTranslateConfigFn =
+    typeof deps.validateTranslateConfig === "function"
+      ? deps.validateTranslateConfig
+      : validateTranslateConfig;
   const hasStorageOnChanged = typeof adapter.storage.onChanged === "function";
   let cachedRawConfig = null;
+  let cachedValidatedContext = null;
   let configGeneration = 0;
 
   async function getRawConfig() {
@@ -257,10 +280,23 @@ export function initBackgroundApp(adapter, deps = {}) {
   }
 
   async function resolveValidatedTranslateContext() {
+    if (
+      hasStorageOnChanged &&
+      cachedValidatedContext &&
+      cachedValidatedContext.generation === configGeneration
+    ) {
+      return cachedValidatedContext.context;
+    }
+    const generation = configGeneration;
     const raw = await getRawConfig();
-    const locale = resolveUiLocale(normalizeConfig(raw).targetLang);
-    const validation = validateTranslateConfig(raw, { locale });
-    return { raw, locale, validation };
+    const normalized = normalizeConfigFn(raw);
+    const locale = resolveUiLocale(normalized.targetLang);
+    const validation = validateTranslateConfigFn(raw, { locale });
+    const context = { raw, locale, validation };
+    if (hasStorageOnChanged && generation === configGeneration) {
+      cachedValidatedContext = { generation, context };
+    }
+    return context;
   }
 
   async function resolveOptionsRequestLocale(message) {
@@ -277,7 +313,7 @@ export function initBackgroundApp(adapter, deps = {}) {
       };
     }
     const raw = await getRawConfig();
-    const config = normalizeConfig(raw);
+    const config = normalizeConfigFn(raw);
     const targetLang =
       typeof message?.targetLang === "string" && message.targetLang.trim()
         ? message.targetLang
@@ -340,7 +376,7 @@ export function initBackgroundApp(adapter, deps = {}) {
     let locale = DEFAULT_UI_LOCALE;
     let ttsEnabled = false;
     try {
-      const config = normalizeConfig(await getRawConfig());
+      const config = normalizeConfigFn(await getRawConfig());
       locale = resolveUiLocale(config.targetLang);
       ttsEnabled = Boolean(config.ttsEnabled);
     } catch {
@@ -362,7 +398,7 @@ export function initBackgroundApp(adapter, deps = {}) {
     const uiCopy = getChromeUiMessages(locale);
     let ttsEnabled = false;
     try {
-      ttsEnabled = Boolean(normalizeConfig(await getRawConfig()).ttsEnabled);
+      ttsEnabled = Boolean(normalizeConfigFn(await getRawConfig()).ttsEnabled);
     } catch {
       ttsEnabled = false;
     }
@@ -412,6 +448,7 @@ export function initBackgroundApp(adapter, deps = {}) {
         ) {
           configGeneration += 1;
           cachedRawConfig = null;
+          cachedValidatedContext = null;
         }
         if (Object.hasOwn(changes, "ttsEnabled")) {
           void setupMenus();
@@ -511,6 +548,7 @@ export function initBackgroundApp(adapter, deps = {}) {
               texts: message?.texts,
               origin: senderOrigin,
               locale: resolvedLocale,
+              dictionaryEnabled: validation.config.dictionaryEnabled,
             }),
           resolvedLocale,
         );
@@ -566,6 +604,7 @@ export function initBackgroundApp(adapter, deps = {}) {
           texts: message?.texts,
           origin: senderOrigin,
           locale: resolvedLocale,
+          dictionaryEnabled: validation.config.dictionaryEnabled,
         });
       }
 
@@ -608,7 +647,7 @@ export function initBackgroundApp(adapter, deps = {}) {
       if (type === MESSAGE_TYPES.SPEAK_TEXT) {
         const raw = await getRawConfig();
         knownSecrets = collectSecrets(raw, message);
-        const config = normalizeConfig(raw);
+        const config = normalizeConfigFn(raw);
         errorLocale = resolveUiLocale(config.targetLang);
         return await runNetworkAction(
           () =>
@@ -788,6 +827,7 @@ export function initBackgroundApp(adapter, deps = {}) {
                 texts: message.texts,
                 origin: portOrigin,
                 locale: resolvedLocale,
+                dictionaryEnabled: validation.config.dictionaryEnabled,
                 signal: controller.signal,
                 onItem: ({ index, text, cacheHit }) => {
                   safePost({

@@ -12,6 +12,11 @@ import {
 import { homedir } from "node:os";
 import path from "node:path";
 import { packBuiltinCatalogSnapshot } from "../extension/core/catalog-packer.js";
+import {
+  MIN_DICTIONARY_ENTRIES,
+  parseDictionaryTsv,
+  serializeDictionaryJson,
+} from "../extension/core/offline-dictionary.js";
 import { loadBuiltinCatalogSnapshot } from "../extension/core/provider-catalog-source.js";
 
 export const SUPPORTED_TARGETS = [
@@ -126,6 +131,25 @@ function normalizeMtimesRecursive(dir: string): void {
     }
     utimesSync(full, DETERMINISTIC_MTIME, DETERMINISTIC_MTIME);
   }
+}
+
+export function buildOfflineDictionaryAssetJson(): string {
+  const dictionarySourcePath = path.join(
+    REPO_ROOT,
+    "extension",
+    "dictionary",
+    "en-zh-cn.tsv",
+  );
+  if (!existsSync(dictionarySourcePath)) {
+    throw new Error(`Missing dictionary source: ${dictionarySourcePath}`);
+  }
+  const entries = parseDictionaryTsv(
+    readFileSync(dictionarySourcePath, "utf8"),
+    {
+      minEntries: MIN_DICTIONARY_ENTRIES,
+    },
+  );
+  return `${serializeDictionaryJson(entries)}\n`;
 }
 
 export function createSlimCatalogSourceModule(): string {
@@ -370,6 +394,13 @@ export async function buildExtension(
     }
     copyFileSync(sourceIcon, path.join(iconsDir, fileName));
   }
+
+  const dictionaryDir = path.join(outDir, "dict");
+  mkdirSync(dictionaryDir, { recursive: true });
+  writeFileSync(
+    path.join(dictionaryDir, "en-zh-cn.json"),
+    buildOfflineDictionaryAssetJson(),
+  );
 
   if (options.zip) {
     normalizeMtimesRecursive(outDir);

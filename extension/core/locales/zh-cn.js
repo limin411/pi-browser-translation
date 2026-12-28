@@ -240,6 +240,9 @@ export const ZH_CN_OPTIONS_MESSAGES = Object.freeze({
   selectionModeStudyTitle: "学习模式",
   selectionModeStudyDesc:
     "词汇、短语与单句按需补充音标、构词、句式结构、关键词或例句；简单词句不强行堆砌内容。",
+  dictionaryEnabledLabel: "离线词典优先替换",
+  dictionaryEnabledDesc:
+    "翻译为简体中文时，优先使用内置离线词典替换独立英文单词，不发起网络请求、不读写缓存、不计入用量；未命中内容仍使用已配置的 AI 模型，学习模式保持不变。",
   ttsCardTitle: "划词朗读（TTS）",
   ttsCardDesc:
     "独立右键菜单「朗读选中文本」，兼容任意 OpenAI /v1/audio/speech 服务",

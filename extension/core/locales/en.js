@@ -256,6 +256,9 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
   selectionModeStudyTitle: "Study Mode",
   selectionModeStudyDesc:
     "Adds phonetic, word-part, usage, example, or sentence structure and key-term notes only when helpful; simple words and sentences stay minimal.",
+  dictionaryEnabledLabel: "Prefer offline dictionary replacements",
+  dictionaryEnabledDesc:
+    "When translating into Simplified Chinese, replace standalone English words with the built-in offline dictionary first—no network request, cache read/write, or token usage. Unmatched text still uses the configured AI model; Study Mode stays AI-powered.",
   ttsCardTitle: "Read Aloud (TTS)",
   ttsCardDesc:
     "Standalone “Read Aloud Selection” context menu action compatible with any OpenAI /v1/audio/speech endpoint.",

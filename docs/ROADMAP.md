@@ -5,6 +5,10 @@
 
 ---
 
+## Upcoming (`v0.5.0` — Implemented on `develop`; Release Prep Pending)
+
+- [x] [v0.5.0 Development Plan](plans/v0.5.0.md) — Implemented built-in offline English → Simplified Chinese dictionary fast path (8,300+ curated entries, default-on toggle), conservative breadcrumb/TOC/sidebar navigation translation, and prioritized performance workstreams (single-round-trip batches, time-sliced scans, memoized validation, render/prune optimizations).
+
 ## Recently Shipped (`v0.4.0`)
 
 - [x] **Multi-Browser Support: Chrome, Edge, Firefox, and Safari (macOS)**

@@ -84,6 +84,9 @@
  *   extensionId?: string,
  *   optionsUrl?: string
  * }} meta
+ * @property {{
+ *   fetchText: (relativePath: string) => Promise<string>
+ * }} [assets]
  */
 
 export const REQUIRED_CONTENT_ADAPTER_DOMAINS = /* @__PURE__ */ Object.freeze([

@@ -257,6 +257,9 @@ export const JA_OPTIONS_MESSAGES = Object.freeze({
   selectionModeStudyTitle: "学習モード",
   selectionModeStudyDesc:
     "単語・語句・単文に必要な場合だけ発音・語構成・構文・重要表現・例文を補足します。簡単な語句や文には無理に表示しません。",
+  dictionaryEnabledLabel: "オフライン辞書を優先置換",
+  dictionaryEnabledDesc:
+    "簡体字中国語への翻訳時に、独立した英単語を内蔵オフライン辞書で優先置換します。ネットワーク通信・キャッシュの読み書き・トークン消費はありません。一致しないテキストは設定済みの AI モデルを使用し、学習モードは AI のままです。",
   ttsCardTitle: "選択読み上げ（TTS）",
   ttsCardDesc:
     "右クリックメニューに独立した「選択テキストを読み上げ」を追加します（OpenAI /v1/audio/speech 互換）。",
