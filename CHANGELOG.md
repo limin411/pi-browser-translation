@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-28
+
 ### Added
 
-- **Built-in offline English → Simplified Chinese dictionary fast path**: added `extension/dictionary/en-zh-cn.tsv` (79,909 validated entries: ECDICT corpus/learner-ranked vocabulary + inflected forms + curated UI/navigation/settings/tech overrides, ECDICT MIT attribution) compiled at build time into a lazy `dict/en-zh-cn.json` asset (~2.5 MB, identical across all four targets); strict single-word matching (case-insensitive, surrounding punctuation/whitespace trimmed, no runtime lemmatization, common plurals and inflected forms stored directly) resolves standalone words before cache/network for page and selection-fast translation with zero network/cache/usage work, while unmatched text, non-zh-CN targets, and Study Mode stay AI-powered; added the default-on Preferences toggle (`dictionaryEnabled`) localized across all 8 locales and background asset loading via the shared adapter.
+- **Built-in offline English → Simplified Chinese dictionary fast path**: added `extension/dictionary/en-zh-cn.tsv` (79,909 validated entries: ECDICT corpus/learner-ranked vocabulary + inflected forms + curated UI/navigation/settings/tech overrides, ECDICT MIT attribution) compiled at build time into a lazy `dict/en-zh-cn.json` asset (~1.9 MB, identical across all four targets); strict single-word matching (case-insensitive, surrounding punctuation/whitespace trimmed, no runtime lemmatization, common plurals and inflected forms stored directly) resolves standalone words before cache/network for page and selection-fast translation with zero network/cache/usage work, while unmatched text, non-zh-CN targets, and Study Mode stay AI-powered; added the default-on Preferences toggle (`dictionaryEnabled`) localized across all 8 locales and background asset loading via the shared adapter.
 - **Breadcrumb, TOC, outline & sidebar navigation translation**: conservatively extracts breadcrumb trails and in-page table-of-contents/outline/sidebar navigation labels (no setting toggle) with preserved single-wrapper links, while keeping header/banner primary navigation, header/footer `<nav>` navigation, pagination, menus, toolbars, and tablists/tabs skipped.
 - **Visible-text buttons & protected brand terms**: visible text buttons and button-styled actions (`button`, `[role="button"]`, header/footer action links) now translate with a 2-character minimum while icon-only buttons and controls inside menus/toolbars/tablists stay skipped; added `extension/core/protected-terms.js` so brand/product terms (Docker family, Kubernetes, GitHub, GitLab, OpenAI, Anthropic, Linux, macOS, sbx, pi) are skipped standalone, bypass the offline dictionary, are preserved as verbatim `<cN>` slots inside mixed text, and are reinforced in the translation prompt.
 - **Offline dictionary selection badge**: selection fast-translation popovers display a localized “Offline dictionary” badge (`离线词典`) when the result came from the built-in dictionary (`meta.dictionaryHits > 0`), and clear it when the same popover is reused for AI results; Study Mode remains AI-only with no dictionary badge.
@@ -113,7 +115,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initial browser-agnostic `extension/core/` (`dom-extractor.js`, `batch-queue.js`, `renderer.js`, `content-app.js`), Chrome MV3 thin adapter (`extension/adapters/chrome/`), `Bun.build` SemVer bundler (`scripts/build-extension.ts`), repo-root blue mushroom icon SSOT (`assets/logo/`), and native Headless Chrome CDP verification (`tests/browser-dom.test.ts`).
 
-[Unreleased]: https://github.com/limin411/pi-browser-translation/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/limin411/pi-browser-translation/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/limin411/pi-browser-translation/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/limin411/pi-browser-translation/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/limin411/pi-browser-translation/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/limin411/pi-browser-translation/compare/v0.1.0...v0.2.0

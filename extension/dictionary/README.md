@@ -6,7 +6,7 @@
 
 - Lowercase ASCII single words (`[a-z]+`) only; one entry per line: `word<TAB>translation`.
 - Keys are strict single English tokens. Matching is case-insensitive and trims surrounding punctuation/whitespace at runtime; there is **no runtime lemmatization**.
-- The current source contains **79,909** unique entries (~2.5 MB compiled JSON): ECDICT-derived headwords with a corpus frequency rank (BNC/FRQ) or learner/exam marker (Oxford, Collins, CET, Kaoyan, TOEFL, IELTS, GRE, 中考, 高考), their common/inflected forms (`exchange` types `s`, `d`, `p`, `i`, `3`, `r`, `t`), plus curated repository overrides.
+- The current source contains **79,909** unique entries (~1.9 MB compiled JSON): ECDICT-derived headwords with a corpus frequency rank (BNC/FRQ) or learner/exam marker (Oxford, Collins, CET, Kaoyan, TOEFL, IELTS, GRE, 中考, 高考), their common/inflected forms (`exchange` types `s`, `d`, `p`, `i`, `3`, `r`, `t`), plus curated repository overrides.
 - Common noun plurals and other inflected forms are stored directly as their own entries so standalone inflected words can match without stemming.
 - Translations are single concise, plain-text Simplified Chinese glosses (at most 20 characters, no HTML, no line breaks, and no `；`/`;` multi-sense separators) suitable for standalone UI labels, navigation items, settings rows, and general high-frequency words.
 - Highly ambiguous function words (articles, pronouns, prepositions, conjunctions, auxiliary verbs) are excluded so unmatched/risky text falls back to AI contextual translation.
@@ -48,4 +48,4 @@ SOFTWARE.
 - a translation is empty, longer than 20 characters, contains control characters/newlines/tabs/`<`/`>`/`；`/`;`, or has no Chinese character;
 - the file contains fewer than 5,000 unique entries.
 
-The build emits a sorted-key `dict/en-zh-cn.json` asset (~2.5 MB for the current 79,909 entries) into each target output directory. The TSV source and this README are not packaged into extension builds.
+The build emits a sorted-key `dict/en-zh-cn.json` asset (~1.9 MB for the current 79,909 entries) into each target output directory. The TSV source and this README are not packaged into extension builds.

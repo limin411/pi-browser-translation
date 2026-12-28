@@ -151,7 +151,7 @@ Eight locales (`zh-CN`, `zh-TW`, `en`, `ja`, `ko`, `fr`, `ru`, `hi`) are kept in
 
 ## 4. Build Isolation & Enforced Static Boundaries
 
-[`scripts/build-extension.ts`](../scripts/build-extension.ts) compiles three strictly separated bundles from each target directory (`extension/adapters/{chrome,edge,firefox,safari}/`) into `dist/<target>/` — or all four targets with `--target all` / `bun run build:all` — copying shared `options.html`, `options.css`, `_locales/`, and `icons/` from `extension/adapters/shared/` and `assets/logo/`, and validating `extension/dictionary/en-zh-cn.tsv` (`>= 5,000` entries; ~80k currently) to emit the lazy `dict/en-zh-cn.json` asset (~2.5 MB). The dictionary toggle (`dictionaryEnabled`, default `true`) lives in Preferences with 8-language copy. The same bundle boundaries are enforced identically across all four targets:
+[`scripts/build-extension.ts`](../scripts/build-extension.ts) compiles three strictly separated bundles from each target directory (`extension/adapters/{chrome,edge,firefox,safari}/`) into `dist/<target>/` — or all four targets with `--target all` / `bun run build:all` — copying shared `options.html`, `options.css`, `_locales/`, and `icons/` from `extension/adapters/shared/` and `assets/logo/`, and validating `extension/dictionary/en-zh-cn.tsv` (`>= 5,000` entries; ~80k currently) to emit the lazy `dict/en-zh-cn.json` asset (~1.9 MB). The dictionary toggle (`dictionaryEnabled`, default `true`) lives in Preferences with 8-language copy. The same bundle boundaries are enforced identically across all four targets:
 
 | Artifact | Format | Bundle Boundary |
 | --- | --- | --- |
@@ -161,7 +161,7 @@ Eight locales (`zh-CN`, `zh-TW`, `en`, `ja`, `ko`, `fr`, `ru`, `hi`) are kept in
 | `options.html` + `options.css` | Static assets | Copied from `extension/adapters/shared/` with zero inline CSS bloat |
 | `_locales/*/messages.json` | Manifest locales | Copied from `extension/adapters/shared/_locales/` for all 8 locales |
 | `icons/icon-{16,32,48,128}.png` | PNG assets | Copied byte-for-byte from `assets/logo/` SSOT |
-| `dict/en-zh-cn.json` | Lazy runtime dictionary asset (~2.5 MB) | Generated deterministically from validated `extension/dictionary/en-zh-cn.tsv` (~80k lowercase ASCII keys including inflected forms, concise zh-CN glosses); identical across all four targets; fetched only in background for Simplified Chinese with dictionary on, never bundled into `content.js` |
+| `dict/en-zh-cn.json` | Lazy runtime dictionary asset (~1.9 MB) | Generated deterministically from validated `extension/dictionary/en-zh-cn.tsv` (~80k lowercase ASCII keys including inflected forms, concise zh-CN glosses); identical across all four targets; fetched only in background for Simplified Chinese with dictionary on, never bundled into `content.js` |
 
 ### 4.1 Four-Target Manifest Matrix
 
