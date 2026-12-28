@@ -563,6 +563,256 @@ describe("dom-extractor offline tests", () => {
     expect(collected).not.toContain(toc);
   });
 
+  test("translates table cells with nested wrapper containers and short or hyphenated span labels", () => {
+    const doc = createDomStub();
+    const textNode = (value: string) => ({ nodeType: 3, nodeValue: value });
+    const withChildNodes = (el: any, nodes: any[]) => {
+      el.nodeType = 1;
+      Object.defineProperty(el, "childNodes", {
+        value: nodes,
+        configurable: true,
+      });
+      Object.defineProperty(el, "textContent", {
+        get: () =>
+          nodes
+            .map((n) => (n.nodeType === 3 ? n.nodeValue : n.textContent))
+            .join(""),
+        configurable: true,
+      });
+      return el;
+    };
+
+    const table = doc.createElement("table");
+    const row = doc.createElement("tr");
+    table.appendChild(row);
+    const td = makeTextElement(doc, "", "td", row);
+    const wrapper = doc.createElement("div");
+    wrapper.className = "flex flex-col gap-0.5";
+    const span = doc.createElement("span");
+    span.className = "text-sm";
+    withChildNodes(span, [
+      textNode(
+        "pi model as provider/model or an Anthropic model ID; empty keeps the CLI default",
+      ),
+    ]);
+    wrapper.appendChild(span);
+    withChildNodes(wrapper, [span]);
+    td.appendChild(wrapper);
+    withChildNodes(td, [wrapper]);
+    doc.body.appendChild(table);
+    expect(shouldTranslateElement(td)).toBe(true);
+    const tagged = extractTaggedBlock(td);
+    expect(tagged.skip).toBe(false);
+    expect(tagged.plainText).toContain("pi model as provider/model");
+    expect(tagged.sendText).toBe(tagged.plainText);
+    expect(tagged.slots).toBeNull();
+
+    const table2 = doc.createElement("table");
+    const row2 = doc.createElement("tr");
+    table2.appendChild(row2);
+    const td2 = makeTextElement(doc, "", "td", row2);
+    const wrapper2 = doc.createElement("div");
+    wrapper2.className = "flex flex-col gap-0.5";
+    const firstSpan = doc.createElement("span");
+    firstSpan.className = "text-sm";
+    withChildNodes(firstSpan, [
+      textNode(
+        "Thinking level (settings.json `defaultThinkingLevel`); empty keeps pi's default of medium",
+      ),
+    ]);
+    const secondSpan = doc.createElement("span");
+    secondSpan.className = "text-muted-foreground text-xs";
+    withChildNodes(secondSpan, [
+      textNode("Options: off, minimal, low, medium, high, xhigh, max"),
+    ]);
+    wrapper2.appendChild(firstSpan);
+    wrapper2.appendChild(secondSpan);
+    withChildNodes(wrapper2, [firstSpan, secondSpan]);
+    td2.appendChild(wrapper2);
+    withChildNodes(td2, [wrapper2]);
+    doc.body.appendChild(table2);
+    expect(shouldTranslateElement(td2)).toBe(true);
+    const tagged2 = extractTaggedBlock(td2);
+    expect(tagged2.skip).toBe(false);
+    expect(tagged2.sendText).toContain("Thinking level");
+    expect(tagged2.sendText).toContain("Options:");
+    expect(tagged2.slots?.length).toBe(2);
+
+    const lastPushedWrap = doc.createElement("div");
+    const lastPushed = makeTextElement(
+      doc,
+      "Last pushed",
+      "span",
+      lastPushedWrap,
+    );
+    const type = makeTextElement(doc, "Type", "span");
+    const workload = makeTextElement(doc, "WORKLOAD", "span");
+    const multiPlatform = makeTextElement(doc, "Multi-platform", "span");
+    const shortDiv = makeTextElement(doc, "Too short", "div");
+    const identSpan = makeTextElement(
+      doc,
+      "my_package.sub_module.handler",
+      "span",
+    );
+    const digest = makeTextElement(
+      doc,
+      "sha256:80647ffa5b36b0b2a92e03441f965fd9f49e7631eb69926e6dfb00eee5a1463a",
+      "p",
+    );
+    doc.body.appendChild(lastPushedWrap);
+    expect(shouldTranslateElement(lastPushed)).toBe(true);
+    expect(shouldTranslateElement(type)).toBe(true);
+    expect(shouldTranslateElement(workload)).toBe(true);
+    expect(shouldTranslateElement(multiPlatform)).toBe(true);
+    expect(shouldTranslateElement(shortDiv)).toBe(false);
+    expect(shouldTranslateElement(identSpan)).toBe(false);
+    expect(shouldTranslateElement(digest)).toBe(false);
+    const collected = collectTranslatableElements(doc);
+    expect(collected).toContain(lastPushed);
+    expect(collected).toContain(type);
+    expect(collected).toContain(workload);
+    expect(collected).toContain(multiPlatform);
+    expect(collected).not.toContain(shortDiv);
+    expect(collected).not.toContain(identSpan);
+  });
+
+  test("translates non-navigation footer directory content while skipping footer nav and controls", () => {
+    const doc = createDomStub();
+    const footer = doc.createElement("footer");
+
+    const whySection = doc.createElement("section");
+    whySection.setAttribute("aria-labelledby", "footer-why-heading");
+    const whyHeading = makeTextElement(doc, "Why", "h6", whySection);
+    whyHeading.setAttribute("id", "footer-why-heading");
+    const overview = makeTextElement(doc, "Overview", "a", whySection);
+    overview.setAttribute("href", "https://www.docker.com/why-docker");
+    const container = makeTextElement(
+      doc,
+      "What is a Container",
+      "a",
+      whySection,
+    );
+    container.setAttribute(
+      "href",
+      "https://www.docker.com/resources/what-container",
+    );
+
+    const productsSection = doc.createElement("section");
+    const productsHeading = makeTextElement(
+      doc,
+      "Products",
+      "h6",
+      productsSection,
+    );
+    const desktop = makeTextElement(
+      doc,
+      "Docker Desktop",
+      "a",
+      productsSection,
+    );
+    desktop.setAttribute(
+      "href",
+      "https://www.docker.com/products/docker-desktop",
+    );
+
+    const copyright = makeTextElement(
+      doc,
+      "© 2026 Docker, Inc. All rights reserved.",
+      "p",
+      footer,
+    );
+
+    const footerNav = doc.createElement("nav");
+    footerNav.setAttribute("aria-label", "Footer navigation");
+    const navItem = makeTextElement(doc, "Privacy Policy", "li", footerNav);
+    const footerButton = makeTextElement(doc, "Cookies Settings", "button");
+
+    footer.appendChild(whySection);
+    footer.appendChild(productsSection);
+    footer.appendChild(footerNav);
+    footer.appendChild(footerButton);
+    doc.body.appendChild(footer);
+
+    expect(shouldTranslateElement(whyHeading)).toBe(true);
+    expect(shouldTranslateElement(overview)).toBe(true);
+    expect(shouldTranslateElement(container)).toBe(true);
+    expect(shouldTranslateElement(productsHeading)).toBe(true);
+    expect(shouldTranslateElement(desktop)).toBe(true);
+    expect(shouldTranslateElement(copyright)).toBe(true);
+    expect(shouldTranslateElement(navItem)).toBe(false);
+    expect(shouldTranslateElement(footerButton)).toBe(false);
+
+    const collected = collectTranslatableElements(footer);
+    expect(collected).toContain(overview);
+    expect(collected).toContain(container);
+    expect(collected).toContain(desktop);
+    expect(collected).toContain(whyHeading);
+    expect(collected).toContain(copyright);
+    expect(collected.filter((el) => shouldTranslateElement(el))).not.toContain(
+      navItem,
+    );
+    expect(collected).not.toContain(footerButton);
+  });
+
+  test("collects standalone content anchors while skipping chrome and control anchors", () => {
+    const doc = createDomStub();
+    const card = doc.createElement("div");
+    makeTextElement(doc, "Try this kit heading", "h4", card);
+    const cta = makeTextElement(doc, "Run this in a sandbox", "a", card);
+    cta.setAttribute("href", "https://example.com/sandbox");
+
+    const wrapper = doc.createElement("div");
+    const more = makeTextElement(
+      doc,
+      "Learn more about docker sbx",
+      "a",
+      wrapper,
+    );
+    more.setAttribute("href", "https://example.com/docs");
+
+    const soleWrap = doc.createElement("div");
+    const sole = makeTextElement(
+      doc,
+      "Read the full configuration guide",
+      "a",
+      soleWrap,
+    );
+    sole.setAttribute("href", "/guide");
+
+    const header = doc.createElement("header");
+    const signIn = makeTextElement(doc, "Sign in", "a", header);
+    signIn.setAttribute("href", "/login");
+    const control = makeTextElement(doc, "Copy Link", "a");
+    control.setAttribute("role", "button");
+
+    const paragraph = doc.createElement("p");
+    const inline = makeTextElement(doc, "official guide", "a", paragraph);
+    inline.setAttribute("href", "/guide");
+
+    doc.body.appendChild(card);
+    doc.body.appendChild(wrapper);
+    doc.body.appendChild(soleWrap);
+    doc.body.appendChild(header);
+    doc.body.appendChild(control);
+    doc.body.appendChild(paragraph);
+
+    expect(shouldTranslateElement(cta)).toBe(true);
+    expect(shouldTranslateElement(more)).toBe(true);
+    expect(shouldTranslateElement(sole)).toBe(true);
+    expect(shouldTranslateElement(signIn)).toBe(false);
+    expect(shouldTranslateElement(control)).toBe(false);
+
+    const collected = collectTranslatableElements(doc);
+    expect(collected).toContain(cta);
+    expect(collected).toContain(more);
+    expect(collected).toContain(sole);
+    expect(collected).not.toContain(soleWrap);
+    expect(collected).not.toContain(signIn);
+    expect(collected).not.toContain(control);
+    expect(collected).toContain(paragraph);
+    expect(collected).not.toContain(inline);
+  });
+
   test("splitLongSegment splits >3000-char paragraphs losslessly at sentence boundaries", () => {
     expect(MAX_SEGMENT_CHARS).toBe(3000);
     const sentences = Array.from(

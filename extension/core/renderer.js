@@ -23,7 +23,7 @@ const SHADOW_STATE_STYLE_ID = "pi-pure-trans-shadow-state";
 export const TRANS_NODE_CLASS = "pi-trans-node";
 export const ERROR_BANNER_CLASS = "pi-trans-error-banner";
 export const HIDDEN_CLASS = "pi-trans-hidden";
-const SINGLE_WRAPPER_RE = /^(?:A|STRONG|B|EM|I|U|S|MARK|SMALL|SPAN)$/;
+const SINGLE_WRAPPER_RE = /^(?:A|STRONG|B|EM|I|U|S|MARK|SMALL|SPAN|DIV)$/;
 
 const BASE_NODE_STYLES = `.pi-trans-node{display:inline;font-size:inherit;line-height:var(--pi-orig-lh,inherit);font-weight:inherit;font-style:inherit;text-decoration:inherit;color:inherit;overflow-wrap:break-word}`;
 const CJK_NODE_STYLES = ".pi-trans-node{letter-spacing:normal}";

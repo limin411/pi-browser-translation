@@ -101,7 +101,7 @@ bun run build:safari:app -- --build   # macOS + Xcode 전용
 
 - **설정 및 사용량**: 툴바 아이콘으로 설정을 열어 대상 언어, 빠른/학습 모드, 페이지·선택 단축키, 캐시 비우기, 7일 토큰 사용량을 관리합니다.
 
-내장 보호: 본문 요소, `dt`/`summary`/`caption`/`legend`, 짧은 제목·표 헤더(문자 포함 2자 이상), 일반 표(파일 트리·그리드·상대 시간 제외), SPA 리프 `div`/`span`/`article`/`section`(12자 이상), Hacker News 제목, 혼합 컨테이너, 오픈 Shadow DOM, 제자리 텍스트 변경(`characterData`)을 지원합니다. 레이아웃 보존과 토큰 절약을 위해 브레드크럼과 페이지 내 목차/사이드바 개요 탐색은 기본으로 번역하며(보수적 감지, 설정 토글 없음), 헤더/푸터 메인 내비게이션, 일반 `<nav>`/`<footer>` 크롬, 페이지네이션, 메뉴/툴바, 버튼/컨트롤, 코드·SVG·숨김 요소·동일 언어 문단은 의도적으로 건너뛰며 3,000자 초과는 문장 경계에서 무손실 분할합니다. 치명적 오류(`MODEL_NOT_CONFIGURED`, `AUTH_ERROR`, `MODEL_UNAVAILABLE`, `PERMISSION_REQUIRED`) 시 배너와 함께 대기열을 즉시 중지하며, 일시적 오류(`TIMEOUT`, `RATE_LIMITED`)는 이미 번역된 문단을 방해하지 않고 알림만 표시합니다.
+내장 보호: 본문 요소, `dt`/`summary`/`caption`/`legend`, 짧은 제목·표 헤더(문자 포함 2자 이상), 일반 표(파일 트리·그리드·상대 시간 제외), SPA 리프 `div`/`span`/`article`/`section`(12자 이상), Hacker News 제목, 혼합 컨테이너, 오픈 Shadow DOM, 제자리 텍스트 변경(`characterData`)을 지원합니다. 레이아웃 보존과 토큰 절약을 위해 브레드크럼과 페이지 내 목차/사이드바 개요 탐색은 기본으로 번역하며(보수적 감지, 설정 토글 없음), 헤더/배너 영역, 헤더/푸터 `<nav>` 내비게이션, 페이지네이션, 메뉴/툴바, 버튼/컨트롤, 코드·SVG·숨김 요소·동일 언어 문단은 의도적으로 건너뛰며 3,000자 초과는 문장 경계에서 무손실 분할합니다. 치명적 오류(`MODEL_NOT_CONFIGURED`, `AUTH_ERROR`, `MODEL_UNAVAILABLE`, `PERMISSION_REQUIRED`) 시 배너와 함께 대기열을 즉시 중지하며, 일시적 오류(`TIMEOUT`, `RATE_LIMITED`)는 이미 번역된 문단을 방해하지 않고 알림만 표시합니다.
 
 ## 카탈로그 점검 및 자동화
 

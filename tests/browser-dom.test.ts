@@ -524,6 +524,39 @@ function chromeMockBootstrap(silentWavBase64) {
       if (text.indexOf("Short English doc intro paragraph") !== -1) {
         return "带 em 外边距的说明段落";
       }
+      if (text.indexOf("Model configuration description") !== -1) {
+        return "嵌套表格单元格译文";
+      }
+      if (text === "Last pushed") {
+        return "最后推送";
+      }
+      if (text === "Multi-platform") {
+        return "多平台";
+      }
+      if (text.indexOf("Run this in a sandbox") !== -1) {
+        return "在沙箱中运行";
+      }
+      if (text.indexOf("Learn more about docker sbx") !== -1) {
+        return "了解 docker sbx 的更多信息";
+      }
+      if (text === "Why") {
+        return "为什么";
+      }
+      if (text === "Overview") {
+        return "概览";
+      }
+      if (text === "What is a Container") {
+        return "什么是容器";
+      }
+      if (text.indexOf("Footer Privacy Policy") !== -1) {
+        return "页脚隐私政策";
+      }
+      if (text.indexOf("Footer Navigation") !== -1) {
+        return "页脚导航";
+      }
+      if (text.indexOf("Cookies Settings") !== -1) {
+        return "Cookie 设置";
+      }
       if (text.indexOf("Prompt text inside an em-padded") !== -1) {
         return "带 em 内边距的单元格提示词";
       }
@@ -811,8 +844,20 @@ const ARTICLE_HTML = `<!doctype html>
     <ol aria-label="Breadcrumb"><li id="crumb-item" style="display: flex;">JavaScript Guide</li></ol>
     <nav aria-label="Table of contents"><ul><li id="toc-item">Installation Guide</li></ul></nav>
     <aside class="docs-sidebar"><div class="sidebar-nav"><a id="side-link" href="#guide">Getting Started</a></div></aside>
-    <header><nav aria-label="Main navigation"><ul><li id="header-nav-item">Product Features</li></ul></nav></header>
-    <footer><p id="footer-item">Footer Privacy Policy</p></footer>
+    <header>
+      <a id="header-login" href="/login">Sign in</a>
+      <nav aria-label="Main navigation"><ul><li id="header-nav-item">Product Features</li></ul></nav>
+    </header>
+    <footer>
+      <section aria-labelledby="footer-why-heading">
+        <h6 id="footer-why-heading">Why</h6>
+        <a id="footer-overview" href="https://www.docker.com/why-docker" target="_blank" rel="noopener noreferrer">Overview</a>
+        <a id="footer-what" href="https://www.docker.com/resources/what-container" target="_blank" rel="noopener noreferrer">What is a Container</a>
+      </section>
+      <p id="footer-item">Footer Privacy Policy</p>
+      <nav aria-label="Footer navigation"><ul><li id="footer-nav-item">Footer Navigation</li></ul></nav>
+      <button id="footer-cookies" type="button">Cookies Settings</button>
+    </footer>
     <ul class="pager"><li id="prev-item"><a rel="prev" href="#prev">Previous Chapter</a></li></ul>
     <ul class="actions"><li id="action-item"><button>Notifications</button><span>15k</span></li></ul>
     <p id="para" style="font-size: 16px; line-height: 24px;">Read the <a id="inline-link" href="https://example.com/guide">official guide</a> for browser details.</p>
@@ -844,6 +889,20 @@ const ARTICLE_HTML = `<!doctype html>
       <thead><tr><th id="tbl-num-th">2026</th></tr></thead>
       <tbody><tr><td id="outside-td">Simple table summary outside article container.</td></tr></tbody>
     </table>
+    <table id="wrapped-td-table">
+      <tbody>
+        <tr>
+          <td id="wrapped-td"><div class="cell-wrap"><span id="wrapped-td-text" class="cell-text">Model configuration description text inside nested wrappers.</span></div></td>
+        </tr>
+      </tbody>
+    </table>
+    <div><span id="short-label" data-slot="section-label">Last pushed</span></div>
+    <div><span id="hyphen-label" class="badge">Multi-platform</span></div>
+    <div id="cta-card">
+      <h4>Try this kit heading</h4>
+      <a id="content-cta" href="https://example.com/sandbox">Run this in a sandbox<span class="sr-only"> (opens in a new tab)</span></a>
+    </div>
+    <div><a id="content-more" href="https://example.com/docs">Learn more about docker sbx</a></div>
     <article>
       <table>
         <thead><tr><th id="tbl-short-th">Feature</th></tr></thead>
@@ -1234,6 +1293,16 @@ describe.skipIf(skipBrowserTest)(
             document.querySelector("#tbl-short-th .pi-trans-node") &&
             document.querySelector("#tbl-prose-td .pi-trans-node") &&
             document.querySelector("#outside-td .pi-trans-node") &&
+            document.querySelector("#wrapped-td .pi-trans-node") &&
+            document.querySelector("#wrapped-td-text.cell-text .pi-trans-node") &&
+            document.querySelector("#short-label .pi-trans-node") &&
+            document.querySelector("#hyphen-label .pi-trans-node") &&
+            document.querySelector("#content-cta .pi-trans-node") &&
+            document.querySelector("#content-more .pi-trans-node") &&
+            document.querySelector("#footer-why-heading .pi-trans-node") &&
+            document.querySelector("#footer-overview .pi-trans-node") &&
+            document.querySelector("#footer-what .pi-trans-node") &&
+            document.querySelector("#footer-item .pi-trans-node") &&
             document.querySelector("#spa-card .pi-trans-node") &&
             document.querySelector("#mutable-para .pi-trans-node") &&
             document.querySelector("#em-para .pi-trans-node") &&
@@ -1250,6 +1319,44 @@ describe.skipIf(skipBrowserTest)(
         8000,
         "translation-only translations",
       );
+
+      const newCoverage = JSON.parse(
+        await evaluate(
+          client,
+          `JSON.stringify({
+              wrappedCell: document.querySelector("#wrapped-td .pi-trans-node")?.textContent,
+              wrappedSpanKept: document.querySelector("#wrapped-td-text")?.classList.contains("cell-text"),
+              shortLabel: document.querySelector("#short-label .pi-trans-node")?.textContent,
+              hyphenLabel: document.querySelector("#hyphen-label .pi-trans-node")?.textContent,
+              cta: document.querySelector("#content-cta .pi-trans-node")?.textContent,
+              ctaHref: document.querySelector("#content-cta")?.getAttribute("href"),
+              more: document.querySelector("#content-more .pi-trans-node")?.textContent,
+              headerLoginTranslated: Boolean(document.querySelector("#header-login .pi-trans-node") || document.querySelector("#header-login[data-pi-trans-state]")),
+              footerWhy: document.querySelector("#footer-why-heading .pi-trans-node")?.textContent,
+              footerOverview: document.querySelector("#footer-overview .pi-trans-node")?.textContent,
+              footerOverviewHref: document.querySelector("#footer-overview")?.getAttribute("href"),
+              footerWhat: document.querySelector("#footer-what .pi-trans-node")?.textContent,
+              footerWhatHref: document.querySelector("#footer-what")?.getAttribute("href"),
+              footerItem: document.querySelector("#footer-item .pi-trans-node")?.textContent,
+            })`,
+        ),
+      );
+      expect(newCoverage).toEqual({
+        wrappedCell: "嵌套表格单元格译文",
+        wrappedSpanKept: true,
+        shortLabel: "最后推送",
+        hyphenLabel: "多平台",
+        cta: "在沙箱中运行",
+        ctaHref: "https://example.com/sandbox",
+        more: "了解 docker sbx 的更多信息",
+        headerLoginTranslated: false,
+        footerWhy: "为什么",
+        footerOverview: "概览",
+        footerOverviewHref: "https://www.docker.com/why-docker",
+        footerWhat: "什么是容器",
+        footerWhatHref: "https://www.docker.com/resources/what-container",
+        footerItem: "页脚隐私政策",
+      });
 
       const activeState = JSON.parse(
         await evaluate(
@@ -1299,10 +1406,12 @@ describe.skipIf(skipBrowserTest)(
                 sideLinkHref: document.querySelector("#side-link")?.getAttribute("href") || "",
                 headerNavHasNode: Boolean(document.querySelector("#header-nav-item .pi-trans-node")),
                 footerHasNode: Boolean(document.querySelector("#footer-item .pi-trans-node")),
+                footerNavHasNode: Boolean(document.querySelector("#footer-nav-item .pi-trans-node")),
+                footerCookiesHasNode: Boolean(document.querySelector("#footer-cookies .pi-trans-node")),
                 prevHasNode: Boolean(document.querySelector("#prev-item .pi-trans-node")),
                 actionHasNode: Boolean(document.querySelector("#action-item .pi-trans-node")),
-                sentIncludesHidden: /Hidden Navigation|Clipped Repository|Previous Chapter|Notifications|Product Features|Footer Privacy Policy/.test(sent),
-                sentIncludesNav: /JavaScript Guide|Installation Guide|Getting Started/.test(sent),
+                sentIncludesHidden: /Hidden Navigation|Clipped Repository|Previous Chapter|Notifications|Product Features|Footer Navigation|Cookies Settings/.test(sent),
+                sentIncludesNav: /JavaScript Guide|Installation Guide|Getting Started|Footer Privacy Policy|What is a Container/.test(sent),
                 tblShortThText: document.querySelector("#tbl-short-th .pi-trans-node")?.textContent || "",
                 tblNumThHasNode: Boolean(document.querySelector("#tbl-num-th .pi-trans-node")),
                 tblProseTdText: document.querySelector("#tbl-prose-td .pi-trans-node")?.textContent || "",
@@ -1374,7 +1483,9 @@ describe.skipIf(skipBrowserTest)(
       expect(activeState.sideText).toBe("快速开始");
       expect(activeState.sideLinkHref).toBe("#guide");
       expect(activeState.headerNavHasNode).toBe(false);
-      expect(activeState.footerHasNode).toBe(false);
+      expect(activeState.footerHasNode).toBe(true);
+      expect(activeState.footerNavHasNode).toBe(false);
+      expect(activeState.footerCookiesHasNode).toBe(false);
       expect(activeState.prevHasNode).toBe(false);
       expect(activeState.actionHasNode).toBe(false);
       expect(activeState.sentIncludesHidden).toBe(false);

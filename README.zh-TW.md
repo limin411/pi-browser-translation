@@ -101,7 +101,7 @@ bun run build:safari:app -- --build   # 僅 macOS + Xcode
 
 - **偏好與用量**：於設定頁透過自訂下拉選單切換目標語言、切換快速/學習模式、自訂整頁與劃詞快捷鍵、清空快取或檢視／重置近 7 天 Token 用量。
 
-內建防護：覆蓋常規正文、`dt`/`summary`/`caption`/`legend`、短標題與表頭（含字母且 `>= 2` 字元）、一般表格（排除檔案樹／網格／檔名／相對時間）、SPA 葉子 `div`/`span`/`article`/`section`（`>= 12` 字元）、Hacker News 標題、混合容器首段裸文字、開放 Shadow DOM 及原地文字更新；為維護版面並節省 Token，預設翻譯麵包屑與頁內目錄／側欄大綱導覽（保守識別、無開關），同時刻意跳過頁首／頁尾主導覽、一般 `<nav>`/`<footer>` 框架、分頁、選單／工具列、按鈕與控制項、程式碼／SVG、視覺隱藏節點及同語種段落（不阻礙簡繁互譯），超 `3000` 字元無損拆塊。致命錯誤（`MODEL_NOT_CONFIGURED`、`AUTH_ERROR`、`MODEL_UNAVAILABLE`、`PERMISSION_REQUIRED`）立即顯示純文字提示條並熔斷佇列；瞬態錯誤（`TIMEOUT`、`RATE_LIMITED`）僅提示而不影響已譯段落。
+內建防護：覆蓋常規正文、`dt`/`summary`/`caption`/`legend`、短標題與表頭（含字母且 `>= 2` 字元）、一般表格（排除檔案樹／網格／檔名／相對時間）、SPA 葉子 `div`/`span`/`article`/`section`（`>= 12` 字元）、Hacker News 標題、混合容器首段裸文字、開放 Shadow DOM 及原地文字更新；為維護版面並節省 Token，預設翻譯麵包屑與頁內目錄／側欄大綱導覽（保守識別、無開關），同時刻意跳過頁首／橫幅區域、頁首／頁尾中的 `<nav>` 導覽、分頁、選單／工具列、按鈕與控制項、程式碼／SVG、視覺隱藏節點及同語種段落（不阻礙簡繁互譯），超 `3000` 字元無損拆塊。致命錯誤（`MODEL_NOT_CONFIGURED`、`AUTH_ERROR`、`MODEL_UNAVAILABLE`、`PERMISSION_REQUIRED`）立即顯示純文字提示條並熔斷佇列；瞬態錯誤（`TIMEOUT`、`RATE_LIMITED`）僅提示而不影響已譯段落。
 
 ## 模型目錄與自動化
 

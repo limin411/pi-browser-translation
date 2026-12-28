@@ -102,7 +102,7 @@ bun run build:safari:app -- --build   # 仅 macOS + Xcode
 - **偏好与统计**：通过工具栏图标打开设置页，通过自定义下拉框选择目标语言、切换快速/学习模式、自定义整页与划词快捷键、清空本地缓存或查看/清零近 7 天 Token 用量。
 
 内置保护机制：
-- **精准 DOM 提取与动态更新**：覆盖常规正文（`p`/`li`/`h1`–`h6`/`blockquote`/`dd`/`dt`/`summary`/`figcaption`/`caption`/`legend`）、短标题与表头（含字母且 `>= 2` 字符）、普通表格（排除文件树/网格/文件名/相对时间）、SPA 正文叶子 `div`/`span`/`article`/`section`（`>= 12` 字符，排除工具栏与导航）、Hacker News 标题、`div.commtext` 混合容器、开放 Shadow DOM 及原地文本变更（`characterData`）。为保护原站排版并节省 Token，默认翻译面包屑与页内目录/侧栏大纲导航（保守识别、无开关），同时刻意跳过页眉/页脚主导航、一般 `<nav>`/`<footer>` 框架、分页、菜单/工具栏、按钮与纯控件项、代码块/SVG、视觉隐藏节点及同语种段落（不阻碍简繁互译），超 `3000` 字符按句末无损拆块（含中文与印地语 `।`）。
+- **精准 DOM 提取与动态更新**：覆盖常规正文（`p`/`li`/`h1`–`h6`/`blockquote`/`dd`/`dt`/`summary`/`figcaption`/`caption`/`legend`）、短标题与表头（含字母且 `>= 2` 字符）、普通表格（排除文件树/网格/文件名/相对时间）、SPA 正文叶子 `div`/`span`/`article`/`section`（`>= 12` 字符，排除工具栏与导航）、Hacker News 标题、`div.commtext` 混合容器、开放 Shadow DOM 及原地文本变更（`characterData`）。为保护原站排版并节省 Token，默认翻译面包屑与页内目录/侧栏大纲导航（保守识别、无开关），同时刻意跳过页眉/横幅区域、页眉/页脚中的 `<nav>` 导航、分页、菜单/工具栏、按钮与纯控件项、代码块/SVG、视觉隐藏节点及同语种段落（不阻碍简繁互译），超 `3000` 字符按句末无损拆块（含中文与印地语 `।`）。
 - **报错条与熔断**：致命错误（`MODEL_NOT_CONFIGURED`、`AUTH_ERROR`、`MODEL_UNAVAILABLE`、`PERMISSION_REQUIRED`）在右上角弹出纯文本报错条并立即熔断后续队列；瞬态错误（`TIMEOUT`、`RATE_LIMITED`）提示用户而不破坏已译段落。
 
 ## 模型目录与更新追踪

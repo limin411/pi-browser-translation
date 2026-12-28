@@ -12,7 +12,7 @@ export const SPA_CANDIDATE_SELECTOR = "div, article, section, span";
 
 export const NESTED_BOUNDARY_SELECTOR = `${BLOCK_SELECTOR}, ul, ol, pre, table, div, section, article, hr`;
 
-const HARD_SKIP_ANCESTOR_SELECTOR = `pre, code, script, style, noscript, svg, math, textarea, input, select, button, footer, [role='menu'], [role='toolbar'], [role='tablist'], [role='tab'], [role='menubar'], [role='listbox'], [contenteditable]:not([contenteditable='false']), [translate='no'], .notranslate, ${SR_SEL}, .pi-trans-node, .pi-trans-error-banner, .pi-trans-selection-popover, .pi-trans-speech-bar`;
+const HARD_SKIP_ANCESTOR_SELECTOR = `pre, code, script, style, noscript, svg, math, textarea, input, select, button, [role='menu'], [role='toolbar'], [role='tablist'], [role='tab'], [role='menubar'], [role='listbox'], [contenteditable]:not([contenteditable='false']), [translate='no'], .notranslate, ${SR_SEL}, .pi-trans-node, .pi-trans-error-banner, .pi-trans-selection-popover, .pi-trans-speech-bar`;
 
 export const SKIP_ANCESTOR_SELECTOR = `${HARD_SKIP_ANCESTOR_SELECTOR}, nav, [role='navigation']`;
 
@@ -44,7 +44,8 @@ const URL_OR_EMAIL_RE = /^(?:https?:\/\/|mailto:|www\.)\S+$/i;
 const HANDLE_RE = /^@[\w.-]+$/;
 const DATE_LIKE_RE =
   /^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?$/;
-const CODE_IDENT_RE = /^[\w$]+(?:[._:/-][\w$]+)+$/;
+const CODE_IDENT_RE = /^(?=[^._/:$]*[._/:$])[\w$]+(?:[._:/-][\w$]+)+$/;
+const HASH_DIGEST_RE = /^(?:sha(?:1|224|256|384|512):)?[a-f0-9]{32,}$/i;
 const LETTER_RE = /\p{L}/u;
 
 export const MIN_HEADING_CHARS = 2;
@@ -73,7 +74,8 @@ function isNonTrans(text) {
     RELATIVE_TIME_RE.test(text) ||
     URL_OR_EMAIL_RE.test(text) ||
     HANDLE_RE.test(text) ||
-    DATE_LIKE_RE.test(text)
+    DATE_LIKE_RE.test(text) ||
+    HASH_DIGEST_RE.test(text)
   );
 }
 
@@ -85,6 +87,8 @@ const SIDEBAR_NAV_TOKEN_RE =
 const CONTROL_SELF_SEL =
   "[role='button'], a[role='button'], a[type='button'], a[data-component='Button']";
 const NAV_ANCHOR_FORBID_SEL = `${BLOCK_SELECTOR}, table, ul, ol, pre, form, nav, footer, hr`;
+const CONTENT_ANCHOR_FORBID_SEL = `${NAV_ANCHOR_FORBID_SEL}, header, footer, article, section, div, button, input, select, textarea`;
+const PRIMARY_CHROME_ANCHOR_SEL = "header, [role='banner']";
 
 function navAttrText(el) {
   const cls =
@@ -126,6 +130,7 @@ function minChars(el) {
   if (getRecognizedNavContext(el)) return MIN_NAV_LABEL_CHARS;
   const tag = el?.tagName;
   if (tag && HEADING_LABEL_RE.test(tag)) return MIN_HEADING_CHARS;
+  if (tag === "SPAN") return MIN_PROSE_CHARS;
   return tag && SPA_TAG_RE.test(tag) && !el.matches?.(TRANSLATE_SELECTOR)
     ? MIN_SPA_LEAF_CHARS
     : MIN_PROSE_CHARS;
@@ -189,6 +194,7 @@ function isBlockedElementContext(el) {
   if (navCtx && navCtx.kind !== "breadcrumb" && el.closest?.("header")) {
     return true;
   }
+  if (navCtx && el.closest?.("footer")) return true;
   for (let cur = el; cur; cur = cur.parentElement) {
     if (cur.matches?.(HARD_SKIP_ANCESTOR_SELECTOR)) return true;
     if (
@@ -274,15 +280,22 @@ export function findLeadingBlockBoundary(element) {
   if (!element?.childNodes || element.childNodes.length === 0) {
     return null;
   }
+  let sawContent = false;
   for (const child of element.childNodes) {
+    if (!child) continue;
+    if (child.nodeType === 3) {
+      if (String(child.nodeValue ?? "").trim()) sawContent = true;
+      continue;
+    }
+    if (child.nodeType !== 1) continue;
     if (
-      child &&
-      child.nodeType === 1 &&
       typeof child.matches === "function" &&
       child.matches(NESTED_BOUNDARY_SELECTOR)
     ) {
-      return child;
+      return sawContent ? child : null;
     }
+    if (child.matches?.(HIDE_CHILD_SEL)) continue;
+    if (extractCleanText(child)) sawContent = true;
   }
   return null;
 }
@@ -321,6 +334,7 @@ function containsUnsafeEmbedOrCustomEl(node) {
 }
 
 export function extractTaggedBlock(element) {
+  const boundary = findLeadingBlockBoundary(element);
   const plainText = extractBlockText(element);
   if (
     !plainText ||
@@ -394,7 +408,9 @@ export function extractTaggedBlock(element) {
     }
     return out;
   };
-  const sendText = walk(element.childNodes, true).replace(/\s+/g, " ").trim();
+  const sendText = walk(element.childNodes, Boolean(boundary))
+    .replace(/\s+/g, " ")
+    .trim();
   const emitted = slots.filter((s) => s.emitted);
   if (
     unsafeAbort ||
@@ -464,6 +480,19 @@ function hasSelAnc(el, set) {
   return false;
 }
 
+function isAnchorOnlyLeaf(el) {
+  const anchors = el?.querySelectorAll?.("a") ?? [];
+  if (anchors.length !== 1) return false;
+  const anchor = anchors[0];
+  if (!anchor || anchor.closest?.("a") !== anchor) return false;
+  const hasDirectText = Array.from(el.childNodes ?? []).some(
+    (n) => n?.nodeType === 3 && String(n.nodeValue ?? "").trim(),
+  );
+  if (hasDirectText) return false;
+  const elText = extractCleanText(el);
+  return Boolean(elText) && elText === extractCleanText(anchor);
+}
+
 export function isSpaLeafCandidate(el) {
   if (!el || !SPA_TAG_RE.test(el.tagName || "")) return false;
   if (getRecognizedNavKind(el)) return false;
@@ -476,12 +505,13 @@ export function isSpaLeafCandidate(el) {
     el.querySelector?.(TRANSLATE_SELECTOR) ||
     el.querySelector?.(SPA_FORBID_SEL) ||
     hasTextBox(el) ||
-    !isInlineLeaf(el)
+    !isInlineLeaf(el) ||
+    isAnchorOnlyLeaf(el)
   ) {
     return false;
   }
   const text = extractCleanText(el);
-  const min = navCtx ? MIN_NAV_LABEL_CHARS : MIN_SPA_LEAF_CHARS;
+  const min = minChars(el);
   return (
     text.length >= min &&
     !isNonTrans(text) &&
@@ -501,6 +531,24 @@ function isNavAnchorCandidate(el) {
   return true;
 }
 
+function isPrimaryChromeAnchor(el) {
+  if (!el || String(el.tagName).toUpperCase() !== "A") return false;
+  if (getRecognizedNavContext(el)) return false;
+  return Boolean(el.closest?.(PRIMARY_CHROME_ANCHOR_SEL));
+}
+
+function isContentAnchorCandidate(el) {
+  if (!el || String(el.tagName).toUpperCase() !== "A") return false;
+  if (getRecognizedNavContext(el)) return isNavAnchorCandidate(el);
+  if (el.closest?.("a") !== el) return false;
+  if (isBlockedElementContext(el) || inNavList(el)) return false;
+  if (isPrimaryChromeAnchor(el)) return false;
+  if (el.matches?.(CONTROL_SELF_SEL)) return false;
+  if (el.matches?.("a[rel='prev'], a[rel='next']")) return false;
+  if (el.querySelector?.(CONTENT_ANCHOR_FORBID_SEL)) return false;
+  return true;
+}
+
 export function collectTranslatableElements(root) {
   if (!root) return [];
   const sel = `${TRANSLATE_SELECTOR}, ${SPA_CANDIDATE_SELECTOR}`;
@@ -509,23 +557,13 @@ export function collectTranslatableElements(root) {
   if (root.querySelectorAll)
     for (const e of root.querySelectorAll(sel)) raw.push(e);
 
-  const navContainers = new Set();
-  for (const el of raw) {
-    if (getRecognizedNavKind(el)) navContainers.add(el);
-  }
-  const navTagSel = "nav, aside, ol, ul";
-  if (root.matches?.(navTagSel) && getRecognizedNavKind(root)) {
-    navContainers.add(root);
+  const extraAnchors = [];
+  if (root.matches?.("a") && isContentAnchorCandidate(root)) {
+    extraAnchors.push(root);
   }
   if (root.querySelectorAll) {
-    for (const el of root.querySelectorAll(navTagSel)) {
-      if (getRecognizedNavKind(el)) navContainers.add(el);
-    }
-  }
-  const extraAnchors = [];
-  for (const container of navContainers) {
-    for (const anchor of container.querySelectorAll?.("a") ?? []) {
-      if (isNavAnchorCandidate(anchor)) extraAnchors.push(anchor);
+    for (const anchor of root.querySelectorAll("a")) {
+      if (isContentAnchorCandidate(anchor)) extraAnchors.push(anchor);
     }
   }
 
@@ -543,7 +581,7 @@ export function collectTranslatableElements(root) {
   }
   for (const el of extraAnchors) {
     if (!el || seen.has(el) || hasSelAnc(el, seen)) continue;
-    if (!isNavAnchorCandidate(el)) continue;
+    if (!isContentAnchorCandidate(el)) continue;
     seen.add(el);
     out.push(el);
   }
@@ -602,6 +640,7 @@ function prepareTranslationCandidate(el, options = {}) {
     el.getAttribute?.("data-pi-trans-has-node") === "1" ||
     isBlockedElementContext(el) ||
     inNavList(el) ||
+    isPrimaryChromeAnchor(el) ||
     el.matches?.(CONTROL_SELF_SEL) ||
     el.matches?.("a[rel='prev'], a[rel='next']")
   ) {
@@ -626,7 +665,10 @@ function prepareTranslationCandidate(el, options = {}) {
     (/^skip to\s/i.test(text) &&
       (String(el.tagName).toUpperCase() === "A" ||
         Boolean(el.querySelector?.("a")))) ||
-    ((min === MIN_SPA_LEAF_CHARS || navCtx) && CODE_IDENT_RE.test(text)) ||
+    (((SPA_TAG_RE.test(String(el.tagName || "")) &&
+      !el.matches?.(TRANSLATE_SELECTOR)) ||
+      navCtx) &&
+      CODE_IDENT_RE.test(text)) ||
     !isTransCell(el, text) ||
     isTargetLang(text, targetLang)
   ) {
