@@ -536,8 +536,11 @@ function chromeMockBootstrap(silentWavBase64) {
       if (text.indexOf("Run this in a sandbox") !== -1) {
         return "在沙箱中运行";
       }
-      if (text.indexOf("Learn more about docker sbx") !== -1) {
-        return "了解 docker sbx 的更多信息";
+      if (
+        text.indexOf("Learn more about") !== -1 &&
+        text.indexOf("sbx") !== -1
+      ) {
+        return "了解 <c0>docker</c0> <c1>sbx</c1> 的更多信息";
       }
       if (text === "Why") {
         return "为什么";
@@ -550,6 +553,25 @@ function chromeMockBootstrap(silentWavBase64) {
       }
       if (text.indexOf("Footer Privacy Policy") !== -1) {
         return "页脚隐私政策";
+      }
+      if (text.indexOf("Sign in") !== -1) {
+        return "登录";
+      }
+      if (text.indexOf("Sign up") !== -1) {
+        return "注册";
+      }
+      if (text === "Notifications") {
+        return "通知";
+      }
+      if (text.indexOf("Search") !== -1 && text.indexOf("Docker Hub") !== -1) {
+        return "搜索 <c0>Docker Hub</c0> ⌘K";
+      }
+      if (
+        text.indexOf("Docker Desktop") !== -1 &&
+        text.indexOf("Kubernetes") !== -1 &&
+        text.indexOf("workloads") !== -1
+      ) {
+        return "<c0>Docker Desktop</c0> 运行 <c1>Kubernetes</c1> 工作负载。";
       }
       if (text.indexOf("Footer Navigation") !== -1) {
         return "页脚导航";
@@ -845,7 +867,9 @@ const ARTICLE_HTML = `<!doctype html>
     <nav aria-label="Table of contents"><ul><li id="toc-item">Installation Guide</li></ul></nav>
     <aside class="docs-sidebar"><div class="sidebar-nav"><a id="side-link" href="#guide">Getting Started</a></div></aside>
     <header>
+      <button id="search-button" type="button">Search Docker Hub ⌘K</button>
       <a id="header-login" href="/login">Sign in</a>
+      <a id="header-signup" href="https://app.docker.com/signup">Sign up</a>
       <nav aria-label="Main navigation"><ul><li id="header-nav-item">Product Features</li></ul></nav>
     </header>
     <footer>
@@ -853,6 +877,7 @@ const ARTICLE_HTML = `<!doctype html>
         <h6 id="footer-why-heading">Why</h6>
         <a id="footer-overview" href="https://www.docker.com/why-docker" target="_blank" rel="noopener noreferrer">Overview</a>
         <a id="footer-what" href="https://www.docker.com/resources/what-container" target="_blank" rel="noopener noreferrer">What is a Container</a>
+        <a id="footer-desktop" href="https://www.docker.com/products/docker-desktop" target="_blank" rel="noopener noreferrer">Docker Desktop</a>
       </section>
       <p id="footer-item">Footer Privacy Policy</p>
       <nav aria-label="Footer navigation"><ul><li id="footer-nav-item">Footer Navigation</li></ul></nav>
@@ -903,6 +928,7 @@ const ARTICLE_HTML = `<!doctype html>
       <a id="content-cta" href="https://example.com/sandbox">Run this in a sandbox<span class="sr-only"> (opens in a new tab)</span></a>
     </div>
     <div><a id="content-more" href="https://example.com/docs">Learn more about docker sbx</a></div>
+    <p id="protected-mixed">Docker Desktop runs Kubernetes workloads reliably.</p>
     <article>
       <table>
         <thead><tr><th id="tbl-short-th">Feature</th></tr></thead>
@@ -1303,6 +1329,11 @@ describe.skipIf(skipBrowserTest)(
             document.querySelector("#footer-overview .pi-trans-node") &&
             document.querySelector("#footer-what .pi-trans-node") &&
             document.querySelector("#footer-item .pi-trans-node") &&
+            document.querySelector("#search-button .pi-trans-node") &&
+            document.querySelector("#header-login .pi-trans-node") &&
+            document.querySelector("#header-signup .pi-trans-node") &&
+            document.querySelector("#protected-mixed .pi-trans-node") &&
+            document.querySelector("#action-item button .pi-trans-node") &&
             document.querySelector("#spa-card .pi-trans-node") &&
             document.querySelector("#mutable-para .pi-trans-node") &&
             document.querySelector("#em-para .pi-trans-node") &&
@@ -1332,6 +1363,11 @@ describe.skipIf(skipBrowserTest)(
               ctaHref: document.querySelector("#content-cta")?.getAttribute("href"),
               more: document.querySelector("#content-more .pi-trans-node")?.textContent,
               headerLoginTranslated: Boolean(document.querySelector("#header-login .pi-trans-node") || document.querySelector("#header-login[data-pi-trans-state]")),
+              headerLogin: document.querySelector("#header-login .pi-trans-node")?.textContent,
+              headerSignup: document.querySelector("#header-signup .pi-trans-node")?.textContent,
+              searchButton: document.querySelector("#search-button .pi-trans-node")?.textContent,
+              protectedMixed: document.querySelector("#protected-mixed .pi-trans-node")?.textContent,
+              footerDesktopTranslated: Boolean(document.querySelector("#footer-desktop .pi-trans-node") || document.querySelector("#footer-desktop[data-pi-trans-state]")),
               footerWhy: document.querySelector("#footer-why-heading .pi-trans-node")?.textContent,
               footerOverview: document.querySelector("#footer-overview .pi-trans-node")?.textContent,
               footerOverviewHref: document.querySelector("#footer-overview")?.getAttribute("href"),
@@ -1349,7 +1385,12 @@ describe.skipIf(skipBrowserTest)(
         cta: "在沙箱中运行",
         ctaHref: "https://example.com/sandbox",
         more: "了解 docker sbx 的更多信息",
-        headerLoginTranslated: false,
+        headerLoginTranslated: true,
+        headerLogin: "登录",
+        headerSignup: "注册",
+        searchButton: "搜索 Docker Hub ⌘K",
+        protectedMixed: "Docker Desktop 运行 Kubernetes 工作负载。",
+        footerDesktopTranslated: false,
         footerWhy: "为什么",
         footerOverview: "概览",
         footerOverviewHref: "https://www.docker.com/why-docker",
@@ -1408,10 +1449,16 @@ describe.skipIf(skipBrowserTest)(
                 footerHasNode: Boolean(document.querySelector("#footer-item .pi-trans-node")),
                 footerNavHasNode: Boolean(document.querySelector("#footer-nav-item .pi-trans-node")),
                 footerCookiesHasNode: Boolean(document.querySelector("#footer-cookies .pi-trans-node")),
+                footerCookiesText: document.querySelector("#footer-cookies .pi-trans-node")?.textContent,
                 prevHasNode: Boolean(document.querySelector("#prev-item .pi-trans-node")),
                 actionHasNode: Boolean(document.querySelector("#action-item .pi-trans-node")),
-                sentIncludesHidden: /Hidden Navigation|Clipped Repository|Previous Chapter|Notifications|Product Features|Footer Navigation|Cookies Settings/.test(sent),
+                actionButtonText: document.querySelector("#action-item button .pi-trans-node")?.textContent,
+                actionItemState: document.querySelector("#action-item")?.getAttribute("data-pi-trans-state") || "",
+                sentIncludesHidden: /Hidden Navigation|Clipped Repository|Previous Chapter|Product Features|Footer Navigation/.test(sent),
+                sentIncludesExactProtected: Array.isArray(window.__sentTexts) && window.__sentTexts.indexOf("Docker Desktop") !== -1,
                 sentIncludesNav: /JavaScript Guide|Installation Guide|Getting Started|Footer Privacy Policy|What is a Container/.test(sent),
+                sentIncludesButtons: /Sign in|Sign up|Search .*Docker Hub|Cookies Settings|Notifications/.test(sent),
+                sentPreservesProtectedTags: sent.indexOf("<c0>Docker Desktop</c0>") !== -1 && sent.indexOf("<c1>Kubernetes</c1>") !== -1,
                 tblShortThText: document.querySelector("#tbl-short-th .pi-trans-node")?.textContent || "",
                 tblNumThHasNode: Boolean(document.querySelector("#tbl-num-th .pi-trans-node")),
                 tblProseTdText: document.querySelector("#tbl-prose-td .pi-trans-node")?.textContent || "",
@@ -1485,11 +1532,17 @@ describe.skipIf(skipBrowserTest)(
       expect(activeState.headerNavHasNode).toBe(false);
       expect(activeState.footerHasNode).toBe(true);
       expect(activeState.footerNavHasNode).toBe(false);
-      expect(activeState.footerCookiesHasNode).toBe(false);
+      expect(activeState.footerCookiesHasNode).toBe(true);
+      expect(activeState.footerCookiesText).toBe("Cookie 设置");
       expect(activeState.prevHasNode).toBe(false);
-      expect(activeState.actionHasNode).toBe(false);
+      expect(activeState.actionHasNode).toBe(true);
+      expect(activeState.actionButtonText).toBe("通知");
+      expect(activeState.actionItemState).toBe("");
       expect(activeState.sentIncludesHidden).toBe(false);
+      expect(activeState.sentIncludesExactProtected).toBe(false);
       expect(activeState.sentIncludesNav).toBe(true);
+      expect(activeState.sentIncludesButtons).toBe(true);
+      expect(activeState.sentPreservesProtectedTags).toBe(true);
       expect(activeState.tblShortThText).toBe("功能特性");
       expect(activeState.tblNumThHasNode).toBe(false);
       expect(activeState.tblProseTdText).toBe("表格正文单元格译文");

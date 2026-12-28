@@ -1,4 +1,5 @@
 import { matchTargetLangLocale, UI_LOCALES } from "./i18n-runtime.js";
+import { isProtectedTermText, splitProtectedTerms } from "./protected-terms.js";
 
 const SR_SEL = ".sr-only, .visually-hidden, .screen-reader-text";
 const SPA_TAG_RE = /^(?:DIV|ARTICLE|SECTION|SPAN)$/;
@@ -6,13 +7,13 @@ const SPA_TAG_RE = /^(?:DIV|ARTICLE|SECTION|SPAN)$/;
 export const BLOCK_SELECTOR =
   "p, li, h1, h2, h3, h4, h5, h6, blockquote, dd, dt, summary, figcaption, caption, legend";
 
-export const TRANSLATE_SELECTOR = `${BLOCK_SELECTOR}, td, th, div.commtext, span.titleline, [data-testid='tweetText']`;
+export const TRANSLATE_SELECTOR = `${BLOCK_SELECTOR}, td, th, button, div.commtext, span.titleline, [data-testid='tweetText']`;
 
 export const SPA_CANDIDATE_SELECTOR = "div, article, section, span";
 
 export const NESTED_BOUNDARY_SELECTOR = `${BLOCK_SELECTOR}, ul, ol, pre, table, div, section, article, hr`;
 
-const HARD_SKIP_ANCESTOR_SELECTOR = `pre, code, script, style, noscript, svg, math, textarea, input, select, button, [role='menu'], [role='toolbar'], [role='tablist'], [role='tab'], [role='menubar'], [role='listbox'], [contenteditable]:not([contenteditable='false']), [translate='no'], .notranslate, ${SR_SEL}, .pi-trans-node, .pi-trans-error-banner, .pi-trans-selection-popover, .pi-trans-speech-bar`;
+const HARD_SKIP_ANCESTOR_SELECTOR = `pre, code, script, style, noscript, svg, math, textarea, input, select, [role='menu'], [role='toolbar'], [role='tablist'], [role='tab'], [role='menubar'], [role='listbox'], [contenteditable]:not([contenteditable='false']), [translate='no'], .notranslate, ${SR_SEL}, .pi-trans-node, .pi-trans-error-banner, .pi-trans-selection-popover, .pi-trans-speech-bar`;
 
 export const SKIP_ANCESTOR_SELECTOR = `${HARD_SKIP_ANCESTOR_SELECTOR}, nav, [role='navigation']`;
 
@@ -84,11 +85,8 @@ const TOC_TOKEN_RE =
   /\b(?:toc|table[\s_-]*of[\s_-]*contents|outline|on[\s_-]*this[\s_-]*page)\b/i;
 const SIDEBAR_NAV_TOKEN_RE =
   /\b(?:sidebar[\s_-]*(?:nav|navigation|outline|toc|tree)|side[\s_-]*nav|sidenav|docs?[\s_-]*(?:nav|navigation|sidebar)|nav[\s_-]*sidebar)\b/i;
-const CONTROL_SELF_SEL =
-  "[role='button'], a[role='button'], a[type='button'], a[data-component='Button']";
 const NAV_ANCHOR_FORBID_SEL = `${BLOCK_SELECTOR}, table, ul, ol, pre, form, nav, footer, hr`;
 const CONTENT_ANCHOR_FORBID_SEL = `${NAV_ANCHOR_FORBID_SEL}, header, footer, article, section, div, button, input, select, textarea`;
-const PRIMARY_CHROME_ANCHOR_SEL = "header, [role='banner']";
 
 function navAttrText(el) {
   const cls =
@@ -129,7 +127,9 @@ export function getRecognizedNavContext(el) {
 function minChars(el) {
   if (getRecognizedNavContext(el)) return MIN_NAV_LABEL_CHARS;
   const tag = el?.tagName;
-  if (tag && HEADING_LABEL_RE.test(tag)) return MIN_HEADING_CHARS;
+  if (tag && (HEADING_LABEL_RE.test(tag) || tag === "BUTTON")) {
+    return MIN_HEADING_CHARS;
+  }
   if (tag === "SPAN") return MIN_PROSE_CHARS;
   return tag && SPA_TAG_RE.test(tag) && !el.matches?.(TRANSLATE_SELECTOR)
     ? MIN_SPA_LEAF_CHARS
@@ -345,15 +345,34 @@ export function extractTaggedBlock(element) {
   }
   const slots = [];
   let unsafeAbort = false;
-  const push = (kind, node, emitted = true) =>
-    slots.push({ kind, node, emitted }) - 1;
+  const push = (kind, node, emitted = true, text = null) =>
+    slots.push({
+      kind,
+      node,
+      emitted,
+      ...(text === null ? {} : { text }),
+    }) - 1;
   const walk = (nodes, stopAtBlock) => {
     let out = "";
     for (const n of nodes) {
       if (unsafeAbort) return "";
       if (!n) continue;
       if (n.nodeType === 3) {
-        out += n.nodeValue ?? "";
+        const value = n.nodeValue ?? "";
+        const parts = splitProtectedTerms(value);
+        if (parts.length === 1 && !parts[0].protected) {
+          out += value;
+          continue;
+        }
+        for (const part of parts) {
+          if (!part.text) continue;
+          if (part.protected) {
+            const id = push("c", null, true, part.text);
+            out += `<c${id}>${part.text}</c${id}>`;
+          } else {
+            out += part.text;
+          }
+        }
         continue;
       }
       if (n.nodeType !== 1) continue;
@@ -526,15 +545,8 @@ function isNavAnchorCandidate(el) {
   if (el.closest?.("a") !== el) return false;
   if (el.querySelector?.(NAV_ANCHOR_FORBID_SEL)) return false;
   if (isBlockedElementContext(el) || inNavList(el)) return false;
-  if (el.matches?.(CONTROL_SELF_SEL)) return false;
   if (el.matches?.("a[rel='prev'], a[rel='next']")) return false;
   return true;
-}
-
-function isPrimaryChromeAnchor(el) {
-  if (!el || String(el.tagName).toUpperCase() !== "A") return false;
-  if (getRecognizedNavContext(el)) return false;
-  return Boolean(el.closest?.(PRIMARY_CHROME_ANCHOR_SEL));
 }
 
 function isContentAnchorCandidate(el) {
@@ -542,8 +554,6 @@ function isContentAnchorCandidate(el) {
   if (getRecognizedNavContext(el)) return isNavAnchorCandidate(el);
   if (el.closest?.("a") !== el) return false;
   if (isBlockedElementContext(el) || inNavList(el)) return false;
-  if (isPrimaryChromeAnchor(el)) return false;
-  if (el.matches?.(CONTROL_SELF_SEL)) return false;
   if (el.matches?.("a[rel='prev'], a[rel='next']")) return false;
   if (el.querySelector?.(CONTENT_ANCHOR_FORBID_SEL)) return false;
   return true;
@@ -640,8 +650,6 @@ function prepareTranslationCandidate(el, options = {}) {
     el.getAttribute?.("data-pi-trans-has-node") === "1" ||
     isBlockedElementContext(el) ||
     inNavList(el) ||
-    isPrimaryChromeAnchor(el) ||
-    el.matches?.(CONTROL_SELF_SEL) ||
     el.matches?.("a[rel='prev'], a[rel='next']")
   ) {
     return null;
@@ -660,6 +668,7 @@ function prepareTranslationCandidate(el, options = {}) {
   const text = hasBlk ? extractLeadingText(el) : extractBlockText(el);
   const navCtx = getRecognizedNavContext(el);
   if (
+    isProtectedTermText(text) ||
     text.length < min ||
     isNonTrans(text) ||
     (/^skip to\s/i.test(text) &&

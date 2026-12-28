@@ -141,6 +141,37 @@ describe("translator-service offline dictionary integration", () => {
     expect(usageCalls).toHaveLength(1);
   });
 
+  test("bypasses protected brand and product terms so they fall through to AI", async () => {
+    const lookups: string[] = [];
+    const dictionary = {
+      async lookup(text: string) {
+        lookups.push(text);
+        return text.trim().toLowerCase() === "docker" ? "码头工人" : null;
+      },
+    };
+    const { service, translatorCalls } = makeHarness(dictionary);
+    const result = await service.translateBatch({
+      aiConfig,
+      targetLang: "Simplified Chinese",
+      texts: ["Docker", "Docker Hub", "Settings"],
+      dictionaryEnabled: true,
+    });
+    expect(result.ok).toBe(true);
+    expect(result.translations).toEqual([
+      "AI:Docker",
+      "AI:Docker Hub",
+      "AI:Settings",
+    ]);
+    expect(result.meta.dictionaryHits).toBe(0);
+    expect(lookups).toEqual(["Settings"]);
+    expect(translatorCalls).toHaveLength(1);
+    expect(translatorCalls[0]).toEqual([
+      { id: 0, t: "Docker" },
+      { id: 1, t: "Docker Hub" },
+      { id: 2, t: "Settings" },
+    ]);
+  });
+
   test("respects dictionaryEnabled=false, non-zh-CN targets, and never uses dictionary in Study Mode", async () => {
     let dictionaryLookups = 0;
     const dictionary = {

@@ -400,7 +400,18 @@ function fillSpan(doc, span, tr, slots) {
       break;
     }
     used.add(id);
-    const el = cloneInl(slot.node, kind !== "i");
+    const el =
+      typeof slot.text === "string"
+        ? typeof doc.createTextNode === "function"
+          ? doc.createTextNode(slot.text)
+          : doc.createElement("span")
+        : cloneInl(slot.node, kind !== "i");
+    if (
+      typeof slot.text === "string" &&
+      typeof doc.createTextNode !== "function"
+    ) {
+      el.textContent = slot.text;
+    }
     top.el.appendChild(el);
     if (kind === "i") st.push({ el, kind, id });
     else if (kind === "c") {

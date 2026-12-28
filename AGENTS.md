@@ -6,7 +6,7 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [CONTRIBUTING.md](CONTRIBU
 
 ## Repository Map
 
-- `extension/core/` — Browser-agnostic translation, offline dictionary fast path (`offline-dictionary.js`), DOM extraction (including breadcrumbs/TOC/sidebar navigation), caching, i18n, and settings logic.
+- `extension/core/` — Browser-agnostic translation, offline dictionary fast path (`offline-dictionary.js`), protected brand/product terms (`protected-terms.js`), DOM extraction (including breadcrumbs/TOC/sidebar navigation and visible-text buttons), caching, i18n, and settings logic.
 - `extension/dictionary/` — Curated + ECDICT-filtered English → Simplified Chinese source wordlist (`en-zh-cn.tsv`, ~80k entries; validated minimum ≥ 5,000), editorial rules, and ECDICT MIT provenance/attribution (`README.md`); compiled at build time into each target's lazy `dict/en-zh-cn.json` asset.
 - `extension/adapters/shared/` — Shared WebExtension adapter layer (`background-adapter.js`, `content-adapter.js`, `options-adapter.js`, `permissions-helper.js`), shared `options.html`, `options.css`, and `_locales/`.
 - `extension/adapters/{chrome,edge,firefox,safari}/` — Thin per-browser entrypoints (`background.js`, `content.js`, `options.js`), per-target `manifest.json`, and Chrome compatibility adapter wrappers.
@@ -57,6 +57,7 @@ Most rules below are enforced automatically in [tests/build.test.ts](tests/build
 5. **8-language i18n parity**: Any new user-facing copy must be added across all 8 locales (`en`, `zh-CN`, `zh-TW`, `ja`, `ko`, `fr`, `ru`, `hi`) in `extension/core/locales/`, `extension/core/i18n-locales.js`, `extension/core/i18n-options.js`, `extension/core/i18n-runtime.js`, `extension/core/i18n-browser-ui.js`, `extension/core/i18n-errors.js`, `extension/core/i18n-validation-errors.js`, `extension/core/i18n-study.js`, and/or `extension/adapters/shared/_locales/*/messages.json`.
 6. **Public-repo privacy & branding**: Keep the brand name unified as **Pi Browser Translation**. Never commit local filesystem/home paths, personal email addresses, private/LAN hostnames or IPs, or API keys.
 7. **Offline dictionary fast path**: The built-in dictionary is English → Simplified Chinese only (`dictionaryEnabled`, default `true`), strictly single-token (case-insensitive, surrounding punctuation/whitespace trimmed, no runtime lemmatization; common plurals and inflected forms stored in the wordlist), lazy-loaded from `dict/en-zh-cn.json` in the background only, and checked before cache/network after config validation; hits perform zero network/cache/usage work and Study Mode stays AI-only. Never bundle the dictionary into `content.js`; `scripts/build-extension.ts` validates `extension/dictionary/en-zh-cn.tsv` (≥ 5,000 entries) and emits the asset for all four targets.
+8. **Protected terms & button extraction**: Keep protected brand/product terms centralized in `extension/core/protected-terms.js` (skip standalone terms, wrap occurrences in mixed text as verbatim `<cN>` slots, bypass the offline dictionary for protected terms, and include the prompt rule). Visible-text `button`/`[role="button"]`/button-styled actions translate with `>= 2` chars; icon-only buttons, tabs/tablists, menus/toolbars, and header/footer `<nav>` stay skipped.
 
 ## CI & Release Pipeline
 
