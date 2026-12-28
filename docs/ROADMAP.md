@@ -5,7 +5,15 @@
 
 ---
 
-## Recently Shipped (`v0.3.0`)
+## Recently Shipped (`v0.4.0`)
+
+- [x] **Multi-Browser Support: Chrome, Edge, Firefox, and Safari (macOS)**
+  - Extracted a shared WebExtension adapter layer (`extension/adapters/shared/`) with thin Chrome, Edge, Firefox, and Safari adapters and a 4-target build/release pipeline (`bun run build:all`, `bun run release:all`, `bun run build:safari:app -- --build`).
+  - Added Firefox (`>= 140`) module background script + AMO `addons-linter` audit, macOS Safari app packaging via `safari-web-extension-converter`, and cross-browser optional host-permission fallback UX (`permissions.contains` / `permissions.request`, one-click **Grant Website Access**, and `PERMISSION_REQUIRED`).
+  - Fixed `OPTIONS_ONLY_MESSAGE_TYPES` authorization for real tabbed `options.html` senders across all four browsers (restoring Usage Stats, Cache Stats, Test Connection, Model List refresh, and Read Aloud test) and added multi-browser CI and disposable Docker QA (`bun run qa:firefox` / `bun run qa:edge`).
+  - _Note: iOS Safari remains out of scope for now because the desktop context-menu and custom-shortcut UX does not map cleanly to iOS._
+
+### Earlier (`v0.3.0`)
 
 - [x] **Selection Context-Menu Translation & Study Mode**
   - Mutually exclusive right-click menu (`contexts: ["selection"]`) with draggable manual-close popover, Copy/Close/`Esc` dismissal, long-text chunking, and optional Study Mode (`<selection_context>` disambiguation, word/phrase & concise sentence analysis).
@@ -47,9 +55,5 @@
 
 ## Engineering & Platform Evolution
 
-- [x] **Multi-Browser Support: Chrome, Edge, Firefox, and Safari (macOS)** — _Completed for the upcoming `v0.4.0` release._
-  - Extracted a shared WebExtension adapter layer (`extension/adapters/shared/`) with thin Chrome, Edge, Firefox, and Safari adapters and a 4-target build/release pipeline (`bun run build:all`, `bun run release:all`, `bun run build:safari:app -- --build`).
-  - Added Firefox (`>= 140`) module background script + AMO `addons-linter` audit, macOS Safari app packaging via `safari-web-extension-converter`, and cross-browser optional host-permission fallback UX (`permissions.contains` / `permissions.request`, one-click **Grant Website Access**, and `PERMISSION_REQUIRED`).
-  - _Note: iOS Safari remains out of scope for now because the desktop context-menu and custom-shortcut UX does not map cleanly to iOS._
 - [ ] **Browser Store Distribution: Chrome Web Store, Edge Add-ons, Mozilla AMO & App Store Connect**
   - Publish signed multi-browser releases using [PRIVACY.md](../PRIVACY.md), AMO `addons-linter` output, and automated release packaging (4 target ZIPs + SHA-256 checksums).

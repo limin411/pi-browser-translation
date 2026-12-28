@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-28
+
 ### Added
 
 - **Multi-browser WebExtension support (Chrome, Edge, Firefox, and Safari on macOS)**: extracted a shared adapter layer in `extension/adapters/shared/` (`background-adapter.js`, `content-adapter.js`, `options-adapter.js`, `permissions-helper.js`, shared `options.html`/`options.css`/`_locales/`) with thin per-browser entrypoints and manifests for Chrome, Edge, Firefox (`>= 140`, `background.scripts` module event page, `browser_specific_settings.gecko.id: pi-browser-translation@limin411.github.io`, `strict_min_version: "140.0"`, `data_collection_permissions: { required: ["none"] }`), and Safari (macOS), supporting both callback-based `chrome.*` and Promise-native `browser.*` runtimes.
@@ -86,7 +88,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initial browser-agnostic `extension/core/` (`dom-extractor.js`, `batch-queue.js`, `renderer.js`, `content-app.js`), Chrome MV3 thin adapter (`extension/adapters/chrome/`), `Bun.build` SemVer bundler (`scripts/build-extension.ts`), repo-root blue mushroom icon SSOT (`assets/logo/`), and native Headless Chrome CDP verification (`tests/browser-dom.test.ts`).
 
-[Unreleased]: https://github.com/limin411/pi-browser-translation/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/limin411/pi-browser-translation/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/limin411/pi-browser-translation/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/limin411/pi-browser-translation/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/limin411/pi-browser-translation/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/limin411/pi-browser-translation/releases/tag/v0.1.0
