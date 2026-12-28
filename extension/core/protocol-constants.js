@@ -107,6 +107,7 @@ export const FATAL_ERROR_CODES = Object.freeze(
     "MODEL_UNAVAILABLE",
     "INVALID_MODEL",
     "AUTH_ERROR",
+    "PERMISSION_REQUIRED",
   ]),
 );
 

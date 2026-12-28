@@ -6,6 +6,15 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
   statusUnconfigured: "Model not configured",
   statusUnconfiguredTitle: "Click to configure an AI model",
 
+  hostPermissionsTitle: "Website Access Permission Required",
+  hostPermissionsDesc:
+    "This browser has not granted access to websites yet. Grant permission to translate pages and use selection tools on web pages.",
+  hostPermissionsDescSafari:
+    "Safari requires website access to be allowed in extension settings before pages can be translated or selection tools can be used.",
+  hostPermissionsGrantBtn: "Grant Website Access",
+  hostPermissionsDenied:
+    "Website access permission was not granted. Please try again or enable it manually in your browser's extension settings.",
+
   navAriaLabel: "Settings sections",
   navAi: "Model",
   navPreferences: "Preferences",

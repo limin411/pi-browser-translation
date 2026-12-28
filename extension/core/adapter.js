@@ -37,6 +37,18 @@
  *   openPort?: (name: string) => MessagePort | null
  * }} messaging
  *
+ * @typedef {Object} ExtensionPermissions
+ * @property {readonly string[]} requiredOrigins
+ * @property {(origins?: string[]) => Promise<boolean>} contains
+ * @property {(origins?: string[]) => Promise<boolean>} request
+ * @property {(callback: () => void) => () => void} [onChanged]
+ *
+ * @typedef {Object} OptionsBrowserAdapter
+ * @property {BrowserAdapter["storage"]} storage
+ * @property {BrowserAdapter["messaging"]} messaging
+ * @property {BrowserAdapter["meta"]} meta
+ * @property {ExtensionPermissions} [permissions]
+ *
  * @typedef {Object} BrowserAdapter
  * @property {{
  *   get: (defaults: ExtensionConfig) => Promise<ExtensionConfig>,
@@ -50,8 +62,9 @@
  *   onConnect?: (handler: (port: MessagePort) => void) => () => void
  * }} messaging
  * @property {{
- *   sendToTab: (tabId: number, message: Record<string, unknown>) => Promise<void>
+ *   sendToTab: (tabId: number, message: Record<string, unknown>) => Promise<boolean>
  * }} tabs
+ * @property {ExtensionPermissions} [permissions]
  * @property {{
  *   setup: (items: Array<Record<string, unknown>>) => Promise<void>,
  *   update: (id: string, props: Record<string, unknown>) => Promise<void>,
@@ -67,7 +80,9 @@
  * }} ui
  * @property {{
  *   browserName: string,
- *   extensionVersion: string
+ *   extensionVersion: string,
+ *   extensionId?: string,
+ *   optionsUrl?: string
  * }} meta
  */
 
@@ -97,7 +112,7 @@ export const REQUIRED_OPTIONS_ADAPTER_DOMAINS = /* @__PURE__ */ Object.freeze([
 ]);
 
 /**
- * @param {Partial<BrowserAdapter>} adapter
+ * @param {Partial<OptionsBrowserAdapter>} adapter
  */
 export function assertOptionsAdapter(adapter) {
   if (!adapter || typeof adapter !== "object") {

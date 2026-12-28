@@ -6,6 +6,15 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
   statusUnconfigured: "मॉडल कॉन्फ़िगर नहीं है",
   statusUnconfiguredTitle: "AI मॉडल कॉन्फ़िगर करने के लिए क्लिक करें",
 
+  hostPermissionsTitle: "वेबसाइट एक्सेस अनुमति आवश्यक है",
+  hostPermissionsDesc:
+    "इस ब्राउज़र ने अभी तक वेबसाइटों तक पहुँच की अनुमति नहीं दी है। पेजों का अनुवाद करने और चयन सुविधाएँ उपयोग करने के लिए अनुमति दें।",
+  hostPermissionsDescSafari:
+    "Safari में पेजों का अनुवाद और चयन सुविधाएँ उपयोग करने के लिए एक्सटेंशन सेटिंग्स में वेबसाइट एक्सेस की अनुमति देनी होगी।",
+  hostPermissionsGrantBtn: "वेबसाइट एक्सेस की अनुमति दें",
+  hostPermissionsDenied:
+    "वेबसाइट एक्सेस अनुमति नहीं मिली। कृपया फिर प्रयास करें या ब्राउज़र की एक्सटेंशन सेटिंग्स में इसे मैन्युअल रूप से सक्षम करें।",
+
   navAriaLabel: "सेटिंग्स अनुभाग",
   navAi: "मॉडल",
   navPreferences: "प्राथमिकताएँ",

@@ -1,15 +1,15 @@
 # Architecture
 
-**Pi Browser Translation** is a pure browser extension (Chrome MV3 initial target) with **zero local daemon, bridge, or third-party cloud relay**. All translation orchestration runs directly inside the extension Service Worker using the browser-compatible subpackages of `@earendil-works/pi-ai`.
+**Pi Browser Translation** is a pure WebExtension (Chrome, Edge, Firefox, and Safari on macOS; MV3) with **zero local daemon, bridge, or third-party cloud relay**. All translation orchestration runs directly inside the extension background context — an MV3 Service Worker on Chrome, Edge, and Safari, or a module background script on Firefox — using the browser-compatible subpackages of `@earendil-works/pi-ai`.
 
 ## 1. High-Level Topology
 
 ```mermaid
 flowchart LR
   Page["Web Page DOM<br/>(content.js · IIFE)"]
-  BG["MV3 Service Worker<br/>(background.js · ESM)"]
+  BG["Extension Background Runtime<br/>(background.js · ESM)<br/>Chrome/Edge/Safari MV3 Service Worker<br/>Firefox module background script"]
   Options["Settings Page<br/>(options.html + options.css + options.js)"]
-  Storage["chrome.storage.local<br/>+ IndexedDB L2 Cache"]
+  Storage["WebExtension storage.local<br/>(Chrome / Edge / Firefox / Safari)<br/>+ IndexedDB L2 Cache"]
   Provider["User-Configured AI Provider<br/>(OpenAI / Anthropic / Gemini / 39 Built-in / Ollama)<br/>+ Optional /v1/audio/speech TTS"]
 
   Page <-->|"CACHE_LOOKUP + runtime.connect JSONL Stream"| BG
@@ -24,7 +24,7 @@ flowchart LR
 ```text
 extension/
 ├── core/                         # Browser-agnostic business logic (ZERO chrome.*/browser.* globals)
-│   ├── adapter.js                # BrowserAdapter, ContentBrowserAdapter & Options adapter contract assertions
+│   ├── adapter.js                # BrowserAdapter, ContentBrowserAdapter, OptionsBrowserAdapter & ExtensionPermissions contracts
 │   ├── http-utils.js             # Shared AbortSignal combiner (with cleanup) & bounded streaming response readers
 │   ├── concurrency.js            # Shared LRUCache, abortable Semaphore & createDeferred helpers
 │   ├── protocol-constants.js     # Content-safe constants, DEFAULT_CONTENT_PREFS, shortcut matching, study/TTS limits
@@ -38,44 +38,59 @@ extension/
 │   ├── audio-player.js           # Shared CSP-safe Web Audio (AudioContext) base64 player (resume/suspend/close)
 │   ├── content-app.js            # Page-side lifecycle, lazy UI injection, incremental observers, Shadow DOM, shortcuts & Read Aloud
 │   ├── catalog-packer.js         # Shared build/runtime catalog packer preserving per-model wire API overrides
-│   ├── provider-lookup.js        # Zero-snapshot provider metadata lookup for fast SW cold starts
+│   ├── provider-lookup.js        # Zero-snapshot provider metadata lookup for fast background cold starts
 │   ├── provider-catalog-source.js # Unslimmed @earendil-works/pi-ai catalog snapshot loader (build-time plugin source)
 │   ├── provider-catalog.js       # Catalog facade layered over provider-catalog-source.js + 3 custom endpoints
 │   ├── pi-ai-client.js           # Direct @earendil-works/pi-ai multi-protocol execution, thinking clamp & usage
 │   ├── tts-client.js             # Standard OpenAI /v1/audio/speech client with L1/L2 IndexedDB audio cache
-│   ├── usage-tracker.js          # Serialized 7-day local token usage accumulator in chrome.storage.local
+│   ├── usage-tracker.js          # Serialized 7-day local token usage accumulator in WebExtension storage.local
 │   ├── model-discovery.js        # On-demand multi-protocol /models fetcher
 │   ├── persistent-cache.js       # IndexedDB L2 persistent LRU cache (5,000 entries)
 │   ├── translator-service.js     # L1 memory LRU(2000) + L2 IndexedDB, in-flight dedup, Semaphore(4), onUsage hook
-│   ├── background-app.js         # Context menus (page/link toggle, selection translate & optional Read Aloud), cached config, routing, TTS & usage
+│   ├── background-app.js         # Context menus (page/link toggle, selection translate & optional Read Aloud), cached config, routing, TTS, usage & permission checks
 │   ├── custom-select.js          # Accessible searchable dropdown picker component
-│   ├── options-app.js            # Settings page orchestrator
+│   ├── options-app.js            # Settings page orchestrator (including optional host-permission banner)
 │   ├── options/                  # Modular settings helpers, option builders, views, and async actions
 │   ├── i18n-locales.js           # Shared locale constants & target-language/locale matchers (8 locales)
 │   ├── i18n-options.js           # Settings UI dictionary aggregator & selectable target-language metadata (OPTIONS_MESSAGES, TARGET_LANGUAGE_ENTRIES)
 │   ├── i18n-runtime.js           # Lightweight runtime/content localization & locale matching (8 locales)
-│   ├── i18n-browser-ui.js        # Chrome context-menu & action tooltip localization (8 locales)
+│   ├── i18n-browser-ui.js        # Browser context-menu & action tooltip localization (8 locales)
 │   ├── i18n-errors.js            # Localized runtime & API error templates (8 locales)
 │   ├── i18n-validation-errors.js # Localized AI/TTS/shortcut validation error formatter (options & background, 8 locales)
 │   ├── i18n-study.js             # Localized study-card section labels (background/options only, 8 locales)
 │   ├── i18n.js                   # Thin aggregated i18n facade
 │   └── locales/*.js              # Modular settings UI dictionaries (en, zh-cn, zh-tw, ja, ko, fr, ru, hi)
 └── adapters/
-    └── chrome/                   # Thin Chrome MV3 platform adapter
-        ├── manifest.json         # MV3 manifest (version injected from root package.json at build time)
-        ├── adapter.js            # Full chrome.* -> BrowserAdapter implementation (background)
-        ├── content-adapter.js    # Lean read-only chrome.* -> ContentBrowserAdapter (storage + messaging)
-        ├── options-adapter.js    # Minimal chrome.* -> Options adapter (storage + sendToBackground + meta)
-        ├── background.js         # Service Worker entry (4-line bootstrap)
-        ├── content.js            # Content script entry (4-line bootstrap)
-        ├── options.html          # Centered single-column 6-tab settings markup (Model / Preferences / Read Aloud / Shortcuts / Usage / Guide & Privacy)
-        ├── options.css           # Settings stylesheet
-        ├── options.js            # Options page entry (4-line bootstrap)
-        └── _locales/*/messages.json
+    ├── shared/                   # Shared WebExtension adapter & UI layer (single source of truth)
+    │   ├── background-adapter.js # Callback (chrome.*) & Promise-native (browser.*) background adapter
+    │   ├── content-adapter.js    # Lean read-only storage + messaging content adapter & API flavor detection
+    │   ├── options-adapter.js    # Settings adapter (storage + sendToBackground + meta + optional permissions)
+    │   ├── permissions-helper.js # Optional host-permission domain (requiredOrigins, contains, request, onChanged)
+    │   ├── options.html          # Centered single-column 6-tab settings markup (Model / Preferences / Read Aloud / Shortcuts / Usage / Guide & Privacy)
+    │   ├── options.css           # Settings stylesheet
+    │   └── _locales/*/messages.json # Manifest localization (8 locales, shared by all targets)
+    ├── chrome/                   # Thin Chrome MV3 entrypoints + manifest + compatibility adapter wrappers
+    │   ├── manifest.json         # MV3 manifest (version injected at build time; version_name for prereleases)
+    │   ├── background.js         # Service Worker entry
+    │   ├── content.js            # Content script entry
+    │   ├── options.js            # Options page entry
+    │   ├── adapter.js            # Chrome wrapper around shared background adapter
+    │   ├── content-adapter.js    # Chrome wrapper around shared content adapter
+    │   └── options-adapter.js    # Chrome wrapper around shared options adapter
+    ├── edge/                     # Thin Edge MV3 entrypoints + manifest (Chromium MV3)
+    ├── firefox/                  # Thin Firefox (>= 140) MV3 entrypoints + manifest (background.scripts module event page)
+    └── safari/                   # Thin Safari (macOS) MV3 entrypoints + manifest (service_worker)
 
 scripts/
-├── build-extension.ts            # Bun.build bundler, SemVer manifest injector, icon copier, --zip packager
+├── build-extension.ts            # 4-target Bun.build bundler, SemVer manifest injector, shared asset/icon copier, --zip packager, --target all
+├── build-safari-app.ts           # macOS-only Safari Xcode project generator/builder via safari-web-extension-converter + xcodebuild
+├── qa-docker.ts                  # Disposable Firefox/Edge Docker QA orchestrator (headless + VNC, optional remote DOCKER_HOST)
 └── check-models.ts               # Local & CI catalog parity + npm release audit CLI
+
+docker/
+├── Dockerfile.firefox            # Firefox + geckodriver QA image
+├── Dockerfile.edge               # Microsoft Edge Stable (linux/amd64) QA image
+└── entrypoint.sh                 # Container entrypoint: headless E2E test runner + VNC desktop mode
 
 assets/
 ├── logo/                         # Brand vector masters and rasterized extension icons (SSOT)
@@ -95,13 +110,13 @@ assets/
    - If translations already exist, pure CSS toggles visibility in `0ms` without re-requesting the model (including synced styles in open Shadow DOM roots).
    - Otherwise, `dom-extractor.js` collects translatable blocks (`p`, `li`, `h1`–`h6`, `blockquote`, `dd`, `dt`, `summary`, `figcaption`, `caption`, `legend`), short headings/table headers (`>= 2` chars with letters), ordinary tables (skipping file-tree/grid tables, filenames, and relative times), SPA leaf `div`/`span`/`article`/`section` blocks (`>= 12` chars), Hacker News headlines, mixed containers with leading bare text, and open Shadow DOM trees. It intentionally skips navigation bars (`<nav>`), footers (`<footer>`), breadcrumbs/pagination, buttons/controls, code/SVG, visually hidden nodes, and same-script paragraphs to protect layout and save tokens. `MutationObserver` ignores extension-owned nodes, scans dirty subtrees incrementally, and re-translates `done` elements on in-place `characterData`/text changes via `data-pi-trans-src` signatures. Segments `> 3000` characters split losslessly at sentence boundaries (including CJK and Devanagari `।`).
 3. `batch-queue.js` schedules viewport-visible nodes ahead of offscreen nodes using adaptive batch sizes (`5` items for the initial visible batch, `10` items / `3000` chars for subsequent batches, up to `3` concurrent in-flight batches per tab).
-4. Before streaming a batch, `content-app.js` runs a fast `CACHE_LOOKUP` against the Service Worker so cached paragraphs render immediately.
-5. Uncached segments stream over a `chrome.runtime.connect` port (`pi-trans-stream`). The Service Worker runs `translator-service.js`:
+4. Before streaming a batch, `content-app.js` runs a fast `CACHE_LOOKUP` against the background runtime so cached paragraphs render immediately.
+5. Uncached segments stream over a WebExtension runtime port (`runtime.connect`, port name `pi-trans-stream`). The background runtime runs `translator-service.js`:
    - **L1 + L2 cache**: in-memory `LRUCache(2000)` backed by persistent IndexedDB (`5000` entries), strictly isolated by `(provider, model, baseUrl, targetLang, text)`.
    - **In-flight deduplication**: identical segments requested across concurrent batches/tabs share a single upstream call.
    - **Concurrency limit**: `Semaphore(4)` bounds simultaneous upstream provider requests.
    - **Incremental JSONL rendering**: as the LLM emits translated lines, `pi-ai-client.js` parses items incrementally and streams `ITEM` events back to `renderer.js` for progressive rendering.
-6. Fatal configuration/auth/model errors (`MODEL_NOT_CONFIGURED`, `AUTH_ERROR`, `MODEL_UNAVAILABLE`) display a plain-text top-right banner and immediately trip the queue circuit breaker with **zero silent fallback**.
+6. Fatal configuration/auth/model/permission errors (`MODEL_NOT_CONFIGURED`, `AUTH_ERROR`, `MODEL_UNAVAILABLE`, `PERMISSION_REQUIRED`) display a plain-text top-right banner and immediately trip the queue circuit breaker with **zero silent fallback**. `PERMISSION_REQUIRED` is emitted when a network action fails while `permissions.contains` reports that the manifest `host_permissions` origins are not granted (e.g., Firefox temporary add-ons or Safari website-access defaults).
 
 ### 3.2 Non-Destructive Translation-Only Rendering
 
@@ -115,7 +130,7 @@ assets/
 
 - **Built-in catalog (`provider-catalog.js`)**: Dynamically pulls all browser-compatible API-key chat providers from `@earendil-works/pi-ai/providers/all` (currently 39 built-in providers / 1,400+ models), explicitly filtering out non-browser, OAuth-only, or non-chat providers via `UNSUPPORTED_BROWSER_PROVIDERS`, plus `custom-openai`, `custom-anthropic`, and `custom-google`.
 - **Forced lowest thinking tier**: Built-in models clamp reasoning to `clampThinkingLevel(model, "off")` from `@earendil-works/pi-ai/models`. Custom/unlisted models expose an explicit protocol-aware disable-thinking selector (`auto`, DeepSeek, Z.AI, Qwen, OpenAI, OpenRouter, Anthropic, Google).
-- **On-demand live discovery (`model-discovery.js`)**: Clicking **Fetch Models** queries the provider's `/models` endpoint (supporting OpenAI-compatible with versionless fallback, Together arrays, Anthropic Messages, and Google Gemini), caches normalized results per `(provider, baseUrl)` scope in `chrome.storage.local`, and surfaces newly discovered models at the top of the searchable picker.
+- **On-demand live discovery (`model-discovery.js`)**: Clicking **Fetch Models** queries the provider's `/models` endpoint (supporting OpenAI-compatible with versionless fallback, Together arrays, Anthropic Messages, and Google Gemini), caches normalized results per `(provider, baseUrl)` scope in `storage.local`, and surfaces newly discovered models at the top of the searchable picker.
 
 ### 3.4 Full-Stack 8-Language Localization
 
@@ -123,25 +138,45 @@ Eight locales (`zh-CN`, `zh-TW`, `en`, `ja`, `ko`, `fr`, `ru`, `hi`) are kept in
 - Settings page UI (`extension/core/locales/*.js`, `extension/core/i18n-options.js`)
 - Shared locale constants & target-language matching (`extension/core/i18n-locales.js`)
 - Runtime/content banners and selection/speech copy (`extension/core/i18n-runtime.js`)
-- Dynamic Chrome context-menu / action tooltip (`extension/core/i18n-browser-ui.js`)
+- Dynamic browser context-menu / action tooltip (`extension/core/i18n-browser-ui.js`)
 - Runtime & API error templates (`extension/core/i18n-errors.js`)
 - AI/TTS/shortcut validation error formatter (`extension/core/i18n-validation-errors.js`)
 - Study-card section labels (`extension/core/i18n-study.js`)
-- Chrome manifest localization (`extension/adapters/chrome/_locales/*/messages.json`)
+- Manifest localization (`extension/adapters/shared/_locales/*/messages.json`)
 
 ## 4. Build Isolation & Enforced Static Boundaries
 
-[`scripts/build-extension.ts`](../scripts/build-extension.ts) compiles three strictly separated bundles from `extension/adapters/chrome/` into `dist/chrome/`:
+[`scripts/build-extension.ts`](../scripts/build-extension.ts) compiles three strictly separated bundles from each target directory (`extension/adapters/{chrome,edge,firefox,safari}/`) into `dist/<target>/` — or all four targets with `--target all` / `bun run build:all` — copying shared `options.html`, `options.css`, `_locales/`, and `icons/` from `extension/adapters/shared/` and `assets/logo/`. The same bundle boundaries are enforced identically across all four targets:
 
 | Artifact | Format | Bundle Boundary |
 | --- | --- | --- |
-| `content.js` | IIFE (whitespace/syntax-minified, identifiers kept) | `< 100 KB`; zero model SDK, zero `OPTIONS_MESSAGES`, `STUDY_SECTION_LABELS`, `ERROR_TEMPLATES`, `VALIDATION_ERROR_TEMPLATES`, `CHROME_UI_MESSAGES`, `TARGET_LANGUAGE_ENTRIES`, `CUSTOM_THINKING_MODES`, `PROVIDER_CATALOG`, background adapter APIs, `apiKey`, `ttsApiKey`, `ttsBaseUrl`, `speechSynthesis`, or `SpeechSynthesisUtterance` |
-| `options.js` | ESM (minified) | `< 260 KB` via build-time `Bun.build` plugins slimming `provider-catalog-source.js` (via shared `catalog-packer.js`, preserving per-model `api`) and lazy-loading non-default UI locales from `dist/chrome/locales/*.js`; zero runtime inference SDK, zero `speechSynthesis` |
+| `content.js` | IIFE (whitespace/syntax-minified, identifiers kept) | `< 100 KB`; zero model SDK, zero `OPTIONS_MESSAGES`, `STUDY_SECTION_LABELS`, `ERROR_TEMPLATES`, `VALIDATION_ERROR_TEMPLATES`, `CHROME_UI_MESSAGES`, `TARGET_LANGUAGE_ENTRIES`, `CUSTOM_THINKING_MODES`, `PROVIDER_CATALOG`, background adapter APIs, `createWebExtensionPermissions`, `permissions.request`, `tabs`, `apiKey`, `ttsApiKey`, `ttsBaseUrl`, `speechSynthesis`, or `SpeechSynthesisUtterance` |
+| `options.js` | ESM (minified) | `< 260 KB` via build-time `Bun.build` plugins slimming `provider-catalog-source.js` (via shared `catalog-packer.js`, preserving per-model `api`) and lazy-loading non-default UI locales from `dist/<target>/locales/*.js`; zero runtime inference SDK, zero `speechSynthesis` |
 | `background.js` | ESM (minified) | `< 3 MB`; bundles browser-safe `@earendil-works/pi-ai` runtime; zero static/dynamic `node:` imports |
-| `options.html` + `options.css` | Static assets | Copied directly with zero inline CSS bloat |
+| `options.html` + `options.css` | Static assets | Copied from `extension/adapters/shared/` with zero inline CSS bloat |
+| `_locales/*/messages.json` | Manifest locales | Copied from `extension/adapters/shared/_locales/` for all 8 locales |
 | `icons/icon-{16,32,48,128}.png` | PNG assets | Copied byte-for-byte from `assets/logo/` SSOT |
 
-All architectural invariants, bundle boundaries, XSS sink bans (`innerHTML`/`outerHTML`/`insertAdjacentHTML`), secret/path hygiene, and Markdown link integrity are enforced automatically by [`tests/build.test.ts`](../tests/build.test.ts).
+### 4.1 Four-Target Manifest Matrix
+
+| Target | Background | Manifest-specific settings | Packaging & notes |
+| --- | --- | --- | --- |
+| `chrome` | `service_worker: "background.js"`, `type: "module"` | `version_name` populated for SemVer prereleases only | `dist/chrome/`, `pi-browser-translation-chrome-v<version>.zip`; also works in Chromium browsers such as Brave, Arc, and Vivaldi |
+| `edge` | `service_worker: "background.js"`, `type: "module"` | Same Chromium MV3 manifest as `chrome` (prerelease `version_name` supported) | `dist/edge/`, `pi-browser-translation-edge-v<version>.zip` |
+| `firefox` | `scripts: ["background.js"]`, `type: "module"` (module background script/event page) | `browser_specific_settings.gecko`: `id: "pi-browser-translation@limin411.github.io"`, `strict_min_version: "140.0"`, `data_collection_permissions: { required: ["none"] }`; no `version_name` | `dist/firefox/`, `pi-browser-translation-firefox-v<version>.zip`; audited with AMO `addons-linter` in CI |
+| `safari` | `service_worker: "background.js"`, `type: "module"` | No `version_name` and no `browser_specific_settings` | `dist/safari/`, `pi-browser-translation-safari-v<version>.zip`; macOS-only `scripts/build-safari-app.ts` (`bun run build:safari:app -- --build`) runs `safari-web-extension-converter --swift --macos-only` and unsigned `xcodebuild` with Bundle ID `io.github.limin411.pi-browser-translation`; generated `.xcodeproj` lives under `dist/safari-app/` and is never committed |
+
+### 4.2 Optional Permissions Adapter Domain & Fatal Code
+
+- `extension/adapters/shared/permissions-helper.js` builds `createWebExtensionPermissions(api, manifest, ...)` only when the runtime exposes `api.permissions`, returning `{ requiredOrigins, contains, request, onChanged }` (supporting both callback-based `chrome.*` and Promise-native `browser.*` flavors). The options adapter ships this domain so Settings can render the localized **Grant Website Access** banner (`permissions.contains` → `permissions.request` on click) when Firefox or Safari withholds manifest `host_permissions`; the background adapter uses `contains` to translate network failures caused by missing host access into the fatal `PERMISSION_REQUIRED` circuit-breaker code.
+- `content.js` stays free of the permissions domain (no `createWebExtensionPermissions` / `permissions.request` in the content bundle).
+
+### 4.3 Disposable Browser QA & CI
+
+- `scripts/qa-docker.ts` (`bun run qa:firefox`, `bun run qa:edge`, plus `:vnc` variants) builds `docker/Dockerfile.{firefox,edge}`, tars the workspace, and runs headless E2E tests or an interactive VNC browser session via `docker/entrypoint.sh`. Remote Docker daemons can be targeted with a standard `DOCKER_HOST` (for example `DOCKER_HOST=ssh://<user>@<remote-host>`).
+- CI (`verify-linux` on `ubuntu-latest`) runs Biome, catalog audit, `bun run build:all`, AMO `addons-linter` on `dist/firefox`, `bun test` (Headless Chrome CDP), Headless Edge CDP, and Headless Firefox geckodriver E2E; `verify-safari` on `macos-latest` runs `bun run build:safari` and `bun run build:safari:app -- --build`. Releases publish 4 target ZIPs plus 4 `.sha256` checksums.
+
+All architectural invariants, bundle boundaries, XSS sink bans (`innerHTML`/`outerHTML`/`insertAdjacentHTML`), secret/path hygiene, and Markdown link integrity are enforced automatically by [`tests/build.test.ts`](../tests/build.test.ts), with shared adapter behavior covered by [`tests/webextension-adapter.test.ts`](../tests/webextension-adapter.test.ts).
 
 ## Related Documents
 

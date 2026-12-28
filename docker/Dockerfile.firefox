@@ -1,0 +1,53 @@
+FROM oven/bun:1.3.14-debian AS bun-bin
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+COPY --from=bun-bin /usr/local/bin/bun /usr/local/bin/bun
+
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates curl \
+  && install -d -m 0755 /etc/apt/keyrings \
+  && curl -fsSL https://packages.mozilla.org/apt/repo-signing-key.gpg -o /etc/apt/keyrings/packages.mozilla.org.asc \
+  && printf 'deb [signed-by=/etc/apt/keyrings/packages.mozilla.org.asc] https://packages.mozilla.org/apt mozilla main\n' > /etc/apt/sources.list.d/mozilla.list \
+  && printf 'Package: *\nPin: origin packages.mozilla.org\nPin-Priority: 1000\n' > /etc/apt/preferences.d/mozilla \
+  && apt-get update \
+  && apt-get install -y --no-install-recommends \
+    firefox \
+    xvfb \
+    x11vnc \
+    novnc \
+    websockify \
+    fluxbox \
+    zip \
+    unzip \
+    fonts-dejavu-core \
+    fonts-noto-core \
+    fonts-noto-cjk \
+  && rm -rf /var/lib/apt/lists/*
+
+ARG TARGETARCH
+RUN set -eu; \
+    case "${TARGETARCH:-amd64}" in \
+      amd64) geckodriver_arch="linux64" ;; \
+      arm64) geckodriver_arch="linux-aarch64" ;; \
+      *) echo "Unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL "https://github.com/mozilla/geckodriver/releases/download/v0.36.0/geckodriver-v0.36.0-${geckodriver_arch}.tar.gz" -o /tmp/geckodriver.tar.gz; \
+    tar -xzf /tmp/geckodriver.tar.gz -C /usr/local/bin geckodriver; \
+    chmod +x /usr/local/bin/geckodriver; \
+    rm -f /tmp/geckodriver.tar.gz
+
+COPY entrypoint.sh /usr/local/bin/qa-entrypoint.sh
+RUN chmod +x /usr/local/bin/qa-entrypoint.sh
+
+ENV DISPLAY=:99 \
+    PI_BROWSER_KIND=firefox \
+    FIREFOX_BIN=/usr/bin/firefox \
+    GECKODRIVER_BIN=/usr/local/bin/geckodriver \
+    PI_REQUIRE_FIREFOX_TEST=1
+
+WORKDIR /workspace
+EXPOSE 6080
+ENTRYPOINT ["/usr/local/bin/qa-entrypoint.sh"]
+CMD ["headless"]

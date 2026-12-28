@@ -6,6 +6,15 @@ export const ZH_TW_OPTIONS_MESSAGES = Object.freeze({
   statusUnconfigured: "尚未設定模型",
   statusUnconfiguredTitle: "點擊前往設定 AI 模型",
 
+  hostPermissionsTitle: "需要網站存取權限",
+  hostPermissionsDesc:
+    "目前瀏覽器尚未授予存取網頁的權限，授權後才能翻譯網頁並在頁面內使用選取功能。",
+  hostPermissionsDescSafari:
+    "Safari 需要在擴充功能設定中允許存取網站，授權後才能翻譯網頁並使用選取功能。",
+  hostPermissionsGrantBtn: "授權網站存取權限",
+  hostPermissionsDenied:
+    "未取得網站存取權限，請重試或在瀏覽器擴充功能設定中手動開啟。",
+
   navAriaLabel: "設定分類",
   navAi: "模型設定",
   navPreferences: "翻譯偏好",

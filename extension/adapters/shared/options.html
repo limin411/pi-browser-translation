@@ -34,6 +34,37 @@
       </header>
 
       <div
+        id="host-permissions-banner"
+        class="permission-banner"
+        role="alert"
+        hidden
+      >
+        <div class="permission-banner-body">
+          <strong
+            id="host-permissions-title"
+            class="permission-banner-title"
+            data-i18n="hostPermissionsTitle"
+          >需要网站访问权限</strong>
+          <p
+            id="host-permissions-desc"
+            class="permission-banner-desc"
+          ></p>
+          <span
+            id="host-permissions-feedback"
+            class="permission-banner-feedback"
+            aria-live="polite"
+            hidden
+          ></span>
+        </div>
+        <button
+          id="host-permissions-grant-btn"
+          type="button"
+          class="btn btn-primary permission-banner-btn"
+          data-i18n="hostPermissionsGrantBtn"
+        >授权网站访问权限</button>
+      </div>
+
+      <div
         class="segmented-nav"
         role="tablist"
         aria-label="设置分类"

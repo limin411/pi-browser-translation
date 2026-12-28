@@ -168,7 +168,7 @@ describe("8-language full-stack i18n offline tests", () => {
       // Verify Chrome MV3 `_locales/*/messages.json` parity with `CHROME_UI_MESSAGES`.
       const chromeLocDir = locale.replace("-", "_");
       const manifestMsgFile = new URL(
-        `../extension/adapters/chrome/_locales/${chromeLocDir}/messages.json`,
+        `../extension/adapters/shared/_locales/${chromeLocDir}/messages.json`,
         import.meta.url,
       );
       const manifestMessages = await Bun.file(manifestMsgFile).json();

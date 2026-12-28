@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  verify:
+  verify-linux:
     name: Lint, Test, Catalog Audit & Build
     runs-on: ubuntu-latest
     steps:
@@ -34,8 +34,65 @@ jobs:
       - name: Audit model catalog sync
         run: bun run check:models -- --offline
 
-      - name: Build Chrome MV3 extension
-        run: bun run build:chrome
+      - name: Build all WebExtension targets
+        run: bun run build:all
+
+      - name: Audit Firefox build with AMO addons-linter
+        run: npx --yes addons-linter@latest dist/firefox
 
       - name: Run full test suite (including Headless Chrome CDP)
         run: bun test
+
+      - name: Install Microsoft Edge Stable
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ca-certificates curl gnupg
+          sudo install -d -m 0755 /etc/apt/keyrings
+          curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | sudo gpg --dearmor --yes -o /etc/apt/keyrings/microsoft.gpg
+          sudo chmod 0644 /etc/apt/keyrings/microsoft.gpg
+          echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/microsoft.gpg] https://packages.microsoft.com/repos/edge stable main" | sudo tee /etc/apt/sources.list.d/microsoft-edge.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends microsoft-edge-stable
+
+      - name: Run Edge CDP test suite
+        run: PI_BROWSER_TARGET=edge EDGE_BIN=/usr/bin/microsoft-edge-stable bun test tests/browser-dom.test.ts
+
+      - name: Install Firefox and geckodriver
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ca-certificates curl
+          sudo install -d -m 0755 /etc/apt/keyrings
+          sudo curl -fsSL https://packages.mozilla.org/apt/repo-signing-key.gpg -o /etc/apt/keyrings/packages.mozilla.org.asc
+          echo "deb [signed-by=/etc/apt/keyrings/packages.mozilla.org.asc] https://packages.mozilla.org/apt mozilla main" | sudo tee /etc/apt/sources.list.d/mozilla.list >/dev/null
+          printf 'Package: *\nPin: origin packages.mozilla.org\nPin-Priority: 1000\n' | sudo tee /etc/apt/preferences.d/mozilla >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends firefox
+          curl -fsSL https://github.com/mozilla/geckodriver/releases/download/v0.36.0/geckodriver-v0.36.0-linux64.tar.gz -o /tmp/geckodriver.tar.gz
+          sudo tar -xzf /tmp/geckodriver.tar.gz -C /usr/local/bin
+          sudo chmod +x /usr/local/bin/geckodriver
+          /usr/bin/firefox --version
+          /usr/local/bin/geckodriver --version
+
+      - name: Run Headless Firefox E2E test suite
+        run: PI_REQUIRE_FIREFOX_TEST=1 FIREFOX_BIN=/usr/bin/firefox GECKODRIVER_BIN=/usr/local/bin/geckodriver bun test tests/browser-firefox.test.ts
+
+  verify-safari:
+    name: Build Safari Web Extension & macOS App
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.14"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build Safari Web Extension
+        run: bun run build:safari
+
+      - name: Build Safari macOS app
+        run: bun run build:safari:app -- --build

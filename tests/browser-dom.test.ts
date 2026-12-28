@@ -12,7 +12,33 @@ import { buildExtension } from "../scripts/build-extension.ts";
 
 const skipBrowserTest = process.env.PI_SKIP_BROWSER_TEST === "1";
 
-function resolveChromeBinary(): string | null {
+type BrowserTarget = "chrome" | "edge";
+
+function resolveBrowserTarget(): BrowserTarget {
+  const raw = process.env.PI_BROWSER_TARGET?.trim() || "chrome";
+  if (raw === "chrome" || raw === "edge") return raw;
+  throw new Error(
+    `Unsupported PI_BROWSER_TARGET "${raw}": expected "chrome" or "edge".`,
+  );
+}
+
+function resolveChromiumBinary(target: BrowserTarget): string | null {
+  if (target === "edge") {
+    const envBin =
+      process.env.EDGE_BIN?.trim() || process.env.CHROME_BIN?.trim();
+    if (envBin) return envBin;
+    for (const name of [
+      "microsoft-edge",
+      "microsoft-edge-stable",
+      "microsoft-edge-beta",
+    ]) {
+      const found = Bun.which(name);
+      if (found) return found;
+    }
+    const macPath =
+      "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge";
+    return existsSync(macPath) ? macPath : null;
+  }
   const envBin = process.env.CHROME_BIN?.trim();
   if (envBin) return envBin;
   for (const name of [
@@ -29,7 +55,8 @@ function resolveChromeBinary(): string | null {
   return existsSync(macPath) ? macPath : null;
 }
 
-const chromeBinary = resolveChromeBinary();
+const browserTarget = resolveBrowserTarget();
+const chromiumBinary = resolveChromiumBinary(browserTarget);
 
 interface CdpMessage {
   id?: number;
@@ -669,7 +696,7 @@ function chromeMockBootstrap(silentWavBase64) {
     },
     runtime: {
       lastError: undefined,
-      getManifest: () => ({ version: "0.3.0", version_name: "0.3.0" }),
+      getManifest: () => ({ version: "0.4.0", version_name: "0.4.0" }),
       onMessage: {
         addListener: (listener) => {
           runtimeMessageListeners.push(listener);
@@ -842,19 +869,22 @@ describe.skipIf(skipBrowserTest)(
     const exceptions: string[] = [];
 
     beforeAll(async () => {
-      if (!chromeBinary || !existsSync(chromeBinary)) {
+      if (!chromiumBinary || !existsSync(chromiumBinary)) {
+        const label = browserTarget === "edge" ? "Edge" : "Chrome/Chromium";
+        const envHint =
+          browserTarget === "edge" ? "EDGE_BIN or CHROME_BIN" : "CHROME_BIN";
         throw new Error(
-          `Chrome/Chromium binary not found (${String(chromeBinary)}). Install Chrome/Chromium, set CHROME_BIN, or set PI_SKIP_BROWSER_TEST=1 to skip browser CDP tests.`,
+          `${label} binary not found (${String(chromiumBinary)}). Install ${browserTarget === "edge" ? "Microsoft Edge" : "Chrome/Chromium"}, set ${envHint}, or set PI_SKIP_BROWSER_TEST=1 to skip browser CDP tests.`,
         );
       }
 
       tempRoot = mkdtempSync(path.join(tmpdir(), "pi-cdp-"));
-      buildDir = path.join(tempRoot, "chrome");
+      buildDir = path.join(tempRoot, browserTarget);
       profileDir = path.join(tempRoot, "profile");
 
       mkdirSync(profileDir, { recursive: true });
       await buildExtension({
-        target: "chrome",
+        target: browserTarget,
         outDir: buildDir,
         zip: false,
       });
@@ -1043,7 +1073,7 @@ describe.skipIf(skipBrowserTest)(
       });
 
       const chromeArgs = [
-        chromeBinary,
+        chromiumBinary,
         "--headless=new",
         "--remote-debugging-port=0",
         `--user-data-dir=${profileDir}`,
@@ -1923,7 +1953,7 @@ describe.skipIf(skipBrowserTest)(
             const navItems = document.querySelectorAll("[data-nav-target]");
             return (
               badge &&
-              badge.textContent.trim() === "v0.3.0" &&
+              badge.textContent.trim() === "v0.4.0" &&
               navItems.length === 6 &&
               pill &&
               pill.textContent.includes("MiniMax-M3.1-Flash")
@@ -2096,7 +2126,7 @@ describe.skipIf(skipBrowserTest)(
             })())`,
         ),
       );
-      expect(optionsState.badge).toBe("v0.3.0");
+      expect(optionsState.badge).toBe("v0.4.0");
       expect(optionsState.pillText).toContain("minimax-cn/MiniMax-M3.1-Flash");
       expect(optionsState.thinkingText).toContain("low");
       expect(optionsState.testResultText).toContain("AUTH_ERROR");
