@@ -52,6 +52,70 @@ const OPTIONS_ONLY_MESSAGE_TYPES = new Set([
   MESSAGE_TYPES.CLEAR_USAGE_STATS,
 ]);
 
+const EXTENSION_URL_PROTOCOLS = new Set([
+  "chrome-extension:",
+  "moz-extension:",
+  "safari-web-extension:",
+  "extension:",
+  "ms-browser-extension:",
+  "browser-extension:",
+]);
+
+function parseExtensionPageUrl(rawUrl) {
+  if (typeof rawUrl !== "string" || !rawUrl) return null;
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (!EXTENSION_URL_PROTOCOLS.has(parsed.protocol) || !parsed.host) {
+    return null;
+  }
+  return {
+    protocol: parsed.protocol,
+    host: parsed.host.toLowerCase(),
+    pathname: parsed.pathname,
+  };
+}
+
+function matchesExtensionPage(parsedUrl, expectedUrl) {
+  return Boolean(
+    parsedUrl &&
+      expectedUrl &&
+      parsedUrl.protocol === expectedUrl.protocol &&
+      parsedUrl.host === expectedUrl.host &&
+      parsedUrl.pathname === expectedUrl.pathname,
+  );
+}
+
+function isTrustedOptionsSender(sender, expectedIdentity) {
+  if (
+    expectedIdentity.extensionId &&
+    sender?.id != null &&
+    String(sender.id) !== expectedIdentity.extensionId
+  ) {
+    return false;
+  }
+  const hasSenderUrl = typeof sender?.url === "string" && sender.url.length > 0;
+  if (!sender?.tab) {
+    if (!hasSenderUrl) return true;
+    const parsedSenderUrl = parseExtensionPageUrl(sender.url);
+    if (!parsedSenderUrl) return false;
+    if (!expectedIdentity.optionsUrl) return true;
+    return matchesExtensionPage(parsedSenderUrl, expectedIdentity.optionsUrl);
+  }
+  if (!expectedIdentity.optionsUrl) return false;
+  if (sender.frameId !== undefined && sender.frameId !== 0) return false;
+  const rawCandidateUrl = hasSenderUrl
+    ? sender.url
+    : typeof sender.tab?.url === "string"
+      ? sender.tab.url
+      : "";
+  const candidateUrl = parseExtensionPageUrl(rawCandidateUrl);
+  return matchesExtensionPage(candidateUrl, expectedIdentity.optionsUrl);
+}
+
 function extractSenderOrigin(sender) {
   const rawUrl =
     (typeof sender?.url === "string" && sender.url) ||
@@ -118,6 +182,14 @@ export function buildMenuItems(locale = DEFAULT_UI_LOCALE, options = {}) {
 
 export function initBackgroundApp(adapter, deps = {}) {
   assertBrowserAdapter(adapter);
+
+  const expectedOptionsIdentity = {
+    extensionId:
+      typeof adapter.meta?.extensionId === "string"
+        ? adapter.meta.extensionId
+        : "",
+    optionsUrl: parseExtensionPageUrl(adapter.meta?.optionsUrl),
+  };
 
   const usageTracker =
     deps.usageTracker ?? createUsageTracker({ storage: adapter.storage });
@@ -399,14 +471,16 @@ export function initBackgroundApp(adapter, deps = {}) {
       message && "locale" in message && message.locale !== undefined
         ? normalizeUiLocale(message.locale)
         : DEFAULT_UI_LOCALE;
-    const isContentTabSender = Boolean(sender?.tab);
     const senderOrigin = extractSenderOrigin(sender);
     let knownSecrets = collectSecrets(cachedRawConfig, message);
 
     try {
       const type = message?.type;
 
-      if (OPTIONS_ONLY_MESSAGE_TYPES.has(type) && isContentTabSender) {
+      if (
+        OPTIONS_ONLY_MESSAGE_TYPES.has(type) &&
+        !isTrustedOptionsSender(sender, expectedOptionsIdentity)
+      ) {
         return {
           ok: false,
           code: "FORBIDDEN",

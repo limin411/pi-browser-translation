@@ -1197,6 +1197,65 @@ firefoxDescribe(
       );
     }, 45000);
 
+    test("tabbed options page allows usage stats, cache stats, clear usage, and test connection IPC", async () => {
+      if (!client) throw new Error("WebDriver client not initialized");
+      await client.navigate(optionsUrl);
+      await waitForOptionsMount(client);
+
+      await clickSelector(client, '[data-nav-target="usage"]');
+      await client.waitUntil(
+        () =>
+          client.executeScript(
+            `const requests = Number.parseInt(document.getElementById("usage-requests-count")?.textContent?.trim() || "0", 10);
+             const tokens = Number.parseInt(document.getElementById("usage-total-tokens")?.textContent?.trim() || "0", 10);
+             return requests >= 1 && tokens >= 120;`,
+          ),
+        10000,
+        "usage stats loaded in tabbed options page",
+      );
+      const usageStatusText = await client.executeScript(
+        `return (document.getElementById("usage-status")?.textContent || "").trim();`,
+      );
+      expect(usageStatusText).toBe("");
+
+      await clickSelector(client, "#clear-usage-btn");
+      await client.waitUntil(
+        () =>
+          client.executeScript(
+            `const total = (document.getElementById("usage-total-tokens")?.textContent || "").trim();
+             const requests = (document.getElementById("usage-requests-count")?.textContent || "").trim();
+             const status = document.getElementById("usage-status");
+             return total === "0" && requests === "0" && status?.getAttribute("data-tone") === "ok";`,
+          ),
+        10000,
+        "usage stats cleared with ok status",
+      );
+
+      await clickSelector(client, '[data-nav-target="preferences"]');
+      await client.waitUntil(
+        () =>
+          client.executeScript(
+            `const meta = (document.getElementById("cache-stats-meta")?.textContent || "").trim();
+             const status = (document.getElementById("cache-status")?.textContent || "").trim();
+             return meta.length > 0 && status === "";`,
+          ),
+        10000,
+        "cache stats loaded in tabbed options page",
+      );
+
+      await clickSelector(client, '[data-nav-target="ai"]');
+      await clickSelector(client, "#test-connection-btn");
+      await client.waitUntil(
+        () =>
+          client.executeScript(
+            `const result = document.getElementById("test-result");
+             return Boolean(result && result.getAttribute("data-tone") === "ok" && (result.textContent || "").trim().length > 0);`,
+          ),
+        15000,
+        "test connection succeeded in tabbed options page",
+      );
+    }, 45000);
+
     test("options page host_permissions banner reacts to Firefox permissions.onRemoved", async () => {
       if (!client) throw new Error("WebDriver client not initialized");
       await client.navigate(optionsUrl);

@@ -80,7 +80,9 @@
  * }} ui
  * @property {{
  *   browserName: string,
- *   extensionVersion: string
+ *   extensionVersion: string,
+ *   extensionId?: string,
+ *   optionsUrl?: string
  * }} meta
  */
 

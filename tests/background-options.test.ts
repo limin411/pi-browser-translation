@@ -1793,6 +1793,257 @@ describe("background-app & options-app offline tests", () => {
     void baseGet;
   });
 
+  test("regression: OPTIONS_ONLY_MESSAGE_TYPES accepts real tabbed options page senders and rejects spoofed web, subframe, and mismatched senders", async () => {
+    const optionsMessageTypes = [
+      MESSAGE_TYPES.TEST_CONNECTION,
+      MESSAGE_TYPES.LIST_MODELS,
+      MESSAGE_TYPES.TEST_TTS,
+      MESSAGE_TYPES.GET_CACHE_STATS,
+      MESSAGE_TYPES.CLEAR_CACHE,
+      MESSAGE_TYPES.GET_USAGE_STATS,
+      MESSAGE_TYPES.CLEAR_USAGE_STATS,
+    ];
+
+    const makeBackground = (meta: Record<string, string> = {}) => {
+      const mock = createMockAdapter({
+        provider: "deepseek",
+        model: "deepseek-chat",
+        apiKey: "sk-options-sender",
+        baseUrl: "",
+        targetLang: "Simplified Chinese",
+      });
+      Object.assign(mock.adapter.meta, meta);
+      const bg = initBackgroundApp(mock.adapter, {
+        persistentCache: null,
+        translatorService: {
+          async testConnection() {
+            return { ok: true, latencyMs: 1, sample: "ok" };
+          },
+          async getCacheStats() {
+            return {
+              ok: true,
+              memoryCount: 0,
+              memoryCapacity: 2000,
+              persistentCount: 0,
+              persistentCapacity: 5000,
+              persistentAvailable: false,
+            };
+          },
+          async clearCache() {
+            return { ok: true, memoryCount: 0, persistentCount: 0 };
+          },
+        } as any,
+        ttsService: {
+          async synthesize() {
+            return { ok: true };
+          },
+          async clearCache() {
+            return { ok: true };
+          },
+        } as any,
+        listModels: async () => ({ ok: true, models: [] }),
+        usageTracker: {
+          async getStats() {
+            return { ok: true, totals: { requests: 0, totalTokens: 0 } };
+          },
+          async clear() {
+            return { ok: true, totals: { requests: 0, totalTokens: 0 } };
+          },
+          async recordTranslationUsage() {},
+        } as any,
+      });
+      return {
+        handler: mock.listeners.message[0],
+        destroy: () => bg.destroy(),
+      };
+    };
+
+    const expectAllowed = async (
+      handler: (message: any, sender?: any) => Promise<any>,
+      sender: Record<string, any>,
+    ) => {
+      for (const type of optionsMessageTypes) {
+        const res = await handler({ type }, sender);
+        expect(res.code).not.toBe("FORBIDDEN");
+      }
+    };
+
+    const expectForbidden = async (
+      handler: (message: any, sender?: any) => Promise<any>,
+      sender: Record<string, any> | undefined,
+    ) => {
+      for (const type of optionsMessageTypes) {
+        const res = await handler({ type }, sender);
+        expect(res.ok).toBe(false);
+        expect(res.code).toBe("FORBIDDEN");
+      }
+    };
+
+    // Chrome: open_in_tab options page in a real tab includes sender.tab.
+    const chromeId = "abcdefghijklmnopabcdefghijklmnop";
+    const chromeOptionsUrl = `chrome-extension://${chromeId}/options.html`;
+    const chromeBg = makeBackground({
+      extensionId: chromeId,
+      optionsUrl: chromeOptionsUrl,
+    });
+    await expectAllowed(chromeBg.handler, {
+      id: chromeId,
+      url: `${chromeOptionsUrl}#usage`,
+      frameId: 0,
+      tab: { id: 11, url: `${chromeOptionsUrl}#usage` },
+    });
+
+    // Firefox: moz-extension URL with query/hash still matches options pathname.
+    const firefoxUuid = "6b1f4c2a-9d3e-4a7b-8c5d-2e0f1a3b4c5d";
+    const firefoxOptionsUrl = `moz-extension://${firefoxUuid}/options.html`;
+    const firefoxBg = makeBackground({
+      extensionId: firefoxUuid,
+      optionsUrl: firefoxOptionsUrl,
+    });
+    await expectAllowed(firefoxBg.handler, {
+      id: firefoxUuid,
+      url: `${firefoxOptionsUrl}?a=1#usage`,
+      frameId: 0,
+      tab: { id: 12, url: `${firefoxOptionsUrl}?a=1#usage` },
+    });
+
+    // Safari: case-insensitive extension host and sender.tab.url fallback when sender.url is omitted.
+    const safariUuid = "ABCDEF01-2345-6789-ABCD-EF0123456789";
+    const safariOptionsUrl = `safari-web-extension://${safariUuid}/options.html`;
+    const safariBg = makeBackground({
+      extensionId: "safari-extension-id",
+      optionsUrl: safariOptionsUrl,
+    });
+    await expectAllowed(safariBg.handler, {
+      id: "safari-extension-id",
+      tab: {
+        id: 13,
+        url: `safari-web-extension://${safariUuid.toLowerCase()}/options.html`,
+      },
+    });
+
+    const rejectedSenders: Array<{
+      name: string;
+      sender: Record<string, any>;
+    }> = [
+      {
+        name: "https web page",
+        sender: {
+          id: chromeId,
+          url: "https://example.com/options.html",
+          frameId: 0,
+          tab: { id: 21, url: "https://example.com/options.html" },
+        },
+      },
+      {
+        name: "http localhost page",
+        sender: {
+          id: chromeId,
+          url: "http://localhost/options.html",
+          frameId: 0,
+          tab: { id: 22, url: "http://localhost/options.html" },
+        },
+      },
+      {
+        name: "about:blank",
+        sender: {
+          id: chromeId,
+          url: "about:blank",
+          frameId: 0,
+          tab: { id: 23, url: "about:blank" },
+        },
+      },
+      {
+        name: "blob URL",
+        sender: {
+          id: chromeId,
+          url: "blob:https://example.com/7a6b5c4d",
+          frameId: 0,
+          tab: { id: 24, url: "blob:https://example.com/7a6b5c4d" },
+        },
+      },
+      {
+        name: "different extension host",
+        sender: {
+          id: chromeId,
+          url: "chrome-extension://other-ext/options.html",
+          frameId: 0,
+          tab: { id: 25, url: "chrome-extension://other-ext/options.html" },
+        },
+      },
+      {
+        name: "same extension non-options path",
+        sender: {
+          id: chromeId,
+          url: `chrome-extension://${chromeId}/other.html`,
+          frameId: 0,
+          tab: { id: 26, url: `chrome-extension://${chromeId}/other.html` },
+        },
+      },
+      {
+        name: "subframe",
+        sender: {
+          id: chromeId,
+          url: chromeOptionsUrl,
+          frameId: 1,
+          tab: { id: 27, url: chromeOptionsUrl },
+        },
+      },
+      {
+        name: "mismatched sender.id with tab",
+        sender: {
+          id: "other-extension-id",
+          url: chromeOptionsUrl,
+          frameId: 0,
+          tab: { id: 28, url: chromeOptionsUrl },
+        },
+      },
+      {
+        name: "mismatched sender.id without tab",
+        sender: {
+          id: "other-extension-id",
+          url: chromeOptionsUrl,
+          frameId: 0,
+        },
+      },
+      {
+        name: "spoofed sender.url with valid tab url",
+        sender: {
+          id: chromeId,
+          url: "https://evil.com",
+          frameId: 0,
+          tab: { id: 29, url: chromeOptionsUrl },
+        },
+      },
+      {
+        name: "non-tab sender with evil sender.url",
+        sender: {
+          id: chromeId,
+          url: "https://evil.com",
+          frameId: 0,
+        },
+      },
+    ];
+
+    for (const { sender } of rejectedSenders) {
+      await expectForbidden(chromeBg.handler, sender);
+    }
+
+    chromeBg.destroy();
+    firefoxBg.destroy();
+    safariBg.destroy();
+
+    // Tabbed sender must fail closed when the adapter has no optionsUrl identity.
+    const missingOptionsUrlBg = makeBackground({ extensionId: chromeId });
+    await expectForbidden(missingOptionsUrlBg.handler, {
+      id: chromeId,
+      url: chromeOptionsUrl,
+      frameId: 0,
+      tab: { id: 30, url: chromeOptionsUrl },
+    });
+    missingOptionsUrlBg.destroy();
+  });
+
   test("regression: usage-tracker preserves 7-day history on transient storage read failure and records cacheWrite", async () => {
     const fixedNow = Date.parse("2026-12-27T12:00:00Z");
     const mock = createMockAdapter({});

@@ -359,6 +359,7 @@ describe("Shared WebExtension adapters", () => {
       expect(adapter.meta).toEqual({
         browserName: "firefox",
         extensionVersion: "0.4.0-rc.1",
+        optionsUrl: "browser-extension://pi/options.html",
       });
 
       const setupPromise = adapter.contextMenus.setup([
@@ -586,6 +587,7 @@ describe("Shared WebExtension adapters", () => {
       expect(adapter.meta).toEqual({
         browserName: "edge",
         extensionVersion: "0.5.0",
+        optionsUrl: "chrome-extension://pi/options.html",
       });
 
       const storage = createWebExtensionStorage(api, {
@@ -768,6 +770,9 @@ describe("Shared WebExtension adapters", () => {
         expect(background.meta).toEqual({
           browserName,
           extensionVersion: "0.6.0",
+          ...(apiFlavor === "browser"
+            ? { optionsUrl: "browser-extension://pi/options.html" }
+            : {}),
         });
         const options = createWebExtensionOptionsAdapter({
           browserName,
@@ -778,6 +783,73 @@ describe("Shared WebExtension adapters", () => {
           extensionVersion: "0.6.0",
         });
       }
+    });
+  });
+
+  test("meta exposes extensionId and optionsUrl when runtime provides them and omits missing identity", () => {
+    const withIdentity = createWebExtensionAdapter({
+      browserName: "chrome",
+      apiFlavor: "chrome",
+      api: {
+        runtime: {
+          id: "ext-id-123",
+          getURL: (path: string) => `chrome-extension://ext-id-123/${path}`,
+          getManifest: () => ({ version: "1.2.3" }),
+        },
+      },
+    });
+    expect(withIdentity.meta).toEqual({
+      browserName: "chrome",
+      extensionVersion: "1.2.3",
+      extensionId: "ext-id-123",
+      optionsUrl: "chrome-extension://ext-id-123/options.html",
+    });
+
+    const noIdentity = createWebExtensionAdapter({
+      browserName: "firefox",
+      apiFlavor: "browser",
+      promiseNative: true,
+      api: { runtime: { getManifest: () => ({ version: "1.2.3" }) } },
+    });
+    expect(noIdentity.meta).toEqual({
+      browserName: "firefox",
+      extensionVersion: "1.2.3",
+    });
+
+    const emptyIdentity = createWebExtensionAdapter({
+      browserName: "chrome",
+      apiFlavor: "chrome",
+      api: {
+        runtime: {
+          id: "",
+          getURL: () => "",
+          getManifest: () => ({ version: "1.2.3" }),
+        },
+      },
+    });
+    expect(emptyIdentity.meta).toEqual({
+      browserName: "chrome",
+      extensionVersion: "1.2.3",
+    });
+
+    const throwingGetUrl = createWebExtensionAdapter({
+      browserName: "safari",
+      apiFlavor: "browser",
+      promiseNative: true,
+      api: {
+        runtime: {
+          id: "safari-id",
+          getURL: () => {
+            throw new Error("no url");
+          },
+          getManifest: () => ({ version: "1.2.3" }),
+        },
+      },
+    });
+    expect(throwingGetUrl.meta).toEqual({
+      browserName: "safari",
+      extensionVersion: "1.2.3",
+      extensionId: "safari-id",
     });
   });
 

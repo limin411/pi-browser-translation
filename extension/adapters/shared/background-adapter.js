@@ -99,6 +99,25 @@ function readManifest(api) {
   return { version: "0.0.0" };
 }
 
+function readExtensionIdentity(api) {
+  const identity = {};
+  const runtime = api?.runtime;
+  if (typeof runtime?.id === "string" && runtime.id) {
+    identity.extensionId = runtime.id;
+  }
+  if (typeof runtime?.getURL === "function") {
+    try {
+      const optionsUrl = runtime.getURL("options.html");
+      if (typeof optionsUrl === "string" && optionsUrl) {
+        identity.optionsUrl = optionsUrl;
+      }
+    } catch {
+      // Ignore URL resolution failures.
+    }
+  }
+  return identity;
+}
+
 export function createWebExtensionAdapter({
   browserName = "chrome",
   apiFlavor = "chrome",
@@ -333,6 +352,7 @@ export function createWebExtensionAdapter({
       extensionVersion: String(
         manifest.version_name || manifest.version || "0.0.0",
       ),
+      ...readExtensionIdentity(api),
     },
   };
 }

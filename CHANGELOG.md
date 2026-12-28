@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Target-specific manifests & build scripts**: manifests now use `background.service_worker` for Chrome/Edge/Safari and a module `background.scripts` event page for Firefox, emit prerelease `version_name` only for Chrome/Edge, and add `build:{edge,firefox,safari,safari:app,all}`, `release:{edge,firefox,safari,all}`, and `qa:{firefox,edge}{,:vnc}` commands plus `edge-extension`, `firefox-addon`, and `safari-extension` package keywords.
 - **Privacy & verification documentation**: documented `storage.local` across browsers, Firefox `data_collection_permissions: { required: ["none"] }`, the optional `permissions.contains` / `permissions.request` flow, and four-target build/CI/release verification across all governance docs.
 
+### Fixed
+
+- **Tabbed options-page IPC authorization**: fixed `OPTIONS_ONLY_MESSAGE_TYPES` falsely rejecting `open_in_tab: true` options pages (whose real browser messages include `sender.tab`) by validating trusted options-page senders against extension identity and `options.html` URL instead of blanket-blocking tab senders, restoring Usage Stats, Cache Stats, Test Connection, Model List refresh, and Read Aloud test while preserving strict `FORBIDDEN` enforcement against web-page content scripts.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added
