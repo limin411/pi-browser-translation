@@ -2737,7 +2737,7 @@ describe.skipIf(skipBrowserTest)(
           })`,
       );
       expect(dictResult.ok).toBe(true);
-      expect(dictResult.translations).toEqual(["设置", "文档", "经营；支配"]);
+      expect(dictResult.translations).toEqual(["设置", "文档", "管理"]);
       expect(dictResult.meta.dictionaryHits).toBe(3);
       expect(dictResult.meta.cacheHits).toBe(0);
 

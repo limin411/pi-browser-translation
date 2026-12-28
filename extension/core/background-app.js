@@ -548,7 +548,10 @@ export function initBackgroundApp(adapter, deps = {}) {
               texts: message?.texts,
               origin: senderOrigin,
               locale: resolvedLocale,
-              dictionaryEnabled: validation.config.dictionaryEnabled,
+              dictionaryEnabled:
+                message?.skipDictionary === true
+                  ? false
+                  : validation.config.dictionaryEnabled,
             }),
           resolvedLocale,
         );

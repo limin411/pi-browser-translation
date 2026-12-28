@@ -482,7 +482,7 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
         );
         const dictionary = JSON.parse(dictionaryRaw);
         const dictionaryKeys = Object.keys(dictionary);
-        expect(dictionaryKeys.length).toBeGreaterThanOrEqual(80000);
+        expect(dictionaryKeys.length).toBeGreaterThanOrEqual(79000);
         expect(
           dictionaryKeys.every(
             (key, index) => index === 0 || dictionaryKeys[index - 1] < key,
@@ -493,9 +493,19 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
         expect(dictionary.breadcrumbs).toContain("面包屑");
         expect(dictionary.sidebar).toBe("侧边栏");
         expect(dictionary.outline).toBe("大纲");
-        expect(dictionary.management).toBe("经营；支配");
+        expect(dictionary.management).toBe("管理");
         expect(dictionary.translations).toBe("翻译");
-        expect(dictionary.apples).toBe("苹果；家伙");
+        expect(dictionary.apples).toBe("苹果");
+        expect(dictionary.translated).toBe("已翻译");
+        expect(dictionary.running).toBe("运行中");
+        expect(dictionary.right).toBe("右边");
+        expect(dictionary.aah).toBe("啊");
+        expect(dictionary.pushed).toBe("已推送");
+        expect(
+          Object.values(dictionary).every(
+            (value) => typeof value === "string" && !/[；;]/.test(value),
+          ),
+        ).toBe(true);
         expect(existsSync(path.join(outDir, "dictionary"))).toBe(false);
 
         for (const loc of expectedLocales) {

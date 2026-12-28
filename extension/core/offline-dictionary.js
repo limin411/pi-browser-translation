@@ -23,7 +23,7 @@ export function isValidDictionaryTranslation(raw) {
   if (!value || value !== raw) return false;
   if (value.length > MAX_DICTIONARY_TRANSLATION_CHARS) return false;
   if (CONTROL_RE.test(value)) return false;
-  if (/[<>]/.test(value)) return false;
+  if (/[<>；;]/.test(value)) return false;
   return HAN_RE.test(value);
 }
 

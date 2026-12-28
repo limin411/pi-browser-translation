@@ -851,6 +851,9 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
           : {
               type: MESSAGE_TYPES.TRANSLATE_BATCH,
               texts: splitLongSegment(text, MAX_SEGMENT_CHARS),
+              ...(selMode === SELECTION_MODES.STUDY
+                ? { skipDictionary: true }
+                : {}),
             },
       );
     } catch (e) {

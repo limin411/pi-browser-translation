@@ -1953,6 +1953,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       "multi-line fallback rendered",
     );
     expect(sent.at(-1).type).toBe(MESSAGE_TYPES.TRANSLATE_BATCH);
+    expect(sent.at(-1).skipDictionary).toBe(true);
 
     await mock.listeners.message[0]({
       type: MESSAGE_TYPES.TRANSLATE_SELECTION,
@@ -1981,6 +1982,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       "fast mode switch applied",
     );
     expect(sent.at(-1).type).toBe(MESSAGE_TYPES.TRANSLATE_BATCH);
+    expect(sent.at(-1).skipDictionary).toBeUndefined();
     ctrl.destroy();
   });
 

@@ -199,6 +199,17 @@ describe("dictionary background/options integration", () => {
     expect(study.fetchCalls).toEqual([]);
     expect(study.studyCalls).toEqual(["Settings"]);
     expect(study.translatorCalls).toEqual([]);
+    // Even Study Mode's non-candidate batch fallback must bypass the dictionary.
+    const studyFallback = await study.send({
+      type: MESSAGE_TYPES.TRANSLATE_BATCH,
+      texts: ["Settings"],
+      skipDictionary: true,
+    });
+    expect(studyFallback.ok).toBe(true);
+    expect(studyFallback.translations).toEqual(["AI:Settings"]);
+    expect(studyFallback.meta.dictionaryHits).toBe(0);
+    expect(study.fetchCalls).toEqual([]);
+    expect(study.translatorCalls).toHaveLength(1);
     study.bg.destroy();
 
     const mock = createMockAdapter({

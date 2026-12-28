@@ -100,6 +100,12 @@ describe("offline dictionary fast path", () => {
       parseDictionaryTsv("apple\t<b>苹果</b>", { minEntries: 1 }),
     ).toThrow(/translation/i);
     expect(() =>
+      parseDictionaryTsv("apple\t苹果；梨", { minEntries: 1 }),
+    ).toThrow(/translation/i);
+    expect(() =>
+      parseDictionaryTsv("apple\t苹果;梨", { minEntries: 1 }),
+    ).toThrow(/translation/i);
+    expect(() =>
       parseDictionaryTsv("apple\t苹果\nzebra\t斑马", { minEntries: 3 }),
     ).toThrow(/at least 3/i);
   });
@@ -110,7 +116,7 @@ describe("offline dictionary fast path", () => {
       minEntries: MIN_DICTIONARY_ENTRIES,
     });
     expect(MIN_DICTIONARY_ENTRIES).toBe(5000);
-    expect(entries.length).toBeGreaterThanOrEqual(80000);
+    expect(entries.length).toBeGreaterThanOrEqual(79000);
     expect(
       entries.every(([key], i) => i === 0 || entries[i - 1][0] < key),
     ).toBe(true);
@@ -120,17 +126,27 @@ describe("offline dictionary fast path", () => {
     expect(map.get("breadcrumbs")).toContain("面包屑");
     expect(map.get("sidebar")).toBe("侧边栏");
     expect(map.get("outline")).toBe("大纲");
-    expect(map.get("management")).toBe("经营；支配");
+    expect(map.get("management")).toBe("管理");
     expect(map.get("translations")).toBe("翻译");
-    expect(map.get("running")).toBe("赛跑；流出");
-    expect(map.get("apples")).toBe("苹果；家伙");
+    expect(map.get("running")).toBe("运行中");
+    expect(map.get("apples")).toBe("苹果");
+    expect(map.get("translated")).toBe("已翻译");
+    expect(map.get("right")).toBe("右边");
+    expect(map.get("set")).toBe("设置");
+    expect(map.get("natural")).toBe("自然的");
+    expect(map.get("pushed")).toBe("已推送");
+    expect(map.get("platform")).toBe("平台");
+    expect(map.get("aah")).toBe("啊");
+    expect(map.get("shoplifted")).toBe("在商店偷窃");
     expect(map.get("unknownword")).toBeUndefined();
     const invalid = entries.filter(
       ([key, value]) =>
         !/^[a-z]+$/.test(key) ||
         typeof value !== "string" ||
         value.length > 20 ||
-        !/[\u4e00-\u9fff]/.test(value),
+        !/[\u4e00-\u9fff]/.test(value) ||
+        /[A-Za-z()[\]{}<>；;]/.test(value) ||
+        /的(?:变形|过去式|过去分词|复数|第三人称)/.test(value),
     );
     expect(invalid).toEqual([]);
 
@@ -139,7 +155,8 @@ describe("offline dictionary fast path", () => {
     const parsed = parseDictionaryJson(serialized);
     expect(parsed?.size).toBe(entries.length);
     expect(parsed?.get("settings")).toBe("设置");
-    expect(parsed?.get("management")).toBe("经营；支配");
+    expect(parsed?.get("management")).toBe("管理");
+    expect(parsed?.get("translated")).toBe("已翻译");
   });
 
   test("JSON serialization is deterministic and parsing rejects malformed assets", () => {
@@ -157,6 +174,7 @@ describe("offline dictionary fast path", () => {
     expect(parseDictionaryJson('{"Apple":"苹果"}')).toBeNull();
     expect(parseDictionaryJson('{"apple":"apple"}')).toBeNull();
     expect(parseDictionaryJson('{"apple":"<b>苹果</b>"}')).toBeNull();
+    expect(parseDictionaryJson('{"apple":"苹果；梨"}')).toBeNull();
     expect(parseDictionaryJson("{}")).toBeNull();
   });
 
