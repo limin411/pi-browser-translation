@@ -180,7 +180,7 @@ Eight locales (`zh-CN`, `zh-TW`, `en`, `ja`, `ko`, `fr`, `ru`, `hi`) are kept in
 ### 4.3 Disposable Browser QA & CI
 
 - `scripts/qa-docker.ts` (`bun run qa:firefox`, `bun run qa:edge`, plus `:vnc` variants) builds `docker/Dockerfile.{firefox,edge}`, tars the workspace, and runs headless E2E tests or an interactive VNC browser session via `docker/entrypoint.sh`. Remote Docker daemons can be targeted with a standard `DOCKER_HOST` (for example `DOCKER_HOST=ssh://<user>@<remote-host>`).
-- CI (`verify-linux` on `ubuntu-latest`) runs Biome, catalog audit, `bun run build:all`, AMO `addons-linter` on `dist/firefox`, `bun test` (Headless Chrome CDP), Headless Edge CDP, and Headless Firefox geckodriver E2E; `verify-safari` on `macos-latest` runs `bun run build:safari` and `bun run build:safari:app -- --build`. Releases publish 4 target ZIPs plus 4 `.sha256` checksums.
+- CI (`verify-linux` on `ubuntu-latest`) runs Biome, catalog audit, `bun run build:all`, AMO `addons-linter` on `dist/firefox`, `bun test` (Headless Chrome CDP), Headless Edge CDP, and Headless Firefox geckodriver E2E; `verify-safari` on `macos-26-intel` runs `bun run build:safari` and `bun run build:safari:app -- --build`. Releases publish 4 target ZIPs plus 4 `.sha256` checksums.
 
 All architectural invariants, bundle boundaries, XSS sink bans (`innerHTML`/`outerHTML`/`insertAdjacentHTML`), secret/path hygiene, and Markdown link integrity are enforced automatically by [`tests/build.test.ts`](../tests/build.test.ts), with shared adapter behavior covered by [`tests/webextension-adapter.test.ts`](../tests/webextension-adapter.test.ts).
 

@@ -62,7 +62,7 @@ Most rules below are enforced automatically in [tests/build.test.ts](tests/build
 ## CI & Release Pipeline
 
 - **`verify-linux` on `ubuntu-latest`**: `bun run check`, `bun run check:models -- --offline`, `bun run build:all`, AMO `addons-linter` on `dist/firefox`, `bun test` (Headless Chrome CDP), Headless Edge CDP (`PI_BROWSER_TARGET=edge`), and Headless Firefox geckodriver E2E (`tests/browser-firefox.test.ts`).
-- **`verify-safari` on `macos-latest`**: `bun run build:safari` and `bun run build:safari:app -- --build`.
+- **`verify-safari` on `macos-26-intel`**: `bun run build:safari` and `bun run build:safari:app -- --build`.
 - **Release artifacts (`v*` tags)**: `bun run release:all` packages 4 target ZIPs (`pi-browser-translation-{chrome,edge,firefox,safari}-v<version>.zip`) plus 4 `.sha256` checksums.
 
 ## Updating `@earendil-works/pi-ai` & Provider Catalog
