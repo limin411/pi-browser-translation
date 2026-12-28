@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   verify-linux:
-    name: Lint, Test, Catalog Audit & Multi-Browser Build
+    name: Lint, Test, Catalog Audit & Build
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
