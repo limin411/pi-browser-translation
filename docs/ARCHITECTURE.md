@@ -155,7 +155,7 @@ Eight locales (`zh-CN`, `zh-TW`, `en`, `ja`, `ko`, `fr`, `ru`, `hi`) are kept in
 
 | Artifact | Format | Bundle Boundary |
 | --- | --- | --- |
-| `content.js` | IIFE (whitespace/syntax-minified, identifiers kept) | `< 100 KB`; zero model SDK, zero `OPTIONS_MESSAGES`, `STUDY_SECTION_LABELS`, `ERROR_TEMPLATES`, `VALIDATION_ERROR_TEMPLATES`, `CHROME_UI_MESSAGES`, `TARGET_LANGUAGE_ENTRIES`, `CUSTOM_THINKING_MODES`, `PROVIDER_CATALOG`, background adapter APIs, `createWebExtensionPermissions`, `permissions.request`, `tabs`, `apiKey`, `ttsApiKey`, `ttsBaseUrl`, `speechSynthesis`, or `SpeechSynthesisUtterance` |
+| `content.js` | IIFE (minified) | `< 100 KB`; zero model SDK, zero `OPTIONS_MESSAGES`, `STUDY_SECTION_LABELS`, `ERROR_TEMPLATES`, `VALIDATION_ERROR_TEMPLATES`, `CHROME_UI_MESSAGES`, `TARGET_LANGUAGE_ENTRIES`, `CUSTOM_THINKING_MODES`, `PROVIDER_CATALOG`, background adapter APIs, `createWebExtensionPermissions`, `permissions.request`, `tabs`, `apiKey`, `ttsApiKey`, `ttsBaseUrl`, `speechSynthesis`, or `SpeechSynthesisUtterance` |
 | `options.js` | ESM (minified) | `< 260 KB` via build-time `Bun.build` plugins slimming `provider-catalog-source.js` (via shared `catalog-packer.js`, preserving per-model `api`) and lazy-loading non-default UI locales from `dist/<target>/locales/*.js`; zero runtime inference SDK, zero `speechSynthesis` |
 | `background.js` | ESM (minified) | `< 3 MB`; bundles browser-safe `@earendil-works/pi-ai` runtime; zero static/dynamic `node:` imports |
 | `options.html` + `options.css` | Static assets | Copied from `extension/adapters/shared/` with zero inline CSS bloat |

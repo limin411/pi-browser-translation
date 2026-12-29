@@ -1033,8 +1033,14 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
         targetLang = nextLang;
         if (uiInjected) applyTargetScript(doc, targetLang);
         cancelPendingScans();
+        pendingDirty = new WeakSet();
+        batchQueue.disable();
+        closePort();
         clearAllTranslations();
-        if (enabled) scanDoc();
+        if (enabled) {
+          batchQueue.enable();
+          scanDoc();
+        }
       }
     }
     if (has(ch, "selectionMode")) {

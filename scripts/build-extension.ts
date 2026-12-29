@@ -274,14 +274,12 @@ export async function buildExtension(
   const bundleSpecs: Array<{
     readonly file: string;
     readonly format: "iife" | "esm";
-    readonly minify:
-      | boolean
-      | { whitespace: boolean; syntax: boolean; identifiers: boolean };
+    readonly minify: boolean;
   }> = [
     {
       file: "content.js",
       format: "iife",
-      minify: { whitespace: true, syntax: true, identifiers: false },
+      minify: true,
     },
     { file: "background.js", format: "esm", minify: true },
     { file: "options.js", format: "esm", minify: true },
