@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-29
+
+### Fixed
+
+- **Active `targetLang` switch race**: switching `targetLang` while page translation is enabled now clears pending dirty markers, disables and re-enables `batchQueue` (bumping the generation), and disconnects the stale stream port before clearing DOM translations and rescanning, preventing in-flight old-language responses from overwriting cleared nodes or showing disconnect banners.
+- **Protected-term offline dictionary bypass**: `lookupDictionaryText` in `translator-service.js` now validates the punctuation- and wrapper-stripped `extractDictionaryCandidate(text)` result against `isProtectedTermText` (in addition to raw text), preventing protected terms such as `Docker.`, `pi.`, `<i0>pi</i0>`, or `<i0><i1>Anthropic,</i1></i0>` from hitting common dictionary glosses (`码头工人`, `圆周率`, `人类的`).
+
+### Changed
+
+- **Full minification for `content.js`**: enabled `minify: true` (including identifier minification) for `content.js` in `scripts/build-extension.ts`, dropping the content bundle from `96,404` bytes to `~71.3 KB` (~28.7 KB headroom under the `< 100 KB` budget), and updated architectural docs accordingly.
+- **Minor DOM extraction cleanup**: removed the redundant second `isContentAnchorCandidate` call during `extraAnchors` deduplication in `extension/core/dom-extractor.js`.
+
 ## [0.5.0] - 2026-12-28
 
 ### Added
@@ -115,7 +127,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initial browser-agnostic `extension/core/` (`dom-extractor.js`, `batch-queue.js`, `renderer.js`, `content-app.js`), Chrome MV3 thin adapter (`extension/adapters/chrome/`), `Bun.build` SemVer bundler (`scripts/build-extension.ts`), repo-root blue mushroom icon SSOT (`assets/logo/`), and native Headless Chrome CDP verification (`tests/browser-dom.test.ts`).
 
-[Unreleased]: https://github.com/limin411/pi-browser-translation/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/limin411/pi-browser-translation/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/limin411/pi-browser-translation/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/limin411/pi-browser-translation/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/limin411/pi-browser-translation/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/limin411/pi-browser-translation/compare/v0.2.0...v0.3.0
