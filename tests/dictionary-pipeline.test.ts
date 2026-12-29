@@ -143,23 +143,40 @@ describe("translator-service offline dictionary integration", () => {
 
   test("bypasses protected brand and product terms so they fall through to AI", async () => {
     const lookups: string[] = [];
+    const dictionaryMap = new Map([
+      ["docker", "码头工人"],
+      ["pi", "圆周率"],
+      ["anthropic", "人类的"],
+    ]);
     const dictionary = {
       async lookup(text: string) {
         lookups.push(text);
-        return text.trim().toLowerCase() === "docker" ? "码头工人" : null;
+        return lookupDictionary(text, dictionaryMap);
       },
     };
     const { service, translatorCalls } = makeHarness(dictionary);
     const result = await service.translateBatch({
       aiConfig,
       targetLang: "Simplified Chinese",
-      texts: ["Docker", "Docker Hub", "Settings"],
+      texts: [
+        "Docker",
+        "Docker.",
+        "Docker Hub",
+        "pi.",
+        "<i0>pi</i0>",
+        "<i0><i1>Anthropic,</i1></i0>",
+        "Settings",
+      ],
       dictionaryEnabled: true,
     });
     expect(result.ok).toBe(true);
     expect(result.translations).toEqual([
       "AI:Docker",
+      "AI:Docker.",
       "AI:Docker Hub",
+      "AI:pi.",
+      "AI:<i0>pi</i0>",
+      "AI:<i0><i1>Anthropic,</i1></i0>",
       "AI:Settings",
     ]);
     expect(result.meta.dictionaryHits).toBe(0);
@@ -167,8 +184,12 @@ describe("translator-service offline dictionary integration", () => {
     expect(translatorCalls).toHaveLength(1);
     expect(translatorCalls[0]).toEqual([
       { id: 0, t: "Docker" },
-      { id: 1, t: "Docker Hub" },
-      { id: 2, t: "Settings" },
+      { id: 1, t: "Docker." },
+      { id: 2, t: "Docker Hub" },
+      { id: 3, t: "pi." },
+      { id: 4, t: "<i0>pi</i0>" },
+      { id: 5, t: "<i0><i1>Anthropic,</i1></i0>" },
+      { id: 6, t: "Settings" },
     ]);
   });
 

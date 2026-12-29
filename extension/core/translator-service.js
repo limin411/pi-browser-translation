@@ -2,6 +2,7 @@ import { createDeferred, LRUCache, Semaphore } from "./concurrency.js";
 import { DEFAULT_UI_LOCALE, formatErrorMessage } from "./i18n-errors.js";
 import { matchTargetLangLocale, UI_LOCALES } from "./i18n-locales.js";
 import { getStudySectionLabels } from "./i18n-study.js";
+import { extractDictionaryCandidate } from "./offline-dictionary.js";
 import { isProtectedTermText } from "./protected-terms.js";
 import {
   CUSTOM_THINKING_MODES,
@@ -180,6 +181,8 @@ export function createTranslatorService(options) {
 
   async function lookupDictionaryText(text) {
     if (!dictionaryLookup || isProtectedTermText(text)) return null;
+    const candidate = extractDictionaryCandidate(text);
+    if (candidate && isProtectedTermText(candidate)) return null;
     try {
       const value = await dictionaryLookup(text);
       return typeof value === "string" && value.trim() ? value.trim() : null;

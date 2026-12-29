@@ -3417,4 +3417,166 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     }
     ctrl.destroy();
   });
+
+  test("regression: switching targetLang while enabled cancels in-flight batch and disconnects stale port without stale writes or error banners", async () => {
+    const doc = createDomStub() as any;
+    const p1 = makeTextElement(
+      doc,
+      "In-flight paragraph across language switch.",
+      "p",
+    );
+    p1.isConnected = true;
+
+    const batchResolvers: Array<(value: any) => void> = [];
+    const ports: Array<{
+      disconnected: boolean;
+      requests: string[];
+      onMessage?: (msg: any) => void;
+      onDisconnect?: () => void;
+    }> = [];
+    const mock = createMockAdapter(
+      { targetLang: "Simplified Chinese" },
+      {
+        sendToBackground: async (msg: any) => {
+          if (msg.type === MESSAGE_TYPES.TRANSLATE_BATCH) {
+            return await new Promise((resolve) => {
+              batchResolvers.push(resolve);
+            });
+          }
+          return { ok: true };
+        },
+      },
+    );
+    (mock.adapter.messaging as any).openPort = () => {
+      const state = {
+        disconnected: false,
+        requests: [] as string[],
+        onMessage: undefined as ((msg: any) => void) | undefined,
+        onDisconnect: undefined as (() => void) | undefined,
+      };
+      ports.push(state);
+      return {
+        postMessage(msg: any) {
+          state.requests.push(msg.requestId);
+        },
+        disconnect() {
+          state.disconnected = true;
+        },
+        onMessage(cb: (msg: any) => void) {
+          state.onMessage = cb;
+          return () => {};
+        },
+        onDisconnect(cb: () => void) {
+          state.onDisconnect = cb;
+          return () => {};
+        },
+      };
+    };
+
+    const ctrl = initContentApp(mock.adapter, doc);
+    await ctrl.ready;
+    ctrl.toggle();
+    await waitFor(
+      () => ports.length === 1 && ports[0].requests.length === 1,
+      1000,
+      "first in-flight stream request",
+    );
+
+    // Switch targetLang while enabled and while the first stream request is still pending.
+    await mock.adapter.storage.set({ targetLang: "Japanese" });
+    await waitFor(
+      () =>
+        ports[0].disconnected &&
+        ports.length === 2 &&
+        ports[1].requests.length === 1,
+      1000,
+      "stale port disconnected and new port request sent",
+    );
+
+    // Late response from the old language port must be ignored without overwriting or showing an error.
+    ports[0].onMessage?.({
+      requestId: ports[0].requests[0],
+      type: "ITEM",
+      index: 0,
+      text: "ZH:旧语言译文",
+    });
+    ports[0].onMessage?.({
+      requestId: ports[0].requests[0],
+      type: "DONE",
+      meta: {},
+    });
+    ports[1].onMessage?.({
+      requestId: ports[1].requests[0],
+      type: "ITEM",
+      index: 0,
+      text: "JA:新しい言語訳",
+    });
+    ports[1].onMessage?.({
+      requestId: ports[1].requests[0],
+      type: "DONE",
+      meta: {},
+    });
+    await waitFor(
+      () =>
+        p1.querySelector(`.${TRANS_NODE_CLASS}`)?.textContent ===
+        "JA:新しい言語訳",
+      1000,
+      "new targetLang translation rendered",
+    );
+    expect(doc.querySelector(`.${ERROR_BANNER_CLASS}`)).toBeNull();
+    ctrl.destroy();
+
+    // Non-streaming fallback path: late response after targetLang switch must not render stale text.
+    const doc2 = createDomStub() as any;
+    const p2 = makeTextElement(
+      doc2,
+      "Non-streaming paragraph across language switch.",
+      "p",
+    );
+    p2.isConnected = true;
+    const resolvers: Array<(value: any) => void> = [];
+    const fallbackMock = createMockAdapter(
+      { targetLang: "Simplified Chinese" },
+      {
+        sendToBackground: async (msg: any) => {
+          if (msg.type === MESSAGE_TYPES.TRANSLATE_BATCH) {
+            return await new Promise((resolve) => {
+              resolvers.push(resolve);
+            });
+          }
+          return { ok: true };
+        },
+      },
+    );
+    const ctrl2 = initContentApp(fallbackMock.adapter, doc2);
+    await ctrl2.ready;
+    ctrl2.toggle();
+    await waitFor(() => resolvers.length === 1, 1000, "first batch in flight");
+
+    await fallbackMock.adapter.storage.set({ targetLang: "Japanese" });
+    await waitFor(() => resolvers.length === 2, 1000, "second batch in flight");
+
+    // Resolve stale first batch before second batch.
+    resolvers[0]({
+      ok: true,
+      translations: ["ZH:Stale text"],
+    });
+    await Bun.sleep(20);
+    expect(p2.querySelector(`.${TRANS_NODE_CLASS}`)).toBeNull();
+
+    resolvers[1]({
+      ok: true,
+      translations: ["JA:Fresh text"],
+    });
+    await waitFor(
+      () =>
+        p2.querySelector(`.${TRANS_NODE_CLASS}`)?.textContent ===
+        "JA:Fresh text",
+      1000,
+      "fresh targetLang batch rendered",
+    );
+    expect(doc2.querySelector(`.${ERROR_BANNER_CLASS}`)).toBeNull();
+    expect(batchResolvers).toHaveLength(0);
+    ctrl2.destroy();
+  });
 });

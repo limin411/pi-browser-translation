@@ -591,7 +591,6 @@ export function collectTranslatableElements(root) {
   }
   for (const el of extraAnchors) {
     if (!el || seen.has(el) || hasSelAnc(el, seen)) continue;
-    if (!isContentAnchorCandidate(el)) continue;
     seen.add(el);
     out.push(el);
   }
