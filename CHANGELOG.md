@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Automated Chrome Web Store API v2 publishing**: added zero-dependency Bun publisher CLI (`scripts/publish-cws.ts`, `bun run publish:chrome`) using Service Account JWT authentication (`upload`, async `fetchStatus` polling, and `publish` with `DEFAULT_PUBLISH` / `STAGED_PUBLISH`), and wired a decoupled `publish-chrome-web-store` job into `.github/workflows/release.yml` for stable tags (skipping prereleases) and opt-in `workflow_dispatch` runs via the `chrome-web-store` GitHub Environment.
+
 ## [0.5.1] - 2026-12-29
 
 ### Fixed

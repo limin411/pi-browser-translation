@@ -36,6 +36,7 @@ bun run build:all
 | `bun run build:safari` | Build the unpacked Safari (macOS) MV3 extension into `dist/safari/` |
 | `bun run build:safari:app -- --build` | macOS + Xcode only: generate the Xcode project and build the unsigned Safari macOS app under `dist/safari-app/` (Bundle ID `io.github.limin411.pi-browser-translation`) |
 | `bun run release:all` | Build and package all four target ZIPs (`release:chrome`, `release:edge`, `release:firefox`, `release:safari` individually) |
+| `bun run publish:chrome` | Upload/publish a Chrome ZIP (or inspect status via `--status`) using Chrome Web Store API v2 (`scripts/publish-cws.ts`) |
 | `bun run qa:firefox` | Disposable Docker QA: build `docker/Dockerfile.firefox` and run Headless Firefox E2E (optional `DOCKER_HOST=ssh://<user>@<remote-host>` offload; `qa:firefox:vnc` for interactive VNC) |
 | `bun run qa:edge` | Disposable Docker QA: build `docker/Dockerfile.edge` and run Headless Edge CDP (optional `DOCKER_HOST=ssh://<user>@<remote-host>` offload; `qa:edge:vnc` for interactive VNC) |
 | `bun run check` | Run Biome lint, import sorting, and formatting checks |
@@ -85,7 +86,7 @@ This repository uses two long-lived branches (`main` and `develop`) with tag-dri
   - `fix/<topic>` (e.g. `fix/hn-table-filter`)
   - `refactor/<topic>`, `docs/<topic>`, `chore/<topic>`
 - **Release flow (Merge Commit)**: Open a pull request from `develop` → `main` once CI passes — `verify-linux` (`Lint, Test, Catalog Audit & Build`, covering Biome, catalog audit, all-target builds, AMO `addons-linter`, Chrome/Edge CDP, and Headless Firefox geckodriver E2E) and `verify-safari` (`Build Safari Web Extension & macOS App` on `macos-26-intel`) — and merge via **Merge Commit** (not squash) so `develop` and `main` maintain shared ancestry and do not diverge.
-- **Tag-driven releases**: Releases are cut from `main` via annotated SemVer tags (`vX.Y.Z` or prereleases like `vX.Y.Z-rc.1`), which trigger [`.github/workflows/release.yml`](.github/workflows/release.yml) to verify, package, checksum, and publish the GitHub Release with 4 target ZIPs (`chrome`, `edge`, `firefox`, `safari`) plus 4 `.sha256` checksums.
+- **Tag-driven releases**: Releases are cut from `main` via annotated SemVer tags (`vX.Y.Z` or prereleases like `vX.Y.Z-rc.1`), which trigger [`.github/workflows/release.yml`](.github/workflows/release.yml) to verify, package, checksum, and publish the GitHub Release with 4 target ZIPs (`chrome`, `edge`, `firefox`, `safari`) plus 4 `.sha256` checksums. Non-prerelease tags (as well as manual `workflow_dispatch` runs with `publish_chrome_web_store=true`) also run the `publish-chrome-web-store` job using the `chrome-web-store` GitHub Environment (`CWS_PUBLISHER_ID`, `CWS_EXTENSION_ID`, `CWS_SERVICE_ACCOUNT_KEY`) to upload and submit the Chrome ZIP via Chrome Web Store API v2.
 - **On-demand hotfix branches**: Only if a shipped version needs a patch while `develop` has moved on to unreleased features, branch temporarily from the release tag (`release/vX.Y`), cherry-pick the fix into `main` & `develop`, and tag `vX.Y.(Z+1)`.
 
 ## Submitting a Pull Request
