@@ -42,6 +42,7 @@
     "release:firefox": "bun run scripts/build-extension.ts --target firefox --zip",
     "release:safari": "bun run scripts/build-extension.ts --target safari --zip",
     "release:all": "bun run scripts/build-extension.ts --target all --zip",
+    "publish:chrome": "bun run scripts/publish-cws.ts",
     "check:models": "bun run scripts/check-models.ts",
     "lint": "biome lint .",
     "format": "biome format --write .",
