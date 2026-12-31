@@ -1,7 +1,11 @@
 import { assertBrowserAdapter } from "./adapter.js";
 import { getChromeUiMessages } from "./i18n-browser-ui.js";
 import { DEFAULT_UI_LOCALE, formatErrorMessage } from "./i18n-errors.js";
-import { normalizeUiLocale, resolveUiLocale } from "./i18n-runtime.js";
+import {
+  getContentMessages,
+  normalizeUiLocale,
+  resolveUiLocale,
+} from "./i18n-runtime.js";
 import { fetchProviderModels } from "./model-discovery.js";
 import { createOfflineDictionary } from "./offline-dictionary.js";
 import { createPersistentCache } from "./persistent-cache.js";
@@ -516,6 +520,23 @@ export function initBackgroundApp(adapter, deps = {}) {
     try {
       const type = message?.type;
 
+      if (type === MESSAGE_TYPES.GET_CONTENT_COPY) {
+        const requested =
+          typeof message?.locale === "string" ? message.locale : "";
+        let locale = requested
+          ? normalizeUiLocale(requested)
+          : DEFAULT_UI_LOCALE;
+        if (!requested) {
+          try {
+            const raw = await getRawConfig();
+            locale = resolveUiLocale(normalizeConfigFn(raw).targetLang);
+          } catch {
+            locale = DEFAULT_UI_LOCALE;
+          }
+        }
+        return { ok: true, messages: getContentMessages(locale) };
+      }
+
       if (
         OPTIONS_ONLY_MESSAGE_TYPES.has(type) &&
         !isTrustedOptionsSender(sender, expectedOptionsIdentity)
@@ -900,24 +921,47 @@ export function initBackgroundApp(adapter, deps = {}) {
                 return;
               }
 
-              const result = await getTranslatorService().translateBatch({
-                aiConfig: validation.aiConfig,
-                targetLang: validation.config.targetLang,
-                texts: message.texts,
-                origin: portOrigin,
-                locale: resolvedLocale,
-                dictionaryEnabled: validation.config.dictionaryEnabled,
-                signal: controller.signal,
-                onItem: ({ index, text, cacheHit }) => {
-                  safePost({
-                    requestId,
-                    type: STREAM_EVENT_TYPES.ITEM,
-                    index,
-                    text,
-                    cacheHit,
+              const isFollowUp = message.type === MESSAGE_TYPES.FOLLOW_UP_STUDY;
+              const result = isFollowUp
+                ? await getTranslatorService().translateStudyFollowUp({
+                    aiConfig: validation.aiConfig,
+                    targetLang: validation.config.targetLang,
+                    text: message?.text,
+                    context: message?.context,
+                    translation: message?.translation,
+                    study: message?.study,
+                    history: message?.history,
+                    question: message?.question,
+                    origin: portOrigin,
+                    locale: resolvedLocale,
+                    signal: controller.signal,
+                    onProgress: (event) => {
+                      if (disconnected || controller.signal.aborted) return;
+                      safePost({
+                        requestId,
+                        type: STREAM_EVENT_TYPES.STATUS,
+                        ...event,
+                      });
+                    },
+                  })
+                : await getTranslatorService().translateBatch({
+                    aiConfig: validation.aiConfig,
+                    targetLang: validation.config.targetLang,
+                    texts: message.texts,
+                    origin: portOrigin,
+                    locale: resolvedLocale,
+                    dictionaryEnabled: validation.config.dictionaryEnabled,
+                    signal: controller.signal,
+                    onItem: ({ index, text, cacheHit }) => {
+                      safePost({
+                        requestId,
+                        type: STREAM_EVENT_TYPES.ITEM,
+                        index,
+                        text,
+                        cacheHit,
+                      });
+                    },
                   });
-                },
-              });
 
               if (disconnected || controller.signal.aborted) return;
               if (!result?.ok) {
@@ -945,11 +989,20 @@ export function initBackgroundApp(adapter, deps = {}) {
                 return;
               }
 
-              safePost({
-                requestId,
-                type: STREAM_EVENT_TYPES.DONE,
-                meta: result.meta,
-              });
+              safePost(
+                isFollowUp
+                  ? {
+                      requestId,
+                      type: STREAM_EVENT_TYPES.DONE,
+                      answer: result.answer,
+                      webSearch: result.webSearch ?? null,
+                    }
+                  : {
+                      requestId,
+                      type: STREAM_EVENT_TYPES.DONE,
+                      meta: result.meta,
+                    },
+              );
             } catch (err) {
               let code = "INTERNAL_ERROR";
               let error =

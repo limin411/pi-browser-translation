@@ -809,9 +809,10 @@ Web search rules:
 - When you use web results, ground web-sourced claims in them, mention if they are insufficient, and include the relevant source URLs as plain text.
 
 Answer rules:
-- Reply in ${targetLang} using plain text only (no Markdown, no HTML, no JSON wrapper, no code fences).
+- Reply in ${targetLang} using plain text with optional simple Markdown only: short paragraphs, "- " or "1. " lists, **bold**, \`inline code\`, fenced code blocks (three backticks), and "> " quotes.
+- Do not use HTML, tables, images, Markdown links, or JSON wrappers.
 - Be concise, concrete, and faithful to the selected text and study card; do not invent facts. If the question asks for more examples, explain with clear examples and translations; if it asks for more detail or a rephrase, give the most useful explanation directly.
-- Use short paragraphs or simple lines; keep the answer focused on the learner's question.`;
+- When citing web results, include the source URLs as plain URLs; keep the answer focused on the learner's question.`;
 }
 
 export function formatStudyFollowUpUserMessage(input = {}) {

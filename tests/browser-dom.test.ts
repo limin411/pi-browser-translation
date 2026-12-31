@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { CONTENT_MESSAGES } from "../extension/core/i18n.js";
 import { buildExtension } from "../scripts/build-extension.ts";
 
 const skipBrowserTest = process.env.PI_SKIP_BROWSER_TEST === "1";
@@ -409,7 +410,7 @@ function makeSilentWavBytes(sampleCount = 200, sampleRate = 8000): Uint8Array {
 const SILENT_WAV_BYTES = makeSilentWavBytes();
 const SILENT_WAV_BASE64 = Buffer.from(SILENT_WAV_BYTES).toString("base64");
 
-function chromeMockBootstrap(silentWavBase64) {
+function chromeMockBootstrap(silentWavBase64, contentMessages) {
   const pagePath = window.location.pathname || "";
   const isOptions = pagePath.indexOf("options") !== -1;
   const store = isOptions
@@ -646,6 +647,13 @@ function chromeMockBootstrap(silentWavBase64) {
       }
       return Promise.resolve({ ok: true });
     }
+    if (type === "GET_CONTENT_COPY") {
+      const locale =
+        message?.locale && contentMessages[message.locale]
+          ? message.locale
+          : "zh-CN";
+      return Promise.resolve({ ok: true, messages: contentMessages[locale] });
+    }
     if (type === "SPEAK_TEXT") {
       window.__lastSpeakRequest = message;
       if (window.__holdSpeak) {
@@ -686,9 +694,28 @@ function chromeMockBootstrap(silentWavBase64) {
     }
     if (type === "FOLLOW_UP_STUDY") {
       window.__lastFollowUpRequest = message;
+      const first = String(message.question || "").includes("再举个例子");
       return Promise.resolve({
         ok: true,
-        answer: `补充说明：${message.question}`,
+        answer: first
+          ? "**补充说明**：再举个例子\n\n- 要点一\n- 要点二\n\n`yield` 关键字"
+          : `补充说明：${message.question}`,
+        ...(first
+          ? {
+              webSearch: {
+                searches: [
+                  { query: "yield keyword", resultCount: 2, results: [] },
+                ],
+                sources: [
+                  {
+                    title: "Example <b>Source</b>",
+                    url: "https://www.example.com/docs",
+                    snippet: 'Snippet <img src=x onerror="window.__xss=1">',
+                  },
+                ],
+              },
+            }
+          : {}),
       });
     }
     if (type === "TRANSLATE_BATCH") {
@@ -1265,7 +1292,7 @@ describe.skipIf(skipBrowserTest)(
       await client.send("Runtime.enable");
       await client.send("Page.enable");
       await client.send("Page.addScriptToEvaluateOnNewDocument", {
-        source: `(${chromeMockBootstrap.toString()})(${JSON.stringify(SILENT_WAV_BASE64)});`,
+        source: `(${chromeMockBootstrap.toString()})(${JSON.stringify(SILENT_WAV_BASE64)}, ${JSON.stringify(CONTENT_MESSAGES)});`,
       });
     }, 30000);
 
@@ -2051,6 +2078,29 @@ describe.skipIf(skipBrowserTest)(
                 await new Promise((r) => setTimeout(r, 25));
               }
               const firstAnswer = pop?.querySelector(".pi-s-followup-a")?.textContent || "";
+              const firstStrong = pop?.querySelector(".pi-s-followup-a strong")?.textContent || "";
+              const firstListCount = pop?.querySelectorAll(".pi-s-followup-a li").length || 0;
+              const firstCodeCount = pop?.querySelectorAll(".pi-s-followup-a code").length || 0;
+              const traceTitle = pop?.querySelector(".pi-s-search-title")?.textContent || "";
+              const traceStepCount = pop?.querySelectorAll(".pi-s-search-step").length || 0;
+              const traceOpen = Boolean(pop?.querySelector(".pi-s-search")?.hasAttribute("open"));
+              const traceQuery = pop?.querySelector(".pi-s-search-q")?.textContent || "";
+              const traceCount = pop?.querySelector(".pi-s-search-n")?.textContent || "";
+              const sourcesDetails = pop?.querySelector(".pi-s-sources");
+              const sourcesTag = sourcesDetails?.tagName || "";
+              const sourcesCollapsed = Boolean(sourcesDetails && !sourcesDetails.hasAttribute("open"));
+              const sourcesSummary = pop?.querySelector(".pi-s-sources summary")?.textContent || "";
+              sourcesDetails?.querySelector("summary")?.click();
+              await new Promise((r) => setTimeout(r, 20));
+              const sourcesExpanded = Boolean(sourcesDetails?.hasAttribute("open"));
+              const sourceCard = pop?.querySelector(".pi-s-source");
+              const sourceHref = sourceCard?.getAttribute("href") || "";
+              const sourceTarget = sourceCard?.getAttribute("target") || "";
+              const sourceRel = sourceCard?.getAttribute("rel") || "";
+              const sourceHost = sourceCard?.querySelector(".pi-s-source-host")?.textContent || "";
+              const sourceTitle = sourceCard?.querySelector(".pi-s-source-title")?.textContent || "";
+              const sourceSnippet = sourceCard?.querySelector(".pi-s-source-snippet")?.textContent || "";
+              const sourceImgCount = pop?.querySelectorAll(".pi-s-source img").length || 0;
               const cardRect = cardPane?.getBoundingClientRect();
               const chatRect = chatPane?.getBoundingClientRect();
               const sideBySide = Boolean(cardRect && chatRect && cardRect.width > 100 && chatRect.width > 100 && chatRect.left >= cardRect.right - 2);
@@ -2160,6 +2210,25 @@ describe.skipIf(skipBrowserTest)(
                 chatReopened,
                 inputFocused,
                 firstAnswer,
+                firstStrong,
+                firstListCount,
+                firstCodeCount,
+                traceTitle,
+                traceStepCount,
+                traceOpen,
+                traceQuery,
+                traceCount,
+                sourcesTag,
+                sourcesCollapsed,
+                sourcesSummary,
+                sourcesExpanded,
+                sourceHref,
+                sourceTarget,
+                sourceRel,
+                sourceHost,
+                sourceTitle,
+                sourceSnippet,
+                sourceImgCount,
                 threadText: pop?.querySelector(".pi-s-followup-thread")?.textContent || "",
                 roundCount: pop?.querySelectorAll(".pi-s-followup-round").length || 0,
                 lastFollowUp: window.__lastFollowUpRequest || null,
@@ -2257,7 +2326,26 @@ describe.skipIf(skipBrowserTest)(
       expect(studyExtrasState.threadPreserved).toBe(true);
       expect(studyExtrasState.chatReopened).toBe(true);
       expect(studyExtrasState.inputFocused).toBe(true);
-      expect(studyExtrasState.firstAnswer).toBe("补充说明：再举个例子");
+      expect(studyExtrasState.firstAnswer).toContain("补充说明：再举个例子");
+      expect(studyExtrasState.firstStrong).toBe("补充说明");
+      expect(studyExtrasState.firstListCount).toBe(2);
+      expect(studyExtrasState.firstCodeCount).toBe(1);
+      expect(studyExtrasState.traceTitle).toBe("已联网搜索 1 次");
+      expect(studyExtrasState.traceStepCount).toBe(1);
+      expect(studyExtrasState.traceOpen).toBe(true);
+      expect(studyExtrasState.traceQuery).toBe("yield keyword");
+      expect(studyExtrasState.traceCount).toBe("2 条结果");
+      expect(studyExtrasState.sourcesTag).toBe("DETAILS");
+      expect(studyExtrasState.sourcesCollapsed).toBe(true);
+      expect(studyExtrasState.sourcesSummary).toBe("来源 (1)");
+      expect(studyExtrasState.sourcesExpanded).toBe(true);
+      expect(studyExtrasState.sourceHref).toBe("https://www.example.com/docs");
+      expect(studyExtrasState.sourceTarget).toBe("_blank");
+      expect(studyExtrasState.sourceRel).toBe("noopener noreferrer");
+      expect(studyExtrasState.sourceHost).toBe("example.com");
+      expect(studyExtrasState.sourceTitle).toBe("Example <b>Source</b>");
+      expect(studyExtrasState.sourceSnippet).toContain("Snippet <img");
+      expect(studyExtrasState.sourceImgCount).toBe(0);
       expect(studyExtrasState.threadText).toContain("自定义问题");
       expect(studyExtrasState.roundCount).toBe(2);
       expect(studyExtrasState.inputCleared).toBe(true);
@@ -2268,7 +2356,10 @@ describe.skipIf(skipBrowserTest)(
         question: "自定义问题",
       });
       expect(studyExtrasState.lastFollowUp.history).toEqual([
-        { q: "再举个例子", a: "补充说明：再举个例子" },
+        {
+          q: "再举个例子",
+          a: "**补充说明**：再举个例子\n\n- 要点一\n- 要点二\n\n`yield` 关键字",
+        },
       ]);
 
       // On narrow viewports the side chat replaces the card instead of squeezing two columns.

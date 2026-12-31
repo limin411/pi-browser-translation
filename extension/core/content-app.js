@@ -20,7 +20,11 @@ import {
   shouldTranslateElement,
   splitLongSegment,
 } from "./dom-extractor.js";
-import { getContentMessages, resolveUiLocale } from "./i18n-runtime.js";
+import {
+  getContentMessages,
+  resolveUiLocale,
+  setContentMessages,
+} from "./i18n-runtime.js";
 import {
   DEFAULT_CONTENT_PREFS,
   isStudySelectionCandidate,
@@ -268,8 +272,11 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     port.onMessage?.((m) => {
       const e = m && streams.get(m.requestId);
       if (!e || e.port !== port) return;
-      if (m.type === STREAM_EVENT_TYPES.ITEM) {
+      if (m.type === STREAM_EVENT_TYPES.STATUS) {
+        e.onStatus?.({ phase: m.phase, query: m.query });
+      } else if (m.type === STREAM_EVENT_TYPES.ITEM) {
         if (
+          Array.isArray(e.translations) &&
           typeof m.index === "number" &&
           typeof m.text === "string" &&
           m.index >= 0 &&
@@ -284,7 +291,15 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
         }
       } else if (m.type === STREAM_EVENT_TYPES.DONE) {
         streams.delete(m.requestId);
-        e.resolve({ ok: true, translations: e.translations, meta: m.meta });
+        e.resolve(
+          e.followUp
+            ? {
+                ok: true,
+                answer: m.answer,
+                webSearch: m.webSearch ?? null,
+              }
+            : { ok: true, translations: e.translations, meta: m.meta },
+        );
       } else if (m.type === STREAM_EVENT_TYPES.ERROR) {
         streams.delete(m.requestId);
         e.resolve({
@@ -333,6 +348,39 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       if (p) return p;
     }
     return sendBg({ type: MESSAGE_TYPES.TRANSLATE_BATCH, texts });
+  }
+
+  function postFollowUp(port, message, onProgress) {
+    const requestId = `fu-${++streamSeq}`;
+    let resolve;
+    const p = new Promise((r) => {
+      resolve = r;
+    });
+    streams.set(requestId, {
+      port,
+      followUp: true,
+      onStatus: onProgress,
+      resolve,
+    });
+    try {
+      port.postMessage({ ...message, requestId });
+      return p;
+    } catch {
+      streams.delete(requestId);
+      if (streamPort === port) streamPort = null;
+      safeCall(() => port.disconnect?.());
+      return null;
+    }
+  }
+
+  function streamFollowUp(message, onProgress) {
+    for (let i = 0; i < 2; i += 1) {
+      const port = getPort();
+      if (!port) break;
+      const p = postFollowUp(port, message, onProgress);
+      if (p) return p;
+    }
+    return sendBg(message);
   }
 
   const setHidden = (hide) => {
@@ -1047,18 +1095,21 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
           : {}),
         ...(isSt
           ? {
-              onFollowUp: async ({ question, history }) => {
+              onFollowUp: async ({ question, history, onProgress }) => {
                 let r;
                 try {
-                  r = await sendBg({
-                    type: MESSAGE_TYPES.FOLLOW_UP_STUDY,
-                    text,
-                    ...(ctx ? { context: ctx } : {}),
-                    translation: out,
-                    ...(study ? { study } : {}),
-                    question,
-                    history,
-                  });
+                  r = await streamFollowUp(
+                    {
+                      type: MESSAGE_TYPES.FOLLOW_UP_STUDY,
+                      text,
+                      ...(ctx ? { context: ctx } : {}),
+                      translation: out,
+                      ...(study ? { study } : {}),
+                      question,
+                      history,
+                    },
+                    onProgress,
+                  );
                 } catch (e) {
                   r = { ok: false, code: "UPSTREAM_ERROR", error: errOf(e) };
                 }
@@ -1078,7 +1129,13 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
                     error: getCopy().errorDefaultMessage,
                   };
                 }
-                return { ok: true, answer };
+                return {
+                  ok: true,
+                  answer,
+                  ...(r.webSearch && typeof r.webSearch === "object"
+                    ? { webSearch: r.webSearch }
+                    : {}),
+                };
               },
             }
           : {}),
@@ -1231,11 +1288,27 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     });
   }
 
+  const loadCopy = async () => {
+    const wanted = loc();
+    try {
+      const res = await sendBg({
+        type: MESSAGE_TYPES.GET_CONTENT_COPY,
+        locale: wanted,
+      });
+      if (res?.ok && res.messages && typeof res.messages === "object") {
+        setContentMessages(wanted, res.messages);
+      }
+    } catch {
+      // Fall back to any previously loaded or fallback copy.
+    }
+  };
+
   const ready = (async () => {
     try {
       applyPrefs(
         normalizeContentPrefs(await adapter.storage.get(DEFAULT_CONTENT_PREFS)),
       );
+      await loadCopy();
     } catch {
       // Keep default prefs if storage read fails.
     } finally {
@@ -1299,6 +1372,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       storageUpdatedKeys.add("targetLang");
       if (nextLang !== targetLang) {
         targetLang = nextLang;
+        void loadCopy();
         if (uiInjected) applyTargetScript(doc, targetLang);
         cancelPendingScans();
         pendingDirty = new WeakSet();

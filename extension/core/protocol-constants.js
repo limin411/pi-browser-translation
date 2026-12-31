@@ -104,6 +104,7 @@ export const CONTENT_MESSAGE_TYPES = Object.freeze({
   REPORT_PAGE_STATUS: "REPORT_PAGE_STATUS",
   SAVE_SELECTION_POPUP_SIZE: "SAVE_SELECTION_POPUP_SIZE",
   FOLLOW_UP_STUDY: "FOLLOW_UP_STUDY",
+  GET_CONTENT_COPY: "GET_CONTENT_COPY",
 });
 
 export const PAGE_STATUS = Object.freeze({
@@ -121,6 +122,7 @@ export const PORT_NAMES = Object.freeze({
 
 export const STREAM_EVENT_TYPES = Object.freeze({
   ITEM: "ITEM",
+  STATUS: "STATUS",
   DONE: "DONE",
   ERROR: "ERROR",
 });

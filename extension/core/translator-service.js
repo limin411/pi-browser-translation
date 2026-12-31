@@ -1242,6 +1242,7 @@ export function createTranslatorService(options) {
     timeoutMs,
     locale = DEFAULT_UI_LOCALE,
     signal,
+    onProgress,
   }) {
     const startedAt = Date.now();
     const aiCheck = validateAiConfig(aiConfig, { locale });
@@ -1317,6 +1318,7 @@ export function createTranslatorService(options) {
         timeoutMs,
         locale,
         signal,
+        onProgress,
       });
     } catch (err) {
       return {
@@ -1354,6 +1356,9 @@ export function createTranslatorService(options) {
     return {
       ok: true,
       answer,
+      ...(settled.webSearch && typeof settled.webSearch === "object"
+        ? { webSearch: settled.webSearch }
+        : {}),
       meta: {
         provider: validatedAiConfig.provider,
         model: validatedAiConfig.model,

@@ -36,6 +36,7 @@ import { getProviderMeta } from "./provider-lookup.js";
 import {
   createWebSearchService,
   formatWebSearchToolResult,
+  MAX_WEB_SEARCH_RESULTS,
   normalizeWebSearchQuery,
   WEB_SEARCH_TOOL,
   WEB_SEARCH_TOOL_NAME,
@@ -698,6 +699,7 @@ export function createPiAiTranslator(options = {}) {
     timeoutMs = defaultTimeoutMs,
     locale = DEFAULT_UI_LOCALE,
     signal: externalSignal,
+    onProgress,
   }) {
     const prepared = prepareCall(aiConfig);
     if (!prepared) {
@@ -751,7 +753,18 @@ export function createPiAiTranslator(options = {}) {
     let searchCount = 0;
     let usage = null;
     let finalExec = null;
+    const searches = [];
+    const sources = [];
+    const seenSourceUrls = new Set();
+    const notifyProgress = (event) => {
+      try {
+        onProgress?.(event);
+      } catch {
+        // Progress UI failures must never break the follow-up request.
+      }
+    };
     for (let round = 0; round <= maxRounds; round += 1) {
+      notifyProgress({ phase: round === 0 ? "thinking" : "answering" });
       const remaining = deadline - Date.now();
       if (remaining <= 0) {
         return {
@@ -823,6 +836,7 @@ export function createPiAiTranslator(options = {}) {
           continue;
         }
         searchCount += 1;
+        notifyProgress({ phase: "searching", query });
         const searchResult = await webSearch.search({
           query,
           locale,
@@ -845,6 +859,20 @@ export function createPiAiTranslator(options = {}) {
               formatErrorMessage(locale, "webSearchFailed"),
           };
         }
+        const resultRows = Array.isArray(searchResult.results)
+          ? searchResult.results.slice(0, MAX_WEB_SEARCH_RESULTS)
+          : [];
+        searches.push({
+          query,
+          resultCount: resultRows.length,
+          results: resultRows,
+        });
+        for (const row of resultRows) {
+          if (row?.url && !seenSourceUrls.has(row.url)) {
+            seenSourceUrls.add(row.url);
+            sources.push(row);
+          }
+        }
         context.messages.push({
           role: "toolResult",
           toolCallId: call.id,
@@ -852,7 +880,7 @@ export function createPiAiTranslator(options = {}) {
           content: [
             {
               type: "text",
-              text: formatWebSearchToolResult(searchResult.results),
+              text: formatWebSearchToolResult(resultRows),
             },
           ],
           isError: false,
@@ -881,6 +909,7 @@ export function createPiAiTranslator(options = {}) {
     return {
       ok: true,
       answer,
+      ...(searches.length ? { webSearch: { searches, sources } } : {}),
       thinkingLevel: lowestThinking,
       api: model.api,
       usage,

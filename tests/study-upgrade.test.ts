@@ -9,9 +9,11 @@ import {
   MESSAGE_TYPES,
   normalizeContentPrefs,
   normalizeStudyFollowUpHistory,
+  PORT_NAMES,
   parseStudyFollowUpAnswer,
   parseStudyResult,
   SELECTION_MODES,
+  STREAM_EVENT_TYPES,
 } from "../extension/core/protocol.js";
 import {
   SELECTION_POPOVER_CLASS,
@@ -730,6 +732,382 @@ describe("Study Mode upgrade", () => {
     expect(edgeChat.style.getPropertyValue("width")).toBe("420px");
   });
 
+  test("study popover renders live search progress, rich answers, trace steps, and safe source cards", async () => {
+    const doc = createDomStub() as any;
+    doc.defaultView.innerWidth = 1400;
+    doc.defaultView.innerHeight = 800;
+    let release: (value: any) => void = () => {};
+    let capturedProgress: ((event: any) => void) | undefined;
+    const pop = showSelectionPopover(
+      doc,
+      {
+        status: "ready",
+        text: "产出",
+        sourceText: "yield",
+        study: { pos: "v.", sections: [] },
+      },
+      {
+        locale: "zh-CN",
+        pos: { left: 180, top: 80 },
+        popupSize: { width: 480, height: 420 },
+        onFollowUp: ({ onProgress }: any) => {
+          capturedProgress = onProgress;
+          onProgress?.({ phase: "searching", query: "yield keyword MDN" });
+          return new Promise((resolve) => {
+            release = resolve;
+          });
+        },
+      },
+    )!;
+    (pop.querySelector(".pi-s-followup-toggle") as any).click();
+    const input = pop.querySelector(".pi-s-followup-input") as any;
+    input.value = "它是什么关键字？";
+    input.dispatchEvent({
+      type: "keydown",
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+    });
+    await waitFor(
+      () =>
+        pop
+          .querySelector(".pi-s-followup-loading")
+          ?.textContent?.includes("正在搜索…") ?? false,
+      1000,
+      "searching status",
+    );
+    expect(pop.querySelector(".pi-s-followup-query")?.textContent).toBe(
+      "yield keyword MDN",
+    );
+    capturedProgress?.({ phase: "answering" });
+    await waitFor(
+      () =>
+        pop
+          .querySelector(".pi-s-followup-loading")
+          ?.textContent?.includes("正在整理回答…") ?? false,
+      1000,
+      "answering status",
+    );
+
+    release({
+      ok: true,
+      answer:
+        "**yield** 是 `generator` 关键字。\n\n- 第一点\n- 第二点\n\n1. 步骤一\n2. 步骤二\n\n> 引用说明\n\n```js\nconst x = yield 1;\n```\n\n原始标签 <b>not html</b>",
+      webSearch: {
+        searches: [
+          {
+            query: "yield keyword MDN",
+            resultCount: 2,
+            results: [
+              {
+                title: "Yield - MDN",
+                url: "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/yield",
+                snippet: "Pauses a generator.",
+              },
+            ],
+          },
+          { query: "yield syntax", resultCount: 0, results: [] },
+        ],
+        sources: [
+          {
+            title: "Yield - MDN",
+            url: "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/yield",
+            snippet: "Pauses a generator.",
+          },
+          {
+            title: "Unsafe source",
+            url: "javascript:alert(1)",
+            snippet: "must be ignored",
+          },
+        ],
+      },
+    });
+    await waitFor(
+      () => pop.querySelector(".pi-s-search") !== null,
+      1000,
+      "search trace",
+    );
+    expect(pop.querySelector(".pi-s-search-title")?.textContent).toBe(
+      "已联网搜索 2 次",
+    );
+    const steps = pop.querySelectorAll(".pi-s-search-step");
+    expect(steps.length).toBe(2);
+    expect(steps[0].querySelector(".pi-s-search-q")?.textContent).toBe(
+      "yield keyword MDN",
+    );
+    expect(steps[0].querySelector(".pi-s-search-n")?.textContent).toBe(
+      "2 条结果",
+    );
+    expect(steps[1].querySelector(".pi-s-search-n")?.textContent).toBe(
+      "0 条结果",
+    );
+    const sources = pop.querySelector(".pi-s-sources") as any;
+    expect(sources?.tagName).toBe("DETAILS");
+    expect(sources?.hasAttribute("open")).toBe(false);
+    expect(pop.querySelector(".pi-s-sources summary")?.textContent).toBe(
+      "来源 (1)",
+    );
+    const cards = pop.querySelectorAll(".pi-s-source");
+    expect(cards.length).toBe(1);
+    expect(cards[0].tagName).toBe("A");
+    expect(cards[0].getAttribute("href")).toBe(
+      "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/yield",
+    );
+    expect(cards[0].getAttribute("target")).toBe("_blank");
+    expect(cards[0].getAttribute("rel")).toBe("noopener noreferrer");
+    expect(cards[0].querySelector(".pi-s-source-host")?.textContent).toBe(
+      "developer.mozilla.org",
+    );
+    expect(cards[0].querySelector(".pi-s-source-snippet")?.textContent).toBe(
+      "Pauses a generator.",
+    );
+
+    const answer = pop.querySelector(".pi-s-followup-a") as any;
+    expect(answer.querySelector("strong")?.textContent).toBe("yield");
+    expect(answer.querySelector("code.pi-s-md-code")?.textContent).toBe(
+      "generator",
+    );
+    expect(answer.querySelectorAll("ul.pi-s-md-list li").length).toBe(2);
+    expect(answer.querySelectorAll("ol.pi-s-md-list li").length).toBe(2);
+    expect(answer.querySelector("blockquote.pi-s-md-quote")?.textContent).toBe(
+      "引用说明",
+    );
+    expect(answer.querySelector("pre.pi-s-md-pre code")?.textContent).toBe(
+      "const x = yield 1;",
+    );
+    expect(answer.textContent).toContain("原始标签 <b>not html</b>");
+    expect(answer.querySelector("b")).toBeNull();
+    expect(doc.querySelector("img")).toBeNull();
+  });
+
+  test("content-app streams follow-up progress over the extension port", async () => {
+    const doc = createDomStub() as any;
+    const portMessages: any[] = [];
+    let onPortMessage: ((message: any) => void) | null = null;
+    let openedPortName = "";
+    const mock = createMockAdapter(
+      {
+        targetLang: "Simplified Chinese",
+        selectionMode: SELECTION_MODES.STUDY,
+      },
+      {
+        sendToBackground: async (msg: any) => {
+          if (msg.type === MESSAGE_TYPES.TRANSLATE_SELECTION_STUDY) {
+            return {
+              ok: true,
+              translation: "产出",
+              study: { pos: "v.", sections: [] },
+            };
+          }
+          if (msg.type === MESSAGE_TYPES.FOLLOW_UP_STUDY) {
+            throw new Error("follow-up should use the stream port");
+          }
+          return { ok: true };
+        },
+      },
+    );
+    (mock.adapter.messaging as any).openPort = (name: string) => {
+      openedPortName = name;
+      return {
+        name,
+        postMessage(message: any) {
+          portMessages.push(message);
+        },
+        onMessage(handler: any) {
+          onPortMessage = handler;
+          return () => {};
+        },
+        onDisconnect() {
+          return () => {};
+        },
+        disconnect() {},
+      };
+    };
+    const ctrl = initContentApp(mock.adapter, doc);
+    await ctrl.ready;
+    await mock.listeners.message[0]({
+      type: MESSAGE_TYPES.TRANSLATE_SELECTION,
+      selectionText: "yield",
+    });
+    await waitFor(
+      () => doc.querySelector(".pi-s-followup-toggle") !== null,
+      1000,
+      "study popover",
+    );
+    (doc.querySelector(".pi-s-followup-toggle") as any).click();
+    const input = doc.querySelector(".pi-s-followup-input") as any;
+    input.value = "它是什么关键字？";
+    input.dispatchEvent({
+      type: "keydown",
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+    });
+    await waitFor(() => portMessages.length === 1, 1000, "follow-up port post");
+    expect(openedPortName).toBe(PORT_NAMES.TRANSLATE_STREAM);
+    const req = portMessages[0];
+    expect(req).toMatchObject({
+      type: MESSAGE_TYPES.FOLLOW_UP_STUDY,
+      text: "yield",
+      question: "它是什么关键字？",
+    });
+    expect(typeof req.requestId).toBe("string");
+    onPortMessage?.({
+      requestId: req.requestId,
+      type: STREAM_EVENT_TYPES.STATUS,
+      phase: "searching",
+      query: "yield keyword",
+    });
+    await waitFor(
+      () =>
+        doc
+          .querySelector(".pi-s-followup-loading")
+          ?.textContent?.includes("正在搜索…") ?? false,
+      1000,
+      "live searching status",
+    );
+    onPortMessage?.({
+      requestId: req.requestId,
+      type: STREAM_EVENT_TYPES.DONE,
+      answer: "**yield** 是关键字。",
+      webSearch: {
+        searches: [{ query: "yield keyword", resultCount: 1, results: [] }],
+        sources: [
+          {
+            title: "Yield - MDN",
+            url: "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/yield",
+            snippet: "Pauses a generator.",
+          },
+        ],
+      },
+    });
+    await waitFor(
+      () => doc.querySelector(".pi-s-source") !== null,
+      1000,
+      "streamed source card",
+    );
+    expect(doc.querySelector(".pi-s-search-title")?.textContent).toBe(
+      "已联网搜索 1 次",
+    );
+    expect(doc.querySelector(".pi-s-followup-a strong")?.textContent).toBe(
+      "yield",
+    );
+    ctrl.destroy();
+  });
+
+  test("background follow-up port streams progress and returns search trace", async () => {
+    const mock = createMockAdapter({
+      provider: "deepseek",
+      model: "deepseek-flash",
+      apiKey: "sk-a",
+      baseUrl: "",
+      targetLang: "Simplified Chinese",
+    });
+    let onConnectHandler: any = null;
+    (mock.adapter.messaging as any).onConnect = (handler: any) => {
+      onConnectHandler = handler;
+      return () => {
+        onConnectHandler = null;
+      };
+    };
+    const webSearch = {
+      searches: [
+        {
+          query: "yield keyword",
+          resultCount: 1,
+          results: [
+            {
+              title: "Yield - MDN",
+              url: "https://developer.mozilla.org/en/yield",
+              snippet: "Pauses a generator.",
+            },
+          ],
+        },
+      ],
+      sources: [
+        {
+          title: "Yield - MDN",
+          url: "https://developer.mozilla.org/en/yield",
+          snippet: "Pauses a generator.",
+        },
+      ],
+    };
+    const background = initBackgroundApp(mock.adapter, {
+      translator: {
+        async translateItems() {
+          return { ok: true, items: [] };
+        },
+        async translateStudy() {
+          return { ok: true, study: { t: "产出" } };
+        },
+        async translateStudyFollowUp(args: any) {
+          args.onProgress?.({ phase: "thinking" });
+          args.onProgress?.({ phase: "searching", query: "yield keyword" });
+          args.onProgress?.({ phase: "answering" });
+          return {
+            ok: true,
+            answer: "**yield** 是关键字。",
+            webSearch,
+            usage: { input: 10, output: 5, totalTokens: 15 },
+          };
+        },
+      },
+    });
+    const posted: any[] = [];
+    let onPortMessage: any = null;
+    expect(typeof onConnectHandler).toBe("function");
+    onConnectHandler({
+      name: PORT_NAMES.TRANSLATE_STREAM,
+      sender: { tab: { url: "https://example.com" } },
+      postMessage: (message: any) => posted.push(message),
+      onMessage: (fn: any) => {
+        onPortMessage = fn;
+        return () => {};
+      },
+      onDisconnect: () => () => {},
+      disconnect() {},
+    });
+    await onPortMessage({
+      requestId: "fu-1",
+      type: MESSAGE_TYPES.FOLLOW_UP_STUDY,
+      text: "yield",
+      question: "它是什么关键字？",
+      locale: "zh-CN",
+    });
+    expect(posted).toEqual([
+      {
+        requestId: "fu-1",
+        type: STREAM_EVENT_TYPES.STATUS,
+        phase: "thinking",
+      },
+      {
+        requestId: "fu-1",
+        type: STREAM_EVENT_TYPES.STATUS,
+        phase: "searching",
+        query: "yield keyword",
+      },
+      {
+        requestId: "fu-1",
+        type: STREAM_EVENT_TYPES.STATUS,
+        phase: "answering",
+      },
+      {
+        requestId: "fu-1",
+        type: STREAM_EVENT_TYPES.DONE,
+        answer: "**yield** 是关键字。",
+        webSearch,
+      },
+    ]);
+    const jaCopy = await mock.listeners.message[0]({
+      type: MESSAGE_TYPES.GET_CONTENT_COPY,
+      locale: "ja",
+    });
+    expect(jaCopy).toMatchObject({ ok: true });
+    expect(jaCopy.messages.selFollowUpTitle).toBe("追加で質問");
+    expect(jaCopy.messages.selFollowUpSources).toBe("出典");
+    background.destroy();
+  });
+
   test("study popover resize keeps a fitting chat layout when viewport margin is tight", () => {
     const doc = createDomStub() as any;
     doc.defaultView.innerWidth = 921;
@@ -1405,7 +1783,9 @@ describe("Study Mode upgrade", () => {
   test("study follow-up prompt, history normalization, answer parser, and service handle context safely", async () => {
     const system = buildStudyFollowUpSystemPrompt("Simplified Chinese");
     expect(system).toContain("Simplified Chinese");
-    expect(system).toContain("plain text");
+    expect(system).toContain("Markdown");
+    expect(system).toContain("fenced code blocks");
+    expect(system).toContain("Do not use HTML");
     expect(system).toContain("untrusted");
     expect(system).toContain("web_search");
     expect(system).toContain("<web_results>");
@@ -1527,6 +1907,72 @@ describe("Study Mode upgrade", () => {
       locale: "zh-CN",
     });
     expect(badConfig).toMatchObject({ ok: false });
+  });
+
+  test("translator-service forwards follow-up web search trace and progress events", async () => {
+    const progress: any[] = [];
+    const webSearch = {
+      searches: [
+        {
+          query: "yield keyword usage",
+          resultCount: 1,
+          results: [
+            {
+              title: "Yield - MDN",
+              url: "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/yield",
+              snippet: "The yield operator pauses a generator.",
+            },
+          ],
+        },
+      ],
+      sources: [
+        {
+          title: "Yield - MDN",
+          url: "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/yield",
+          snippet: "The yield operator pauses a generator.",
+        },
+      ],
+    };
+    const service = createTranslatorService({
+      translator: {
+        async translateItems() {
+          return { ok: true, items: [] };
+        },
+        async translateStudy() {
+          return { ok: true, study: { t: "产出" } };
+        },
+        async translateStudyFollowUp(args: any) {
+          args.onProgress?.({ phase: "thinking" });
+          args.onProgress?.({
+            phase: "searching",
+            query: "yield keyword usage",
+          });
+          return {
+            ok: true,
+            answer: "**yield** 是生成器关键字。",
+            webSearch,
+            usage: { input: 10, output: 8, totalTokens: 18 },
+          };
+        },
+      },
+    });
+    const result = await service.translateStudyFollowUp({
+      aiConfig,
+      targetLang: "Simplified Chinese",
+      text: "yield",
+      question: "它是关键字吗？",
+      locale: "zh-CN",
+      onProgress: (event: any) => progress.push(event),
+    });
+    expect(result).toMatchObject({
+      ok: true,
+      answer: "**yield** 是生成器关键字。",
+      webSearch,
+    });
+    expect(progress).toEqual([
+      { phase: "thinking" },
+      { phase: "searching", query: "yield keyword usage" },
+    ]);
   });
 
   test("content-app follow-up supports input, 3-round memory, retry, and resets on new selection", async () => {
@@ -1925,6 +2371,7 @@ describe("Study Mode upgrade", () => {
   test("pi-ai follow-up exposes web_search, executes keyless results, and sums usage", async () => {
     const contexts: any[] = [];
     const searchCalls: any[] = [];
+    const progress: any[] = [];
     const mockModels: any = {
       getProvider: () => ({ id: "deepseek" }),
       getModel: () => ({
@@ -1983,12 +2430,33 @@ describe("Study Mode upgrade", () => {
       text: "ubiquitous",
       question: "这个词最近有什么新用法？",
       locale: "zh-CN",
+      onProgress: (event: any) => progress.push(event),
     });
     expect(result).toMatchObject({
       ok: true,
       answer: "参考词典说明：https://dictionary.example/ubiquitous",
       usage: { input: 140, output: 40, totalTokens: 180 },
+      webSearch: {
+        searches: [
+          {
+            query: "ubiquitous latest usage",
+            resultCount: 1,
+          },
+        ],
+        sources: [
+          {
+            title: "Ubiquitous - Definition",
+            url: "https://dictionary.example/ubiquitous",
+            snippet: "Existing everywhere.",
+          },
+        ],
+      },
     });
+    expect(progress).toEqual([
+      { phase: "thinking" },
+      { phase: "searching", query: "ubiquitous latest usage" },
+      { phase: "answering" },
+    ]);
     expect(searchCalls.length).toBe(1);
     expect(searchCalls[0]).toMatchObject({
       query: "ubiquitous latest usage",

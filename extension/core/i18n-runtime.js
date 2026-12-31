@@ -17,7 +17,7 @@ export {
 };
 
 const CONTENT_MSG_KEYS =
-  "errorBannerTitleFatal errorBannerTitleTransient errorBannerOpenSettings errorBannerClose errorDefaultMessage streamDisconnected streamDisconnectedRetry selTitle selLoading selCopy selCopied selEmpty selSpeakTitle selSpeakLoading selSpeakPlaying selStop selSpeakEmpty selDictionaryBadge pageProgressAriaLabel selSpeakSource selFollowUpTitle selFollowUpPlaceholder selFollowUpSend selFollowUpLoading selFollowUpRetry selFollowUpCollapse selFollowUpEmpty".split(
+  "errorBannerTitleFatal errorBannerTitleTransient errorBannerOpenSettings errorBannerClose errorDefaultMessage streamDisconnected streamDisconnectedRetry selTitle selLoading selCopy selCopied selEmpty selSpeakTitle selSpeakLoading selSpeakPlaying selStop selSpeakEmpty selDictionaryBadge pageProgressAriaLabel selSpeakSource selFollowUpTitle selFollowUpPlaceholder selFollowUpSend selFollowUpLoading selFollowUpRetry selFollowUpCollapse selFollowUpEmpty selFollowUpSearching selFollowUpAnswering selFollowUpSearched selFollowUpResultCount selFollowUpSources".split(
     " ",
   );
 
@@ -50,6 +50,11 @@ const CONTENT_MSG_ROWS = {
     "重试",
     "收起追问",
     "还没有追问，输入你想了解的内容。",
+    "正在搜索…",
+    "正在整理回答…",
+    "已联网搜索 {n} 次",
+    "{n} 条结果",
+    "来源",
   ],
   [UI_LOCALES.ZH_TW]: [
     "Pi 網頁翻譯已暫停",
@@ -79,6 +84,11 @@ const CONTENT_MSG_ROWS = {
     "重試",
     "收起追問",
     "還沒有追問，輸入你想了解的內容。",
+    "正在搜尋…",
+    "正在整理回答…",
+    "已聯網搜尋 {n} 次",
+    "{n} 筆結果",
+    "來源",
   ],
   [UI_LOCALES.EN]: [
     "Pi Web Translation Paused",
@@ -108,6 +118,11 @@ const CONTENT_MSG_ROWS = {
     "Retry",
     "Hide follow-up",
     "No follow-ups yet. Type your question below.",
+    "Searching the web…",
+    "Composing answer…",
+    "Searched the web {n} time(s)",
+    "{n} result(s)",
+    "Sources",
   ],
   [UI_LOCALES.JA]: [
     "Pi ウェブ翻訳を一時停止しました",
@@ -137,6 +152,11 @@ const CONTENT_MSG_ROWS = {
     "再試行",
     "質問を閉じる",
     "まだ追加の質問はありません。質問を入力してください。",
+    "ウェブを検索中…",
+    "回答を整理中…",
+    "ウェブ検索 {n} 回",
+    "{n} 件の結果",
+    "出典",
   ],
   [UI_LOCALES.KO]: [
     "Pi 웹 번역 일시 중지됨",
@@ -166,6 +186,11 @@ const CONTENT_MSG_ROWS = {
     "다시 시도",
     "질문 접기",
     "아직 추가 질문이 없습니다. 궁금한 내용을 입력하세요.",
+    "웹 검색 중…",
+    "답변 정리 중…",
+    "웹 검색 {n}회",
+    "결과 {n}개",
+    "출처",
   ],
   [UI_LOCALES.FR]: [
     "Traduction Web Pi en pause",
@@ -195,6 +220,11 @@ const CONTENT_MSG_ROWS = {
     "Réessayer",
     "Masquer les questions",
     "Aucune question pour l’instant. Saisissez votre question.",
+    "Recherche sur le web…",
+    "Rédaction de la réponse…",
+    "Recherche web : {n}",
+    "{n} résultat(s)",
+    "Sources",
   ],
   [UI_LOCALES.RU]: [
     "Веб-перевод Pi приостановлен",
@@ -224,6 +254,11 @@ const CONTENT_MSG_ROWS = {
     "Повторить",
     "Скрыть вопросы",
     "Пока нет уточняющих вопросов. Введите свой вопрос.",
+    "Поиск в интернете…",
+    "Формирование ответа…",
+    "Веб-поиск: {n}",
+    "Результатов: {n}",
+    "Источники",
   ],
   [UI_LOCALES.HI]: [
     "Pi वेब अनुवाद रोक दिया गया",
@@ -253,6 +288,11 @@ const CONTENT_MSG_ROWS = {
     "फिर कोशिश करें",
     "प्रश्न छिपाएँ",
     "अभी कोई अतिरिक्त प्रश्न नहीं। अपना प्रश्न लिखें।",
+    "वेब खोज रहा है…",
+    "उत्तर तैयार हो रहा है…",
+    "वेब खोज {n} बार",
+    "{n} परिणाम",
+    "स्रोत",
   ],
 };
 
@@ -271,3 +311,7 @@ export function getContentMessages(locale) {
   const resolved = normalizeUiLocale(locale);
   return CONTENT_MESSAGES[resolved] ?? CONTENT_MESSAGES[DEFAULT_UI_LOCALE];
 }
+
+// Content builds replace this module with a slim client that receives the
+// active locale copy from the background; source/test builds already have rows.
+export function setContentMessages() {}
