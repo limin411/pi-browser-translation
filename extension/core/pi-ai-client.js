@@ -10,6 +10,7 @@ import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
 import { combineAbortSignals } from "./http-utils.js";
 import { DEFAULT_UI_LOCALE, formatErrorMessage } from "./i18n-errors.js";
 import {
+  buildStudyFollowUpSystemPrompt,
   buildStudySystemPrompt,
   buildSystemPrompt,
   CUSTOM_PROVIDERS,
@@ -18,10 +19,14 @@ import {
   createIncrementalTranslationParser,
   DEFAULT_TIMEOUT_MS,
   formatSegmentsUserMessage,
+  formatStudyFollowUpUserMessage,
   formatStudyUserMessage,
   MAX_STREAM_BUFFER_CHARS,
+  MAX_STUDY_FOLLOWUP_QUESTION_CHARS,
   normalizeCustomThinkingMode,
   normalizeStudyContext,
+  normalizeStudyFollowUpHistory,
+  parseStudyFollowUpAnswer,
   parseStudyResult,
   parseTranslationArray,
   redactErrorText,
@@ -649,9 +654,96 @@ export function createPiAiTranslator(options = {}) {
     };
   }
 
+  async function translateStudyFollowUp({
+    aiConfig,
+    targetLang,
+    text,
+    context: studyContext,
+    translation,
+    study,
+    history,
+    question,
+    timeoutMs = defaultTimeoutMs,
+    locale = DEFAULT_UI_LOCALE,
+    signal: externalSignal,
+  }) {
+    const prepared = prepareCall(aiConfig);
+    if (!prepared) {
+      return {
+        ok: false,
+        code: "MODEL_UNAVAILABLE",
+        error: formatErrorMessage(locale, "modelUnresolved", {
+          label: `${aiConfig.provider}/${aiConfig.model}`,
+        }),
+      };
+    }
+    const cleanText = typeof text === "string" ? text.trim() : "";
+    const cleanQuestion =
+      typeof question === "string"
+        ? question.trim().slice(0, MAX_STUDY_FOLLOWUP_QUESTION_CHARS)
+        : "";
+    if (!cleanText || !cleanQuestion) {
+      return {
+        ok: false,
+        code: "BAD_REQUEST",
+        error: formatErrorMessage(locale, "followUpQuestionRequired"),
+      };
+    }
+    const { model, lowestThinking } = prepared;
+    const cleanContext = normalizeStudyContext(studyContext, cleanText);
+    const cleanHistory = normalizeStudyFollowUpHistory(history);
+    const context = {
+      systemPrompt: buildStudyFollowUpSystemPrompt(targetLang),
+      messages: [
+        {
+          role: "user",
+          content: formatStudyFollowUpUserMessage({
+            text: cleanText,
+            context: cleanContext,
+            translation,
+            study,
+            history: cleanHistory,
+            question: cleanQuestion,
+          }),
+          timestamp: Date.now(),
+        },
+      ],
+    };
+    const exec = await executeCompletion({
+      aiConfig,
+      prepared,
+      context,
+      sourceTexts: cleanContext
+        ? [cleanText, cleanContext, cleanQuestion]
+        : [cleanText, cleanQuestion],
+      timeoutMs,
+      locale,
+      externalSignal,
+    });
+    if (!exec.ok) return exec;
+    const rawText =
+      exec.rawStreamText || extractTextFromAssistantMessage(exec.response);
+    const answer = parseStudyFollowUpAnswer(rawText);
+    if (!answer) {
+      return {
+        ok: false,
+        code: "UPSTREAM_ERROR",
+        error: formatErrorMessage(locale, "emptyResponse"),
+      };
+    }
+    return {
+      ok: true,
+      answer,
+      thinkingLevel: lowestThinking,
+      api: model.api,
+      usage: normalizeResponseUsage(exec.response.usage),
+    };
+  }
+
   return {
     models,
     translateItems,
     translateStudy,
+    translateStudyFollowUp,
   };
 }

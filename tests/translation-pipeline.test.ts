@@ -96,6 +96,9 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       ttsSpeed: 1,
       targetLang: "Simplified Chinese",
       selectionMode: "fast",
+      selectionPopupWidth: 0,
+      selectionPopupHeight: 0,
+      selectionChatWidth: 420,
       shortcutTogglePage: "Alt+KeyP",
       shortcutTranslateSelection: "Alt+KeyT",
       shortcutSpeakSelection: "Alt+KeyS",
@@ -127,6 +130,9 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       ttsSpeed: 1,
       targetLang: "Simplified Chinese",
       selectionMode: "fast",
+      selectionPopupWidth: 0,
+      selectionPopupHeight: 0,
+      selectionChatWidth: 420,
       shortcutTogglePage: "Alt+KeyP",
       shortcutTranslateSelection: "Alt+KeyT",
       shortcutSpeakSelection: "Alt+KeyS",
@@ -908,6 +914,10 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       "shortcutTogglePage",
       "shortcutTranslateSelection",
       "shortcutSpeakSelection",
+      "ttsEnabled",
+      "selectionPopupWidth",
+      "selectionPopupHeight",
+      "selectionChatWidth",
       "autoTranslateAllowlist",
       "autoTranslateBlocklist",
     ]);
@@ -1104,12 +1114,11 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       "selection popover error",
     );
     const errPop = doc.querySelector(".pi-trans-selection-popover")!;
-    const buttons = errPop.querySelectorAll("button");
-    buttons[0].click();
+    errPop.querySelector(".pi-sel-actions button")!.click();
     expect(openedOptions).toBe(true);
 
-    // Clicking Close removes popover cleanly.
-    buttons[1].click();
+    // Clicking the header Close button removes the popover cleanly.
+    errPop.querySelector(".pi-sel-close")!.click();
     expect(doc.querySelector(".pi-trans-selection-popover")).toBeNull();
     ctrl.destroy();
   });
@@ -1393,13 +1402,13 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       p: "",
       pos: "",
       lemma: "",
+      senses: [],
       structure: "",
       expressions: [],
       parts: "",
       nuance: "",
       collocations: [],
-      example: "",
-      exampleT: "",
+      examples: [],
       related: [],
     });
 
@@ -1413,13 +1422,13 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       p: "/juːˈbɪkwɪtəs/",
       pos: "adj.",
       lemma: "",
+      senses: [],
       structure: "",
       expressions: [],
       parts: "ubique (到处) + -ous",
       nuance: "",
       collocations: ["ubiquitous computing", "ubiquitous presence"],
-      example: "Smartphones are ubiquitous.",
-      exampleT: "",
+      examples: [{ s: "Smartphones are ubiquitous.", t: "" }],
       related: ["omnipresent", "pervasive"],
     });
 
@@ -1476,6 +1485,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       p: "",
       pos: "",
       lemma: "",
+      senses: [],
       structure: "Not only 置于句首引起部分倒装，强调“不仅……而且……”。",
       expressions: [
         "ship on time — 按时交付",
@@ -1484,8 +1494,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       parts: "",
       nuance: "偏技术团队口语，简洁有力。",
       collocations: [],
-      example: "",
-      exampleT: "",
+      examples: [],
       related: [],
     });
     expect(parseStudyResult('{"t":"点击保存以应用更改。"}').structure).toBe("");
@@ -1638,7 +1647,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       "用法",
       "搭配",
       "例句",
-      "相关词",
+      "近反义词 / 相关词",
     ]);
 
     // Same cache key rendered in English locale returns localized labels with zero extra upstream call.
@@ -1655,7 +1664,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       "Usage",
       "Collocations",
       "Example",
-      "Related",
+      "Synonyms & Related",
     ]);
 
     // Simple word yields study: null.
@@ -1994,7 +2003,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     ctrl.destroy();
   });
 
-  test("captureSelectionContext strips injected translations, popover omits speak button, and SPEAK_SELECTION drives standalone speech bar", async () => {
+  test("captureSelectionContext strips injected translations, popover renders speak button when wired, and SPEAK_SELECTION drives standalone speech bar", async () => {
     // Context extraction slices containing sentence and strips .pi-trans-node noise.
     const doc = createDomStub() as any;
     const docListeners = new Map<string, Set<(e: any) => void>>();
@@ -2063,7 +2072,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       "Generators yield values lazily.",
     );
 
-    // Selection translation popover must NEVER render a speak button even if onSpeak is passed.
+    // Selection translation popover renders a speak button when onSpeak is provided.
     const fakeB64 = encodeBytesToBase64(new Uint8Array([1, 2, 3, 4]));
     const pop = showSelectionPopover(
       doc,
@@ -2073,8 +2082,10 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
         onSpeak: async () => ({ ok: true, audioBase64: fakeB64 }),
       },
     )!;
-    expect(pop.querySelector(".pi-sel-speak")).toBeNull();
-    pop.querySelectorAll("button").at(-1)?.click();
+    const speakBtn = pop.querySelector(".pi-sel-speak") as any;
+    expect(speakBtn).not.toBeNull();
+    expect(speakBtn.textContent).toBe("朗读原文");
+    pop.querySelector(".pi-sel-close")?.click();
 
     // Standalone SPEAK_SELECTION via content-app: loading -> playing -> auto-dismiss onended,
     // Stop button & Escape stop playback, re-trigger cancels stale response, empty & error bars show XSS-safe alert + Open Settings.
@@ -2604,7 +2615,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     expect(freshPop.style.getPropertyValue("right")).toBe("16px");
 
     // Clicking Close removes popover, detaches popover keydown listener (keeping content-app's 1 shortcut listener), and cancels late loading response.
-    freshPop.querySelectorAll("button").at(-1)?.click();
+    freshPop.querySelector(".pi-sel-close")!.click();
     expect(doc.querySelector(".pi-trans-selection-popover")).toBeNull();
     expect(docEm.map.get("keydown")?.size ?? 0).toBe(1);
     resolvers[1]({ ok: true, translations: ["不应重新弹出"] });

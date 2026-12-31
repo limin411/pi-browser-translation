@@ -648,11 +648,47 @@ function chromeMockBootstrap(silentWavBase64) {
     }
     if (type === "SPEAK_TEXT") {
       window.__lastSpeakRequest = message;
+      if (window.__holdSpeak) {
+        return new Promise((resolve) => {
+          const payload = {
+            ok: true,
+            audioBase64: silentWavBase64,
+            mimeType: "audio/wav",
+            cacheHit: false,
+          };
+          window.__resolveSpeakSuccess = () => resolve(payload);
+          window.__resolveSpeakError = () =>
+            resolve({
+              ok: false,
+              code: "UPSTREAM_ERROR",
+              error: "TTS failed in test",
+            });
+        });
+      }
       return Promise.resolve({
         ok: true,
         audioBase64: silentWavBase64,
         mimeType: "audio/wav",
         cacheHit: false,
+      });
+    }
+    if (type === "SAVE_SELECTION_POPUP_SIZE") {
+      store.selectionPopupWidth = message.width;
+      store.selectionPopupHeight = message.height;
+      if (message.chatWidth != null)
+        store.selectionChatWidth = message.chatWidth;
+      return Promise.resolve({
+        ok: true,
+        selectionPopupWidth: message.width,
+        selectionPopupHeight: message.height,
+        selectionChatWidth: message.chatWidth,
+      });
+    }
+    if (type === "FOLLOW_UP_STUDY") {
+      window.__lastFollowUpRequest = message;
+      return Promise.resolve({
+        ok: true,
+        answer: `补充说明：${message.question}`,
       });
     }
     if (type === "TRANSLATE_BATCH") {
@@ -715,6 +751,16 @@ function chromeMockBootstrap(silentWavBase64) {
               key: "parts",
               label: "构词",
               text: 'ubique + -ous <img src=x onerror="window.__xss=1">',
+            },
+            {
+              key: "example",
+              label: "例句",
+              text: "Ads are ubiquitous.\n广告无处不在。\n\nCloud storage is ubiquitous.\n云存储无处不在。",
+            },
+            {
+              key: "collocations",
+              label: "搭配",
+              text: "become ubiquitous · ubiquitous computing",
             },
           ],
         },
@@ -1897,7 +1943,7 @@ describe.skipIf(skipBrowserTest)(
           client,
           `JSON.stringify((() => {
               const openAfterOutsideClick = Boolean(document.querySelector(".pi-trans-selection-popover"));
-              const closeBtn = document.querySelector(".pi-trans-selection-popover .pi-sel-actions button:last-child");
+              const closeBtn = document.querySelector(".pi-trans-selection-popover .pi-sel-close");
               closeBtn?.click();
               const closedAfterBtn = document.querySelector(".pi-trans-selection-popover") === null;
               return { openAfterOutsideClick, closedAfterBtn };
@@ -1944,6 +1990,256 @@ describe.skipIf(skipBrowserTest)(
       expect(studyPopState.studyText).toContain("<img src=x");
       expect(studyPopState.imgCount).toBe(0);
       expect(studyPopState.xssUndefined).toBe(true);
+
+      // Study popover exposes a corner resize grip, persists size, and supports follow-up Q&A.
+      const studyExtrasState = JSON.parse(
+        await evaluate(
+          client,
+          `(async () => JSON.stringify(await (async () => {
+              const pop = document.querySelector(".pi-trans-selection-popover");
+              const handle = pop?.querySelector(".pi-sel-resize");
+              const before = pop?.getBoundingClientRect();
+              const hr = handle?.getBoundingClientRect();
+              const base = { bubbles: true, button: 0, isPrimary: true, pointerId: 41, clientX: (hr?.left || 0) + 4, clientY: (hr?.top || 0) + 4 };
+              handle?.dispatchEvent(new PointerEvent("pointerdown", base));
+              document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, isPrimary: true, pointerId: 41, clientX: base.clientX + 70, clientY: base.clientY + 50 }));
+              document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, isPrimary: true, pointerId: 41 }));
+              await new Promise((r) => setTimeout(r, 40));
+              const after = pop?.getBoundingClientRect();
+              const stored = await chrome.storage.local.get({ selectionPopupWidth: 0, selectionPopupHeight: 0, selectionChatWidth: 0 });
+              const cardPane = pop?.querySelector(".pi-sel-card-pane");
+              const chatPane = pop?.querySelector(".pi-sel-chat-pane");
+              const hasFollowUp = Boolean(pop?.querySelector(".pi-sel-followup-controls"));
+              const quickCount = pop?.querySelectorAll(".pi-sel-followup-quick-btn").length || 0;
+              const cardQuickCount = cardPane?.querySelectorAll(".pi-sel-followup-quick-btn").length || 0;
+              const chatStartsClosed = !pop?.classList.contains("has-chat") && Boolean(chatPane?.hidden);
+              const headerClose = Boolean(pop?.querySelector(".pi-sel-head .pi-sel-close"));
+              const footerClose = Boolean(pop?.querySelector(".pi-sel-actions .pi-sel-close"));
+              const exampleBlocks = pop?.querySelectorAll(".pi-sel-example").length || 0;
+              const chipCount = pop?.querySelectorAll(".pi-sel-chip").length || 0;
+              const handleVisibleBeforeChat = Boolean(handle) && !handle.hidden;
+              window.__lastFollowUpRequest = null;
+              pop?.querySelector(".pi-sel-followup-quick-btn")?.click();
+              let deadline = Date.now() + 4000;
+              while (Date.now() < deadline) {
+                if (pop?.querySelector(".pi-sel-followup-a")?.textContent?.includes("补充说明")) break;
+                await new Promise((r) => setTimeout(r, 25));
+              }
+              const quickAnswer = pop?.querySelector(".pi-sel-followup-a")?.textContent || "";
+              const chatOpenAfterQuick = Boolean(pop?.classList.contains("has-chat")) && chatPane?.hidden === false;
+              const cardRect = cardPane?.getBoundingClientRect();
+              const chatRect = chatPane?.getBoundingClientRect();
+              const sideBySide = Boolean(cardRect && chatRect && cardRect.width > 100 && chatRect.width > 100 && chatRect.left >= cardRect.right - 2);
+              const chatHasQuick = Boolean(chatPane?.querySelector(".pi-sel-followup-quick-btn"));
+              const handleVisibleWithChat = Boolean(handle) && !handle.hidden;
+              const chatPopRect = pop?.getBoundingClientRect();
+              const chatMinHeightOk = Boolean(chatPopRect && chatPopRect.height >= Math.round(window.innerHeight * 0.6) - 2);
+              const chatWidthBefore = Math.round(chatRect?.width || 0);
+              const cardWidthBeforeChatResize = Math.round(cardRect?.width || 0);
+              const handleRectWithChat = handle?.getBoundingClientRect();
+              const resizeBase = { bubbles: true, button: 0, isPrimary: true, pointerId: 43, clientX: (handleRectWithChat?.left || 0) + 4, clientY: (handleRectWithChat?.top || 0) + 4 };
+              handle?.dispatchEvent(new PointerEvent("pointerdown", resizeBase));
+              document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, isPrimary: true, pointerId: 43, clientX: resizeBase.clientX - 70, clientY: resizeBase.clientY }));
+              document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, isPrimary: true, pointerId: 43 }));
+              await new Promise((r) => setTimeout(r, 40));
+              const chatWidthAfter = Math.round(chatPane?.getBoundingClientRect().width || 0);
+              const cardWidthAfterChatResize = Math.round(cardPane?.getBoundingClientRect().width || 0);
+              const storedChatAfterResize = (await chrome.storage.local.get({ selectionChatWidth: 0 })).selectionChatWidth;
+              const input = pop?.querySelector(".pi-sel-followup-input");
+              input.value = "自定义问题";
+              input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+              deadline = Date.now() + 4000;
+              while (Date.now() < deadline) {
+                if (pop?.querySelector(".pi-sel-followup-thread")?.textContent?.includes("补充说明：自定义问题")) break;
+                await new Promise((r) => setTimeout(r, 25));
+              }
+              const widthWithChat = Math.round(pop?.getBoundingClientRect().width || 0);
+              pop?.querySelector(".pi-sel-chat-collapse")?.click();
+              await new Promise((r) => setTimeout(r, 20));
+              const widthAfterCollapse = Math.round(pop?.getBoundingClientRect().width || 0);
+              const chatClosed = !pop?.classList.contains("has-chat") && Boolean(chatPane?.hidden);
+              const threadPreserved = (pop?.querySelector(".pi-sel-followup-thread")?.textContent || "").includes("补充说明：自定义问题");
+              const handleRestored = Boolean(handle) && !handle.hidden;
+              pop?.querySelector(".pi-sel-followup-toggle")?.click();
+              await new Promise((r) => setTimeout(r, 20));
+              const chatReopened = Boolean(pop?.classList.contains("has-chat")) && chatPane?.hidden === false;
+              const inputFocused = document.activeElement === input;
+              return {
+                handleVisible: handleVisibleBeforeChat,
+                handleVisibleWithChat,
+                handleRestored,
+                beforeW: Math.round(before?.width || 0),
+                afterW: Math.round(after?.width || 0),
+                beforeH: Math.round(before?.height || 0),
+                afterH: Math.round(after?.height || 0),
+                storedW: stored.selectionPopupWidth,
+                storedH: stored.selectionPopupHeight,
+                storedChatW: stored.selectionChatWidth,
+                chatMinHeightOk,
+                chatWidthBefore,
+                chatWidthAfter,
+                cardWidthBeforeChatResize,
+                cardWidthAfterChatResize,
+                storedChatAfterResize,
+                hasFollowUp,
+                quickCount,
+                cardQuickCount,
+                chatStartsClosed,
+                headerClose,
+                footerClose,
+                exampleBlocks,
+                chipCount,
+                chatOpenAfterQuick,
+                sideBySide,
+                chatHasQuick,
+                widthWithChat,
+                widthAfterCollapse,
+                chatClosed,
+                threadPreserved,
+                chatReopened,
+                inputFocused,
+                quickAnswer,
+                threadText: pop?.querySelector(".pi-sel-followup-thread")?.textContent || "",
+                roundCount: pop?.querySelectorAll(".pi-sel-followup-round").length || 0,
+                lastFollowUp: window.__lastFollowUpRequest || null,
+                inputCleared: input.value === "",
+              };
+            })()))()`,
+        ),
+      );
+      expect(studyExtrasState.handleVisible).toBe(true);
+      expect(studyExtrasState.afterW).toBeGreaterThan(
+        studyExtrasState.beforeW + 40,
+      );
+      expect(studyExtrasState.afterH).toBeGreaterThan(
+        studyExtrasState.beforeH + 20,
+      );
+      expect(
+        Math.abs(studyExtrasState.storedW - studyExtrasState.afterW),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(studyExtrasState.storedH - studyExtrasState.afterH),
+      ).toBeLessThanOrEqual(1);
+      expect(studyExtrasState.hasFollowUp).toBe(true);
+      expect(studyExtrasState.quickCount).toBe(3);
+      expect(studyExtrasState.cardQuickCount).toBe(3);
+      expect(studyExtrasState.chatStartsClosed).toBe(true);
+      expect(studyExtrasState.headerClose).toBe(true);
+      expect(studyExtrasState.footerClose).toBe(false);
+      expect(studyExtrasState.exampleBlocks).toBe(2);
+      expect(studyExtrasState.chipCount).toBe(2);
+      expect(studyExtrasState.chatOpenAfterQuick).toBe(true);
+      expect(studyExtrasState.sideBySide).toBe(true);
+      expect(studyExtrasState.chatHasQuick).toBe(false);
+      expect(studyExtrasState.storedChatW).toBe(420);
+      expect(studyExtrasState.handleVisibleWithChat).toBe(true);
+      expect(studyExtrasState.chatMinHeightOk).toBe(true);
+      expect(
+        Math.abs(studyExtrasState.chatWidthBefore - 420),
+      ).toBeLessThanOrEqual(1);
+      expect(studyExtrasState.chatWidthAfter).toBeLessThan(
+        studyExtrasState.chatWidthBefore - 40,
+      );
+      expect(
+        Math.abs(
+          studyExtrasState.cardWidthAfterChatResize -
+            studyExtrasState.cardWidthBeforeChatResize,
+        ),
+      ).toBeLessThanOrEqual(2);
+      expect(
+        Math.abs(
+          studyExtrasState.storedChatAfterResize -
+            studyExtrasState.chatWidthAfter,
+        ),
+      ).toBeLessThanOrEqual(1);
+      expect(studyExtrasState.handleRestored).toBe(true);
+      expect(studyExtrasState.widthWithChat).toBeGreaterThan(
+        studyExtrasState.widthAfterCollapse + 200,
+      );
+      expect(studyExtrasState.chatClosed).toBe(true);
+      expect(studyExtrasState.threadPreserved).toBe(true);
+      expect(studyExtrasState.chatReopened).toBe(true);
+      expect(studyExtrasState.inputFocused).toBe(true);
+      expect(studyExtrasState.quickAnswer).toBe("补充说明：再举个例子");
+      expect(studyExtrasState.threadText).toContain("自定义问题");
+      expect(studyExtrasState.roundCount).toBe(2);
+      expect(studyExtrasState.inputCleared).toBe(true);
+      expect(studyExtrasState.lastFollowUp).toMatchObject({
+        type: "FOLLOW_UP_STUDY",
+        text: "ubiquitous",
+        translation: "无处不在的",
+        question: "自定义问题",
+      });
+      expect(studyExtrasState.lastFollowUp.history).toEqual([
+        { q: "再举个例子", a: "补充说明：再举个例子" },
+      ]);
+
+      // On narrow viewports the side chat replaces the card instead of squeezing two columns.
+      await client.send("Emulation.setDeviceMetricsOverride", {
+        width: 880,
+        height: 900,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      await evaluate(
+        client,
+        `window.__triggerMessage({ type: "TRANSLATE_SELECTION", selectionText: "ubiquitous" })`,
+      );
+      await waitForValue(
+        client,
+        `Boolean(document.querySelector(".pi-trans-selection-popover .pi-sel-followup-toggle"))`,
+        5000,
+        "narrow study popover ready",
+      );
+      const narrowChatState = JSON.parse(
+        await evaluate(
+          client,
+          `(async () => JSON.stringify(await (async () => {
+              const pop = document.querySelector(".pi-trans-selection-popover");
+              pop?.querySelector(".pi-sel-followup-toggle")?.click();
+              await new Promise((r) => setTimeout(r, 20));
+              const cardPane = pop?.querySelector(".pi-sel-card-pane");
+              const chatPane = pop?.querySelector(".pi-sel-chat-pane");
+              const chatRect = chatPane?.getBoundingClientRect();
+              const popRect = pop?.getBoundingClientRect();
+              const overlayOpen = Boolean(pop?.classList.contains("has-chat") && pop?.classList.contains("is-chat-overlay"));
+              const cardHidden = cardPane ? getComputedStyle(cardPane).display === "none" : false;
+              const chatVisible = chatPane ? getComputedStyle(chatPane).display !== "none" && !chatPane.hidden : false;
+              const chatFillsWidth = Boolean(chatRect && popRect && Math.abs(chatRect.width - popRect.width) <= 2);
+              const chatTallEnough = Boolean(chatRect && chatRect.height >= 280);
+              const overlayQuickCount = chatPane?.querySelectorAll(".pi-sel-followup-quick-btn").length || 0;
+              const overlayCloseBtn = chatPane?.querySelector(".pi-sel-chat-close");
+              const overlayCloseVisible = overlayCloseBtn ? getComputedStyle(overlayCloseBtn).display !== "none" : false;
+              const cardQuickInOverlay = cardPane?.querySelectorAll(".pi-sel-followup-quick-btn").length || 0;
+              pop?.querySelector(".pi-sel-chat-collapse")?.click();
+              await new Promise((r) => setTimeout(r, 20));
+              const overlayClosed = !pop?.classList.contains("has-chat") && !pop?.classList.contains("is-chat-overlay");
+              const cardRestored = cardPane ? getComputedStyle(cardPane).display !== "none" : false;
+              const restoredQuickCount = cardPane?.querySelectorAll(".pi-sel-followup-quick-btn").length || 0;
+              pop?.querySelector(".pi-sel-close")?.click();
+              return { overlayOpen, cardHidden, chatVisible, chatFillsWidth, chatTallEnough, overlayQuickCount, cardQuickInOverlay, overlayCloseVisible, overlayClosed, cardRestored, restoredQuickCount };
+            })()))()`,
+        ),
+      );
+      expect(narrowChatState).toEqual({
+        overlayOpen: true,
+        cardHidden: true,
+        chatVisible: true,
+        chatFillsWidth: true,
+        chatTallEnough: true,
+        overlayQuickCount: 3,
+        cardQuickInOverlay: 0,
+        overlayCloseVisible: true,
+        overlayClosed: true,
+        cardRestored: true,
+        restoredQuickCount: 3,
+      });
+      await client.send("Emulation.setDeviceMetricsOverride", {
+        width: 1280,
+        height: 1800,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
 
       await evaluate(
         client,
@@ -1995,7 +2291,7 @@ describe.skipIf(skipBrowserTest)(
       expect(sentPopState.imgCount).toBe(0);
       expect(sentPopState.xssUndefined).toBe(true);
 
-      // Real DOM Range selection captures containing sentence context, popover never shows Listen even when ttsEnabled=true,
+      // Real DOM Range selection captures containing sentence context, popover exposes Listen when ttsEnabled=true,
       // and standalone SPEAK_SELECTION plays /v1/audio/speech via AudioContext and renders .pi-trans-speech-bar.
       const ctxTtsState = await evaluate(
         client,
@@ -2023,6 +2319,25 @@ describe.skipIf(skipBrowserTest)(
               const pop = document.querySelector(".pi-trans-selection-popover");
               const popoverHasSpeakBtn = Boolean(pop?.querySelector(".pi-sel-speak"));
               const pos = pop?.querySelector(".pi-sel-pos")?.textContent || "";
+              window.__lastSpeakRequest = null;
+              window.__holdSpeak = true;
+              const popoverSpeakBtn = pop?.querySelector(".pi-sel-speak");
+              popoverSpeakBtn?.click();
+              let speakDeadline = Date.now() + 4000;
+              while (Date.now() < speakDeadline) {
+                if (window.__lastSpeakRequest?.text === "forsook" && popoverSpeakBtn?.textContent === "正在合成语音…") break;
+                await new Promise((r) => setTimeout(r, 25));
+              }
+              const inlineSpeakRequestedText = window.__lastSpeakRequest?.text || "";
+              const inlineSpeakLoadingLabel = popoverSpeakBtn?.textContent || "";
+              const inlineSpeakLoadingBar = Boolean(document.querySelector(".pi-trans-speech-bar"));
+              window.__resolveSpeakSuccess?.();
+              await new Promise((r) => setTimeout(r, 90));
+              if (popoverSpeakBtn?.textContent === "停止") popoverSpeakBtn.click();
+              const inlineSpeakResetLabel = popoverSpeakBtn?.textContent || "";
+              window.__holdSpeak = false;
+              window.__resolveSpeakSuccess = null;
+              window.__lastSpeakRequest = null;
               document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 
               // Trigger standalone right-click SPEAK_SELECTION
@@ -2048,6 +2363,10 @@ describe.skipIf(skipBrowserTest)(
                 capturedContext: window.__lastStudyRequest?.context || "",
                 pos,
                 popoverHasSpeakBtn,
+                inlineSpeakRequestedText,
+                inlineSpeakLoadingLabel,
+                inlineSpeakLoadingBar,
+                inlineSpeakResetLabel,
                 barRole,
                 speakRequestedText,
                 barAfterEsc,
@@ -2063,7 +2382,11 @@ describe.skipIf(skipBrowserTest)(
         "He forsook the old habit quietly.",
       );
       expect(ctxTtsState.pos).toBe("v. → forsake");
-      expect(ctxTtsState.popoverHasSpeakBtn).toBe(false);
+      expect(ctxTtsState.popoverHasSpeakBtn).toBe(true);
+      expect(ctxTtsState.inlineSpeakRequestedText).toBe("forsook");
+      expect(ctxTtsState.inlineSpeakLoadingLabel).toBe("正在合成语音…");
+      expect(ctxTtsState.inlineSpeakLoadingBar).toBe(false);
+      expect(ctxTtsState.inlineSpeakResetLabel).toBe("朗读原文");
       expect(ctxTtsState.barRole).toBe("status");
       expect(ctxTtsState.speakRequestedText).toBe("forsook");
       expect(ctxTtsState.barAfterEsc).toBe(false);
@@ -2110,7 +2433,7 @@ describe.skipIf(skipBrowserTest)(
                 await new Promise((r) => setTimeout(r, 25));
               }
               const transOpened = Boolean(document.querySelector(".pi-trans-selection-popover .pi-sel-pos")?.textContent === "v. → forsake");
-              document.querySelector(".pi-trans-selection-popover .pi-sel-actions button:last-child")?.click();
+              document.querySelector(".pi-trans-selection-popover .pi-sel-close")?.click();
 
               // Rebind shortcutSpeakSelection to Ctrl+Shift+KeyL and press it.
               await chrome.storage.local.set({ shortcutSpeakSelection: "Ctrl+Shift+KeyL" });

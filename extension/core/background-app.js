@@ -11,6 +11,7 @@ import {
   DEFAULT_TTS_CACHE_CAPACITY,
   MESSAGE_TYPES,
   normalizeConfig,
+  normalizeContentPrefs,
   PAGE_STATUS,
   PORT_NAMES,
   redactErrorText,
@@ -558,6 +559,24 @@ export function initBackgroundApp(adapter, deps = {}) {
         );
       }
 
+      if (type === MESSAGE_TYPES.SAVE_SELECTION_POPUP_SIZE) {
+        const hasChatWidth = message?.chatWidth != null;
+        const prefs = normalizeContentPrefs({
+          selectionPopupWidth: message?.width,
+          selectionPopupHeight: message?.height,
+          ...(hasChatWidth ? { selectionChatWidth: message.chatWidth } : {}),
+        });
+        const next = {
+          selectionPopupWidth: prefs.selectionPopupWidth,
+          selectionPopupHeight: prefs.selectionPopupHeight,
+          ...(hasChatWidth
+            ? { selectionChatWidth: prefs.selectionChatWidth }
+            : {}),
+        };
+        await adapter.storage.set(next);
+        return { ok: true, ...next };
+      }
+
       if (type === MESSAGE_TYPES.TRANSLATE_SELECTION_STUDY) {
         const {
           raw,
@@ -580,6 +599,39 @@ export function initBackgroundApp(adapter, deps = {}) {
               targetLang: validation.config.targetLang,
               text: message?.text,
               context: message?.context,
+              origin: senderOrigin,
+              locale: resolvedLocale,
+            }),
+          resolvedLocale,
+        );
+      }
+
+      if (type === MESSAGE_TYPES.FOLLOW_UP_STUDY) {
+        const {
+          raw,
+          locale: resolvedLocale,
+          validation,
+        } = await resolveValidatedTranslateContext();
+        knownSecrets = collectSecrets(raw, message);
+        errorLocale = resolvedLocale;
+        if (!validation.ok) {
+          return {
+            ok: false,
+            code: validation.code,
+            error: validation.error,
+          };
+        }
+        return await runNetworkAction(
+          () =>
+            getTranslatorService().translateStudyFollowUp({
+              aiConfig: validation.aiConfig,
+              targetLang: validation.config.targetLang,
+              text: message?.text,
+              context: message?.context,
+              translation: message?.translation,
+              study: message?.study,
+              history: message?.history,
+              question: message?.question,
               origin: senderOrigin,
               locale: resolvedLocale,
             }),

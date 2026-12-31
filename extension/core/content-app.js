@@ -111,6 +111,10 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   let keyPage = initialPrefs.shortcutTogglePage;
   let keyTrans = initialPrefs.shortcutTranslateSelection;
   let keySpeak = initialPrefs.shortcutSpeakSelection;
+  let ttsEnabled = initialPrefs.ttsEnabled;
+  let popupWidth = initialPrefs.selectionPopupWidth;
+  let popupHeight = initialPrefs.selectionPopupHeight;
+  let popupChatWidth = initialPrefs.selectionChatWidth;
   let autoTranslateAllowlist = initialPrefs.autoTranslateAllowlist;
   let autoTranslateBlocklist = initialPrefs.autoTranslateBlocklist;
   const loc = () => resolveUiLocale(targetLang);
@@ -148,6 +152,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   let selSeq = 0;
   let ttsSeq = 0;
   let stopTts = null;
+  let speechStateCallback = null;
   const streams = new Map();
   let progressShown = false;
   let pageErrorInPass = false;
@@ -829,10 +834,19 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     stopTts = null;
     safeCall(stop);
     clearSpeechBar(doc);
+    const cb = speechStateCallback;
+    speechStateCallback = null;
+    if (cb) {
+      try {
+        cb("idle");
+      } catch {}
+    }
   }
 
-  async function speakSel(rawText) {
+  async function speakSel(rawText, opts = {}) {
     ensureUiInjected();
+    const inline = opts?.inline === true;
+    const onState = typeof opts?.onState === "function" ? opts.onState : null;
     stopSpeech();
     const id = ttsSeq;
     const win = doc?.defaultView ?? globalThis;
@@ -842,17 +856,33 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
         onStop: stopSpeech,
         ...extra,
       });
+    const notifyState = (state) => {
+      if (!inline || !onState) return;
+      try {
+        onState(state);
+      } catch {}
+    };
+    const finishInline = () => {
+      if (id !== ttsSeq) return;
+      if (speechStateCallback === onState) speechStateCallback = null;
+      notifyState("idle");
+    };
+    if (inline) {
+      speechStateCallback = onState;
+      notifyState("loading");
+    }
     const text = readSelText(rawText);
     if (!initSettled) {
       await ready;
       if (id !== ttsSeq) return { ok: false, code: "STALE" };
     }
     if (!text) {
+      finishInline();
       bar({ status: "error", text: getCopy().selSpeakEmpty }, openOpt);
       return { ok: false, code: "EMPTY_SELECTION" };
     }
     const ctx = unlockAudioContext(win);
-    bar({ status: "loading" });
+    if (!inline) bar({ status: "loading" });
     let r;
     try {
       r = await sendBg({
@@ -865,6 +895,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     if (id !== ttsSeq) return { ok: false, code: "STALE" };
     if (!r?.ok || !r.audioBase64) {
       const err = r || { ok: false, code: "UPSTREAM_ERROR" };
+      finishInline();
       bar(toErrPayload(err), openOpt);
       return err;
     }
@@ -879,6 +910,13 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
           if (id === ttsSeq) {
             stopTts = null;
             clearSpeechBar(doc);
+            const cb = speechStateCallback;
+            speechStateCallback = null;
+            if (cb) {
+              try {
+                cb("idle");
+              } catch {}
+            }
           }
         },
       });
@@ -888,11 +926,13 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       }
       if (!ended) {
         stopTts = stop;
-        bar({ status: "playing" });
+        if (inline) notifyState("playing");
+        else bar({ status: "playing" });
       }
       return { ok: true };
     } catch (e) {
       if (id !== ttsSeq) return { ok: false, code: "STALE" };
+      finishInline();
       const msg = errOf(e);
       bar({ status: "error", code: "PLAYBACK_ERROR", text: msg }, openOpt);
       return { ok: false, code: "PLAYBACK_ERROR", error: msg };
@@ -901,17 +941,41 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
 
   async function transSel(rawText) {
     ensureUiInjected();
+    if (speechStateCallback) stopSpeech();
     const reqId = ++selSeq;
     const anchorRect = captureSelectionRect(doc);
     const pos = {};
+    const popBaseActions = {
+      locale: loc(),
+      anchorRect,
+      pos,
+      popupSize: { width: popupWidth, height: popupHeight },
+      chatWidth: popupChatWidth,
+      onResizeEnd: (size) => {
+        const next = normalizeContentPrefs({
+          selectionPopupWidth: size.width,
+          selectionPopupHeight: size.height,
+          selectionChatWidth: size.chatWidth ?? popupChatWidth,
+        });
+        popupWidth = next.selectionPopupWidth;
+        popupHeight = next.selectionPopupHeight;
+        popupChatWidth = next.selectionChatWidth;
+        const r = sendBg({
+          type: MESSAGE_TYPES.SAVE_SELECTION_POPUP_SIZE,
+          width: popupWidth,
+          height: popupHeight,
+          chatWidth: popupChatWidth,
+        });
+        r?.catch?.(() => {});
+      },
+      onDismiss: () => {
+        if (reqId === selSeq) selSeq += 1;
+        if (speechStateCallback) stopSpeech();
+      },
+    };
     const showPop = (payload, extra) =>
       showSelectionPopover(doc, payload, {
-        locale: loc(),
-        anchorRect,
-        pos,
-        onDismiss: () => {
-          if (reqId === selSeq) selSeq += 1;
-        },
+        ...popBaseActions,
         ...extra,
       });
     const text = readSelText(rawText);
@@ -962,13 +1026,64 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
           )
       ).trim() || text;
     const fromDictionary = !isSt && Number(res?.meta?.dictionaryHits) > 0;
-    showPop({
-      status: "ready",
-      text: out,
-      sourceText: text,
-      ...(isSt ? { study } : {}),
-      ...(fromDictionary ? { dictionary: true } : {}),
-    });
+    showPop(
+      {
+        status: "ready",
+        text: out,
+        sourceText: text,
+        ...(isSt ? { study } : {}),
+        ...(fromDictionary ? { dictionary: true } : {}),
+      },
+      {
+        ...(ttsEnabled
+          ? {
+              onSpeak: (speakOpts) =>
+                speakSel(text, {
+                  inline: true,
+                  onState: speakOpts?.onState,
+                }),
+              onStopSpeak: stopSpeech,
+            }
+          : {}),
+        ...(isSt
+          ? {
+              onFollowUp: async ({ question, history }) => {
+                let r;
+                try {
+                  r = await sendBg({
+                    type: MESSAGE_TYPES.FOLLOW_UP_STUDY,
+                    text,
+                    ...(ctx ? { context: ctx } : {}),
+                    translation: out,
+                    ...(study ? { study } : {}),
+                    question,
+                    history,
+                  });
+                } catch (e) {
+                  r = { ok: false, code: "UPSTREAM_ERROR", error: errOf(e) };
+                }
+                if (!r?.ok) {
+                  return {
+                    ok: false,
+                    code: r?.code || "UPSTREAM_ERROR",
+                    error: r?.error || getCopy().errorDefaultMessage,
+                  };
+                }
+                const answer =
+                  typeof r.answer === "string" ? r.answer.trim() : "";
+                if (!answer) {
+                  return {
+                    ok: false,
+                    code: "UPSTREAM_ERROR",
+                    error: getCopy().errorDefaultMessage,
+                  };
+                }
+                return { ok: true, answer };
+              },
+            }
+          : {}),
+      },
+    );
     return isSt
       ? { ok: true, translation: out, study }
       : { ok: true, translation: out };
@@ -1086,6 +1201,13 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       keyTrans = c.shortcutTranslateSelection;
     if (!storageUpdatedKeys.has("shortcutSpeakSelection"))
       keySpeak = c.shortcutSpeakSelection;
+    if (!storageUpdatedKeys.has("ttsEnabled")) ttsEnabled = c.ttsEnabled;
+    if (!storageUpdatedKeys.has("selectionPopupWidth"))
+      popupWidth = c.selectionPopupWidth;
+    if (!storageUpdatedKeys.has("selectionPopupHeight"))
+      popupHeight = c.selectionPopupHeight;
+    if (!storageUpdatedKeys.has("selectionChatWidth"))
+      popupChatWidth = c.selectionChatWidth;
     if (!storageUpdatedKeys.has("autoTranslateAllowlist"))
       autoTranslateAllowlist = c.autoTranslateAllowlist;
     if (!storageUpdatedKeys.has("autoTranslateBlocklist"))
@@ -1206,6 +1328,22 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     if (has(ch, "shortcutSpeakSelection")) {
       storageUpdatedKeys.add("shortcutSpeakSelection");
       keySpeak = g("shortcutSpeakSelection");
+    }
+    if (has(ch, "ttsEnabled")) {
+      storageUpdatedKeys.add("ttsEnabled");
+      ttsEnabled = g("ttsEnabled");
+    }
+    if (has(ch, "selectionPopupWidth")) {
+      storageUpdatedKeys.add("selectionPopupWidth");
+      popupWidth = g("selectionPopupWidth");
+    }
+    if (has(ch, "selectionPopupHeight")) {
+      storageUpdatedKeys.add("selectionPopupHeight");
+      popupHeight = g("selectionPopupHeight");
+    }
+    if (has(ch, "selectionChatWidth")) {
+      storageUpdatedKeys.add("selectionChatWidth");
+      popupChatWidth = g("selectionChatWidth");
     }
     if (has(ch, "autoTranslateAllowlist")) {
       storageUpdatedKeys.add("autoTranslateAllowlist");
