@@ -407,7 +407,7 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
     "Cache LRU IndexedDB de 5 000 entrées plus 2 000 entrées en mémoire (isolées par fournisseur, modèle, URL et langue cible), avec rendu progressif et concurrence max de 4.",
   cap4Title: "Stockage local & rendu sécurisé",
   cap4Desc:
-    "Les clés API restent dans le stockage local du navigateur avec connexion directe sans relais tiers. Traductions et erreurs sont rendues en texte brut contre les XSS.",
+    "Les clés API restent dans le stockage local du navigateur avec connexion directe sans relais tiers. Lorsqu’une question complémentaire déclenche une recherche web, seule la requête est envoyée à des services de recherche publics sans clé. Traductions et erreurs sont rendues en texte brut contre les XSS.",
 
   metaVersionLabel: "Version",
   metaCatalogLabel: (date) => `Catalogue ${date}`,

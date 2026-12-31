@@ -375,7 +375,7 @@ export const ZH_CN_OPTIONS_MESSAGES = Object.freeze({
     "内置 5000 条 IndexedDB 持久化 LRU 缓存与 2000 条内存缓存（按服务商、模型、地址与目标语言隔离），支持流式逐段渲染与并发上限 4。",
   cap4Title: "本地存储与安全渲染",
   cap4Desc:
-    "API Key 仅保存在本机浏览器存储并直连所选接口，零第三方中转；译文与报错全程以纯文本写入防 XSS。",
+    "API Key 仅保存在本机浏览器存储并直连所选接口，零第三方中转；追问触发联网搜索时仅将搜索词发送给免 Key 公共搜索服务；译文与报错全程以纯文本写入防 XSS。",
 
   metaVersionLabel: "版本",
   metaCatalogLabel: (date) => `内置目录 ${date}`,

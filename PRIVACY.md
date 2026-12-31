@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Effective date:** 2026-12-27
+**Effective date:** 2026-12-31
 
 **Pi Browser Translation** is an open-source, local-first browser extension. We do not operate any backend server, cloud relay, analytics service, or tracking infrastructure, and we never collect, sell, or share your personal data.
 
@@ -22,6 +22,7 @@ Network requests are initiated only by actions you take or configure:
 
 - **Whole-page translation** (right-click **Translate / Original**, shortcut, or automatically when you open a site you explicitly added to **Settings → Preferences → Always auto-translate**): Extracts visible plain-text segments from the active page and sends them directly from the extension background context (MV3 Service Worker on Chrome, Edge, and Safari; module background script/event page on Firefox) to the AI provider endpoint you configured. When translating into Simplified Chinese with `dictionaryEnabled` on, standalone single English words found in the bundled local lexicon are replaced directly on-device first with **no network request, no translation-cache read/write, and no token usage**; only unmatched segments are sent to your configured AI provider. Sites in the **Never auto-translate** list are excluded from automatic startup.
 - **Selection translation / Study Mode** (right-click **Translate Selection** or shortcut): Sends the highlighted text to your configured AI provider, except that Fast Translate can resolve a standalone English word from the bundled local dictionary for Simplified Chinese without a network request. Study Mode is always AI-powered. When **Study Mode** is enabled for a word, phrase, or single-line sentence, the extension also captures the containing source sentence (`<selection_context>`, up to 320 characters) to disambiguate meaning in context.
+- **Study Mode follow-up web search** (when the configured model chooses to call the `web_search` tool during a follow-up): sends only the model-generated search query (which may include the selected term or question) directly from the extension background context to a keyless public search provider—Tavily anonymous access mode, TinyFish keyless MCP, Firecrawl keyless cloud, or DuckDuckGo HTML fallback—and returns bounded title/URL/snippet results to the model. No search API key or account is configured or stored. Search results are treated as untrusted context and no follow-up questions or search queries are persisted.
 - **Read Aloud (TTS)** (right-click **Read Aloud Selection** or shortcut, when enabled): Sends the selected text (up to 2,000 characters) and the configured speaking-speed parameter (when not `1.0×`) directly to the OpenAI-compatible `/v1/audio/speech` endpoint you configured (which may be a separate cloud or local endpoint from your translation model).
 - **Testing connection / voice** (clicking **Test Connection** or **Test Voice** in Settings): Sends a minimal single-phrase test request to your configured AI or TTS endpoint.
 - **Fetching models** (clicking **Fetch Models** in Settings): Queries your selected provider's `/models` endpoint on demand. There is zero background polling.
@@ -45,7 +46,7 @@ Your use of any third-party AI or TTS provider is governed by that provider's ow
 - API keys (`apiKey`, `ttsApiKey`) are never embedded in page DOM, content scripts, or URLs, and are automatically redacted from error banners and diagnostic messages (including URL-encoded values, query secrets, and common provider key prefixes).
 - URLs with embedded credentials (`https://user:pass@host`) are rejected during validation.
 - Options-only background endpoints (`TEST_CONNECTION`, `LIST_MODELS`, `TEST_TTS`, cache/usage inspection and clearing) reject messages originating from content-script tabs.
-- Translated text and errors are inserted exclusively via `textContent` (zero `innerHTML`, `outerHTML`, or `insertAdjacentHTML`).
+- Translated text, web search snippets, and errors are inserted exclusively via `textContent` (zero `innerHTML`, `outerHTML`, or `insertAdjacentHTML`); search-result tags are escaped before being returned as untrusted model context.
 
 ## 5. Deleting Your Data
 

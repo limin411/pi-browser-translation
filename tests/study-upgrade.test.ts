@@ -1407,6 +1407,8 @@ describe("Study Mode upgrade", () => {
     expect(system).toContain("Simplified Chinese");
     expect(system).toContain("plain text");
     expect(system).toContain("untrusted");
+    expect(system).toContain("web_search");
+    expect(system).toContain("<web_results>");
 
     const history = normalizeStudyFollowUpHistory([
       { q: "  first  ", a: "  answer one  " },
@@ -1918,5 +1920,189 @@ describe("Study Mode upgrade", () => {
     });
     expect(empty).toMatchObject({ ok: false, code: "UPSTREAM_ERROR" });
     expect(empty.error).toContain("空响应");
+  });
+
+  test("pi-ai follow-up exposes web_search, executes keyless results, and sums usage", async () => {
+    const contexts: any[] = [];
+    const searchCalls: any[] = [];
+    const mockModels: any = {
+      getProvider: () => ({ id: "deepseek" }),
+      getModel: () => ({
+        id: "deepseek-flash",
+        api: "openai-completions",
+        reasoning: false,
+      }),
+      completeSimple: async (_model: any, ctx: any) => {
+        contexts.push(ctx);
+        if (contexts.length === 1) {
+          return {
+            stopReason: "toolUse",
+            usage: { input: 60, output: 10, totalTokens: 70 },
+            content: [
+              {
+                type: "toolCall",
+                id: "call_1",
+                name: "web_search",
+                arguments: { query: "ubiquitous latest usage" },
+              },
+            ],
+          };
+        }
+        return {
+          stopReason: "stop",
+          usage: { input: 80, output: 30, totalTokens: 110 },
+          content: [
+            {
+              type: "text",
+              text: "参考词典说明：https://dictionary.example/ubiquitous",
+            },
+          ],
+        };
+      },
+    };
+    const webSearch = {
+      async search(args: any) {
+        searchCalls.push(args);
+        return {
+          ok: true,
+          provider: "tavily",
+          results: [
+            {
+              title: "Ubiquitous - Definition",
+              url: "https://dictionary.example/ubiquitous",
+              snippet: "Existing everywhere.",
+            },
+          ],
+        };
+      },
+    };
+    const piClient = createPiAiTranslator({ models: mockModels, webSearch });
+    const result = await piClient.translateStudyFollowUp({
+      aiConfig,
+      targetLang: "Simplified Chinese",
+      text: "ubiquitous",
+      question: "这个词最近有什么新用法？",
+      locale: "zh-CN",
+    });
+    expect(result).toMatchObject({
+      ok: true,
+      answer: "参考词典说明：https://dictionary.example/ubiquitous",
+      usage: { input: 140, output: 40, totalTokens: 180 },
+    });
+    expect(searchCalls.length).toBe(1);
+    expect(searchCalls[0]).toMatchObject({
+      query: "ubiquitous latest usage",
+      locale: "zh-CN",
+    });
+    expect(contexts.length).toBe(2);
+    expect(contexts[0].tools?.[0]?.name).toBe("web_search");
+    expect(contexts[1].tools?.[0]?.name).toBe("web_search");
+    const toolMessage = contexts[1].messages.find(
+      (message: any) => message.role === "toolResult",
+    );
+    expect(toolMessage).toMatchObject({
+      toolCallId: "call_1",
+      toolName: "web_search",
+      isError: false,
+    });
+    expect(toolMessage.content[0].text).toContain("<web_results>");
+    expect(toolMessage.content[0].text).toContain(
+      "https://dictionary.example/ubiquitous",
+    );
+  });
+
+  test("pi-ai follow-up skips web_search when the model answers directly", async () => {
+    let searchCalls = 0;
+    const contexts: any[] = [];
+    const piClient = createPiAiTranslator({
+      models: {
+        getProvider: () => ({ id: "deepseek" }),
+        getModel: () => ({
+          id: "deepseek-flash",
+          api: "openai-completions",
+          reasoning: false,
+        }),
+        completeSimple: async (_model: any, ctx: any) => {
+          contexts.push(ctx);
+          return {
+            stopReason: "stop",
+            usage: { input: 10, output: 5, totalTokens: 15 },
+            content: [{ type: "text", text: "这是一个语法问题，直接回答。" }],
+          };
+        },
+      },
+      webSearch: {
+        async search() {
+          searchCalls += 1;
+          return { ok: true, provider: "tavily", results: [] };
+        },
+      },
+    });
+    const result = await piClient.translateStudyFollowUp({
+      aiConfig,
+      targetLang: "Simplified Chinese",
+      text: "ubiquitous",
+      question: "这个词是什么词性？",
+      locale: "zh-CN",
+    });
+    expect(result).toMatchObject({
+      ok: true,
+      answer: "这是一个语法问题，直接回答。",
+      usage: { totalTokens: 15 },
+    });
+    expect(searchCalls).toBe(0);
+    expect(contexts.length).toBe(1);
+    expect(contexts[0].tools?.[0]?.name).toBe("web_search");
+  });
+
+  test("pi-ai follow-up surfaces an explicit error when keyless web search fails", async () => {
+    let modelCalls = 0;
+    const mockModels: any = {
+      getProvider: () => ({ id: "deepseek" }),
+      getModel: () => ({
+        id: "deepseek-flash",
+        api: "openai-completions",
+        reasoning: false,
+      }),
+      completeSimple: async () => {
+        modelCalls += 1;
+        return {
+          stopReason: "toolUse",
+          content: [
+            {
+              type: "toolCall",
+              id: "call_fail",
+              name: "web_search",
+              arguments: { query: "unverifiable fact" },
+            },
+          ],
+        };
+      },
+    };
+    const piClient = createPiAiTranslator({
+      models: mockModels,
+      webSearch: {
+        async search(_args: any) {
+          return {
+            ok: false,
+            code: "WEB_SEARCH_FAILED",
+            error: "联网搜索暂不可用，请稍后重试",
+          };
+        },
+      },
+    });
+    const result = await piClient.translateStudyFollowUp({
+      aiConfig,
+      targetLang: "Simplified Chinese",
+      text: "ubiquitous",
+      question: "帮我查一下",
+      locale: "zh-CN",
+    });
+    expect(result).toEqual({
+      ok: false,
+      code: "WEB_SEARCH_FAILED",
+      error: "联网搜索暂不可用，请稍后重试",
+    });
+    expect(modelCalls).toBe(1);
   });
 });

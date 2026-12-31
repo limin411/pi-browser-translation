@@ -379,7 +379,7 @@ export const ZH_TW_OPTIONS_MESSAGES = Object.freeze({
     "內建 5000 筆 IndexedDB 持久化 LRU 快取與 2000 筆記憶體快取（依服務商、模型、位址與目標語言隔離），支援串流逐段渲染與並行上限 4。",
   cap4Title: "本機儲存與安全渲染",
   cap4Desc:
-    "API Key 僅儲存在本機瀏覽器儲存空間並直連所選介面，零第三方中轉；譯文與錯誤訊息全程以純文字寫入防 XSS。",
+    "API Key 僅儲存在本機瀏覽器儲存空間並直連所選介面，零第三方中轉；追問觸發聯網搜尋時僅將搜尋詞傳送給免 Key 公共搜尋服務；譯文與錯誤訊息全程以純文字寫入防 XSS。",
 
   metaVersionLabel: "版本",
   metaCatalogLabel: (date) => `內建目錄 ${date}`,

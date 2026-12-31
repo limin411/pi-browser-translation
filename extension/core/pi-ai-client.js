@@ -33,6 +33,13 @@ import {
 } from "./protocol.js";
 import { isUnsupportedBrowserProvider } from "./provider-catalog-source.js";
 import { getProviderMeta } from "./provider-lookup.js";
+import {
+  createWebSearchService,
+  formatWebSearchToolResult,
+  normalizeWebSearchQuery,
+  WEB_SEARCH_TOOL,
+  WEB_SEARCH_TOOL_NAME,
+} from "./web-search.js";
 
 const AUTH_ERROR_PATTERN =
   /no api key|invalid api key|incorrect api key|unauthorized|authentication|invalid x-api-key|permission denied|provider is not configured|(?:http|status|code|error)[\s:=]*40[13]\b|(?:^|[\s:(])40[13](?:\s+(?:unauthorized|forbidden)\b|\s|$)/i;
@@ -302,8 +309,33 @@ function extractTextFromAssistantMessage(message) {
     .join("\n");
 }
 
+function extractToolCalls(message) {
+  if (!message || !Array.isArray(message.content)) return [];
+  return message.content.filter(
+    (block) =>
+      block &&
+      block.type === "toolCall" &&
+      typeof block.name === "string" &&
+      typeof block.id === "string",
+  );
+}
+
+function mergeResponseUsage(total, rawUsage) {
+  const normalized = normalizeResponseUsage(rawUsage);
+  if (!normalized) return total;
+  if (!total) return { ...normalized };
+  return {
+    input: total.input + normalized.input,
+    output: total.output + normalized.output,
+    cacheRead: total.cacheRead + normalized.cacheRead,
+    cacheWrite: total.cacheWrite + normalized.cacheWrite,
+    totalTokens: total.totalTokens + normalized.totalTokens,
+  };
+}
+
 export function createPiAiTranslator(options = {}) {
   const models = options.models ?? createBrowserModels(options.extraProviders);
+  const webSearch = options.webSearch ?? createWebSearchService();
   const defaultTimeoutMs =
     typeof options.timeoutMs === "number" && options.timeoutMs >= 100
       ? options.timeoutMs
@@ -692,8 +724,12 @@ export function createPiAiTranslator(options = {}) {
     const { model, lowestThinking } = prepared;
     const cleanContext = normalizeStudyContext(studyContext, cleanText);
     const cleanHistory = normalizeStudyFollowUpHistory(history);
+    const sourceTexts = cleanContext
+      ? [cleanText, cleanContext, cleanQuestion]
+      : [cleanText, cleanQuestion];
     const context = {
       systemPrompt: buildStudyFollowUpSystemPrompt(targetLang),
+      tools: [WEB_SEARCH_TOOL],
       messages: [
         {
           role: "user",
@@ -709,20 +745,131 @@ export function createPiAiTranslator(options = {}) {
         },
       ],
     };
-    const exec = await executeCompletion({
-      aiConfig,
-      prepared,
-      context,
-      sourceTexts: cleanContext
-        ? [cleanText, cleanContext, cleanQuestion]
-        : [cleanText, cleanQuestion],
-      timeoutMs,
-      locale,
-      externalSignal,
-    });
-    if (!exec.ok) return exec;
+    const deadline = Date.now() + timeoutMs;
+    const maxRounds = 2;
+    const maxSearches = 3;
+    let searchCount = 0;
+    let usage = null;
+    let finalExec = null;
+    for (let round = 0; round <= maxRounds; round += 1) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        return {
+          ok: false,
+          code: "TIMEOUT",
+          error: formatErrorMessage(locale, "timeout"),
+        };
+      }
+      const allowTools = round < maxRounds;
+      const roundContext = allowTools
+        ? context
+        : { systemPrompt: context.systemPrompt, messages: context.messages };
+      const exec = await executeCompletion({
+        aiConfig,
+        prepared,
+        context: roundContext,
+        sourceTexts,
+        timeoutMs: remaining,
+        locale,
+        externalSignal,
+      });
+      if (!exec.ok) return exec;
+      usage = mergeResponseUsage(usage, exec.response.usage);
+      const toolCalls = allowTools ? extractToolCalls(exec.response) : [];
+      if (toolCalls.length === 0) {
+        finalExec = exec;
+        break;
+      }
+      context.messages.push(exec.response);
+      for (const call of toolCalls) {
+        if (searchCount >= maxSearches) {
+          context.messages.push({
+            role: "toolResult",
+            toolCallId: call.id,
+            toolName: call.name,
+            content: [{ type: "text", text: "Web search limit reached." }],
+            isError: true,
+            timestamp: Date.now(),
+          });
+          continue;
+        }
+        if (call.name !== WEB_SEARCH_TOOL_NAME) {
+          context.messages.push({
+            role: "toolResult",
+            toolCallId: call.id,
+            toolName: call.name,
+            content: [{ type: "text", text: "Unknown tool." }],
+            isError: true,
+            timestamp: Date.now(),
+          });
+          continue;
+        }
+        const query = normalizeWebSearchQuery(
+          call.arguments &&
+            typeof call.arguments === "object" &&
+            !Array.isArray(call.arguments)
+            ? call.arguments.query
+            : "",
+        );
+        if (!query) {
+          context.messages.push({
+            role: "toolResult",
+            toolCallId: call.id,
+            toolName: call.name,
+            content: [{ type: "text", text: "Missing search query." }],
+            isError: true,
+            timestamp: Date.now(),
+          });
+          continue;
+        }
+        searchCount += 1;
+        const searchResult = await webSearch.search({
+          query,
+          locale,
+          signal: externalSignal,
+          timeoutMs: Math.max(100, deadline - Date.now()),
+        });
+        if (!searchResult?.ok) {
+          if (searchResult?.code === "ABORTED" || externalSignal?.aborted) {
+            return {
+              ok: false,
+              code: "ABORTED",
+              error: formatErrorMessage(locale, "aborted"),
+            };
+          }
+          return {
+            ok: false,
+            code: searchResult?.code || "WEB_SEARCH_FAILED",
+            error:
+              searchResult?.error ||
+              formatErrorMessage(locale, "webSearchFailed"),
+          };
+        }
+        context.messages.push({
+          role: "toolResult",
+          toolCallId: call.id,
+          toolName: call.name,
+          content: [
+            {
+              type: "text",
+              text: formatWebSearchToolResult(searchResult.results),
+            },
+          ],
+          isError: false,
+          timestamp: Date.now(),
+        });
+      }
+    }
+    if (!finalExec) {
+      return {
+        ok: false,
+        code: "UPSTREAM_ERROR",
+        error: formatErrorMessage(locale, "emptyResponse"),
+      };
+    }
     const rawText =
-      exec.rawStreamText || extractTextFromAssistantMessage(exec.response);
+      finalExec.rawStreamText ||
+      extractTextFromAssistantMessage(finalExec.response);
     const answer = parseStudyFollowUpAnswer(rawText);
     if (!answer) {
       return {
@@ -736,7 +883,7 @@ export function createPiAiTranslator(options = {}) {
       answer,
       thinkingLevel: lowestThinking,
       api: model.api,
-      usage: normalizeResponseUsage(exec.response.usage),
+      usage,
     };
   }
 

@@ -396,7 +396,7 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
     "5,000-entry IndexedDB LRU cache plus 2,000-entry in-memory cache scoped by provider, model, base URL, and target language, with streaming rendering and max concurrency 4.",
   cap4Title: "Local Storage & Safe Rendering",
   cap4Desc:
-    "API keys stay in local browser storage with direct provider requests and no proxy. Translations and errors render as plain text to prevent XSS.",
+    "API keys stay in local browser storage with direct provider requests and no proxy. When a follow-up triggers web search, only the search query is sent to keyless public search providers. Translations and errors render as plain text to prevent XSS.",
 
   metaVersionLabel: "Version",
   metaCatalogLabel: (date) => `Catalog ${date}`,
