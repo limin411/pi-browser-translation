@@ -2018,6 +2018,11 @@ describe.skipIf(skipBrowserTest)(
               const exampleBlocks = pop?.querySelectorAll(".pi-sel-example").length || 0;
               const chipCount = pop?.querySelectorAll(".pi-sel-chip").length || 0;
               const handleVisibleBeforeChat = Boolean(handle) && !handle.hidden;
+              const closedPopRect = pop?.getBoundingClientRect();
+              const closedCardRect = cardPane?.getBoundingClientRect();
+              const closedPopStyle = pop ? getComputedStyle(pop) : null;
+              const closedCardStyle = cardPane ? getComputedStyle(cardPane) : null;
+              const singleLayerCard = Boolean(closedPopStyle && closedCardStyle && closedPopRect && closedCardRect && closedPopStyle.backgroundColor === "rgba(0, 0, 0, 0)" && closedCardStyle.backgroundColor === "rgb(255, 255, 255)" && Math.abs(closedCardRect.left - closedPopRect.left) <= 1 && Math.abs(closedCardRect.right - closedPopRect.right) <= 1 && Math.abs(closedCardRect.top - closedPopRect.top) <= 1 && Math.abs(closedCardRect.bottom - closedPopRect.bottom) <= 1 && parseFloat(closedCardStyle.borderTopLeftRadius) >= 10 && closedCardStyle.boxShadow !== "none");
               window.__lastFollowUpRequest = null;
               pop?.querySelector(".pi-sel-followup-quick-btn")?.click();
               let deadline = Date.now() + 4000;
@@ -2030,6 +2035,12 @@ describe.skipIf(skipBrowserTest)(
               const cardRect = cardPane?.getBoundingClientRect();
               const chatRect = chatPane?.getBoundingClientRect();
               const sideBySide = Boolean(cardRect && chatRect && cardRect.width > 100 && chatRect.width > 100 && chatRect.left >= cardRect.right - 2);
+              const splitPopStyle = pop ? getComputedStyle(pop) : null;
+              const splitCardStyle = cardPane ? getComputedStyle(cardPane) : null;
+              const splitChatStyle = chatPane ? getComputedStyle(chatPane) : null;
+              const splitCardGap = Math.round((chatRect?.left || 0) - (cardRect?.right || 0));
+              const splitShellClear = Boolean(splitPopStyle && splitPopStyle.backgroundColor === "rgba(0, 0, 0, 0)" && splitPopStyle.paddingLeft === "0px");
+              const splitCardsStyled = Boolean(splitCardStyle && splitChatStyle && splitCardStyle.backgroundColor === "rgb(255, 255, 255)" && splitChatStyle.backgroundColor === "rgb(255, 255, 255)" && parseFloat(splitCardStyle.borderTopLeftRadius) >= 10 && parseFloat(splitChatStyle.borderTopLeftRadius) >= 10 && splitCardStyle.boxShadow !== "none" && splitChatStyle.boxShadow !== "none");
               const chatHasQuick = Boolean(chatPane?.querySelector(".pi-sel-followup-quick-btn"));
               const handleVisibleWithChat = Boolean(handle) && !handle.hidden;
               const chatPopRect = pop?.getBoundingClientRect();
@@ -2039,12 +2050,16 @@ describe.skipIf(skipBrowserTest)(
               const handleRectWithChat = handle?.getBoundingClientRect();
               const resizeBase = { bubbles: true, button: 0, isPrimary: true, pointerId: 43, clientX: (handleRectWithChat?.left || 0) + 4, clientY: (handleRectWithChat?.top || 0) + 4 };
               handle?.dispatchEvent(new PointerEvent("pointerdown", resizeBase));
+              document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, isPrimary: true, pointerId: 43, clientX: resizeBase.clientX - 35, clientY: resizeBase.clientY }));
               document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, isPrimary: true, pointerId: 43, clientX: resizeBase.clientX - 70, clientY: resizeBase.clientY }));
               document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, isPrimary: true, pointerId: 43 }));
               await new Promise((r) => setTimeout(r, 40));
               const chatWidthAfter = Math.round(chatPane?.getBoundingClientRect().width || 0);
               const cardWidthAfterChatResize = Math.round(cardPane?.getBoundingClientRect().width || 0);
-              const storedChatAfterResize = (await chrome.storage.local.get({ selectionChatWidth: 0 })).selectionChatWidth;
+              const storedAfterChat = await chrome.storage.local.get({ selectionPopupWidth: 0, selectionPopupHeight: 0, selectionChatWidth: 0 });
+              const storedWAfterChatResize = storedAfterChat.selectionPopupWidth;
+              const storedHAfterChatResize = storedAfterChat.selectionPopupHeight;
+              const storedChatAfterResize = storedAfterChat.selectionChatWidth;
               const input = pop?.querySelector(".pi-sel-followup-input");
               input.value = "自定义问题";
               input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
@@ -2057,6 +2072,7 @@ describe.skipIf(skipBrowserTest)(
               pop?.querySelector(".pi-sel-chat-collapse")?.click();
               await new Promise((r) => setTimeout(r, 20));
               const widthAfterCollapse = Math.round(pop?.getBoundingClientRect().width || 0);
+              const heightAfterCollapse = Math.round(pop?.getBoundingClientRect().height || 0);
               const chatClosed = !pop?.classList.contains("has-chat") && Boolean(chatPane?.hidden);
               const threadPreserved = (pop?.querySelector(".pi-sel-followup-thread")?.textContent || "").includes("补充说明：自定义问题");
               const handleRestored = Boolean(handle) && !handle.hidden;
@@ -2066,6 +2082,10 @@ describe.skipIf(skipBrowserTest)(
               const inputFocused = document.activeElement === input;
               return {
                 handleVisible: handleVisibleBeforeChat,
+                singleLayerCard,
+                splitShellClear,
+                splitCardGap,
+                splitCardsStyled,
                 handleVisibleWithChat,
                 handleRestored,
                 beforeW: Math.round(before?.width || 0),
@@ -2080,6 +2100,8 @@ describe.skipIf(skipBrowserTest)(
                 chatWidthAfter,
                 cardWidthBeforeChatResize,
                 cardWidthAfterChatResize,
+                storedWAfterChatResize,
+                storedHAfterChatResize,
                 storedChatAfterResize,
                 hasFollowUp,
                 quickCount,
@@ -2094,6 +2116,7 @@ describe.skipIf(skipBrowserTest)(
                 chatHasQuick,
                 widthWithChat,
                 widthAfterCollapse,
+                heightAfterCollapse,
                 chatClosed,
                 threadPreserved,
                 chatReopened,
@@ -2108,6 +2131,12 @@ describe.skipIf(skipBrowserTest)(
         ),
       );
       expect(studyExtrasState.handleVisible).toBe(true);
+      expect(studyExtrasState.singleLayerCard).toBe(true);
+      expect(studyExtrasState.splitShellClear).toBe(true);
+      expect(Math.abs(studyExtrasState.splitCardGap - 12)).toBeLessThanOrEqual(
+        1,
+      );
+      expect(studyExtrasState.splitCardsStyled).toBe(true);
       expect(studyExtrasState.afterW).toBeGreaterThan(
         studyExtrasState.beforeW + 40,
       );
@@ -2137,9 +2166,12 @@ describe.skipIf(skipBrowserTest)(
       expect(
         Math.abs(studyExtrasState.chatWidthBefore - 420),
       ).toBeLessThanOrEqual(1);
-      expect(studyExtrasState.chatWidthAfter).toBeLessThan(
-        studyExtrasState.chatWidthBefore - 40,
-      );
+      expect(
+        Math.abs(
+          studyExtrasState.chatWidthAfter -
+            (studyExtrasState.chatWidthBefore - 70),
+        ),
+      ).toBeLessThanOrEqual(2);
       expect(
         Math.abs(
           studyExtrasState.cardWidthAfterChatResize -
@@ -2152,6 +2184,21 @@ describe.skipIf(skipBrowserTest)(
             studyExtrasState.chatWidthAfter,
         ),
       ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(
+          studyExtrasState.storedWAfterChatResize - studyExtrasState.storedW,
+        ),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(
+          studyExtrasState.storedHAfterChatResize - studyExtrasState.storedH,
+        ),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(
+          studyExtrasState.heightAfterCollapse - studyExtrasState.storedH,
+        ),
+      ).toBeLessThanOrEqual(2);
       expect(studyExtrasState.handleRestored).toBe(true);
       expect(studyExtrasState.widthWithChat).toBeGreaterThan(
         studyExtrasState.widthAfterCollapse + 200,
@@ -2205,19 +2252,38 @@ describe.skipIf(skipBrowserTest)(
               const overlayOpen = Boolean(pop?.classList.contains("has-chat") && pop?.classList.contains("is-chat-overlay"));
               const cardHidden = cardPane ? getComputedStyle(cardPane).display === "none" : false;
               const chatVisible = chatPane ? getComputedStyle(chatPane).display !== "none" && !chatPane.hidden : false;
-              const chatFillsWidth = Boolean(chatRect && popRect && Math.abs(chatRect.width - popRect.width) <= 2);
-              const chatTallEnough = Boolean(chatRect && chatRect.height >= 280);
+              const popStyle = pop ? getComputedStyle(pop) : null;
+              const chatStyle = chatPane ? getComputedStyle(chatPane) : null;
+              const insetL = chatRect && popRect ? chatRect.left - popRect.left : -1;
+              const insetR = chatRect && popRect ? popRect.right - chatRect.right : -1;
+              const insetT = chatRect && popRect ? chatRect.top - popRect.top : -1;
+              const insetB = chatRect && popRect ? popRect.bottom - chatRect.bottom : -1;
+              const overlaySingleCard = Boolean(popRect && chatRect && popStyle && chatStyle && popStyle.backgroundColor === "rgba(0, 0, 0, 0)" && chatStyle.backgroundColor === "rgb(255, 255, 255)" && parseFloat(chatStyle.borderTopLeftRadius) >= 10 && chatStyle.boxShadow !== "none" && Math.abs(insetL) <= 1 && Math.abs(insetR) <= 1 && Math.abs(insetT) <= 1 && Math.abs(insetB) <= 1);
+              const chatTallEnough = Boolean(chatRect && popRect && Math.abs(chatRect.height - popRect.height) <= 2 && chatRect.height >= 250);
               const overlayQuickCount = chatPane?.querySelectorAll(".pi-sel-followup-quick-btn").length || 0;
               const overlayCloseBtn = chatPane?.querySelector(".pi-sel-chat-close");
               const overlayCloseVisible = overlayCloseBtn ? getComputedStyle(overlayCloseBtn).display !== "none" : false;
               const cardQuickInOverlay = cardPane?.querySelectorAll(".pi-sel-followup-quick-btn").length || 0;
+              const handle = pop?.querySelector(".pi-sel-resize");
+              const hr = handle?.getBoundingClientRect();
+              const dragBase = { bubbles: true, button: 0, isPrimary: true, pointerId: 47, clientX: (hr?.left || 0) + 4, clientY: (hr?.top || 0) + 4 };
+              handle?.dispatchEvent(new PointerEvent("pointerdown", dragBase));
+              document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, isPrimary: true, pointerId: 47, clientX: dragBase.clientX + 2000, clientY: dragBase.clientY }));
+              document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, isPrimary: true, pointerId: 47, clientX: dragBase.clientX + 3000, clientY: dragBase.clientY }));
+              document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, isPrimary: true, pointerId: 47, clientX: dragBase.clientX + 3000, clientY: dragBase.clientY }));
+              await new Promise((r) => setTimeout(r, 40));
+              const resizedPopRect = pop?.getBoundingClientRect();
+              const resizedStoredW = (await chrome.storage.local.get({ selectionPopupWidth: 0 })).selectionPopupWidth;
+              const resizedChatRect = chatPane?.getBoundingClientRect();
+              const resizeWidthConsistent = Boolean(resizedPopRect && Math.abs(resizedPopRect.width - resizedStoredW) <= 1 && resizedPopRect.right <= window.innerWidth - 7);
+              const overlayStillSingle = Boolean(resizedChatRect && resizedPopRect && Math.abs(resizedChatRect.width - resizedPopRect.width) <= 1 && Math.abs(resizedChatRect.height - resizedPopRect.height) <= 1);
               pop?.querySelector(".pi-sel-chat-collapse")?.click();
               await new Promise((r) => setTimeout(r, 20));
               const overlayClosed = !pop?.classList.contains("has-chat") && !pop?.classList.contains("is-chat-overlay");
               const cardRestored = cardPane ? getComputedStyle(cardPane).display !== "none" : false;
               const restoredQuickCount = cardPane?.querySelectorAll(".pi-sel-followup-quick-btn").length || 0;
               pop?.querySelector(".pi-sel-close")?.click();
-              return { overlayOpen, cardHidden, chatVisible, chatFillsWidth, chatTallEnough, overlayQuickCount, cardQuickInOverlay, overlayCloseVisible, overlayClosed, cardRestored, restoredQuickCount };
+              return { overlayOpen, cardHidden, chatVisible, overlaySingleCard, chatTallEnough, overlayQuickCount, cardQuickInOverlay, overlayCloseVisible, resizeWidthConsistent, overlayStillSingle, overlayClosed, cardRestored, restoredQuickCount };
             })()))()`,
         ),
       );
@@ -2225,11 +2291,13 @@ describe.skipIf(skipBrowserTest)(
         overlayOpen: true,
         cardHidden: true,
         chatVisible: true,
-        chatFillsWidth: true,
+        overlaySingleCard: true,
         chatTallEnough: true,
         overlayQuickCount: 3,
         cardQuickInOverlay: 0,
         overlayCloseVisible: true,
+        resizeWidthConsistent: true,
+        overlayStillSingle: true,
         overlayClosed: true,
         cardRestored: true,
         restoredQuickCount: 3,
