@@ -2046,6 +2046,7 @@ describe.skipIf(skipBrowserTest)(
               const stored = await chrome.storage.local.get({ selectionPopupWidth: 0, selectionPopupHeight: 0, selectionChatWidth: 0 });
               const cardPane = pop?.querySelector(".pi-s-card-pane");
               const chatPane = pop?.querySelector(".pi-s-chat-pane");
+              const cardAnim = cardPane ? getComputedStyle(cardPane).animationName : "";
               const hasFollowUp = Boolean(pop?.querySelector(".pi-s-followup-controls"));
               const footerLineRemoved = getComputedStyle(pop?.querySelector(".pi-s-actions")).borderTopWidth === "0px";
               const chatHeadBox = chatPane ? getComputedStyle(chatPane.querySelector(".pi-s-chat-head")) : null;
@@ -2069,6 +2070,7 @@ describe.skipIf(skipBrowserTest)(
               pop?.querySelector(".pi-s-followup-toggle")?.click();
               await new Promise((r) => setTimeout(r, 20));
               const chatOpenAfterToggle = Boolean(pop?.classList.contains("has-chat")) && chatPane?.hidden === false;
+              const chatAnim = chatPane ? getComputedStyle(chatPane).animationName : "";
               const input = pop?.querySelector(".pi-s-followup-input");
               input.value = "再举个例子";
               input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
@@ -2093,7 +2095,17 @@ describe.skipIf(skipBrowserTest)(
               sourcesDetails?.querySelector("summary")?.click();
               await new Promise((r) => setTimeout(r, 20));
               const sourcesExpanded = Boolean(sourcesDetails?.hasAttribute("open"));
+              const sourceStepsAnim = sourcesDetails?.querySelector(".pi-s-search-steps")
+                ? getComputedStyle(sourcesDetails.querySelector(".pi-s-search-steps")).animationName
+                : "";
               const sourceCard = pop?.querySelector(".pi-s-source");
+              const sourceTransition = sourceCard ? getComputedStyle(sourceCard).transitionDuration : "";
+              const formTransition = pop?.querySelector(".pi-s-followup-form")
+                ? getComputedStyle(pop.querySelector(".pi-s-followup-form")).transitionDuration
+                : "";
+              const roundAnim = pop?.querySelector(".pi-s-followup-round:last-child")
+                ? getComputedStyle(pop.querySelector(".pi-s-followup-round:last-child")).animationName
+                : "";
               const sourceHref = sourceCard?.getAttribute("href") || "";
               const sourceTarget = sourceCard?.getAttribute("target") || "";
               const sourceRel = sourceCard?.getAttribute("rel") || "";
@@ -2218,6 +2230,12 @@ describe.skipIf(skipBrowserTest)(
                 traceOpen,
                 traceQuery,
                 traceCount,
+                cardAnim,
+                chatAnim,
+                sourceStepsAnim,
+                sourceTransition,
+                formTransition,
+                roundAnim,
                 sourcesTag,
                 sourcesCollapsed,
                 sourcesSummary,
@@ -2339,6 +2357,12 @@ describe.skipIf(skipBrowserTest)(
       expect(studyExtrasState.sourcesCollapsed).toBe(true);
       expect(studyExtrasState.sourcesSummary).toBe("来源 (1)");
       expect(studyExtrasState.sourcesExpanded).toBe(true);
+      expect(studyExtrasState.cardAnim).toContain("pi-s-in");
+      expect(studyExtrasState.chatAnim).toContain("pi-s-in");
+      expect(studyExtrasState.sourceStepsAnim).toContain("pi-s-in");
+      expect(studyExtrasState.roundAnim).toContain("pi-s-in");
+      expect(studyExtrasState.sourceTransition).not.toBe("0s");
+      expect(studyExtrasState.formTransition).not.toBe("0s");
       expect(studyExtrasState.sourceHref).toBe("https://www.example.com/docs");
       expect(studyExtrasState.sourceTarget).toBe("_blank");
       expect(studyExtrasState.sourceRel).toBe("noopener noreferrer");
@@ -2820,6 +2844,12 @@ describe.skipIf(skipBrowserTest)(
               const testResult = document.getElementById("test-result");
               const badgeText = badge ? badge.textContent.trim() : "";
               const pillText = pill ? pill.textContent : "";
+              const activeView = document.querySelector(".view-section:not([hidden])");
+              const viewAnim = activeView ? getComputedStyle(activeView).animationName : "";
+              const cardTransition = document.querySelector(".surface-card")
+                ? getComputedStyle(document.querySelector(".surface-card")).transitionDuration
+                : "";
+              const bodyBg = getComputedStyle(document.body).backgroundImage;
               const thinkingText = thinking ? thinking.textContent : "";
               const testResultText = testResult ? testResult.textContent : "";
               const injectedImgCount = document.querySelectorAll("#test-result img").length;
@@ -2853,6 +2883,9 @@ describe.skipIf(skipBrowserTest)(
               return {
                 badge: badgeText,
                 pillText,
+                viewAnim,
+                cardTransition,
+                bodyBg,
                 thinkingText,
                 testResultText,
                 nativeSelectCount,
@@ -2870,6 +2903,9 @@ describe.skipIf(skipBrowserTest)(
       );
       expect(optionsState.badge).toBe("v0.5.0");
       expect(optionsState.pillText).toContain("minimax-cn/MiniMax-M3.1-Flash");
+      expect(optionsState.viewAnim).toContain("pi-opt-in");
+      expect(optionsState.cardTransition).not.toBe("0s");
+      expect(optionsState.bodyBg).toContain("radial-gradient");
       expect(optionsState.thinkingText).toContain("low");
       expect(optionsState.testResultText).toContain("AUTH_ERROR");
       expect(optionsState.nativeSelectCount).toBe(0);
