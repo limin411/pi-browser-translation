@@ -240,7 +240,7 @@ describe("Study Mode upgrade", () => {
     expect(pop.classList.contains("has-custom-height")).toBe(true);
     expect(pop.style.getPropertyValue("width")).toBe("480px");
     expect(pop.style.getPropertyValue("height")).toBe("320px");
-    const handle = pop.querySelector(".pi-sel-resize") as any;
+    const handle = pop.querySelector(".pi-rz>.se") as any;
     expect(handle).not.toBeNull();
     expect(handle.hidden).toBe(false);
 
@@ -291,9 +291,260 @@ describe("Study Mode upgrade", () => {
       { locale: "zh-CN" },
     )!;
     expect(loadingPop.classList.contains("has-custom-height")).toBe(false);
-    expect((loadingPop.querySelector(".pi-sel-resize") as any).hidden).toBe(
-      true,
+    expect((loadingPop.querySelector(".pi-rz") as any).hidden).toBe(true);
+  });
+
+  test("study popover resizes from all edges and corners with anchored geometry", () => {
+    const makePop = (
+      pos: { left: number; top: number },
+      size: { width: number; height: number },
+    ) => {
+      const doc = createDomStub() as any;
+      doc.defaultView.innerWidth = 1000;
+      doc.defaultView.innerHeight = 700;
+      const resized: any[] = [];
+      const pop = showSelectionPopover(
+        doc,
+        { status: "ready", text: "产出", sourceText: "yield", study: {} },
+        {
+          locale: "zh-CN",
+          pos,
+          popupSize: size,
+          onResizeEnd: (s: any) => resized.push(s),
+        },
+      )!;
+      pop.getBoundingClientRect = () => {
+        const left = parseFloat(pop.style.getPropertyValue("left")) || 0;
+        const top = parseFloat(pop.style.getPropertyValue("top")) || 0;
+        const width =
+          parseFloat(pop.style.getPropertyValue("width")) || size.width;
+        const height =
+          parseFloat(pop.style.getPropertyValue("height")) || size.height;
+        return {
+          left,
+          top,
+          width,
+          height,
+          right: left + width,
+          bottom: top + height,
+        };
+      };
+      return { doc, pop, pos, resized };
+    };
+    const drag = (
+      doc: any,
+      zone: any,
+      id: number,
+      x: number,
+      y: number,
+      dx: number,
+      dy: number,
+    ) => {
+      zone.dispatchEvent({
+        type: "pointerdown",
+        button: 0,
+        pointerId: id,
+        clientX: x,
+        clientY: y,
+      });
+      doc.dispatchEvent({
+        type: "pointermove",
+        pointerId: id,
+        clientX: x + dx,
+        clientY: y + dy,
+      });
+      doc.dispatchEvent({ type: "pointerup", pointerId: id });
+    };
+
+    const probe = makePop({ left: 100, top: 100 }, { width: 480, height: 320 });
+    const dirs = ["n", "s", "e", "w", "nw", "ne", "sw", "se"];
+    expect(probe.pop.querySelector(".pi-s-resize")).toBeNull();
+    for (const d of dirs) {
+      expect(probe.pop.querySelector(`.pi-rz>.${d}`)).not.toBeNull();
+    }
+
+    const west = makePop({ left: 100, top: 100 }, { width: 480, height: 320 });
+    drag(west.doc, west.pop.querySelector(".pi-rz>.w"), 50, 100, 200, -50, 0);
+    expect(west.pop.style.getPropertyValue("width")).toBe("530px");
+    expect(west.pop.style.getPropertyValue("height")).toBe("320px");
+    expect(west.pop.style.getPropertyValue("left")).toBe("50px");
+    expect(west.pos.left).toBe(50);
+    expect(west.resized).toEqual([{ width: 530, height: 320 }]);
+
+    const north = makePop({ left: 100, top: 100 }, { width: 480, height: 320 });
+    drag(north.doc, north.pop.querySelector(".pi-rz>.n"), 51, 300, 100, 0, -40);
+    expect(north.pop.style.getPropertyValue("height")).toBe("360px");
+    expect(north.pop.style.getPropertyValue("top")).toBe("60px");
+    expect(north.pos.top).toBe(60);
+    expect(north.resized).toEqual([{ width: 480, height: 360 }]);
+
+    const south = makePop({ left: 100, top: 100 }, { width: 480, height: 320 });
+    drag(south.doc, south.pop.querySelector(".pi-rz>.s"), 52, 300, 420, 0, 30);
+    expect(south.pop.style.getPropertyValue("height")).toBe("350px");
+    expect(south.pop.style.getPropertyValue("top")).toBe("100px");
+    expect(south.resized).toEqual([{ width: 480, height: 350 }]);
+
+    const east = makePop({ left: 100, top: 100 }, { width: 480, height: 320 });
+    drag(east.doc, east.pop.querySelector(".pi-rz>.e"), 53, 580, 200, 30, 0);
+    expect(east.pop.style.getPropertyValue("width")).toBe("510px");
+    expect(east.pop.style.getPropertyValue("left")).toBe("100px");
+    expect(east.resized).toEqual([{ width: 510, height: 320 }]);
+
+    const northEast = makePop(
+      { left: 100, top: 100 },
+      { width: 480, height: 320 },
     );
+    drag(
+      northEast.doc,
+      northEast.pop.querySelector(".pi-rz>.ne"),
+      54,
+      580,
+      100,
+      30,
+      -20,
+    );
+    expect(northEast.pop.style.getPropertyValue("width")).toBe("510px");
+    expect(northEast.pop.style.getPropertyValue("height")).toBe("340px");
+    expect(northEast.pop.style.getPropertyValue("top")).toBe("80px");
+    expect(northEast.resized).toEqual([{ width: 510, height: 340 }]);
+
+    const clamped = makePop({ left: 20, top: 20 }, { width: 480, height: 320 });
+    drag(
+      clamped.doc,
+      clamped.pop.querySelector(".pi-rz>.w"),
+      55,
+      500,
+      200,
+      -100,
+      0,
+    );
+    expect(clamped.pop.style.getPropertyValue("left")).toBe("8px");
+    expect(clamped.pop.style.getPropertyValue("width")).toBe("492px");
+    drag(
+      clamped.doc,
+      clamped.pop.querySelector(".pi-rz>.n"),
+      56,
+      200,
+      20,
+      0,
+      -100,
+    );
+    expect(clamped.pop.style.getPropertyValue("top")).toBe("8px");
+    expect(clamped.pop.style.getPropertyValue("height")).toBe("332px");
+  });
+
+  test("study popover split layout resizes card from left edge and chat from right edge", () => {
+    const makeChatPop = () => {
+      const doc = createDomStub() as any;
+      doc.defaultView.innerWidth = 1400;
+      doc.defaultView.innerHeight = 800;
+      const resized: any[] = [];
+      const pop = showSelectionPopover(
+        doc,
+        { status: "ready", text: "产出", sourceText: "yield", study: {} },
+        {
+          locale: "zh-CN",
+          pos: { left: 200, top: 100 },
+          popupSize: { width: 480, height: 480 },
+          onResizeEnd: (s: any) => resized.push(s),
+          onFollowUp: async () => ({ ok: true, answer: "好" }),
+        },
+      )!;
+      (pop.querySelector(".pi-s-followup-toggle") as any).click();
+      pop.getBoundingClientRect = () => {
+        const left = parseFloat(pop.style.getPropertyValue("left")) || 0;
+        const top = parseFloat(pop.style.getPropertyValue("top")) || 0;
+        const width = parseFloat(pop.style.getPropertyValue("width")) || 912;
+        const height = parseFloat(pop.style.getPropertyValue("height")) || 360;
+        return {
+          left,
+          top,
+          width,
+          height,
+          right: left + width,
+          bottom: top + height,
+        };
+      };
+      return { doc, pop, resized };
+    };
+    const drag = (
+      doc: any,
+      zone: any,
+      id: number,
+      x: number,
+      y: number,
+      dx: number,
+      dy: number,
+    ) => {
+      zone.dispatchEvent({
+        type: "pointerdown",
+        button: 0,
+        pointerId: id,
+        clientX: x,
+        clientY: y,
+      });
+      doc.dispatchEvent({
+        type: "pointermove",
+        pointerId: id,
+        clientX: x + dx,
+        clientY: y + dy,
+      });
+      doc.dispatchEvent({ type: "pointerup", pointerId: id });
+    };
+
+    const split = makeChatPop();
+    expect(split.pop.style.getPropertyValue("width")).toBe("912px");
+    drag(split.doc, split.pop.querySelector(".pi-rz>.w"), 57, 200, 200, -40, 0);
+    expect(split.pop.style.getPropertyValue("left")).toBe("160px");
+    expect(split.pop.style.getPropertyValue("width")).toBe("952px");
+    expect(split.pop.style.getPropertyValue("height")).toBe("480px");
+    expect(split.resized).toEqual([
+      { width: 520, height: 480, chatWidth: 420 },
+    ]);
+    drag(split.doc, split.pop.querySelector(".pi-rz>.e"), 58, 1152, 200, 30, 0);
+    expect(split.pop.style.getPropertyValue("width")).toBe("982px");
+    expect(split.pop.style.getPropertyValue("left")).toBe("160px");
+    expect(split.resized.at(-1)).toEqual({
+      width: 520,
+      height: 480,
+      chatWidth: 450,
+    });
+    drag(
+      split.doc,
+      split.pop.querySelector(".pi-rz>.nw"),
+      59,
+      160,
+      100,
+      -20,
+      -30,
+    );
+    expect(split.pop.style.getPropertyValue("left")).toBe("140px");
+    expect(split.pop.style.getPropertyValue("top")).toBe("70px");
+    expect(split.pop.style.getPropertyValue("width")).toBe("1002px");
+    expect(split.pop.style.getPropertyValue("height")).toBe("510px");
+    expect(split.resized.at(-1)).toEqual({
+      width: 540,
+      height: 510,
+      chatWidth: 450,
+    });
+
+    const chatOnly = makeChatPop();
+    drag(
+      chatOnly.doc,
+      chatOnly.pop.querySelector(".pi-rz>.ne"),
+      60,
+      1112,
+      100,
+      20,
+      -30,
+    );
+    expect(chatOnly.pop.style.getPropertyValue("width")).toBe("932px");
+    expect(chatOnly.pop.style.getPropertyValue("left")).toBe("200px");
+    expect(chatOnly.pop.style.getPropertyValue("top")).toBe("70px");
+    expect(chatOnly.pop.style.getPropertyValue("height")).toBe("510px");
+    expect(chatOnly.resized).toEqual([
+      { width: 480, height: 510, chatWidth: 440 },
+    ]);
   });
 
   test("study popover docks an on-demand side chat pane with quick prompts on the card", async () => {
@@ -325,8 +576,8 @@ describe("Study Mode upgrade", () => {
         },
       },
     )!;
-    const cardPane = pop.querySelector(".pi-sel-card-pane") as any;
-    const chatPane = pop.querySelector(".pi-sel-chat-pane") as any;
+    const cardPane = pop.querySelector(".pi-s-card-pane") as any;
+    const chatPane = pop.querySelector(".pi-s-chat-pane") as any;
     expect(cardPane).not.toBeNull();
     expect(chatPane).not.toBeNull();
     expect(pop.classList.contains("has-chat")).toBe(false);
@@ -334,16 +585,14 @@ describe("Study Mode upgrade", () => {
     expect(pop.style.getPropertyValue("width")).toBe("480px");
 
     // Quick prompts stay on the visible card; the chat input lives in the side pane.
-    const quickButtons = cardPane.querySelectorAll(
-      ".pi-sel-followup-quick-btn",
-    );
+    const quickButtons = cardPane.querySelectorAll(".pi-s-followup-quick-btn");
     expect(quickButtons.length).toBe(3);
-    expect(chatPane.querySelector(".pi-sel-followup-quick-btn")).toBeNull();
-    expect(chatPane.querySelector(".pi-sel-followup-input")).not.toBeNull();
-    const toggle = cardPane.querySelector(".pi-sel-followup-toggle") as any;
+    expect(chatPane.querySelector(".pi-s-followup-quick-btn")).toBeNull();
+    expect(chatPane.querySelector(".pi-s-followup-input")).not.toBeNull();
+    const toggle = cardPane.querySelector(".pi-s-followup-toggle") as any;
     expect(toggle?.textContent).toBe("继续追问");
     expect(toggle?.getAttribute("aria-expanded")).toBe("false");
-    const handle = pop.querySelector(".pi-sel-resize") as any;
+    const handle = pop.querySelector(".pi-rz>.se") as any;
 
     // Explicit toggle opens the side pane with a wider chat column and keeps the resize grip usable.
     toggle.click();
@@ -354,7 +603,7 @@ describe("Study Mode upgrade", () => {
     expect(pop.style.getPropertyValue("width")).toBe("912px");
     expect(chatPane.style.getPropertyValue("width")).toBe("420px");
     expect(handle.hidden).toBe(false);
-    expect(cardPane.querySelector(".pi-sel-followup-quick-btn")).not.toBeNull();
+    expect(cardPane.querySelector(".pi-s-followup-quick-btn")).not.toBeNull();
 
     // Dragging the corner while the chat is open widens only the chat column and keeps the height minimum.
     handle.dispatchEvent({
@@ -377,7 +626,7 @@ describe("Study Mode upgrade", () => {
     expect(resized).toEqual([{ width: 480, height: 520, chatWidth: 480 }]);
 
     // Collapse restores the compact card width and keeps the resize grip.
-    const collapse = chatPane.querySelector(".pi-sel-chat-collapse") as any;
+    const collapse = chatPane.querySelector(".pi-s-chat-collapse") as any;
     expect(collapse?.textContent).toBe("收起追问");
     collapse.click();
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
@@ -392,16 +641,16 @@ describe("Study Mode upgrade", () => {
     expect(chatPane.hidden).toBe(false);
     expect(pop.style.getPropertyValue("width")).toBe("972px");
     await waitFor(
-      () => chatPane.querySelector(".pi-sel-followup-a") !== null,
+      () => chatPane.querySelector(".pi-s-followup-a") !== null,
       1000,
       "side-pane quick follow-up answer",
     );
     expect(asked).toEqual(["再举个例子"]);
-    expect(chatPane.querySelector(".pi-sel-followup-a")?.textContent).toBe(
+    expect(chatPane.querySelector(".pi-s-followup-a")?.textContent).toBe(
       "答复：再举个例子",
     );
     expect(
-      (chatPane.querySelector(".pi-sel-followup-empty") as any)?.hidden,
+      (chatPane.querySelector(".pi-s-followup-empty") as any)?.hidden,
     ).toBe(true);
 
     // A narrow viewport uses a full-card overlay instead of squeezing two columns.
@@ -423,33 +672,33 @@ describe("Study Mode upgrade", () => {
         onFollowUp: async () => ({ ok: true, answer: "好" }),
       },
     )!;
-    const narrowChat = narrowPop.querySelector(".pi-sel-chat-pane") as any;
-    (narrowPop.querySelector(".pi-sel-followup-toggle") as any).click();
+    const narrowChat = narrowPop.querySelector(".pi-s-chat-pane") as any;
+    (narrowPop.querySelector(".pi-s-followup-toggle") as any).click();
     expect(narrowPop.classList.contains("has-chat")).toBe(true);
     expect(narrowPop.classList.contains("is-chat-overlay")).toBe(true);
     expect(narrowChat.hidden).toBe(false);
     expect(narrowPop.style.getPropertyValue("width")).toBe("480px");
     // Quick prompts move into the overlay chat controls so they stay reachable.
-    expect(
-      narrowChat.querySelectorAll(".pi-sel-followup-quick-btn").length,
-    ).toBe(3);
+    expect(narrowChat.querySelectorAll(".pi-s-followup-quick-btn").length).toBe(
+      3,
+    );
     expect(
       narrowPop
-        .querySelector(".pi-sel-card-pane")
-        ?.querySelectorAll(".pi-sel-followup-quick-btn").length,
+        .querySelector(".pi-s-card-pane")
+        ?.querySelectorAll(".pi-s-followup-quick-btn").length,
     ).toBe(0);
-    (narrowChat.querySelector(".pi-sel-chat-collapse") as any).click();
+    (narrowChat.querySelector(".pi-s-chat-collapse") as any).click();
     expect(narrowPop.classList.contains("has-chat")).toBe(false);
     expect(narrowPop.classList.contains("is-chat-overlay")).toBe(false);
     expect(narrowChat.hidden).toBe(true);
     expect(
       narrowPop
-        .querySelector(".pi-sel-card-pane")
-        ?.querySelectorAll(".pi-sel-followup-quick-btn").length,
+        .querySelector(".pi-s-card-pane")
+        ?.querySelectorAll(".pi-s-followup-quick-btn").length,
     ).toBe(3);
-    expect(
-      narrowChat.querySelectorAll(".pi-sel-followup-quick-btn").length,
-    ).toBe(0);
+    expect(narrowChat.querySelectorAll(".pi-s-followup-quick-btn").length).toBe(
+      0,
+    );
 
     // The side-by-side layout switches to the full-width chat overlay at 920px and below.
     const borderDoc = createDomStub() as any;
@@ -464,7 +713,7 @@ describe("Study Mode upgrade", () => {
         onFollowUp: async () => ({ ok: true, answer: "好" }),
       },
     )!;
-    (borderPop.querySelector(".pi-sel-followup-toggle") as any).click();
+    (borderPop.querySelector(".pi-s-followup-toggle") as any).click();
     expect(borderPop.classList.contains("is-chat-overlay")).toBe(true);
 
     const edgeDoc = createDomStub() as any;
@@ -479,8 +728,8 @@ describe("Study Mode upgrade", () => {
         onFollowUp: async () => ({ ok: true, answer: "好" }),
       },
     )!;
-    const edgeChat = edgePop.querySelector(".pi-sel-chat-pane") as any;
-    (edgePop.querySelector(".pi-sel-followup-toggle") as any).click();
+    const edgeChat = edgePop.querySelector(".pi-s-chat-pane") as any;
+    (edgePop.querySelector(".pi-s-followup-toggle") as any).click();
     expect(edgePop.classList.contains("is-chat-overlay")).toBe(false);
     expect(edgePop.style.getPropertyValue("width")).toBe("912px");
     expect(edgeChat.style.getPropertyValue("width")).toBe("420px");
@@ -501,11 +750,11 @@ describe("Study Mode upgrade", () => {
         onFollowUp: async () => ({ ok: true, answer: "好" }),
       },
     )!;
-    (pop.querySelector(".pi-sel-followup-toggle") as any).click();
-    const chatPane = pop.querySelector(".pi-sel-chat-pane") as any;
+    (pop.querySelector(".pi-s-followup-toggle") as any).click();
+    const chatPane = pop.querySelector(".pi-s-chat-pane") as any;
     expect(pop.style.getPropertyValue("width")).toBe("912px");
     expect(chatPane.style.getPropertyValue("width")).toBe("420px");
-    const handle = pop.querySelector(".pi-sel-resize") as any;
+    const handle = pop.querySelector(".pi-rz>.se") as any;
     handle.dispatchEvent({
       type: "pointerdown",
       button: 0,
@@ -549,9 +798,9 @@ describe("Study Mode upgrade", () => {
         onFollowUp: async () => ({ ok: true, answer: "好" }),
       },
     )!;
-    (pop.querySelector(".pi-sel-followup-toggle") as any).click();
-    const cardPane = pop.querySelector(".pi-sel-card-pane") as any;
-    const chatPane = pop.querySelector(".pi-sel-chat-pane") as any;
+    (pop.querySelector(".pi-s-followup-toggle") as any).click();
+    const cardPane = pop.querySelector(".pi-s-card-pane") as any;
+    const chatPane = pop.querySelector(".pi-s-chat-pane") as any;
     cardPane.getBoundingClientRect = () => ({
       width: 740,
       height: 400,
@@ -560,7 +809,7 @@ describe("Study Mode upgrade", () => {
       right: 748,
       bottom: 500,
     });
-    const handle = pop.querySelector(".pi-sel-resize") as any;
+    const handle = pop.querySelector(".pi-rz>.se") as any;
     handle.dispatchEvent({
       type: "pointerdown",
       button: 0,
@@ -603,7 +852,7 @@ describe("Study Mode upgrade", () => {
     const hResized: any[] = [];
     const hDoc = makeDoc(1000, 600);
     const hPop = show(hDoc, (s) => hResized.push(s));
-    const hHandle = hPop.querySelector(".pi-sel-resize") as any;
+    const hHandle = hPop.querySelector(".pi-rz>.se") as any;
     hHandle.dispatchEvent({
       type: "pointerdown",
       button: 0,
@@ -627,7 +876,7 @@ describe("Study Mode upgrade", () => {
     const vResized: any[] = [];
     const vDoc = makeDoc(1000, 600);
     const vPop = show(vDoc, (s) => vResized.push(s));
-    const vHandle = vPop.querySelector(".pi-sel-resize") as any;
+    const vHandle = vPop.querySelector(".pi-rz>.se") as any;
     vHandle.dispatchEvent({
       type: "pointerdown",
       button: 0,
@@ -651,8 +900,8 @@ describe("Study Mode upgrade", () => {
     const cResized: any[] = [];
     const cDoc = makeDoc(1400, 600);
     const cPop = show(cDoc, (s) => cResized.push(s));
-    (cPop.querySelector(".pi-sel-followup-toggle") as any).click();
-    const cHandle = cPop.querySelector(".pi-sel-resize") as any;
+    (cPop.querySelector(".pi-s-followup-toggle") as any).click();
+    const cHandle = cPop.querySelector(".pi-rz>.se") as any;
     cHandle.dispatchEvent({
       type: "pointerdown",
       button: 0,
@@ -671,7 +920,7 @@ describe("Study Mode upgrade", () => {
     expect(cPop.classList.contains("has-custom-height")).toBe(false);
     cDoc.dispatchEvent({ type: "pointerup", pointerId: 43 });
     expect(cResized).toEqual([{ width: 0, height: 0, chatWidth: 360 }]);
-    (cPop.querySelector(".pi-sel-chat-collapse") as any).click();
+    (cPop.querySelector(".pi-s-chat-collapse") as any).click();
     expect(cPop.style.getPropertyValue("width")).toBe("");
     expect(cPop.style.getPropertyValue("height")).toBe("");
 
@@ -679,8 +928,8 @@ describe("Study Mode upgrade", () => {
     const chResized: any[] = [];
     const chDoc = makeDoc(1400, 600);
     const chPop = show(chDoc, (s) => chResized.push(s));
-    (chPop.querySelector(".pi-sel-followup-toggle") as any).click();
-    const chHandle = chPop.querySelector(".pi-sel-resize") as any;
+    (chPop.querySelector(".pi-s-followup-toggle") as any).click();
+    const chHandle = chPop.querySelector(".pi-rz>.se") as any;
     chHandle.dispatchEvent({
       type: "pointerdown",
       button: 0,
@@ -721,11 +970,11 @@ describe("Study Mode upgrade", () => {
         onFollowUp: async () => ({ ok: true, answer: "好" }),
       },
     )!;
-    (pop.querySelector(".pi-sel-followup-toggle") as any).click();
-    const chatPane = pop.querySelector(".pi-sel-chat-pane") as any;
+    (pop.querySelector(".pi-s-followup-toggle") as any).click();
+    const chatPane = pop.querySelector(".pi-s-chat-pane") as any;
     expect(pop.style.getPropertyValue("width")).toBe("912px");
     expect(chatPane.style.getPropertyValue("width")).toBe("420px");
-    const handle = pop.querySelector(".pi-sel-resize") as any;
+    const handle = pop.querySelector(".pi-rz>.se") as any;
     handle.dispatchEvent({
       type: "pointerdown",
       button: 0,
@@ -803,35 +1052,35 @@ describe("Study Mode upgrade", () => {
     )!;
 
     // Header owns the labelled close button and drag grip; the footer has none.
-    const close = pop.querySelector(".pi-sel-close") as any;
+    const close = pop.querySelector(".pi-s-close") as any;
     expect(close).not.toBeNull();
     expect(close.getAttribute("aria-label")).toBe("关闭");
-    expect(pop.querySelector(".pi-sel-head-grip")).not.toBeNull();
-    expect(pop.querySelector(".pi-sel-actions .pi-sel-close")).toBeNull();
+    expect(pop.querySelector(".pi-s-head-grip")).not.toBeNull();
+    expect(pop.querySelector(".pi-s-actions .pi-s-close")).toBeNull();
     expect(pop.querySelectorAll("img").length).toBe(0);
 
     // Senses drop the line that only repeats the main translation.
-    const senses = pop.querySelector(".pi-sel-sec.is-senses") as any;
+    const senses = pop.querySelector(".pi-s-sec.is-senses") as any;
     expect(senses.getAttribute("data-key")).toBe("senses");
     expect(
-      Array.from(senses.querySelectorAll(".pi-sel-li")).map(
+      Array.from(senses.querySelectorAll(".pi-s-li")).map(
         (node: any) => node.textContent,
       ),
     ).toEqual(["普遍存在的"]);
 
     // Examples render as source/translation pairs.
-    const examples = Array.from(pop.querySelectorAll(".pi-sel-example"));
+    const examples = Array.from(pop.querySelectorAll(".pi-s-example"));
     expect(examples.length).toBe(2);
-    expect(examples[0].querySelector(".pi-sel-example-s").textContent).toBe(
+    expect(examples[0].querySelector(".pi-s-example-s").textContent).toBe(
       "Ads are ubiquitous.",
     );
-    expect(examples[0].querySelector(".pi-sel-example-t").textContent).toBe(
+    expect(examples[0].querySelector(".pi-s-example-t").textContent).toBe(
       "广告无处不在。",
     );
 
     // Collocations/related render as chips; unknown keys fall back to plain text.
     expect(
-      Array.from(pop.querySelectorAll(".pi-sel-chip")).map(
+      Array.from(pop.querySelectorAll(".pi-s-chip")).map(
         (node: any) => node.textContent,
       ),
     ).toEqual([
@@ -840,13 +1089,13 @@ describe("Study Mode upgrade", () => {
       "pervasive",
       "omnipresent",
     ]);
-    const rows = Array.from(pop.querySelectorAll(".pi-sel-sec")) as any[];
+    const rows = Array.from(pop.querySelectorAll(".pi-s-sec")) as any[];
     const fallback = rows.find(
-      (row) => row.querySelector(".pi-sel-k")?.textContent === "其它",
+      (row) => row.querySelector(".pi-s-k")?.textContent === "其它",
     );
     expect(fallback.getAttribute("data-key")).toBeNull();
-    expect(fallback.querySelector(".pi-sel-v").textContent).toBe("原样文本");
-    expect(pop.querySelector(".pi-sel-study").textContent).toContain(
+    expect(fallback.querySelector(".pi-s-v").textContent).toBe("原样文本");
+    expect(pop.querySelector(".pi-s-study").textContent).toContain(
       "<img src=x>",
     );
 
@@ -909,7 +1158,7 @@ describe("Study Mode upgrade", () => {
       selectionText: "resilient",
     });
     await waitFor(
-      () => doc.querySelector(".pi-sel-followup-toggle") !== null,
+      () => doc.querySelector(".pi-s-followup-toggle") !== null,
       1000,
       "sized study popover",
     );
@@ -917,7 +1166,7 @@ describe("Study Mode upgrade", () => {
     expect(pop.style.getPropertyValue("width")).toBe("560px");
     expect(pop.style.getPropertyValue("height")).toBe("420px");
 
-    const handle = pop.querySelector(".pi-sel-resize") as any;
+    const handle = pop.querySelector(".pi-rz>.se") as any;
     handle.dispatchEvent({
       type: "pointerdown",
       button: 0,
@@ -944,8 +1193,8 @@ describe("Study Mode upgrade", () => {
     expect(saved).toMatchObject({ width: 680, height: 500, chatWidth: 460 });
 
     // Opening the side chat uses the remembered chat width and keeps the corner grip resizable.
-    (pop.querySelector(".pi-sel-followup-toggle") as any).click();
-    const chatPane = pop.querySelector(".pi-sel-chat-pane") as any;
+    (pop.querySelector(".pi-s-followup-toggle") as any).click();
+    const chatPane = pop.querySelector(".pi-s-chat-pane") as any;
     expect(pop.style.getPropertyValue("width")).toBe("1152px");
     expect(chatPane.style.getPropertyValue("width")).toBe("460px");
     expect(handle.hidden).toBe(false);
@@ -987,7 +1236,7 @@ describe("Study Mode upgrade", () => {
       selectionPopupHeight: 510,
       selectionChatWidth: 500,
     });
-    doc.querySelector(".pi-sel-close")?.click();
+    doc.querySelector(".pi-s-close")?.click();
     await mock.listeners.message[0]({
       type: MESSAGE_TYPES.TRANSLATE_SELECTION,
       selectionText: "resilient",
@@ -997,18 +1246,16 @@ describe("Study Mode upgrade", () => {
         doc
           .querySelector(`.${SELECTION_POPOVER_CLASS}`)
           ?.style?.getPropertyValue?.("width") === "620px" &&
-        doc.querySelector(".pi-sel-followup-toggle") !== null,
+        doc.querySelector(".pi-s-followup-toggle") !== null,
       1000,
       "updated popup size",
     );
     const nextPop = doc.querySelector(`.${SELECTION_POPOVER_CLASS}`) as any;
     expect(nextPop.style.getPropertyValue("height")).toBe("510px");
-    (nextPop.querySelector(".pi-sel-followup-toggle") as any).click();
+    (nextPop.querySelector(".pi-s-followup-toggle") as any).click();
     expect(nextPop.style.getPropertyValue("width")).toBe("1132px");
     expect(
-      nextPop
-        .querySelector(".pi-sel-chat-pane")
-        ?.style.getPropertyValue("width"),
+      nextPop.querySelector(".pi-s-chat-pane")?.style.getPropertyValue("width"),
     ).toBe("500px");
     ctrl.destroy();
   });
@@ -1064,12 +1311,12 @@ describe("Study Mode upgrade", () => {
       selectionText: "resilient",
     });
     await waitFor(
-      () => doc.querySelector(".pi-sel-study") !== null,
+      () => doc.querySelector(".pi-s-study") !== null,
       1000,
       "study popover without TTS",
     );
-    expect(doc.querySelector(".pi-sel-speak")).toBeNull();
-    doc.querySelector(".pi-sel-close")?.click();
+    expect(doc.querySelector(".pi-s-speak")).toBeNull();
+    doc.querySelector(".pi-s-close")?.click();
 
     // Enabling TTS in storage makes the popover speaker appear for the next card.
     await mock.adapter.storage.set({ ttsEnabled: true });
@@ -1078,11 +1325,11 @@ describe("Study Mode upgrade", () => {
       selectionText: "resilient",
     });
     await waitFor(
-      () => doc.querySelector(".pi-sel-speak") !== null,
+      () => doc.querySelector(".pi-s-speak") !== null,
       1000,
       "study popover with TTS",
     );
-    const speakBtn = doc.querySelector(".pi-sel-speak") as any;
+    const speakBtn = doc.querySelector(".pi-s-speak") as any;
     expect(speakBtn.textContent).toBe("朗读原文");
     speakBtn.click();
     await waitFor(
@@ -1108,7 +1355,7 @@ describe("Study Mode upgrade", () => {
     );
     expect(speakBtn.getAttribute("aria-pressed")).toBe("true");
     expect(doc.querySelector(".pi-trans-speech-bar")).toBeNull();
-    expect(doc.querySelector(".pi-sel-speak")).toBe(speakBtn);
+    expect(doc.querySelector(".pi-s-speak")).toBe(speakBtn);
 
     // Clicking the same button stops playback and restores the idle label.
     speakBtn.click();
@@ -1326,19 +1573,19 @@ describe("Study Mode upgrade", () => {
       selectionText: "yield",
     });
     await waitFor(
-      () => doc.querySelector(".pi-sel-followup-controls") !== null,
+      () => doc.querySelector(".pi-s-followup-controls") !== null,
       1000,
       "follow-up controls",
     );
-    const quickButtons = doc.querySelectorAll(".pi-sel-followup-quick-btn");
+    const quickButtons = doc.querySelectorAll(".pi-s-followup-quick-btn");
     expect(quickButtons.length).toBe(3);
     expect(quickButtons[0].textContent).toBe("再举个例子");
     const pop = doc.querySelector(".pi-trans-selection-popover") as any;
-    const chatPane = doc.querySelector(".pi-sel-chat-pane") as any;
+    const chatPane = doc.querySelector(".pi-s-chat-pane") as any;
     expect(pop.classList.contains("has-chat")).toBe(false);
     expect(chatPane.hidden).toBe(true);
-    const input = doc.querySelector(".pi-sel-followup-input") as any;
-    const sendBtn = doc.querySelector(".pi-sel-followup-send") as any;
+    const input = doc.querySelector(".pi-s-followup-input") as any;
+    const sendBtn = doc.querySelector(".pi-s-followup-send") as any;
     expect(input.getAttribute("placeholder")).toBe("问一个关于这里的问题…");
 
     // Preset quick action opens the side chat pane and sends with the card context.
@@ -1361,7 +1608,7 @@ describe("Study Mode upgrade", () => {
       history: [],
     });
     expect(firstReq.study?.sections?.[0]?.text).toBe("上下文含义");
-    expect(doc.querySelector(".pi-sel-followup-loading")?.textContent).toBe(
+    expect(doc.querySelector(".pi-s-followup-loading")?.textContent).toBe(
       "正在思考…",
     );
     expect(input.hasAttribute("disabled")).toBe(true);
@@ -1375,7 +1622,7 @@ describe("Study Mode upgrade", () => {
     await waitFor(
       () =>
         doc
-          .querySelector(".pi-sel-followup-thread")
+          .querySelector(".pi-s-followup-thread")
           ?.textContent?.includes("The generator yields a value.") ?? false,
       1000,
       "first follow-up answer",
@@ -1383,13 +1630,13 @@ describe("Study Mode upgrade", () => {
     expect(input.hasAttribute("disabled")).toBe(false);
 
     // Collapsing the pane keeps the thread; reopening restores it without losing context.
-    doc.querySelector(".pi-sel-chat-collapse")?.click();
+    doc.querySelector(".pi-s-chat-collapse")?.click();
     expect(pop.classList.contains("has-chat")).toBe(false);
     expect(chatPane.hidden).toBe(true);
-    expect(doc.querySelector(".pi-sel-followup-thread")?.textContent).toContain(
+    expect(doc.querySelector(".pi-s-followup-thread")?.textContent).toContain(
       "The generator yields a value.",
     );
-    doc.querySelector(".pi-sel-followup-toggle")?.click();
+    doc.querySelector(".pi-s-followup-toggle")?.click();
     expect(pop.classList.contains("has-chat")).toBe(true);
     expect(chatPane.hidden).toBe(false);
 
@@ -1422,7 +1669,7 @@ describe("Study Mode upgrade", () => {
     await waitFor(
       () =>
         doc
-          .querySelector(".pi-sel-followup-thread")
+          .querySelector(".pi-s-followup-thread")
           ?.textContent?.includes("上下文中的固定说法。") ?? false,
       1000,
       "second follow-up answer",
@@ -1443,7 +1690,7 @@ describe("Study Mode upgrade", () => {
       await waitFor(
         () =>
           doc
-            .querySelector(".pi-sel-followup-thread")
+            .querySelector(".pi-s-followup-thread")
             ?.textContent?.includes(`回答 ${i}`) ?? false,
         1000,
         `follow-up answer ${i}`,
@@ -1455,9 +1702,9 @@ describe("Study Mode upgrade", () => {
     expect(allFollowReqs[3].history.length).toBe(3);
     expect(allFollowReqs[3].history[0].q).toBe("再举个例子");
     expect(allFollowReqs[3].history[2].a).toBe("回答 3");
-    expect(doc.querySelectorAll(".pi-sel-followup-round").length).toBe(3);
+    expect(doc.querySelectorAll(".pi-s-followup-round").length).toBe(3);
     expect(
-      doc.querySelector(".pi-sel-followup-thread")?.textContent,
+      doc.querySelector(".pi-s-followup-thread")?.textContent,
     ).not.toContain("再举个例子");
 
     // Failed follow-up keeps the question and offers retry without losing history.
@@ -1470,14 +1717,14 @@ describe("Study Mode upgrade", () => {
     );
     followPending.shift()?.({ ok: false, error: "模型暂时不可用" });
     await waitFor(
-      () => doc.querySelector(".pi-sel-followup-retry") !== null,
+      () => doc.querySelector(".pi-s-followup-retry") !== null,
       1000,
       "follow-up error retry",
     );
-    expect(doc.querySelector(".pi-sel-followup-error")?.textContent).toBe(
+    expect(doc.querySelector(".pi-s-followup-error")?.textContent).toBe(
       "模型暂时不可用",
     );
-    doc.querySelector(".pi-sel-followup-retry")?.click();
+    doc.querySelector(".pi-s-followup-retry")?.click();
     await waitFor(
       () => followPending.length === 1,
       1000,
@@ -1491,12 +1738,12 @@ describe("Study Mode upgrade", () => {
     await waitFor(
       () =>
         doc
-          .querySelector(".pi-sel-followup-thread")
+          .querySelector(".pi-s-followup-thread")
           ?.textContent?.includes("重试后的解释") ?? false,
       1000,
       "retry follow-up success",
     );
-    expect(doc.querySelector(".pi-sel-followup-error")).toBeNull();
+    expect(doc.querySelector(".pi-s-followup-error")).toBeNull();
 
     // A new selection starts with a fresh thread and fresh context.
     await mock.listeners.message[0]({
@@ -1505,17 +1752,17 @@ describe("Study Mode upgrade", () => {
     });
     await waitFor(
       () =>
-        doc.querySelector(".pi-sel-followup-controls") !== null &&
-        doc.querySelector(".pi-sel-followup-thread")?.textContent === "",
+        doc.querySelector(".pi-s-followup-controls") !== null &&
+        doc.querySelector(".pi-s-followup-thread")?.textContent === "",
       1000,
       "reset follow-up on new selection",
     );
     expect(pop.classList.contains("has-chat")).toBe(false);
-    expect((doc.querySelector(".pi-sel-chat-pane") as any)?.hidden).toBe(true);
-    expect((doc.querySelector(".pi-sel-followup-empty") as any)?.hidden).toBe(
+    expect((doc.querySelector(".pi-s-chat-pane") as any)?.hidden).toBe(true);
+    expect((doc.querySelector(".pi-s-followup-empty") as any)?.hidden).toBe(
       false,
     );
-    doc.querySelector(".pi-sel-followup-quick-btn")?.click();
+    doc.querySelector(".pi-s-followup-quick-btn")?.click();
     await waitFor(
       () =>
         sent.filter((m) => m.type === MESSAGE_TYPES.FOLLOW_UP_STUDY).length ===

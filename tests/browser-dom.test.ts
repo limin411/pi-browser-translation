@@ -1785,7 +1785,7 @@ describe.skipIf(skipBrowserTest)(
       );
       await waitForValue(
         client,
-        `Boolean(document.querySelector(".pi-trans-selection-popover .pi-sel-body")?.textContent.includes("译文内容"))`,
+        `Boolean(document.querySelector(".pi-trans-selection-popover .pi-s-body")?.textContent.includes("译文内容"))`,
         5000,
         "selection translation popover ready",
       );
@@ -1794,8 +1794,8 @@ describe.skipIf(skipBrowserTest)(
           client,
           `JSON.stringify((() => {
               const pop = document.querySelector(".pi-trans-selection-popover");
-              const head = pop?.querySelector(".pi-sel-head");
-              const body = pop?.querySelector(".pi-sel-body");
+              const head = pop?.querySelector(".pi-s-head");
+              const body = pop?.querySelector(".pi-s-body");
               const pr = pop?.getBoundingClientRect();
               const hr = head?.getBoundingClientRect();
               const br = body?.getBoundingClientRect();
@@ -1852,7 +1852,7 @@ describe.skipIf(skipBrowserTest)(
             client,
             `JSON.stringify((() => {
                 const pop = document.querySelector(".pi-trans-selection-popover");
-                const head = pop?.querySelector(".pi-sel-head");
+                const head = pop?.querySelector(".pi-s-head");
                 const pr = pop?.getBoundingClientRect();
                 const hr = head?.getBoundingClientRect();
                 return {
@@ -1904,12 +1904,12 @@ describe.skipIf(skipBrowserTest)(
       expect(clampedBR.rect.right).toBeLessThanOrEqual(selState.vw - 8);
       expect(clampedBR.rect.bottom).toBeLessThanOrEqual(selState.vh - 8);
 
-      // Drag starting inside .pi-sel-body must NOT move the popover.
+      // Drag starting inside .pi-s-body must NOT move the popover.
       const bodyCenter = JSON.parse(
         await evaluate(
           client,
           `JSON.stringify((() => {
-              const br = document.querySelector(".pi-trans-selection-popover .pi-sel-body").getBoundingClientRect();
+              const br = document.querySelector(".pi-trans-selection-popover .pi-s-body").getBoundingClientRect();
               return { x: br.left + br.width / 2, y: br.top + br.height / 2 };
             })())`,
         ),
@@ -1943,7 +1943,7 @@ describe.skipIf(skipBrowserTest)(
           client,
           `JSON.stringify((() => {
               const openAfterOutsideClick = Boolean(document.querySelector(".pi-trans-selection-popover"));
-              const closeBtn = document.querySelector(".pi-trans-selection-popover .pi-sel-close");
+              const closeBtn = document.querySelector(".pi-trans-selection-popover .pi-s-close");
               closeBtn?.click();
               const closedAfterBtn = document.querySelector(".pi-trans-selection-popover") === null;
               return { openAfterOutsideClick, closedAfterBtn };
@@ -1962,7 +1962,7 @@ describe.skipIf(skipBrowserTest)(
       );
       await waitForValue(
         client,
-        `Boolean(document.querySelector(".pi-trans-selection-popover .pi-sel-study"))`,
+        `Boolean(document.querySelector(".pi-trans-selection-popover .pi-s-study"))`,
         5000,
         "study popover ready",
       );
@@ -1972,11 +1972,11 @@ describe.skipIf(skipBrowserTest)(
           `JSON.stringify((() => {
               const pop = document.querySelector(".pi-trans-selection-popover");
               return {
-                term: pop?.querySelector(".pi-sel-term")?.textContent || "",
-                phon: pop?.querySelector(".pi-sel-phon")?.textContent || "",
-                pos: pop?.querySelector(".pi-sel-pos")?.textContent || "",
-                body: pop?.querySelector(".pi-sel-body")?.textContent || "",
-                studyText: pop?.querySelector(".pi-sel-study")?.textContent || "",
+                term: pop?.querySelector(".pi-s-term")?.textContent || "",
+                phon: pop?.querySelector(".pi-s-phon")?.textContent || "",
+                pos: pop?.querySelector(".pi-s-pos")?.textContent || "",
+                body: pop?.querySelector(".pi-s-body")?.textContent || "",
+                studyText: pop?.querySelector(".pi-s-study")?.textContent || "",
                 imgCount: pop ? pop.querySelectorAll("img").length : -1,
                 xssUndefined: typeof window.__xss === "undefined",
               };
@@ -1997,7 +1997,17 @@ describe.skipIf(skipBrowserTest)(
           client,
           `(async () => JSON.stringify(await (async () => {
               const pop = document.querySelector(".pi-trans-selection-popover");
-              const handle = pop?.querySelector(".pi-sel-resize");
+              const rz = pop?.querySelector(".pi-rz");
+              const handle = pop?.querySelector(".pi-rz>.se");
+              const zoneInfo = {};
+              for (const d of ["n", "s", "e", "w", "nw", "ne", "sw", "se"]) {
+                const z = pop?.querySelector(".pi-rz>." + d);
+                const zr = z?.getBoundingClientRect();
+                const zs = z ? getComputedStyle(z) : null;
+                zoneInfo[d] = { w: Math.round(zr?.width || 0), h: Math.round(zr?.height || 0), pe: zs?.pointerEvents || "", cursor: zs?.cursor || "" };
+              }
+              const rzStyle = rz ? getComputedStyle(rz) : null;
+              const resizeZonesReady = Boolean(rz && rzStyle?.pointerEvents === "none" && !pop?.querySelector(".pi-s-resize") && ["n", "s", "e", "w", "nw", "ne", "sw", "se"].every((d) => zoneInfo[d].w > 0 && zoneInfo[d].h > 0 && zoneInfo[d].pe === "auto" && zoneInfo[d].cursor === (d === "n" || d === "s" ? "ns-resize" : d === "e" || d === "w" ? "ew-resize" : d === "nw" || d === "se" ? "nwse-resize" : "nesw-resize")));
               const before = pop?.getBoundingClientRect();
               const hr = handle?.getBoundingClientRect();
               const base = { bubbles: true, button: 0, isPrimary: true, pointerId: 41, clientX: (hr?.left || 0) + 4, clientY: (hr?.top || 0) + 4 };
@@ -2007,30 +2017,30 @@ describe.skipIf(skipBrowserTest)(
               await new Promise((r) => setTimeout(r, 40));
               const after = pop?.getBoundingClientRect();
               const stored = await chrome.storage.local.get({ selectionPopupWidth: 0, selectionPopupHeight: 0, selectionChatWidth: 0 });
-              const cardPane = pop?.querySelector(".pi-sel-card-pane");
-              const chatPane = pop?.querySelector(".pi-sel-chat-pane");
-              const hasFollowUp = Boolean(pop?.querySelector(".pi-sel-followup-controls"));
-              const quickCount = pop?.querySelectorAll(".pi-sel-followup-quick-btn").length || 0;
-              const cardQuickCount = cardPane?.querySelectorAll(".pi-sel-followup-quick-btn").length || 0;
+              const cardPane = pop?.querySelector(".pi-s-card-pane");
+              const chatPane = pop?.querySelector(".pi-s-chat-pane");
+              const hasFollowUp = Boolean(pop?.querySelector(".pi-s-followup-controls"));
+              const quickCount = pop?.querySelectorAll(".pi-s-followup-quick-btn").length || 0;
+              const cardQuickCount = cardPane?.querySelectorAll(".pi-s-followup-quick-btn").length || 0;
               const chatStartsClosed = !pop?.classList.contains("has-chat") && Boolean(chatPane?.hidden);
-              const headerClose = Boolean(pop?.querySelector(".pi-sel-head .pi-sel-close"));
-              const footerClose = Boolean(pop?.querySelector(".pi-sel-actions .pi-sel-close"));
-              const exampleBlocks = pop?.querySelectorAll(".pi-sel-example").length || 0;
-              const chipCount = pop?.querySelectorAll(".pi-sel-chip").length || 0;
-              const handleVisibleBeforeChat = Boolean(handle) && !handle.hidden;
+              const headerClose = Boolean(pop?.querySelector(".pi-s-head .pi-s-close"));
+              const footerClose = Boolean(pop?.querySelector(".pi-s-actions .pi-s-close"));
+              const exampleBlocks = pop?.querySelectorAll(".pi-s-example").length || 0;
+              const chipCount = pop?.querySelectorAll(".pi-s-chip").length || 0;
+              const handleVisibleBeforeChat = Boolean(rz) && !rz.hidden;
               const closedPopRect = pop?.getBoundingClientRect();
               const closedCardRect = cardPane?.getBoundingClientRect();
               const closedPopStyle = pop ? getComputedStyle(pop) : null;
               const closedCardStyle = cardPane ? getComputedStyle(cardPane) : null;
               const singleLayerCard = Boolean(closedPopStyle && closedCardStyle && closedPopRect && closedCardRect && closedPopStyle.backgroundColor === "rgba(0, 0, 0, 0)" && closedCardStyle.backgroundColor === "rgb(255, 255, 255)" && Math.abs(closedCardRect.left - closedPopRect.left) <= 1 && Math.abs(closedCardRect.right - closedPopRect.right) <= 1 && Math.abs(closedCardRect.top - closedPopRect.top) <= 1 && Math.abs(closedCardRect.bottom - closedPopRect.bottom) <= 1 && parseFloat(closedCardStyle.borderTopLeftRadius) >= 10 && closedCardStyle.boxShadow !== "none");
               window.__lastFollowUpRequest = null;
-              pop?.querySelector(".pi-sel-followup-quick-btn")?.click();
+              pop?.querySelector(".pi-s-followup-quick-btn")?.click();
               let deadline = Date.now() + 4000;
               while (Date.now() < deadline) {
-                if (pop?.querySelector(".pi-sel-followup-a")?.textContent?.includes("补充说明")) break;
+                if (pop?.querySelector(".pi-s-followup-a")?.textContent?.includes("补充说明")) break;
                 await new Promise((r) => setTimeout(r, 25));
               }
-              const quickAnswer = pop?.querySelector(".pi-sel-followup-a")?.textContent || "";
+              const quickAnswer = pop?.querySelector(".pi-s-followup-a")?.textContent || "";
               const chatOpenAfterQuick = Boolean(pop?.classList.contains("has-chat")) && chatPane?.hidden === false;
               const cardRect = cardPane?.getBoundingClientRect();
               const chatRect = chatPane?.getBoundingClientRect();
@@ -2041,8 +2051,8 @@ describe.skipIf(skipBrowserTest)(
               const splitCardGap = Math.round((chatRect?.left || 0) - (cardRect?.right || 0));
               const splitShellClear = Boolean(splitPopStyle && splitPopStyle.backgroundColor === "rgba(0, 0, 0, 0)" && splitPopStyle.paddingLeft === "0px");
               const splitCardsStyled = Boolean(splitCardStyle && splitChatStyle && splitCardStyle.backgroundColor === "rgb(255, 255, 255)" && splitChatStyle.backgroundColor === "rgb(255, 255, 255)" && parseFloat(splitCardStyle.borderTopLeftRadius) >= 10 && parseFloat(splitChatStyle.borderTopLeftRadius) >= 10 && splitCardStyle.boxShadow !== "none" && splitChatStyle.boxShadow !== "none");
-              const chatHasQuick = Boolean(chatPane?.querySelector(".pi-sel-followup-quick-btn"));
-              const handleVisibleWithChat = Boolean(handle) && !handle.hidden;
+              const chatHasQuick = Boolean(chatPane?.querySelector(".pi-s-followup-quick-btn"));
+              const handleVisibleWithChat = Boolean(rz) && !rz.hidden;
               const chatPopRect = pop?.getBoundingClientRect();
               const chatMinHeightOk = Boolean(chatPopRect && chatPopRect.height >= Math.round(window.innerHeight * 0.6) - 2);
               const chatWidthBefore = Math.round(chatRect?.width || 0);
@@ -2060,28 +2070,44 @@ describe.skipIf(skipBrowserTest)(
               const storedWAfterChatResize = storedAfterChat.selectionPopupWidth;
               const storedHAfterChatResize = storedAfterChat.selectionPopupHeight;
               const storedChatAfterResize = storedAfterChat.selectionChatWidth;
-              const input = pop?.querySelector(".pi-sel-followup-input");
+              const input = pop?.querySelector(".pi-s-followup-input");
               input.value = "自定义问题";
               input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
               deadline = Date.now() + 4000;
               while (Date.now() < deadline) {
-                if (pop?.querySelector(".pi-sel-followup-thread")?.textContent?.includes("补充说明：自定义问题")) break;
+                if (pop?.querySelector(".pi-s-followup-thread")?.textContent?.includes("补充说明：自定义问题")) break;
                 await new Promise((r) => setTimeout(r, 25));
               }
               const widthWithChat = Math.round(pop?.getBoundingClientRect().width || 0);
-              pop?.querySelector(".pi-sel-chat-collapse")?.click();
+              pop?.querySelector(".pi-s-chat-collapse")?.click();
               await new Promise((r) => setTimeout(r, 20));
               const widthAfterCollapse = Math.round(pop?.getBoundingClientRect().width || 0);
               const heightAfterCollapse = Math.round(pop?.getBoundingClientRect().height || 0);
               const chatClosed = !pop?.classList.contains("has-chat") && Boolean(chatPane?.hidden);
-              const threadPreserved = (pop?.querySelector(".pi-sel-followup-thread")?.textContent || "").includes("补充说明：自定义问题");
-              const handleRestored = Boolean(handle) && !handle.hidden;
-              pop?.querySelector(".pi-sel-followup-toggle")?.click();
+              const threadPreserved = (pop?.querySelector(".pi-s-followup-thread")?.textContent || "").includes("补充说明：自定义问题");
+              const handleRestored = Boolean(rz) && !rz.hidden;
+              pop?.querySelector(".pi-s-followup-toggle")?.click();
               await new Promise((r) => setTimeout(r, 20));
               const chatReopened = Boolean(pop?.classList.contains("has-chat")) && chatPane?.hidden === false;
               const inputFocused = document.activeElement === input;
+              const westBefore = pop?.getBoundingClientRect();
+              const westZone = pop?.querySelector(".pi-rz>.w");
+              const wzr = westZone?.getBoundingClientRect();
+              const westBase = { bubbles: true, button: 0, isPrimary: true, pointerId: 48, clientX: (wzr?.left || 0) + 4, clientY: (wzr?.top || 0) + 20 };
+              westZone?.dispatchEvent(new PointerEvent("pointerdown", westBase));
+              document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, isPrimary: true, pointerId: 48, clientX: westBase.clientX + 40, clientY: westBase.clientY }));
+              document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, isPrimary: true, pointerId: 48 }));
+              await new Promise((r) => setTimeout(r, 40));
+              const westAfter = pop?.getBoundingClientRect();
+              const westWidthDelta = Math.round((westAfter?.width || 0) - (westBefore?.width || 0));
+              const westLeftDelta = Math.round((westAfter?.left || 0) - (westBefore?.left || 0));
+              const westRightDelta = Math.round((westAfter?.right || 0) - (westBefore?.right || 0));
               return {
                 handleVisible: handleVisibleBeforeChat,
+                resizeZonesReady,
+                westWidthDelta,
+                westLeftDelta,
+                westRightDelta,
                 singleLayerCard,
                 splitShellClear,
                 splitCardGap,
@@ -2122,8 +2148,8 @@ describe.skipIf(skipBrowserTest)(
                 chatReopened,
                 inputFocused,
                 quickAnswer,
-                threadText: pop?.querySelector(".pi-sel-followup-thread")?.textContent || "",
-                roundCount: pop?.querySelectorAll(".pi-sel-followup-round").length || 0,
+                threadText: pop?.querySelector(".pi-s-followup-thread")?.textContent || "",
+                roundCount: pop?.querySelectorAll(".pi-s-followup-round").length || 0,
                 lastFollowUp: window.__lastFollowUpRequest || null,
                 inputCleared: input.value === "",
               };
@@ -2131,6 +2157,14 @@ describe.skipIf(skipBrowserTest)(
         ),
       );
       expect(studyExtrasState.handleVisible).toBe(true);
+      expect(studyExtrasState.resizeZonesReady).toBe(true);
+      expect(
+        Math.abs(studyExtrasState.westWidthDelta + 40),
+      ).toBeLessThanOrEqual(2);
+      expect(Math.abs(studyExtrasState.westLeftDelta - 40)).toBeLessThanOrEqual(
+        2,
+      );
+      expect(Math.abs(studyExtrasState.westRightDelta)).toBeLessThanOrEqual(1);
       expect(studyExtrasState.singleLayerCard).toBe(true);
       expect(studyExtrasState.splitShellClear).toBe(true);
       expect(Math.abs(studyExtrasState.splitCardGap - 12)).toBeLessThanOrEqual(
@@ -2234,7 +2268,7 @@ describe.skipIf(skipBrowserTest)(
       );
       await waitForValue(
         client,
-        `Boolean(document.querySelector(".pi-trans-selection-popover .pi-sel-followup-toggle"))`,
+        `Boolean(document.querySelector(".pi-trans-selection-popover .pi-s-followup-toggle"))`,
         5000,
         "narrow study popover ready",
       );
@@ -2243,10 +2277,10 @@ describe.skipIf(skipBrowserTest)(
           client,
           `(async () => JSON.stringify(await (async () => {
               const pop = document.querySelector(".pi-trans-selection-popover");
-              pop?.querySelector(".pi-sel-followup-toggle")?.click();
+              pop?.querySelector(".pi-s-followup-toggle")?.click();
               await new Promise((r) => setTimeout(r, 20));
-              const cardPane = pop?.querySelector(".pi-sel-card-pane");
-              const chatPane = pop?.querySelector(".pi-sel-chat-pane");
+              const cardPane = pop?.querySelector(".pi-s-card-pane");
+              const chatPane = pop?.querySelector(".pi-s-chat-pane");
               const chatRect = chatPane?.getBoundingClientRect();
               const popRect = pop?.getBoundingClientRect();
               const overlayOpen = Boolean(pop?.classList.contains("has-chat") && pop?.classList.contains("is-chat-overlay"));
@@ -2260,11 +2294,11 @@ describe.skipIf(skipBrowserTest)(
               const insetB = chatRect && popRect ? popRect.bottom - chatRect.bottom : -1;
               const overlaySingleCard = Boolean(popRect && chatRect && popStyle && chatStyle && popStyle.backgroundColor === "rgba(0, 0, 0, 0)" && chatStyle.backgroundColor === "rgb(255, 255, 255)" && parseFloat(chatStyle.borderTopLeftRadius) >= 10 && chatStyle.boxShadow !== "none" && Math.abs(insetL) <= 1 && Math.abs(insetR) <= 1 && Math.abs(insetT) <= 1 && Math.abs(insetB) <= 1);
               const chatTallEnough = Boolean(chatRect && popRect && Math.abs(chatRect.height - popRect.height) <= 2 && chatRect.height >= 250);
-              const overlayQuickCount = chatPane?.querySelectorAll(".pi-sel-followup-quick-btn").length || 0;
-              const overlayCloseBtn = chatPane?.querySelector(".pi-sel-chat-close");
+              const overlayQuickCount = chatPane?.querySelectorAll(".pi-s-followup-quick-btn").length || 0;
+              const overlayCloseBtn = chatPane?.querySelector(".pi-s-chat-close");
               const overlayCloseVisible = overlayCloseBtn ? getComputedStyle(overlayCloseBtn).display !== "none" : false;
-              const cardQuickInOverlay = cardPane?.querySelectorAll(".pi-sel-followup-quick-btn").length || 0;
-              const handle = pop?.querySelector(".pi-sel-resize");
+              const cardQuickInOverlay = cardPane?.querySelectorAll(".pi-s-followup-quick-btn").length || 0;
+              const handle = pop?.querySelector(".pi-rz>.se");
               const hr = handle?.getBoundingClientRect();
               const dragBase = { bubbles: true, button: 0, isPrimary: true, pointerId: 47, clientX: (hr?.left || 0) + 4, clientY: (hr?.top || 0) + 4 };
               handle?.dispatchEvent(new PointerEvent("pointerdown", dragBase));
@@ -2277,12 +2311,12 @@ describe.skipIf(skipBrowserTest)(
               const resizedChatRect = chatPane?.getBoundingClientRect();
               const resizeWidthConsistent = Boolean(resizedPopRect && Math.abs(resizedPopRect.width - resizedStoredW) <= 1 && resizedPopRect.right <= window.innerWidth - 7);
               const overlayStillSingle = Boolean(resizedChatRect && resizedPopRect && Math.abs(resizedChatRect.width - resizedPopRect.width) <= 1 && Math.abs(resizedChatRect.height - resizedPopRect.height) <= 1);
-              pop?.querySelector(".pi-sel-chat-collapse")?.click();
+              pop?.querySelector(".pi-s-chat-collapse")?.click();
               await new Promise((r) => setTimeout(r, 20));
               const overlayClosed = !pop?.classList.contains("has-chat") && !pop?.classList.contains("is-chat-overlay");
               const cardRestored = cardPane ? getComputedStyle(cardPane).display !== "none" : false;
-              const restoredQuickCount = cardPane?.querySelectorAll(".pi-sel-followup-quick-btn").length || 0;
-              pop?.querySelector(".pi-sel-close")?.click();
+              const restoredQuickCount = cardPane?.querySelectorAll(".pi-s-followup-quick-btn").length || 0;
+              pop?.querySelector(".pi-s-close")?.click();
               return { overlayOpen, cardHidden, chatVisible, overlaySingleCard, chatTallEnough, overlayQuickCount, cardQuickInOverlay, overlayCloseVisible, resizeWidthConsistent, overlayStillSingle, overlayClosed, cardRestored, restoredQuickCount };
             })()))()`,
         ),
@@ -2315,7 +2349,7 @@ describe.skipIf(skipBrowserTest)(
       );
       await waitForValue(
         client,
-        `document.querySelector(".pi-trans-selection-popover .pi-sel-body")?.textContent === "苹果"`,
+        `document.querySelector(".pi-trans-selection-popover .pi-s-body")?.textContent === "苹果"`,
         5000,
         "simple study popover ready",
       );
@@ -2323,8 +2357,8 @@ describe.skipIf(skipBrowserTest)(
         await evaluate(
           client,
           `JSON.stringify({
-              hasMeta: Boolean(document.querySelector(".pi-trans-selection-popover .pi-sel-meta")),
-              hasStudy: Boolean(document.querySelector(".pi-trans-selection-popover .pi-sel-study")),
+              hasMeta: Boolean(document.querySelector(".pi-trans-selection-popover .pi-s-meta")),
+              hasStudy: Boolean(document.querySelector(".pi-trans-selection-popover .pi-s-study")),
             })`,
         ),
       );
@@ -2337,7 +2371,7 @@ describe.skipIf(skipBrowserTest)(
       );
       await waitForValue(
         client,
-        `Boolean(document.querySelector(".pi-trans-selection-popover .pi-sel-study")?.textContent.includes("Not only"))`,
+        `Boolean(document.querySelector(".pi-trans-selection-popover .pi-s-study")?.textContent.includes("Not only"))`,
         5000,
         "sentence study popover ready",
       );
@@ -2345,9 +2379,9 @@ describe.skipIf(skipBrowserTest)(
         await evaluate(
           client,
           `JSON.stringify({
-              hasMeta: Boolean(document.querySelector(".pi-trans-selection-popover .pi-sel-meta")),
-              body: document.querySelector(".pi-trans-selection-popover .pi-sel-body")?.textContent || "",
-              studyText: document.querySelector(".pi-trans-selection-popover .pi-sel-study")?.textContent || "",
+              hasMeta: Boolean(document.querySelector(".pi-trans-selection-popover .pi-s-meta")),
+              body: document.querySelector(".pi-trans-selection-popover .pi-s-body")?.textContent || "",
+              studyText: document.querySelector(".pi-trans-selection-popover .pi-s-study")?.textContent || "",
               imgCount: document.querySelectorAll(".pi-trans-selection-popover img").length,
               xssUndefined: typeof window.__xss === "undefined",
             })`,
@@ -2381,15 +2415,15 @@ describe.skipIf(skipBrowserTest)(
               await window.__triggerMessage({ type: "TRANSLATE_SELECTION", selectionText: "forsook" });
               let deadline = Date.now() + 4000;
               while (Date.now() < deadline) {
-                if (document.querySelector(".pi-trans-selection-popover .pi-sel-pos")?.textContent === "v. → forsake") break;
+                if (document.querySelector(".pi-trans-selection-popover .pi-s-pos")?.textContent === "v. → forsake") break;
                 await new Promise((r) => setTimeout(r, 25));
               }
               const pop = document.querySelector(".pi-trans-selection-popover");
-              const popoverHasSpeakBtn = Boolean(pop?.querySelector(".pi-sel-speak"));
-              const pos = pop?.querySelector(".pi-sel-pos")?.textContent || "";
+              const popoverHasSpeakBtn = Boolean(pop?.querySelector(".pi-s-speak"));
+              const pos = pop?.querySelector(".pi-s-pos")?.textContent || "";
               window.__lastSpeakRequest = null;
               window.__holdSpeak = true;
-              const popoverSpeakBtn = pop?.querySelector(".pi-sel-speak");
+              const popoverSpeakBtn = pop?.querySelector(".pi-s-speak");
               popoverSpeakBtn?.click();
               let speakDeadline = Date.now() + 4000;
               while (Date.now() < speakDeadline) {
@@ -2497,11 +2531,11 @@ describe.skipIf(skipBrowserTest)(
               document.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyT", key: "†", altKey: true, bubbles: true, cancelable: true }));
               let deadline = Date.now() + 4000;
               while (Date.now() < deadline) {
-                if (document.querySelector(".pi-trans-selection-popover .pi-sel-pos")?.textContent === "v. → forsake") break;
+                if (document.querySelector(".pi-trans-selection-popover .pi-s-pos")?.textContent === "v. → forsake") break;
                 await new Promise((r) => setTimeout(r, 25));
               }
-              const transOpened = Boolean(document.querySelector(".pi-trans-selection-popover .pi-sel-pos")?.textContent === "v. → forsake");
-              document.querySelector(".pi-trans-selection-popover .pi-sel-close")?.click();
+              const transOpened = Boolean(document.querySelector(".pi-trans-selection-popover .pi-s-pos")?.textContent === "v. → forsake");
+              document.querySelector(".pi-trans-selection-popover .pi-s-close")?.click();
 
               // Rebind shortcutSpeakSelection to Ctrl+Shift+KeyL and press it.
               await chrome.storage.local.set({ shortcutSpeakSelection: "Ctrl+Shift+KeyL" });
