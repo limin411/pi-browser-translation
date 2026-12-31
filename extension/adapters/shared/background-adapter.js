@@ -390,6 +390,41 @@ export function createWebExtensionAdapter({
           );
         }
       },
+      async setBadge(tabId, options = {}) {
+        const action = api?.action;
+        if (!action || tabId === null || tabId === undefined) return;
+        const id = Number(tabId);
+        if (!Number.isFinite(id)) return;
+        const text = String(options?.text ?? "");
+        const color = typeof options?.color === "string" ? options.color : "";
+        const invoke = async (start) => {
+          try {
+            if (promiseNative) {
+              await invokeOptionalPromise(start, 500);
+            } else {
+              await invokeOptionalCallback(api, (cb) => start(cb), 500);
+            }
+          } catch {
+            // Badge updates are decorative; ignore unsupported/failing APIs.
+          }
+        };
+        if (typeof action.setBadgeText === "function") {
+          await invoke((cb) => {
+            const payload = { tabId: id, text };
+            return cb
+              ? action.setBadgeText(payload, cb)
+              : action.setBadgeText(payload);
+          });
+        }
+        if (color && typeof action.setBadgeBackgroundColor === "function") {
+          await invoke((cb) => {
+            const payload = { tabId: id, color };
+            return cb
+              ? action.setBadgeBackgroundColor(payload, cb)
+              : action.setBadgeBackgroundColor(payload);
+          });
+        }
+      },
     },
 
     meta: {

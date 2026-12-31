@@ -1,3 +1,5 @@
+import { normalizeSiteRuleList } from "./site-rules.js";
+
 export const DEFAULT_TARGET_LANG = "Simplified Chinese";
 
 export const SELECTION_MODES = Object.freeze({
@@ -74,6 +76,8 @@ export const DEFAULT_CONTENT_PREFS = Object.freeze({
   shortcutTogglePage: DEFAULT_SHORTCUT_TOGGLE_PAGE,
   shortcutTranslateSelection: DEFAULT_SHORTCUT_TRANSLATE_SELECTION,
   shortcutSpeakSelection: DEFAULT_SHORTCUT_SPEAK_SELECTION,
+  autoTranslateAllowlist: Object.freeze([]),
+  autoTranslateBlocklist: Object.freeze([]),
 });
 
 export const CONTENT_MESSAGE_TYPES = Object.freeze({
@@ -85,6 +89,14 @@ export const CONTENT_MESSAGE_TYPES = Object.freeze({
   SPEAK_TEXT: "SPEAK_TEXT",
   CACHE_LOOKUP: "CACHE_LOOKUP",
   OPEN_OPTIONS: "OPEN_OPTIONS",
+  REPORT_PAGE_STATUS: "REPORT_PAGE_STATUS",
+});
+
+export const PAGE_STATUS = Object.freeze({
+  BUSY: "busy",
+  DONE: "done",
+  ERROR: "error",
+  IDLE: "idle",
 });
 
 export const MESSAGE_TYPES = CONTENT_MESSAGE_TYPES;
@@ -113,6 +125,7 @@ export const FATAL_ERROR_CODES = Object.freeze(
 
 export const MAX_STUDY_SELECTION_CHARS = 280;
 export const MAX_STUDY_CONTEXT_CHARS = 320;
+
 export const MAX_TTS_TEXT_CHARS = 2000;
 
 export function isStudySelectionCandidate(rawText) {
@@ -150,5 +163,7 @@ export function normalizeContentPrefs(raw) {
       r.shortcutSpeakSelection,
       DEFAULT_SHORTCUT_SPEAK_SELECTION,
     ),
+    autoTranslateAllowlist: normalizeSiteRuleList(r.autoTranslateAllowlist),
+    autoTranslateBlocklist: normalizeSiteRuleList(r.autoTranslateBlocklist),
   };
 }

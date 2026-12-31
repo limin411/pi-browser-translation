@@ -53,7 +53,9 @@ import {
   normalizeConfig,
   normalizeCustomThinkingMode,
   normalizeFetchedModelsCache,
+  normalizeShortcut,
   normalizeTtsConfig,
+  normalizeTtsSpeed,
   SELECTION_MODES,
   TOKEN_USAGE_STORAGE_KEY,
 } from "./protocol.js";
@@ -63,6 +65,7 @@ import {
   getProviderCatalogEntry,
   PROVIDER_CATALOG,
 } from "./provider-catalog.js";
+import { normalizeSiteDomain } from "./site-rules.js";
 
 export function initOptionsApp(adapter, rootDocument) {
   assertOptionsAdapter(adapter);
@@ -97,6 +100,12 @@ export function initOptionsApp(adapter, rootDocument) {
     clearingCache: false,
     clearingUsage: false,
     dirty: false,
+    dirtySections: {
+      ai: false,
+      preferences: false,
+      tts: false,
+      shortcuts: false,
+    },
     destroyed: false,
     fetchedModelsCache: {},
     lastModelFetchFeedback: null,
@@ -115,6 +124,7 @@ export function initOptionsApp(adapter, rootDocument) {
     lastShortcutsError: null,
     lastShortcutsStatus: null,
     lastPrefsStatus: null,
+    lastSiteRulesStatus: null,
     lastCacheStats: null,
     lastCacheStatus: null,
     lastUsageStats: null,
@@ -215,7 +225,10 @@ export function initOptionsApp(adapter, rootDocument) {
     onChange(nextLang) {
       state.selectedTargetLang = resolveSelectableTargetLang(nextLang);
       state.lastTargetLangError = null;
+      state.lastPrefsStatus = null;
       dom.targetLangError.textContent = "";
+      renderFeedbackStates();
+      updateDirtyState();
     },
   });
 
@@ -457,7 +470,20 @@ export function initOptionsApp(adapter, rootDocument) {
     });
   }
 
-  function updateDirtyState() {
+  const DIRTY_SECTION_KEYS = ["ai", "preferences", "tts", "shortcuts"];
+
+  function setButtonDisabled(button, disabled) {
+    if (!button) return;
+    if (disabled) {
+      button.setAttribute?.("disabled", "");
+      button.disabled = true;
+    } else {
+      button.removeAttribute?.("disabled");
+      button.disabled = false;
+    }
+  }
+
+  function computeAiDirty() {
     const saved = normalizeAiConfig(state.config);
     const defaultProvider = PROVIDER_CATALOG[0]?.id || "minimax-cn";
     const isUnconfigured =
@@ -466,15 +492,102 @@ export function initOptionsApp(adapter, rootDocument) {
       ? { ...saved, provider: defaultProvider }
       : saved;
     const draft = readAiDraft();
-    state.dirty = !isSameAiConfig(baseline, draft);
-    setHidden(dom.dirtyBadge, !state.dirty);
-    if (state.dirty) {
-      dom.resetConfigBtn.removeAttribute?.("disabled");
-      dom.resetConfigBtn.disabled = false;
-    } else {
-      dom.resetConfigBtn.setAttribute?.("disabled", "");
-      dom.resetConfigBtn.disabled = true;
+    return !isSameAiConfig(baseline, draft);
+  }
+
+  function computePreferencesDirty() {
+    const saved = normalizeConfig(state.config);
+    const savedLang = resolveSelectableTargetLang(saved.targetLang);
+    const draftLang = resolveSelectableTargetLang(readSelectedTargetLang());
+    return (
+      draftLang !== savedLang ||
+      readSelectedSelectionMode() !== saved.selectionMode ||
+      readDictionaryEnabled() !== (saved.dictionaryEnabled !== false)
+    );
+  }
+
+  function computeTtsDirty() {
+    const saved = normalizeTtsConfig(state.config);
+    const draft = readTtsDraft();
+    if (!saved.ttsEnabled && !draft.ttsEnabled) return false;
+    return (
+      saved.ttsEnabled !== draft.ttsEnabled ||
+      saved.ttsBaseUrl !== draft.ttsBaseUrl ||
+      saved.ttsApiKey !== draft.ttsApiKey ||
+      saved.ttsModel !== draft.ttsModel ||
+      saved.ttsVoice !== draft.ttsVoice ||
+      saved.ttsSpeed !== draft.ttsSpeed
+    );
+  }
+
+  function computeShortcutsDirty() {
+    const saved = normalizeConfig(state.config);
+    const draft = readShortcutsDraft();
+    return (
+      normalizeShortcut(draft.shortcutTogglePage, "") !==
+        saved.shortcutTogglePage ||
+      normalizeShortcut(draft.shortcutTranslateSelection, "") !==
+        saved.shortcutTranslateSelection ||
+      normalizeShortcut(draft.shortcutSpeakSelection, "") !==
+        saved.shortcutSpeakSelection
+    );
+  }
+
+  function renderDirtyIndicators() {
+    const dict = t();
+    const sections = state.dirtySections;
+    const badges = dom.dirtyBadges ?? {};
+    const dots = dom.navDirtyDots ?? {};
+    for (const key of DIRTY_SECTION_KEYS) {
+      const isDirty = Boolean(sections?.[key]);
+      setHidden(badges[key], !isDirty);
+      setHidden(dots[key], !isDirty);
     }
+    setHidden(dom.dirtyBadge, !sections.ai);
+    setButtonDisabled(dom.resetConfigBtn, !sections.ai);
+    setButtonDisabled(dom.resetPrefsBtn, !sections.preferences);
+    setButtonDisabled(dom.resetTtsBtn, !sections.tts);
+
+    const navLabels = {
+      ai: dict.navAi,
+      preferences: dict.navPreferences,
+      tts: dict.navTts,
+      shortcuts: dict.navShortcuts,
+    };
+    for (const button of dom.navButtons) {
+      const target = button.getAttribute?.("data-nav-target");
+      if (!target || !Object.hasOwn(navLabels, target)) continue;
+      if (sections[target]) {
+        button.setAttribute?.(
+          "aria-label",
+          `${navLabels[target]} — ${dict.dirtyBadge}`,
+        );
+      } else {
+        button.removeAttribute?.("aria-label");
+      }
+    }
+  }
+
+  function computeDirtySections() {
+    return {
+      ai: computeAiDirty(),
+      preferences: computePreferencesDirty(),
+      tts: computeTtsDirty(),
+      shortcuts: computeShortcutsDirty(),
+    };
+  }
+
+  function updateDirtyState() {
+    const sections = computeDirtySections();
+    state.dirtySections = sections;
+    state.dirty = sections.ai;
+    renderDirtyIndicators();
+    return sections;
+  }
+
+  function hasUnsavedChanges() {
+    const sections = computeDirtySections();
+    return DIRTY_SECTION_KEYS.some((key) => Boolean(sections[key]));
   }
 
   function updateCustomThinkingUi() {
@@ -771,6 +884,13 @@ export function initOptionsApp(adapter, rootDocument) {
       : state.config.dictionaryEnabled !== false;
   }
 
+  function readSelectedTtsSpeed() {
+    for (const input of dom.ttsSpeedInputs ?? []) {
+      if (input?.checked) return normalizeTtsSpeed(input.value);
+    }
+    return normalizeTtsSpeed(state.config.ttsSpeed);
+  }
+
   function readTtsDraft() {
     return normalizeTtsConfig({
       ttsEnabled: Boolean(dom.ttsEnabledInput?.checked),
@@ -778,6 +898,7 @@ export function initOptionsApp(adapter, rootDocument) {
       ttsApiKey: dom.ttsApiKeyInput?.value,
       ttsModel: dom.ttsModelInput?.value,
       ttsVoice: dom.ttsVoiceInput?.value,
+      ttsSpeed: readSelectedTtsSpeed(),
     });
   }
 
@@ -791,6 +912,150 @@ export function initOptionsApp(adapter, rootDocument) {
     if (fn) fn();
   }
 
+  function renderSiteRuleList(listEl, emptyEl, domains, kind) {
+    if (!listEl) return;
+    const dict = t();
+    listEl.textContent = "";
+    const list = Array.isArray(domains) ? domains : [];
+    if (emptyEl) setHidden(emptyEl, list.length > 0);
+    for (const domain of list) {
+      const item = doc.createElement("li");
+      item.className = "site-rule-item";
+      const label = doc.createElement("span");
+      label.className = "site-rule-domain";
+      label.textContent = domain;
+      const removeBtn = doc.createElement("button");
+      removeBtn.setAttribute("type", "button");
+      removeBtn.className = "site-rule-remove";
+      removeBtn.textContent = dict.siteRuleRemove;
+      removeBtn.setAttribute("aria-label", dict.siteRuleRemoveAria(domain));
+      removeBtn.addEventListener("click", () => {
+        void removeSiteRule(kind, domain);
+      });
+      item.appendChild(label);
+      item.appendChild(removeBtn);
+      listEl.appendChild(item);
+    }
+  }
+
+  function renderSiteRules() {
+    const dict = t();
+    renderSiteRuleList(
+      dom.siteAllowList,
+      dom.siteAllowEmpty,
+      state.config.autoTranslateAllowlist,
+      "allow",
+    );
+    renderSiteRuleList(
+      dom.siteBlockList,
+      dom.siteBlockEmpty,
+      state.config.autoTranslateBlocklist,
+      "block",
+    );
+    if (!dom.siteRulesStatus) return;
+    const st = state.lastSiteRulesStatus;
+    if (!st) {
+      dom.siteRulesStatus.textContent = "";
+      setTone(dom.siteRulesStatus, "");
+      return;
+    }
+    let text = "";
+    let tone = "ok";
+    if (st.kind === "invalid") {
+      text = dict.siteRuleInvalid;
+      tone = "error";
+    } else if (st.kind === "exists") {
+      text = dict.siteRuleExists;
+      tone = "error";
+    } else if (st.kind === "added") {
+      const listLabel =
+        st.listKind === "block" ? dict.siteBlockLabel : dict.siteAllowLabel;
+      text = dict.siteRuleAdded(st.domain, listLabel);
+    } else if (st.kind === "removed") {
+      text = dict.siteRuleRemoved(st.domain);
+    } else if (st.kind === "storageError") {
+      text = dict.storageSaveError(st.error ?? "");
+      tone = "error";
+    }
+    setTone(dom.siteRulesStatus, tone);
+    dom.siteRulesStatus.textContent = text;
+  }
+
+  async function addSiteRule(kind) {
+    if (state.destroyed) return;
+    const input = kind === "allow" ? dom.siteAllowInput : dom.siteBlockInput;
+    const domain = normalizeSiteDomain(input?.value ?? "");
+    if (!domain) {
+      state.lastSiteRulesStatus = { kind: "invalid" };
+      renderSiteRules();
+      return;
+    }
+    const allow = Array.isArray(state.config.autoTranslateAllowlist)
+      ? state.config.autoTranslateAllowlist
+      : [];
+    const block = Array.isArray(state.config.autoTranslateBlocklist)
+      ? state.config.autoTranslateBlocklist
+      : [];
+    if (allow.includes(domain) || block.includes(domain)) {
+      state.lastSiteRulesStatus = { kind: "exists" };
+      renderSiteRules();
+      return;
+    }
+    const payload = {
+      autoTranslateAllowlist:
+        kind === "allow" ? [...allow, domain] : [...allow],
+      autoTranslateBlocklist:
+        kind === "block" ? [...block, domain] : [...block],
+    };
+    try {
+      await adapter.storage.set(payload);
+    } catch (err) {
+      if (state.destroyed) return;
+      state.lastSiteRulesStatus = {
+        kind: "storageError",
+        error: err instanceof Error ? err.message : String(err),
+      };
+      renderSiteRules();
+      return;
+    }
+    if (state.destroyed) return;
+    state.config = normalizeConfig({ ...state.config, ...payload });
+    if (input) input.value = "";
+    state.lastSiteRulesStatus = { kind: "added", domain, listKind: kind };
+    renderSiteRules();
+  }
+
+  async function removeSiteRule(kind, domain) {
+    if (state.destroyed) return;
+    const allow = Array.isArray(state.config.autoTranslateAllowlist)
+      ? state.config.autoTranslateAllowlist
+      : [];
+    const block = Array.isArray(state.config.autoTranslateBlocklist)
+      ? state.config.autoTranslateBlocklist
+      : [];
+    const payload = {
+      autoTranslateAllowlist:
+        kind === "allow" ? allow.filter((item) => item !== domain) : [...allow],
+      autoTranslateBlocklist:
+        kind === "block" ? block.filter((item) => item !== domain) : [...block],
+    };
+    try {
+      await adapter.storage.set(payload);
+    } catch (err) {
+      if (state.destroyed) return;
+      state.lastSiteRulesStatus = {
+        kind: "storageError",
+        error: err instanceof Error ? err.message : String(err),
+      };
+      renderSiteRules();
+      return;
+    }
+    if (state.destroyed) return;
+    state.config = normalizeConfig({ ...state.config, ...payload });
+    state.lastSiteRulesStatus = { kind: "removed", domain };
+    renderSiteRules();
+  }
+
   function populatePreferences() {
     const selectedLang = resolveSelectableTargetLang(state.config.targetLang);
     state.selectedTargetLang = selectedLang;
@@ -802,8 +1067,10 @@ export function initOptionsApp(adapter, rootDocument) {
       dom.dictionaryEnabledInput.checked =
         state.config.dictionaryEnabled !== false;
     }
+    renderSiteRules();
     state.lastTargetLangError = null;
     dom.targetLangError.textContent = "";
+    updateDirtyState();
   }
 
   function populateTts() {
@@ -822,9 +1089,14 @@ export function initOptionsApp(adapter, rootDocument) {
     if (dom.ttsVoiceInput) {
       dom.ttsVoiceInput.value = state.config.ttsVoice || "";
     }
+    const speed = normalizeTtsSpeed(state.config.ttsSpeed);
+    for (const input of dom.ttsSpeedInputs ?? []) {
+      input.checked = normalizeTtsSpeed(input.value) === speed;
+    }
     syncTtsPanelVisibility();
     state.lastTtsError = null;
     if (dom.ttsError) dom.ttsError.textContent = "";
+    updateDirtyState();
   }
 
   const isMacPlatform = () => {
@@ -864,6 +1136,7 @@ export function initOptionsApp(adapter, rootDocument) {
     state.lastShortcutsError = null;
     renderShortcutInputs();
     renderFeedbackStates();
+    updateDirtyState();
   }
 
   function readShortcutsDraft() {
@@ -882,7 +1155,13 @@ export function initOptionsApp(adapter, rootDocument) {
     dom.testConnectionBtn.textContent = dict.testConnectionBtn;
     dom.resetConfigBtn.textContent = dict.resetConfigBtn;
     dom.saveConfigBtn.textContent = dict.saveConfigBtn;
+    if (dom.resetPrefsBtn) {
+      dom.resetPrefsBtn.textContent = dict.resetConfigBtn;
+    }
     dom.savePrefsBtn.textContent = dict.savePrefsBtn;
+    if (dom.resetTtsBtn) {
+      dom.resetTtsBtn.textContent = dict.resetConfigBtn;
+    }
     if (dom.saveTtsBtn) dom.saveTtsBtn.textContent = dict.saveTtsBtn;
     if (dom.resetShortcutsBtn) {
       dom.resetShortcutsBtn.textContent = dict.resetShortcutsBtn;
@@ -966,7 +1245,9 @@ export function initOptionsApp(adapter, rootDocument) {
     renderUsageStats();
     renderShortcutInputs();
     renderFeedbackStates();
+    renderSiteRules();
     renderHostPermissionsBanner();
+    renderDirtyIndicators();
   }
 
   async function applyLocaleAsync(nextLocale) {
@@ -1303,10 +1584,86 @@ export function initOptionsApp(adapter, rootDocument) {
     },
     listenerOpt,
   );
+  dom.resetPrefsBtn?.addEventListener(
+    "click",
+    () => {
+      if (state.destroyed) return;
+      state.lastPrefsStatus = null;
+      state.lastTargetLangError = null;
+      populatePreferences();
+      renderFeedbackStates();
+    },
+    listenerOpt,
+  );
+  for (const input of [dom.selectionModeFast, dom.selectionModeStudy]) {
+    input?.addEventListener?.(
+      "change",
+      () => {
+        state.lastPrefsStatus = null;
+        renderFeedbackStates();
+        updateDirtyState();
+      },
+      listenerOpt,
+    );
+  }
+  dom.dictionaryEnabledInput?.addEventListener?.(
+    "change",
+    () => {
+      state.lastPrefsStatus = null;
+      renderFeedbackStates();
+      updateDirtyState();
+    },
+    listenerOpt,
+  );
+  dom.siteAllowAddBtn?.addEventListener(
+    "click",
+    () => {
+      void addSiteRule("allow");
+    },
+    listenerOpt,
+  );
+  dom.siteBlockAddBtn?.addEventListener(
+    "click",
+    () => {
+      void addSiteRule("block");
+    },
+    listenerOpt,
+  );
+  dom.siteAllowInput?.addEventListener(
+    "keydown",
+    (e) => {
+      if (e?.key !== "Enter") return;
+      e.preventDefault?.();
+      void addSiteRule("allow");
+    },
+    listenerOpt,
+  );
+  dom.siteBlockInput?.addEventListener(
+    "keydown",
+    (e) => {
+      if (e?.key !== "Enter") return;
+      e.preventDefault?.();
+      void addSiteRule("block");
+    },
+    listenerOpt,
+  );
   dom.saveTtsBtn?.addEventListener(
     "click",
     () => {
       void actions.saveTtsConfig();
+    },
+    listenerOpt,
+  );
+  dom.resetTtsBtn?.addEventListener(
+    "click",
+    () => {
+      if (state.destroyed) return;
+      stopTtsAudio();
+      state.lastTtsError = null;
+      state.lastTtsTestResult = null;
+      state.lastTtsStatus = null;
+      populateTts();
+      renderFeedbackStates();
     },
     listenerOpt,
   );
@@ -1330,6 +1687,7 @@ export function initOptionsApp(adapter, rootDocument) {
       state.lastShortcutsStatus = null;
       renderShortcutInputs();
       renderFeedbackStates();
+      updateDirtyState();
     },
     listenerOpt,
   );
@@ -1377,6 +1735,7 @@ export function initOptionsApp(adapter, rootDocument) {
           state.lastShortcutsStatus = null;
           renderShortcutInputs();
           renderFeedbackStates();
+          updateDirtyState();
           input.blur?.();
           return;
         }
@@ -1414,6 +1773,7 @@ export function initOptionsApp(adapter, rootDocument) {
         state.lastShortcutsStatus = null;
         renderShortcutInputs();
         renderFeedbackStates();
+        updateDirtyState();
         input.blur?.();
       },
       listenerOpt,
@@ -1427,6 +1787,7 @@ export function initOptionsApp(adapter, rootDocument) {
         state.lastShortcutsStatus = null;
         renderShortcutInputs();
         renderFeedbackStates();
+        updateDirtyState();
       },
       listenerOpt,
     );
@@ -1469,6 +1830,7 @@ export function initOptionsApp(adapter, rootDocument) {
       state.lastTtsTestResult = null;
       state.lastTtsStatus = null;
       renderFeedbackStates();
+      updateDirtyState();
     },
     listenerOpt,
   );
@@ -1487,6 +1849,7 @@ export function initOptionsApp(adapter, rootDocument) {
       state.lastTtsTestResult = null;
       state.lastTtsStatus = null;
       renderFeedbackStates();
+      updateDirtyState();
     },
     listenerOpt,
   );
@@ -1517,6 +1880,20 @@ export function initOptionsApp(adapter, rootDocument) {
     },
     listenerOpt,
   );
+  for (const input of dom.ttsSpeedInputs ?? []) {
+    input?.addEventListener?.(
+      "change",
+      () => {
+        stopTtsAudio();
+        state.lastTtsError = null;
+        state.lastTtsTestResult = null;
+        state.lastTtsStatus = null;
+        renderFeedbackStates();
+        updateDirtyState();
+      },
+      listenerOpt,
+    );
+  }
   for (const el of [
     dom.ttsBaseUrlInput,
     dom.ttsApiKeyInput,
@@ -1531,6 +1908,7 @@ export function initOptionsApp(adapter, rootDocument) {
         state.lastTtsTestResult = null;
         state.lastTtsStatus = null;
         renderFeedbackStates();
+        updateDirtyState();
       },
       listenerOpt,
     );
@@ -1551,6 +1929,8 @@ export function initOptionsApp(adapter, rootDocument) {
           const next = { ...state.config };
           let aiChanged = false;
           let prefsChanged = false;
+          let prefsCoreChanged = false;
+          let siteRulesChanged = false;
           let ttsChanged = false;
           let shortcutsChanged = false;
           let targetLangChanged = false;
@@ -1569,15 +1949,30 @@ export function initOptionsApp(adapter, rootDocument) {
           if (Object.hasOwn(changes, "targetLang")) {
             next.targetLang = changes.targetLang?.newValue;
             prefsChanged = true;
+            prefsCoreChanged = true;
             targetLangChanged = true;
           }
           if (Object.hasOwn(changes, "selectionMode")) {
             next.selectionMode = changes.selectionMode?.newValue;
             prefsChanged = true;
+            prefsCoreChanged = true;
           }
           if (Object.hasOwn(changes, "dictionaryEnabled")) {
             next.dictionaryEnabled = changes.dictionaryEnabled?.newValue;
             prefsChanged = true;
+            prefsCoreChanged = true;
+          }
+          if (Object.hasOwn(changes, "autoTranslateAllowlist")) {
+            next.autoTranslateAllowlist =
+              changes.autoTranslateAllowlist?.newValue;
+            prefsChanged = true;
+            siteRulesChanged = true;
+          }
+          if (Object.hasOwn(changes, "autoTranslateBlocklist")) {
+            next.autoTranslateBlocklist =
+              changes.autoTranslateBlocklist?.newValue;
+            prefsChanged = true;
+            siteRulesChanged = true;
           }
           for (const key of [
             "ttsEnabled",
@@ -1585,6 +1980,7 @@ export function initOptionsApp(adapter, rootDocument) {
             "ttsApiKey",
             "ttsModel",
             "ttsVoice",
+            "ttsSpeed",
           ]) {
             if (Object.hasOwn(changes, key)) {
               next[key] = changes[key]?.newValue;
@@ -1618,23 +2014,42 @@ export function initOptionsApp(adapter, rootDocument) {
           ) {
             void actions.refreshUsageStats();
           }
+          const wasDirty = { ...updateDirtyState() };
           state.config = normalizeConfig(next);
           if (aiChanged) {
-            if (!state.dirty) {
+            if (!wasDirty.ai) {
               applyConfigToForm();
             } else {
               updateStatusViews();
-              updateDirtyState();
             }
           }
           if (targetLangChanged) {
             void applyLocaleAsync(state.config.targetLang);
           }
-          if (prefsChanged) populatePreferences();
-          if (ttsChanged) populateTts();
-          if (shortcutsChanged) populateShortcuts();
+          if (prefsChanged) {
+            if (!wasDirty.preferences) {
+              populatePreferences();
+            } else if (siteRulesChanged || !prefsCoreChanged) {
+              renderSiteRules();
+            }
+          }
+          if (ttsChanged && !wasDirty.tts) populateTts();
+          if (shortcutsChanged && !wasDirty.shortcuts) populateShortcuts();
+          updateDirtyState();
         })
       : null;
+
+  const onBeforeUnload = (event) => {
+    if (state.destroyed || !hasUnsavedChanges()) return undefined;
+    event?.preventDefault?.();
+    if (event) event.returnValue = "";
+    return "";
+  };
+  doc.defaultView?.addEventListener?.(
+    "beforeunload",
+    onBeforeUnload,
+    listenerOpt,
+  );
 
   const ready = (async () => {
     try {
@@ -1677,6 +2092,7 @@ export function initOptionsApp(adapter, rootDocument) {
     state.destroyed = true;
     stopTtsAudio();
     closeAudioContext(doc?.defaultView ?? globalThis);
+    doc.defaultView?.removeEventListener?.("beforeunload", onBeforeUnload);
     listenerAbort.abort();
     providerPicker.destroy();
     modelPicker.destroy();
@@ -1706,6 +2122,8 @@ export function initOptionsApp(adapter, rootDocument) {
     switchSection: (sectionId) => applySectionVisibility(sectionId, true),
     getActiveSection: () => state.activeSection,
     getLocale: () => state.currentLocale,
+    hasUnsavedChanges,
+    getDirtySections: () => computeDirtySections(),
     setProvider: (providerId) => selectProvider(providerId),
     setModel: (modelId) => selectModel(modelId),
     isBaseUrlExpanded: () => state.baseUrlExpanded,

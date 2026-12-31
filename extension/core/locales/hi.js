@@ -256,6 +256,25 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
   dictionaryEnabledLabel: "ऑफ़लाइन शब्दकोश को प्राथमिकता दें",
   dictionaryEnabledDesc:
     "सरल चीनी में अनुवाद करते समय स्वतंत्र अंग्रेज़ी शब्दों को पहले अंतर्निहित ऑफ़लाइन शब्दकोश से बदलें—बिना नेटवर्क अनुरोध, कैश पढ़े/लिखे या टोकन उपयोग के। बेमेल पाठ कॉन्फ़िगर किए गए AI मॉडल से अनुवादित होगा; अध्ययन मोड AI-आधारित ही रहेगा।",
+  siteRulesTitle: "प्रति-साइट स्वतः अनुवाद",
+  siteRulesDesc:
+    "“हमेशा” सूची की साइट खोलने पर पृष्ठ का स्वतः अनुवाद करें और “कभी नहीं” सूची की साइटों पर स्वतः अनुवाद शुरू न करें। मिलान डोमेन और उसके सबडोमेन से होता है (जैसे docker.com, docs.docker.com से मेल खाता है)। बदलाव तुरंत सहेजे जाते हैं और अगली बार पृष्ठ खोलने पर लागू होते हैं; “कभी नहीं” “हमेशा” से प्राथमिक है। मैनुअल राइट-क्लिक और शॉर्टकट क्रियाएँ प्रभावित नहीं होतीं।",
+  siteRulesAutoSaveHint:
+    "सूची के बदलाव तुरंत सहेजे जाते हैं; ‘प्राथमिकताएँ सहेजें’ पर क्लिक करने की आवश्यकता नहीं है।",
+  siteRulePlaceholder: "उदा. docs.example.com या example.com",
+  siteRuleAddBtn: "जोड़ें",
+  siteAllowLabel: "हमेशा स्वतः अनुवाद करें",
+  siteAllowEmpty: "अभी तक कोई हमेशा-स्वतः-अनुवाद साइट नहीं है।",
+  siteAllowListAria: "हमेशा स्वतः अनुवाद वाली साइटें",
+  siteBlockLabel: "कभी स्वतः अनुवाद न करें",
+  siteBlockEmpty: "अभी तक कोई कभी-स्वतः-अनुवाद-न-करें साइट नहीं है।",
+  siteBlockListAria: "स्वतः अनुवाद से बाहर साइटें",
+  siteRuleRemove: "हटाएँ",
+  siteRuleRemoveAria: (domain) => `${domain} हटाएँ`,
+  siteRuleInvalid: "मान्य वेबसाइट डोमेन दर्ज करें (उदा. example.com)।",
+  siteRuleExists: "यह साइट पहले से किसी एक सूची में है।",
+  siteRuleAdded: (domain, listLabel) => `${domain} को ${listLabel} में जोड़ा गया`,
+  siteRuleRemoved: (domain) => `${domain} हटाया गया`,
   ttsCardTitle: "पाठ वाचन (TTS)",
   ttsCardDesc:
     "संदर्भ मेनू में अलग “चयनित पाठ सुनें” विकल्प, जो किसी भी OpenAI /v1/audio/speech सेवा के संगत है।",
@@ -274,6 +293,10 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
   ttsVoicePlaceholder: "alloy",
   ttsHelp:
     "ऑडियो Web Audio द्वारा मेमोरी में डिकोड व चलाया जाता है और अंतिम 150 क्लिप स्थानीय रूप से कैश होते हैं, बिना OS वॉइस पैक पर निर्भर हुए।",
+  ttsSpeedLabel: "पाठ वाचन गति",
+  ttsSpeedAriaLabel: "पाठ वाचन गति",
+  ttsSpeedHelp:
+    "हर पाठ वाचन अनुरोध पर लागू होती है। यदि आपका TTS सेवा गति पैरामीटर समर्थित नहीं करता है, तो 1.0× पर स्वतः वापस जाने के बजाय स्पष्ट त्रुटि दिखाई जाएगी।",
   ttsTestBtn: "आवाज़ जाँचें",
   ttsTestLoading: "नमूना तैयार हो रहा है…",
   ttsTestSuccess: (latencyMs) => `आवाज़ तैयार · ${latencyMs}ms`,

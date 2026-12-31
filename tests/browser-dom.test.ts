@@ -2629,6 +2629,306 @@ describe.skipIf(skipBrowserTest)(
       expect(exceptions).toEqual([]);
     });
 
+    test("options.html verifies unsaved-change badges/dots, discard controls, and site-rule auto-save hint", async () => {
+      exceptions.length = 0;
+      if (!client) throw new Error("CDP client not initialized");
+      await client.send("Emulation.clearDeviceMetricsOverride");
+      await client.navigate(`${baseUrl}/options.html`);
+      await waitForValue(
+        client,
+        `(() => {
+            const badge = document.getElementById("ext-version-badge");
+            const navItems = document.querySelectorAll("[data-nav-target]");
+            return (
+              badge &&
+              badge.textContent.trim() === "v0.5.0" &&
+              navItems.length === 6 &&
+              Boolean(document.getElementById("prefs-dirty-badge")) &&
+              Boolean(document.getElementById("site-rules-autosave-hint"))
+            );
+          })()`,
+        8000,
+        "options dirty-state page ready",
+      );
+
+      const initial = JSON.parse(
+        await evaluate(
+          client,
+          `JSON.stringify((() => {
+              const badges = [
+                "config-dirty-badge",
+                "prefs-dirty-badge",
+                "tts-dirty-badge",
+                "shortcuts-dirty-badge",
+              ];
+              const dots = [
+                "tab-ai-dirty-dot",
+                "tab-preferences-dirty-dot",
+                "tab-tts-dirty-dot",
+                "tab-shortcuts-dirty-dot",
+              ];
+              const event = new Event("beforeunload", { cancelable: true });
+              const dispatchResult = window.dispatchEvent(event);
+              return {
+                badgesHidden: badges.every((id) => document.getElementById(id).hidden),
+                dotsHidden: dots.every((id) => document.getElementById(id).hidden),
+                resetPrefsDisabled: document.getElementById("reset-prefs-btn").disabled,
+                resetTtsDisabled: document.getElementById("reset-tts-btn").disabled,
+                hint: document.getElementById("site-rules-autosave-hint").textContent.trim(),
+                prefsAria: document.getElementById("tab-preferences").getAttribute("aria-label"),
+                unloadPrevented: event.defaultPrevented,
+                dispatchResult,
+              };
+            })())`,
+        ),
+      );
+      expect(initial.badgesHidden).toBe(true);
+      expect(initial.dotsHidden).toBe(true);
+      expect(initial.resetPrefsDisabled).toBe(true);
+      expect(initial.resetTtsDisabled).toBe(true);
+      expect(initial.hint).toContain("名单修改立即保存");
+      expect(initial.prefsAria).toBeNull();
+      expect(initial.unloadPrevented).toBe(false);
+      expect(initial.dispatchResult).toBe(true);
+
+      const prefsDraft = JSON.parse(
+        await evaluate(
+          client,
+          `JSON.stringify((() => {
+              document.querySelector('[data-nav-target="preferences"]').click();
+              document.getElementById("selection-mode-study").click();
+              const event = new Event("beforeunload", { cancelable: true });
+              window.dispatchEvent(event);
+              return {
+                badgeVisible: !document.getElementById("prefs-dirty-badge").hidden,
+                dotVisible: !document.getElementById("tab-preferences-dirty-dot").hidden,
+                resetEnabled: !document.getElementById("reset-prefs-btn").disabled,
+                aria: document.getElementById("tab-preferences").getAttribute("aria-label"),
+                studyChecked: document.getElementById("selection-mode-study").checked,
+                unloadPrevented: event.defaultPrevented,
+              };
+            })())`,
+        ),
+      );
+      expect(prefsDraft.badgeVisible).toBe(true);
+      expect(prefsDraft.dotVisible).toBe(true);
+      expect(prefsDraft.resetEnabled).toBe(true);
+      expect(prefsDraft.aria).toContain("未保存修改");
+      expect(prefsDraft.studyChecked).toBe(true);
+      expect(prefsDraft.unloadPrevented).toBe(true);
+
+      const prefsDiscarded = JSON.parse(
+        await evaluate(
+          client,
+          `JSON.stringify((() => {
+              document.getElementById("reset-prefs-btn").click();
+              const event = new Event("beforeunload", { cancelable: true });
+              window.dispatchEvent(event);
+              return {
+                badgeHidden: document.getElementById("prefs-dirty-badge").hidden,
+                dotHidden: document.getElementById("tab-preferences-dirty-dot").hidden,
+                resetDisabled: document.getElementById("reset-prefs-btn").disabled,
+                fastChecked: document.getElementById("selection-mode-fast").checked,
+                studyChecked: document.getElementById("selection-mode-study").checked,
+                aria: document.getElementById("tab-preferences").getAttribute("aria-label"),
+                unloadPrevented: event.defaultPrevented,
+              };
+            })())`,
+        ),
+      );
+      expect(prefsDiscarded.badgeHidden).toBe(true);
+      expect(prefsDiscarded.dotHidden).toBe(true);
+      expect(prefsDiscarded.resetDisabled).toBe(true);
+      expect(prefsDiscarded.fastChecked).toBe(true);
+      expect(prefsDiscarded.studyChecked).toBe(false);
+      expect(prefsDiscarded.aria).toBeNull();
+      expect(prefsDiscarded.unloadPrevented).toBe(false);
+
+      await evaluate(
+        client,
+        `(() => {
+            document.getElementById("target-lang-picker-trigger").click();
+            document.querySelector('#target-lang-picker [data-option-value="English"]').click();
+            document.getElementById("save-prefs-btn").click();
+            return true;
+          })()`,
+      );
+      await waitForValue(
+        client,
+        `document.documentElement.lang === "en" &&
+          document.getElementById("prefs-dirty-badge").hidden &&
+          document.getElementById("tab-preferences-dirty-dot").hidden &&
+          document.getElementById("reset-prefs-btn").disabled`,
+        5000,
+        "saved preferences clear dirty state and switch locale",
+      );
+
+      const afterSave = JSON.parse(
+        await evaluate(
+          client,
+          `JSON.stringify((() => {
+              return {
+                hint: document.getElementById("site-rules-autosave-hint").textContent.trim(),
+                badgeHidden: document.getElementById("prefs-dirty-badge").hidden,
+                aria: document.getElementById("tab-preferences").getAttribute("aria-label"),
+              };
+            })())`,
+        ),
+      );
+      expect(afterSave.hint).toContain("save immediately");
+      expect(afterSave.badgeHidden).toBe(true);
+      expect(afterSave.aria).toBeNull();
+
+      await evaluate(
+        client,
+        `(() => {
+            document.getElementById("site-allow-input").value = "docs.example.com";
+            document.getElementById("site-allow-add-btn").click();
+            return true;
+          })()`,
+      );
+      await waitForValue(
+        client,
+        `chrome.storage.local.get({ autoTranslateAllowlist: [] }).then((r) =>
+          (r.autoTranslateAllowlist || []).includes("docs.example.com") &&
+          document.getElementById("site-allow-list").textContent.includes("docs.example.com") &&
+          document.getElementById("prefs-dirty-badge").hidden
+        )`,
+        5000,
+        "site rule auto-save without dirty state",
+      );
+
+      const ttsDraft = JSON.parse(
+        await evaluate(
+          client,
+          `JSON.stringify((() => {
+              document.querySelector('[data-nav-target="tts"]').click();
+              const enabled = document.getElementById("tts-enabled-input");
+              enabled.checked = true;
+              enabled.dispatchEvent(new Event("change", { bubbles: true }));
+              const speed = document.getElementById("tts-speed-125");
+              speed.checked = true;
+              speed.dispatchEvent(new Event("change", { bubbles: true }));
+              return {
+                badgeVisible: !document.getElementById("tts-dirty-badge").hidden,
+                dotVisible: !document.getElementById("tab-tts-dirty-dot").hidden,
+                resetEnabled: !document.getElementById("reset-tts-btn").disabled,
+                aria: document.getElementById("tab-tts").getAttribute("aria-label"),
+                panelVisible: !document.getElementById("tts-panel").hidden,
+              };
+            })())`,
+        ),
+      );
+      expect(ttsDraft.badgeVisible).toBe(true);
+      expect(ttsDraft.dotVisible).toBe(true);
+      expect(ttsDraft.resetEnabled).toBe(true);
+      expect(ttsDraft.aria).toContain("Unsaved changes");
+      expect(ttsDraft.panelVisible).toBe(true);
+
+      const ttsDiscarded = JSON.parse(
+        await evaluate(
+          client,
+          `JSON.stringify((() => {
+              document.getElementById("reset-tts-btn").click();
+              return {
+                badgeHidden: document.getElementById("tts-dirty-badge").hidden,
+                dotHidden: document.getElementById("tab-tts-dirty-dot").hidden,
+                resetDisabled: document.getElementById("reset-tts-btn").disabled,
+                enabledChecked: document.getElementById("tts-enabled-input").checked,
+                panelHidden: document.getElementById("tts-panel").hidden,
+                speed100Checked: document.getElementById("tts-speed-100").checked,
+                aria: document.getElementById("tab-tts").getAttribute("aria-label"),
+              };
+            })())`,
+        ),
+      );
+      expect(ttsDiscarded.badgeHidden).toBe(true);
+      expect(ttsDiscarded.dotHidden).toBe(true);
+      expect(ttsDiscarded.resetDisabled).toBe(true);
+      expect(ttsDiscarded.enabledChecked).toBe(false);
+      expect(ttsDiscarded.panelHidden).toBe(true);
+      expect(ttsDiscarded.speed100Checked).toBe(true);
+      expect(ttsDiscarded.aria).toBeNull();
+
+      const shortcutsDraft = JSON.parse(
+        await evaluate(
+          client,
+          `JSON.stringify((() => {
+              document.querySelector('[data-nav-target="shortcuts"]').click();
+              const pageInput = document.getElementById("shortcut-page-input");
+              pageInput.click();
+              pageInput.dispatchEvent(
+                new KeyboardEvent("keydown", {
+                  code: "KeyM",
+                  key: "m",
+                  ctrlKey: true,
+                  shiftKey: true,
+                  bubbles: true,
+                  cancelable: true,
+                }),
+              );
+              const badgeVisible = !document.getElementById("shortcuts-dirty-badge").hidden;
+              const dotVisible = !document.getElementById("tab-shortcuts-dirty-dot").hidden;
+              const aria = document.getElementById("tab-shortcuts").getAttribute("aria-label");
+              const recorded = pageInput.value;
+              document.getElementById("reset-shortcuts-btn").click();
+              return {
+                badgeVisible,
+                dotVisible,
+                aria,
+                recorded,
+                resetBadgeHidden: document.getElementById("shortcuts-dirty-badge").hidden,
+                resetDotHidden: document.getElementById("tab-shortcuts-dirty-dot").hidden,
+                resetAria: document.getElementById("tab-shortcuts").getAttribute("aria-label"),
+                resetValue: pageInput.value,
+              };
+            })())`,
+        ),
+      );
+      expect(shortcutsDraft.badgeVisible).toBe(true);
+      expect(shortcutsDraft.dotVisible).toBe(true);
+      expect(shortcutsDraft.aria).toContain("Unsaved changes");
+      expect(shortcutsDraft.recorded).toBe("Ctrl + Shift + M");
+      expect(shortcutsDraft.resetBadgeHidden).toBe(true);
+      expect(shortcutsDraft.resetDotHidden).toBe(true);
+      expect(shortcutsDraft.resetAria).toBeNull();
+      expect(shortcutsDraft.resetValue).toMatch(/^(Option|Alt) \+ P$/);
+
+      const aiDraft = JSON.parse(
+        await evaluate(
+          client,
+          `JSON.stringify((() => {
+              document.querySelector('[data-nav-target="ai"]').click();
+              const keyInput = document.getElementById("apikey-input");
+              keyInput.value = "sk-dirty-browser";
+              keyInput.dispatchEvent(new Event("input", { bubbles: true }));
+              const badgeVisible = !document.getElementById("config-dirty-badge").hidden;
+              const dotVisible = !document.getElementById("tab-ai-dirty-dot").hidden;
+              const aria = document.getElementById("tab-ai").getAttribute("aria-label");
+              document.getElementById("reset-config-btn").click();
+              return {
+                badgeVisible,
+                dotVisible,
+                aria,
+                resetBadgeHidden: document.getElementById("config-dirty-badge").hidden,
+                resetDotHidden: document.getElementById("tab-ai-dirty-dot").hidden,
+                resetAria: document.getElementById("tab-ai").getAttribute("aria-label"),
+                resetValue: keyInput.value,
+              };
+            })())`,
+        ),
+      );
+      expect(aiDraft.badgeVisible).toBe(true);
+      expect(aiDraft.dotVisible).toBe(true);
+      expect(aiDraft.aria).toContain("Unsaved changes");
+      expect(aiDraft.resetBadgeHidden).toBe(true);
+      expect(aiDraft.resetDotHidden).toBe(true);
+      expect(aiDraft.resetAria).toBeNull();
+      expect(aiDraft.resetValue).toBe("sk-test-minimax");
+
+      expect(exceptions).toEqual([]);
+    });
+
     test("background.js executes @earendil-works/pi-ai, IndexedDB cache, usage stats, study mode, and TTS inside Chrome V8", async () => {
       exceptions.length = 0;
       if (!client) throw new Error("CDP client not initialized");

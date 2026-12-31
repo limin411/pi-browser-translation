@@ -11,6 +11,7 @@ import {
   DEFAULT_TTS_CACHE_CAPACITY,
   MESSAGE_TYPES,
   normalizeConfig,
+  PAGE_STATUS,
   PORT_NAMES,
   redactErrorText,
   STREAM_EVENT_TYPES,
@@ -725,6 +726,29 @@ export function initBackgroundApp(adapter, deps = {}) {
 
       if (type === MESSAGE_TYPES.OPEN_OPTIONS) {
         await adapter.ui.openOptionsPage();
+        return { ok: true };
+      }
+
+      if (type === MESSAGE_TYPES.REPORT_PAGE_STATUS) {
+        const tabId = sender?.tab?.id;
+        if (tabId === undefined || tabId === null) return { ok: true };
+        const status =
+          typeof message?.status === "string" ? message.status : "";
+        const badge =
+          status === PAGE_STATUS.BUSY
+            ? { text: "…", color: "#2563eb" }
+            : status === PAGE_STATUS.DONE
+              ? { text: "✓", color: "#16a34a" }
+              : status === PAGE_STATUS.ERROR
+                ? { text: "!", color: "#dc2626" }
+                : { text: "" };
+        if (typeof adapter.ui?.setBadge === "function") {
+          try {
+            await adapter.ui.setBadge(tabId, badge);
+          } catch {
+            // Ignore badge update failures.
+          }
+        }
         return { ok: true };
       }
 

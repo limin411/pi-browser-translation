@@ -4,10 +4,11 @@ import { MAX_STUDY_CONTEXT_CHARS } from "./protocol-constants.js";
 
 export const SELECTION_POPOVER_CLASS = "pi-trans-selection-popover";
 export const SPEECH_BAR_CLASS = "pi-trans-speech-bar";
-export const SELECTION_POPOVER_STYLES = `.pi-trans-selection-popover,.pi-trans-speech-bar{position:fixed;z-index:2147483647;padding:12px 14px;border-radius:10px;border:1px solid #0f172a24;background:#fff;color:#0f172a;box-shadow:0 12px 32px #0f172a2e;font:13px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-align:left;letter-spacing:normal;direction:ltr;text-transform:none;font-style:normal;font-weight:400;text-shadow:none;box-sizing:border-box;& .pi-sel-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-weight:700;font-size:12px;line-height:1.4;font-family:inherit;color:#334155}& .pi-sel-body{max-height:240px;overflow-y:auto;white-space:pre-wrap;word-break:break-word;margin:0 0 8px;&.is-muted{color:#64748b}&.is-error{color:#7f1d1d}}& .pi-sel-code{display:inline-block;margin-bottom:8px;padding:1px 6px;border-radius:4px;background:#b91c1c1f;color:#7f1d1d;font:11px ui-monospace,SFMono-Regular,Menlo,monospace}& .pi-sel-actions{display:flex;gap:8px;justify-content:flex-end}& button{padding:4px 10px;border-radius:6px;border:1px solid #0f172a29;background:#f8fafc;color:#0f172a;font-size:12px;font-family:inherit;cursor:pointer}}.pi-trans-selection-popover{width:min(380px,calc(100vw - 24px));& .pi-sel-head{margin:-12px -14px 6px;padding:10px 14px 4px;cursor:grab;user-select:none;touch-action:none;&::after{content:"⋮⋮";color:#94a3b8;font-weight:400;letter-spacing:1px}}&.is-dragging{user-select:none;& .pi-sel-head{cursor:grabbing}}& .pi-sel-meta{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;margin:0 0 4px}& .pi-sel-term{font-size:13.5px;font-weight:700}& .pi-sel-phon{font-size:12px;color:#64748b}& .pi-sel-pos,.pi-sel-k{padding:0 6px;border-radius:4px;font-size:11px;font-weight:600}& .pi-sel-pos{background:#eff6ff;color:#1d4ed8}& .pi-sel-dict{padding:0 6px;border-radius:4px;font-size:11px;font-weight:600;background:#ecfdf5;color:#047857}& .pi-sel-study{max-height:220px;overflow-y:auto;margin:0 0 8px;padding-top:8px;border-top:1px solid #0f172a14;display:flex;flex-direction:column;gap:6px}& .pi-sel-sec{display:flex;gap:8px;align-items:baseline;font-size:12.5px;line-height:1.5}& .pi-sel-k{flex-shrink:0;padding:1px 6px;background:#f1f5f9;color:#475569}& .pi-sel-v{flex:1;min-width:0;color:#334155;white-space:pre-wrap;word-break:break-word}}.pi-trans-speech-bar{bottom:16px;right:16px;max-width:min(360px,calc(100vw - 24px));&.is-row{display:flex;align-items:center;gap:10px;padding:8px 12px}&.is-error{border-color:#b91c1c59;background:#fef2f2;color:#7f1d1d}& .pi-tts-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;background:#94a3b8;&.is-playing{background:#2563eb}}& .pi-tts-msg{font-weight:500;white-space:nowrap}}`;
+export const PROGRESS_BAR_CLASS = "pi-trans-progress-bar";
+export const SELECTION_POPOVER_STYLES = `.pi-trans-selection-popover,.pi-trans-speech-bar,.pi-trans-progress-bar{position:fixed;z-index:2147483647;padding:12px 14px;border-radius:10px;border:1px solid #0f172a24;background:#fff;color:#0f172a;box-shadow:0 12px 32px #0f172a2e;font:13px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-align:left;letter-spacing:normal;direction:ltr;text-transform:none;font-style:normal;font-weight:400;text-shadow:none;box-sizing:border-box;& .pi-sel-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-weight:700;font-size:12px;line-height:1.4;font-family:inherit;color:#334155}& .pi-sel-body{max-height:240px;overflow-y:auto;white-space:pre-wrap;word-break:break-word;margin:0 0 8px;&.is-muted{color:#64748b}&.is-error{color:#7f1d1d}}& .pi-sel-code{display:inline-block;margin-bottom:8px;padding:1px 6px;border-radius:4px;background:#b91c1c1f;color:#7f1d1d;font:11px ui-monospace,SFMono-Regular,Menlo,monospace}& .pi-sel-actions{display:flex;gap:8px;justify-content:flex-end}& button{padding:4px 10px;border-radius:6px;border:1px solid #0f172a29;background:#f8fafc;color:#0f172a;font-size:12px;font-family:inherit;cursor:pointer}}.pi-trans-selection-popover{width:min(380px,calc(100vw - 24px));& .pi-sel-head{margin:-12px -14px 6px;padding:10px 14px 4px;cursor:grab;user-select:none;touch-action:none;&::after{content:"⋮⋮";color:#94a3b8;font-weight:400;letter-spacing:1px}}&.is-dragging{user-select:none;& .pi-sel-head{cursor:grabbing}}& .pi-sel-meta{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;margin:0 0 4px}& .pi-sel-term{font-size:13.5px;font-weight:700}& .pi-sel-phon{font-size:12px;color:#64748b}& .pi-sel-pos,.pi-sel-k{padding:0 6px;border-radius:4px;font-size:11px;font-weight:600}& .pi-sel-pos{background:#eff6ff;color:#1d4ed8}& .pi-sel-dict{padding:0 6px;border-radius:4px;font-size:11px;font-weight:600;background:#ecfdf5;color:#047857}& .pi-sel-study{max-height:220px;overflow-y:auto;margin:0 0 8px;padding-top:8px;border-top:1px solid #0f172a14;display:flex;flex-direction:column;gap:6px}& .pi-sel-sec{display:flex;gap:8px;align-items:baseline;font-size:12.5px;line-height:1.5}& .pi-sel-k{flex-shrink:0;padding:1px 6px;background:#f1f5f9;color:#475569}& .pi-sel-v{flex:1;min-width:0;color:#334155;white-space:pre-wrap;word-break:break-word}}.pi-trans-speech-bar{bottom:16px;right:16px;max-width:min(360px,calc(100vw - 24px));&.is-row{display:flex;align-items:center;gap:10px;padding:8px 12px}&.is-error{border-color:#b91c1c59;background:#fef2f2;color:#7f1d1d}& .pi-tts-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;background:#94a3b8;&.is-playing{background:#2563eb}}& .pi-tts-msg{font-weight:500;white-space:nowrap}}.pi-trans-progress-bar{bottom:16px;right:16px;display:flex;align-items:center;gap:10px;padding:8px 10px 8px 12px;max-width:min(330px,calc(100vw - 24px));& .pi-trans-progress-text{font-weight:500;white-space:nowrap}& .pi-trans-progress-track{position:relative;flex-shrink:0;width:64px;height:4px;border-radius:999px;background:#e2e8f0;overflow:hidden;&::after{content:"";position:absolute;top:0;bottom:0;left:0;width:40%;border-radius:999px;background:#2563eb;animation:pi-trans-progress-slide 1.1s ease-in-out infinite}}& button{padding:4px 10px;border-radius:6px;border:1px solid #0f172a29;background:#f8fafc;color:#0f172a;font-size:12px;font-family:inherit;cursor:pointer}}@keyframes pi-trans-progress-slide{0%{transform:translateX(-120%)}100%{transform:translateX(320%)}}`;
 
 const OWN_SEL =
-  ".pi-trans-node,.pi-trans-error-banner,.pi-trans-selection-popover,.pi-trans-speech-bar,#pi-pure-trans-style,#pi-pure-trans-shadow-state";
+  ".pi-trans-node,.pi-trans-error-banner,.pi-trans-selection-popover,.pi-trans-speech-bar,.pi-trans-progress-bar,#pi-pure-trans-style,#pi-pure-trans-shadow-state";
 const CTX_TAG_RE =
   /^(?:P|LI|H[1-6]|BLOCKQUOTE|DD|DT|SUMMARY|FIGCAPTION|CAPTION|LEGEND|TD|TH|DIV|ARTICLE|SECTION|MAIN|ASIDE)$/;
 const ABBR_RE = /(?:^|[\s(])(?:e\.g|i\.e|mr|mrs|ms|dr|vs|etc)$/i;
@@ -352,6 +353,51 @@ export function clearSpeechBar(doc) {
   removeByClass(doc, SPEECH_BAR_CLASS);
 }
 
+function syncSpeechBarOffset(doc) {
+  try {
+    const hasProgress = Boolean(doc?.querySelector?.(`.${PROGRESS_BAR_CLASS}`));
+    const speech = doc?.querySelector?.(`.${SPEECH_BAR_CLASS}`);
+    if (!speech?.style?.setProperty) return;
+    if (hasProgress) speech.style.setProperty("bottom", "68px");
+    else speech.style.removeProperty?.("bottom");
+  } catch {}
+}
+
+export function clearTranslationProgressBar(doc) {
+  if (!doc) return;
+  removeByClass(doc, PROGRESS_BAR_CLASS);
+  syncSpeechBarOffset(doc);
+}
+
+export function showTranslationProgressBar(doc, actions = {}) {
+  if (!doc?.createElement) return null;
+  clearTranslationProgressBar(doc);
+  const copy = getContentMessages(actions.locale ?? DEFAULT_UI_LOCALE);
+  const bar = initCard(
+    doc,
+    PROGRESS_BAR_CLASS,
+    "status",
+    copy.pageProgressAriaLabel,
+  );
+  bar.appendChild(
+    makeEl(doc, "span", "pi-trans-progress-text", copy.selLoading),
+  );
+  const track = makeEl(doc, "div", "pi-trans-progress-track");
+  track.setAttribute("aria-hidden", "true");
+  bar.appendChild(track);
+  const stop = addBtn(
+    doc,
+    bar,
+    copy.selStop,
+    () => actions.onStop?.(),
+    "pi-trans-progress-stop",
+  );
+  stop.setAttribute("aria-label", copy.selStop);
+  (doc.body || doc.documentElement)?.appendChild(bar);
+  syncSpeechBarOffset(doc);
+  return bar;
+}
+
 export function showSpeechBar(doc, payload, actions = {}) {
   if (!doc?.createElement) return null;
   clearSpeechBar(doc);
@@ -405,6 +451,7 @@ export function showSpeechBar(doc, payload, actions = {}) {
     ).setAttribute("aria-busy", p ? "false" : "true");
   }
   (doc.body || doc.documentElement)?.appendChild(bar);
+  syncSpeechBarOffset(doc);
   pushEscapeHandler(doc, "speech", () => close(!isErr));
   speechCleanupByDoc.set(doc, () => {});
   return bar;

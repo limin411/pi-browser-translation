@@ -92,6 +92,12 @@
             <circle cx="12" cy="12" r="3" />
           </svg>
           <span data-i18n="navAi">模型配置</span>
+          <span
+            id="tab-ai-dirty-dot"
+            class="tab-dirty-dot"
+            aria-hidden="true"
+            hidden
+          ></span>
         </button>
 
         <button
@@ -117,6 +123,12 @@
             <circle cx="17.5" cy="16.5" r="2.5" />
           </svg>
           <span data-i18n="navPreferences">翻译偏好</span>
+          <span
+            id="tab-preferences-dirty-dot"
+            class="tab-dirty-dot"
+            aria-hidden="true"
+            hidden
+          ></span>
         </button>
 
         <button
@@ -143,6 +155,12 @@
             <path d="M18.5 5.5a9 9 0 0 1 0 13" />
           </svg>
           <span data-i18n="navTts">划词朗读</span>
+          <span
+            id="tab-tts-dirty-dot"
+            class="tab-dirty-dot"
+            aria-hidden="true"
+            hidden
+          ></span>
         </button>
 
         <button
@@ -168,6 +186,12 @@
             <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8" />
           </svg>
           <span data-i18n="navShortcuts">快捷键</span>
+          <span
+            id="tab-shortcuts-dirty-dot"
+            class="tab-dirty-dot"
+            aria-hidden="true"
+            hidden
+          ></span>
         </button>
 
         <button
@@ -467,6 +491,14 @@
               <h2 class="card-title" data-i18n="prefsCardTitle">翻译偏好</h2>
               <p class="card-desc" data-i18n="prefsCardDesc">选择默认目标语言、划词模式与管理本地缓存，保存后自动同步界面与右键菜单语言</p>
             </div>
+            <span
+              id="prefs-dirty-badge"
+              class="dirty-pill"
+              data-i18n="dirtyBadge"
+              hidden
+            >
+              未保存修改
+            </span>
           </div>
 
           <div class="card-body">
@@ -559,6 +591,103 @@
 
             <div class="field">
               <div class="field-head">
+                <span class="field-label" data-i18n="siteRulesTitle">按网站自动翻译</span>
+              </div>
+              <p class="field-help" data-i18n="siteRulesDesc">
+                打开“始终自动翻译”名单中的网站时自动翻译页面，命中“永不自动翻译”名单时不再自动开始。按域名匹配并包含子域名（例如 docker.com 同时匹配 docs.docker.com）。修改立即保存并在下次打开页面时生效；“永不自动翻译”优先于“始终自动翻译”。手动右键和快捷键操作不受名单限制。
+              </p>
+              <p
+                id="site-rules-autosave-hint"
+                class="field-help site-rule-autosave-hint"
+                data-i18n="siteRulesAutoSaveHint"
+              >
+                名单修改立即保存，无需点击“保存偏好”。
+              </p>
+
+              <div class="site-rule-group">
+                <label class="field-label" for="site-allow-input" data-i18n="siteAllowLabel">始终自动翻译</label>
+                <div class="site-rule-entry">
+                  <input
+                    id="site-allow-input"
+                    type="text"
+                    class="control mono"
+                    autocomplete="off"
+                    spellcheck="false"
+                    placeholder="例如 docs.example.com 或 example.com"
+                    data-i18n-placeholder="siteRulePlaceholder"
+                  />
+                  <button
+                    id="site-allow-add-btn"
+                    type="button"
+                    class="btn"
+                    data-i18n="siteRuleAddBtn"
+                  >
+                    添加
+                  </button>
+                </div>
+                <ul
+                  id="site-allow-list"
+                  class="site-rule-list"
+                  aria-label="始终自动翻译的网站"
+                  data-i18n-aria-label="siteAllowListAria"
+                ></ul>
+                <p
+                  id="site-allow-empty"
+                  class="field-help site-rule-empty"
+                  data-i18n="siteAllowEmpty"
+                >
+                  暂无始终自动翻译的网站
+                </p>
+              </div>
+
+              <div class="site-rule-group">
+                <label class="field-label" for="site-block-input" data-i18n="siteBlockLabel">永不自动翻译</label>
+                <div class="site-rule-entry">
+                  <input
+                    id="site-block-input"
+                    type="text"
+                    class="control mono"
+                    autocomplete="off"
+                    spellcheck="false"
+                    placeholder="例如 docs.example.com 或 example.com"
+                    data-i18n-placeholder="siteRulePlaceholder"
+                  />
+                  <button
+                    id="site-block-add-btn"
+                    type="button"
+                    class="btn"
+                    data-i18n="siteRuleAddBtn"
+                  >
+                    添加
+                  </button>
+                </div>
+                <ul
+                  id="site-block-list"
+                  class="site-rule-list"
+                  aria-label="永不自动翻译的网站"
+                  data-i18n-aria-label="siteBlockListAria"
+                ></ul>
+                <p
+                  id="site-block-empty"
+                  class="field-help site-rule-empty"
+                  data-i18n="siteBlockEmpty"
+                >
+                  暂无永不自动翻译的网站
+                </p>
+              </div>
+
+              <div
+                id="site-rules-status"
+                class="footer-status"
+                role="status"
+                aria-live="polite"
+              ></div>
+            </div>
+
+            <div class="card-divider"></div>
+
+            <div class="field">
+              <div class="field-head">
                 <span class="field-label" data-i18n="cacheSectionLabel">本地翻译缓存</span>
                 <span id="cache-stats-meta" class="field-aside-hint"></span>
               </div>
@@ -593,6 +722,15 @@
             ></div>
             <div class="footer-right">
               <button
+                id="reset-prefs-btn"
+                type="button"
+                class="btn btn-ghost"
+                data-i18n="resetConfigBtn"
+                disabled
+              >
+                放弃修改
+              </button>
+              <button
                 id="save-prefs-btn"
                 type="button"
                 class="btn btn-primary"
@@ -621,6 +759,14 @@
               <h2 class="card-title" data-i18n="ttsCardTitle">划词朗读（TTS）</h2>
               <p class="card-desc" data-i18n="ttsCardDesc">独立右键菜单「朗读选中文本」，兼容任意 OpenAI /v1/audio/speech 服务</p>
             </div>
+            <span
+              id="tts-dirty-badge"
+              class="dirty-pill"
+              data-i18n="dirtyBadge"
+              hidden
+            >
+              未保存修改
+            </span>
           </div>
 
           <div class="card-body">
@@ -744,6 +890,63 @@
                   </div>
                 </div>
 
+                <div class="field">
+                  <div class="field-head">
+                    <span class="field-label" data-i18n="ttsSpeedLabel">朗读语速</span>
+                  </div>
+                  <div
+                    class="speed-grid"
+                    role="radiogroup"
+                    aria-label="朗读语速"
+                    data-i18n-aria-label="ttsSpeedAriaLabel"
+                  >
+                    <label class="speed-option" for="tts-speed-075">
+                      <input
+                        id="tts-speed-075"
+                        class="sr-only"
+                        type="radio"
+                        name="ttsSpeed"
+                        value="0.75"
+                      />
+                      <span>0.75×</span>
+                    </label>
+                    <label class="speed-option" for="tts-speed-100">
+                      <input
+                        id="tts-speed-100"
+                        class="sr-only"
+                        type="radio"
+                        name="ttsSpeed"
+                        value="1"
+                        checked
+                      />
+                      <span>1.0×</span>
+                    </label>
+                    <label class="speed-option" for="tts-speed-125">
+                      <input
+                        id="tts-speed-125"
+                        class="sr-only"
+                        type="radio"
+                        name="ttsSpeed"
+                        value="1.25"
+                      />
+                      <span>1.25×</span>
+                    </label>
+                    <label class="speed-option" for="tts-speed-150">
+                      <input
+                        id="tts-speed-150"
+                        class="sr-only"
+                        type="radio"
+                        name="ttsSpeed"
+                        value="1.5"
+                      />
+                      <span>1.5×</span>
+                    </label>
+                  </div>
+                  <p class="field-help" data-i18n="ttsSpeedHelp">
+                    应用到每次朗读请求；若朗读服务不支持语速参数，会直接报错，不会自动回退到 1.0×。
+                  </p>
+                </div>
+
                 <p class="field-help" data-i18n="ttsHelp">
                   音频通过 Web Audio 在内存中解码播放并本地缓存最近 150 条；完全不依赖操作系统语音包。
                 </p>
@@ -777,6 +980,15 @@
             ></div>
             <div class="footer-right">
               <button
+                id="reset-tts-btn"
+                type="button"
+                class="btn btn-ghost"
+                data-i18n="resetConfigBtn"
+                disabled
+              >
+                放弃修改
+              </button>
+              <button
                 id="save-tts-btn"
                 type="button"
                 class="btn btn-primary"
@@ -805,6 +1017,14 @@
               <h2 class="card-title" data-i18n="shortcutsCardTitle">快捷键</h2>
               <p class="card-desc" data-i18n="shortcutsCardDesc">在页内直接按键切换全页面翻译/原文，或触发划词翻译与划词朗读</p>
             </div>
+            <span
+              id="shortcuts-dirty-badge"
+              class="dirty-pill"
+              data-i18n="dirtyBadge"
+              hidden
+            >
+              未保存修改
+            </span>
           </div>
 
           <div class="card-body">

@@ -265,6 +265,27 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
   dictionaryEnabledLabel: "Prioriser le dictionnaire hors ligne",
   dictionaryEnabledDesc:
     "Lors d’une traduction vers le chinois simplifié, remplacez d’abord les mots anglais isolés par le dictionnaire hors ligne intégré, sans requête réseau, lecture/écriture de cache ni consommation de jetons. Les textes non reconnus utilisent le modèle IA configuré ; le mode Étude reste assuré par l’IA.",
+  siteRulesTitle: "Traduction automatique par site",
+  siteRulesDesc:
+    "Traduit automatiquement les pages lorsque vous ouvrez un site de la liste « Toujours » et n’active jamais la traduction automatique pour les sites de la liste « Jamais ». La correspondance porte sur le domaine et ses sous-domaines (par exemple docker.com correspond à docs.docker.com). Les modifications sont enregistrées immédiatement et s’appliquent au prochain chargement de page ; « Jamais » est prioritaire sur « Toujours ». Les actions manuelles par clic droit et raccourci ne sont pas affectées.",
+  siteRulesAutoSaveHint:
+    "Les modifications des listes sont enregistrées immédiatement ; inutile de cliquer sur « Enregistrer les préférences ».",
+  siteRulePlaceholder: "ex. docs.example.com ou example.com",
+  siteRuleAddBtn: "Ajouter",
+  siteAllowLabel: "Toujours traduire automatiquement",
+  siteAllowEmpty: "Aucun site en traduction automatique pour l’instant.",
+  siteAllowListAria: "Sites toujours traduits automatiquement",
+  siteBlockLabel: "Ne jamais traduire automatiquement",
+  siteBlockEmpty:
+    "Aucun site exclu de la traduction automatique pour l’instant.",
+  siteBlockListAria: "Sites exclus de la traduction automatique",
+  siteRuleRemove: "Retirer",
+  siteRuleRemoveAria: (domain) => `Retirer ${domain}`,
+  siteRuleInvalid:
+    "Saisissez un domaine de site valide (par exemple example.com).",
+  siteRuleExists: "Ce site figure déjà dans l’une des listes.",
+  siteRuleAdded: (domain, listLabel) => `${domain} ajouté à « ${listLabel} »`,
+  siteRuleRemoved: (domain) => `${domain} retiré`,
   ttsCardTitle: "Lecture audio (TTS)",
   ttsCardDesc:
     "Action indépendante « Lire la sélection » dans le menu contextuel, compatible avec tout service OpenAI /v1/audio/speech.",
@@ -283,6 +304,10 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
   ttsVoicePlaceholder: "alloy",
   ttsHelp:
     "L’audio est décodé via Web Audio en mémoire et mis en cache localement (150 extraits) sans pack vocal système.",
+  ttsSpeedLabel: "Vitesse de lecture",
+  ttsSpeedAriaLabel: "Vitesse de lecture audio",
+  ttsSpeedHelp:
+    "Appliquée à chaque requête de lecture. Si votre service TTS ne prend pas en charge le paramètre de vitesse, une erreur explicite est affichée sans repli automatique vers 1.0×.",
   ttsTestBtn: "Tester la voix",
   ttsTestLoading: "Synthèse de l’échantillon…",
   ttsTestSuccess: (latencyMs) => `Voix prête · ${latencyMs}ms`,

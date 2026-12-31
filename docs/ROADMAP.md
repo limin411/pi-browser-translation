@@ -5,6 +5,10 @@
 
 ---
 
+## Active Release (`v0.6.0`)
+
+- [x] [v0.6.0 Development Plan](plans/v0.6.0.md) — Implemented Settings-managed per-site auto-translate allow/block lists (domain + subdomain matching, deny wins), per-tab toolbar badge status (`…` / `✓` / `!`), a bottom-right indeterminate progress bar with cancellation that preserves translated content, and fixed read-aloud speed presets (`0.75× / 1.0× / 1.25× / 1.5×`) with explicit provider errors and speed-scoped audio cache.
+
 ## Recently Shipped (`v0.5.0`)
 
 - [x] [v0.5.0 Development Plan](plans/v0.5.0.md) — Implemented the built-in offline English → Simplified Chinese dictionary fast path (79,909 semantically cleaned single-gloss entries including inflected forms, default-on toggle, selection badge), protected brand/product terms, conservative breadcrumb/TOC/sidebar navigation translation, visible button/footer content coverage, and prioritized performance workstreams (single-round-trip batches, time-sliced scans, memoized validation, render/prune optimizations).
@@ -43,10 +47,6 @@
 
 - [ ] **Retranslate Current Page (Close the Config-Change Loop)**
   - Add a "Retranslate current page" action that clears injected translation nodes on the active page, resets translation state, and rescans/retranslates—eliminating the need to manually reload tabs after switching models or target languages.
-- [ ] **Lightweight Status Indicator (Extension Icon Badge)**
-  - Show zero-DOM-intrusion status feedback on the active tab's extension badge (e.g. `…` translating / `ON` enabled / `!` error) so users do not mistake slow upstream responses for ignored clicks.
-- [ ] **Per-Site Auto-Translate Allowlist**
-  - Allow toggling "Always auto-translate this site" from the context menu and managing allowlisted hostnames in settings, automatically enabling translation on page load for matching domains.
 
 ---
 

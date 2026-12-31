@@ -17,7 +17,7 @@ export {
 };
 
 const CONTENT_MSG_KEYS =
-  "errorBannerTitleFatal errorBannerTitleTransient errorBannerOpenSettings errorBannerClose errorDefaultMessage streamDisconnected streamDisconnectedRetry selTitle selLoading selCopy selCopied selEmpty selSpeakTitle selSpeakLoading selSpeakPlaying selStop selSpeakEmpty selDictionaryBadge".split(
+  "errorBannerTitleFatal errorBannerTitleTransient errorBannerOpenSettings errorBannerClose errorDefaultMessage streamDisconnected streamDisconnectedRetry selTitle selLoading selCopy selCopied selEmpty selSpeakTitle selSpeakLoading selSpeakPlaying selStop selSpeakEmpty selDictionaryBadge pageProgressAriaLabel".split(
     " ",
   );
 
@@ -41,6 +41,7 @@ const CONTENT_MSG_ROWS = {
     "停止",
     "未检测到可朗读的选中文本",
     "离线词典",
+    "页面翻译进度",
   ],
   [UI_LOCALES.ZH_TW]: [
     "Pi 網頁翻譯已暫停",
@@ -61,6 +62,7 @@ const CONTENT_MSG_ROWS = {
     "停止",
     "未偵測到可朗讀的選取文字",
     "離線詞典",
+    "頁面翻譯進度",
   ],
   [UI_LOCALES.EN]: [
     "Pi Web Translation Paused",
@@ -81,6 +83,7 @@ const CONTENT_MSG_ROWS = {
     "Stop",
     "No selected text to read aloud.",
     "Offline dictionary",
+    "Page translation progress",
   ],
   [UI_LOCALES.JA]: [
     "Pi ウェブ翻訳を一時停止しました",
@@ -101,6 +104,7 @@ const CONTENT_MSG_ROWS = {
     "停止",
     "読み上げる選択テキストがありません",
     "オフライン辞書",
+    "ページ翻訳の進捗",
   ],
   [UI_LOCALES.KO]: [
     "Pi 웹 번역 일시 중지됨",
@@ -121,6 +125,7 @@ const CONTENT_MSG_ROWS = {
     "중지",
     "읽을 선택 텍스트가 없습니다.",
     "오프라인 사전",
+    "페이지 번역 진행 상황",
   ],
   [UI_LOCALES.FR]: [
     "Traduction Web Pi en pause",
@@ -141,6 +146,7 @@ const CONTENT_MSG_ROWS = {
     "Arrêter",
     "Aucun texte sélectionné à lire.",
     "Dictionnaire hors ligne",
+    "Progression de la traduction de la page",
   ],
   [UI_LOCALES.RU]: [
     "Веб-перевод Pi приостановлен",
@@ -161,6 +167,7 @@ const CONTENT_MSG_ROWS = {
     "Стоп",
     "Нет выделенного текста для озвучивания.",
     "Офлайн-словарь",
+    "Ход перевода страницы",
   ],
   [UI_LOCALES.HI]: [
     "Pi वेब अनुवाद रोक दिया गया",
@@ -181,6 +188,7 @@ const CONTENT_MSG_ROWS = {
     "रोकें",
     "सुनने के लिए कोई चयनित पाठ नहीं है।",
     "ऑफ़लाइन शब्दकोश",
+    "पृष्ठ अनुवाद प्रगति",
   ],
 };
 

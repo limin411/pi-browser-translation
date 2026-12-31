@@ -259,6 +259,25 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
   dictionaryEnabledLabel: "Prefer offline dictionary replacements",
   dictionaryEnabledDesc:
     "When translating into Simplified Chinese, replace standalone English words with the built-in offline dictionary first—no network request, cache read/write, or token usage. Unmatched text still uses the configured AI model; Study Mode stays AI-powered.",
+  siteRulesTitle: "Per-Site Auto-Translate",
+  siteRulesDesc:
+    "Automatically translate pages when you open a site in the “Always” list, and never auto-translate sites in the “Never” list. Matching uses the domain and its subdomains (for example docker.com matches docs.docker.com). Changes save immediately and apply on the next page load; “Never” wins over “Always”. Manual right-click and shortcut actions are unaffected.",
+  siteRulesAutoSaveHint:
+    "List changes save immediately; no need to click Save Preferences.",
+  siteRulePlaceholder: "e.g. docs.example.com or example.com",
+  siteRuleAddBtn: "Add",
+  siteAllowLabel: "Always auto-translate",
+  siteAllowEmpty: "No always-auto-translate sites yet.",
+  siteAllowListAria: "Always auto-translate sites",
+  siteBlockLabel: "Never auto-translate",
+  siteBlockEmpty: "No never-auto-translate sites yet.",
+  siteBlockListAria: "Never auto-translate sites",
+  siteRuleRemove: "Remove",
+  siteRuleRemoveAria: (domain) => `Remove ${domain}`,
+  siteRuleInvalid: "Enter a valid website domain (for example example.com).",
+  siteRuleExists: "This site is already in one of the lists.",
+  siteRuleAdded: (domain, listLabel) => `Added ${domain} to ${listLabel}`,
+  siteRuleRemoved: (domain) => `Removed ${domain}`,
   ttsCardTitle: "Read Aloud (TTS)",
   ttsCardDesc:
     "Standalone “Read Aloud Selection” context menu action compatible with any OpenAI /v1/audio/speech endpoint.",
@@ -277,6 +296,10 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
   ttsVoicePlaceholder: "alloy",
   ttsHelp:
     "Audio is decoded via Web Audio in memory and cached locally (last 150 clips) for instant replay without OS voice packs.",
+  ttsSpeedLabel: "Speaking Speed",
+  ttsSpeedAriaLabel: "Read aloud speaking speed",
+  ttsSpeedHelp:
+    "Applied to each read-aloud request. If your TTS service does not support the speed parameter, it reports an error instead of silently falling back to 1.0×.",
   ttsTestBtn: "Test Voice",
   ttsTestLoading: "Synthesizing sample…",
   ttsTestSuccess: (latencyMs) => `Voice ready · ${latencyMs}ms`,

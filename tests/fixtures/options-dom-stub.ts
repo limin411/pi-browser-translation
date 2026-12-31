@@ -29,6 +29,39 @@ export function createOptionsDomStub(
   const doc = createDomStub(options);
   const shell = make(doc, "app", "div", doc.body);
 
+  const nav = make(doc, "segmented-nav", "nav", shell);
+  const navSections = [
+    ["ai", "tab-ai", "navAi"],
+    ["preferences", "tab-preferences", "navPreferences"],
+    ["tts", "tab-tts", "navTts"],
+    ["shortcuts", "tab-shortcuts", "navShortcuts"],
+    ["usage", "tab-usage", "navUsage"],
+    ["guide", "tab-guide", "navGuide"],
+  ] as const;
+  for (const [sectionKey, id, i18nKey] of navSections) {
+    make(doc, id, "button", nav, (el) => {
+      el.setAttribute("type", "button");
+      el.setAttribute("role", "tab");
+      el.setAttribute("data-nav-target", sectionKey);
+      const label = doc.createElement("span");
+      label.setAttribute("data-i18n", i18nKey);
+      el.appendChild(label);
+      if (
+        sectionKey === "ai" ||
+        sectionKey === "preferences" ||
+        sectionKey === "tts" ||
+        sectionKey === "shortcuts"
+      ) {
+        const dot = doc.createElement("span");
+        dot.setAttribute("id", `tab-${sectionKey}-dirty-dot`);
+        dot.setAttribute("class", "tab-dirty-dot");
+        dot.setAttribute("aria-hidden", "true");
+        dot.setAttribute("hidden", "");
+        el.appendChild(dot);
+      }
+    });
+  }
+
   const aiSection = make(doc, "ai-section", "section", shell);
   const prefsSection = make(doc, "preferences-section", "section", shell);
   const ttsSection = make(doc, "tts-section", "section", shell);
@@ -75,6 +108,19 @@ export function createOptionsDomStub(
     },
   );
   make(doc, "config-dirty-badge", "span", aiSection, (el) => {
+    el.setAttribute("data-i18n", "dirtyBadge");
+    el.setAttribute("hidden", "");
+  });
+  make(doc, "prefs-dirty-badge", "span", prefsSection, (el) => {
+    el.setAttribute("data-i18n", "dirtyBadge");
+    el.setAttribute("hidden", "");
+  });
+  make(doc, "tts-dirty-badge", "span", ttsSection, (el) => {
+    el.setAttribute("data-i18n", "dirtyBadge");
+    el.setAttribute("hidden", "");
+  });
+  make(doc, "shortcuts-dirty-badge", "span", shortcutsSection, (el) => {
+    el.setAttribute("data-i18n", "dirtyBadge");
     el.setAttribute("hidden", "");
   });
 
@@ -158,6 +204,27 @@ export function createOptionsDomStub(
     el.setAttribute("type", "checkbox");
     (el as any).checked = true;
   });
+  for (const kind of ["allow", "block"]) {
+    make(doc, `site-${kind}-input`, "input", prefsSection, (el) => {
+      el.setAttribute("type", "text");
+    });
+    make(doc, `site-${kind}-add-btn`, "button", prefsSection, (el) => {
+      el.setAttribute("type", "button");
+    });
+    make(doc, `site-${kind}-list`, "div", prefsSection);
+    make(doc, `site-${kind}-empty`, "p", prefsSection);
+  }
+  make(doc, "site-rules-autosave-hint", "p", prefsSection, (el) => {
+    el.setAttribute("data-i18n", "siteRulesAutoSaveHint");
+  });
+  make(doc, "site-rules-status", "div", prefsSection, (el) => {
+    el.setAttribute("role", "status");
+  });
+  make(doc, "reset-prefs-btn", "button", prefsSection, (el) => {
+    el.setAttribute("type", "button");
+    el.setAttribute("disabled", "");
+    (el as any).disabled = true;
+  });
   make(doc, "save-prefs-btn", "button", prefsSection, (el) => {
     el.setAttribute("type", "button");
     el.textContent = "Save Preferences";
@@ -188,12 +255,30 @@ export function createOptionsDomStub(
   make(doc, "tts-voice-input", "input", ttsPanel, (el) => {
     el.setAttribute("type", "text");
   });
+  for (const [suffix, value, checked] of [
+    ["075", "0.75", false],
+    ["100", "1", true],
+    ["125", "1.25", false],
+    ["150", "1.5", false],
+  ] as const) {
+    make(doc, `tts-speed-${suffix}`, "input", ttsPanel, (el) => {
+      el.setAttribute("type", "radio");
+      el.setAttribute("name", "ttsSpeed");
+      el.setAttribute("value", value);
+      (el as any).checked = checked;
+    });
+  }
   make(doc, "tts-error", "div", ttsPanel);
   make(doc, "tts-test-btn", "button", ttsPanel, (el) => {
     el.setAttribute("type", "button");
   });
   make(doc, "tts-test-result", "div", ttsPanel);
   make(doc, "tts-status", "div", ttsSection);
+  make(doc, "reset-tts-btn", "button", ttsSection, (el) => {
+    el.setAttribute("type", "button");
+    el.setAttribute("disabled", "");
+    (el as any).disabled = true;
+  });
   make(doc, "save-tts-btn", "button", ttsSection, (el) => {
     el.setAttribute("type", "button");
   });

@@ -10,6 +10,7 @@ import {
   DEFAULT_TTS_TIMEOUT_MS,
   MAX_TTS_AUDIO_BYTES,
   MAX_TTS_TEXT_CHARS,
+  normalizeTtsSpeed,
   redactErrorText,
   validateTtsConfig,
 } from "./protocol.js";
@@ -45,7 +46,8 @@ export function buildTtsCacheKey(
   text,
   responseFormat = DEFAULT_RESPONSE_FORMAT,
 ) {
-  return `tts::${resolveTtsSpeechUrl(ttsConfig.ttsBaseUrl)}::${ttsConfig.ttsModel}::${ttsConfig.ttsVoice}::${responseFormat}::${text}`;
+  const speed = normalizeTtsSpeed(ttsConfig?.ttsSpeed);
+  return `tts::${resolveTtsSpeechUrl(ttsConfig.ttsBaseUrl)}::${ttsConfig.ttsModel}::${ttsConfig.ttsVoice}::${speed}::${responseFormat}::${text}`;
 }
 
 export function encodeBytesToBase64(bytes) {
@@ -128,18 +130,22 @@ export function createTtsService(options = {}) {
     const secrets = ttsConfig.ttsApiKey ? [ttsConfig.ttsApiKey] : [];
     const redact = (raw) => redactErrorText(raw, secrets, [text]);
 
+    const speed = normalizeTtsSpeed(ttsConfig?.ttsSpeed);
+    const requestBody = {
+      model: ttsConfig.ttsModel,
+      input: text,
+      voice: ttsConfig.ttsVoice,
+      response_format: DEFAULT_RESPONSE_FORMAT,
+      ...(speed !== 1 ? { speed } : {}),
+    };
+
     try {
       let response;
       try {
         response = await fetchImpl(endpoint, {
           method: "POST",
           headers,
-          body: JSON.stringify({
-            model: ttsConfig.ttsModel,
-            input: text,
-            voice: ttsConfig.ttsVoice,
-            response_format: DEFAULT_RESPONSE_FORMAT,
-          }),
+          body: JSON.stringify(requestBody),
           signal,
         });
       } catch (err) {

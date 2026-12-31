@@ -247,6 +247,24 @@ export const ZH_TW_OPTIONS_MESSAGES = Object.freeze({
   dictionaryEnabledLabel: "離線詞典優先替換",
   dictionaryEnabledDesc:
     "翻譯為簡體中文時，優先使用內建離線詞典替換獨立英文單詞，不發起網路請求、不讀寫快取、不計入用量；未命中內容仍使用已設定的 AI 模型，學習模式保持不變。",
+  siteRulesTitle: "依網站自動翻譯",
+  siteRulesDesc:
+    "開啟「永遠自動翻譯」名單中的網站時自動翻譯頁面，命中「永不自動翻譯」名單時不再自動開始。依網域比對並包含子網域（例如 docker.com 同時比對 docs.docker.com）。修改立即儲存並於下次開啟頁面時生效；「永不自動翻譯」優先於「永遠自動翻譯」。手動右鍵與快速鍵操作不受名單限制。",
+  siteRulesAutoSaveHint: "名單修改立即儲存，無需點擊「儲存偏好」。",
+  siteRulePlaceholder: "例如 docs.example.com 或 example.com",
+  siteRuleAddBtn: "新增",
+  siteAllowLabel: "永遠自動翻譯",
+  siteAllowEmpty: "尚無永遠自動翻譯的網站",
+  siteAllowListAria: "永遠自動翻譯的網站",
+  siteBlockLabel: "永不自動翻譯",
+  siteBlockEmpty: "尚無永不自動翻譯的網站",
+  siteBlockListAria: "永不自動翻譯的網站",
+  siteRuleRemove: "移除",
+  siteRuleRemoveAria: (domain) => `移除 ${domain}`,
+  siteRuleInvalid: "請輸入有效的網站網域（例如 example.com）。",
+  siteRuleExists: "該網站已在名單中。",
+  siteRuleAdded: (domain, listLabel) => `已加入${listLabel}：${domain}`,
+  siteRuleRemoved: (domain) => `已移除：${domain}`,
   ttsCardTitle: "劃詞朗讀（TTS）",
   ttsCardDesc:
     "獨立右鍵選單「朗讀選取文字」，相容任意 OpenAI /v1/audio/speech 服務",
@@ -265,6 +283,10 @@ export const ZH_TW_OPTIONS_MESSAGES = Object.freeze({
   ttsVoicePlaceholder: "alloy",
   ttsHelp:
     "音訊透過 Web Audio 在記憶體中解碼播放並本機快取最近 150 筆；完全不依賴作業系統語音包。",
+  ttsSpeedLabel: "朗讀語速",
+  ttsSpeedAriaLabel: "朗讀語速",
+  ttsSpeedHelp:
+    "套用到每次朗讀請求；若朗讀服務不支援語速參數，會直接報錯，不會自動退回 1.0×。",
   ttsTestBtn: "試聽語音",
   ttsTestLoading: "正在合成試聽…",
   ttsTestSuccess: (latencyMs) => `試聽成功 · ${latencyMs}ms`,

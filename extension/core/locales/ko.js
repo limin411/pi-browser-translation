@@ -256,6 +256,25 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
   dictionaryEnabledLabel: "오프라인 사전 우선 치환",
   dictionaryEnabledDesc:
     "중국어 간체로 번역할 때 독립된 영어 단어를 내장 오프라인 사전으로 먼저 치환합니다. 네트워크 요청·캐시 읽기/쓰기·토큰 사용량이 없으며, 일치하지 않는 텍스트는 설정된 AI 모델을 사용합니다. 학습 모드는 AI를 유지합니다.",
+  siteRulesTitle: "사이트별 자동 번역",
+  siteRulesDesc:
+    "“항상 자동 번역” 목록의 사이트를 열면 페이지를 자동으로 번역하고, “자동 번역 안 함” 목록의 사이트에서는 자동으로 시작하지 않습니다. 도메인과 하위 도메인으로 일치합니다(예: docker.com은 docs.docker.com과 일치). 변경 사항은 즉시 저장되며 다음 페이지 로드부터 적용됩니다. “자동 번역 안 함”이 “항상 자동 번역”보다 우선합니다. 수동 우클릭 및 단축키 동작에는 영향을 주지 않습니다.",
+  siteRulesAutoSaveHint:
+    "목록 변경 사항은 즉시 저장되며 ‘환경설정 저장’을 클릭할 필요가 없습니다.",
+  siteRulePlaceholder: "예: docs.example.com 또는 example.com",
+  siteRuleAddBtn: "추가",
+  siteAllowLabel: "항상 자동 번역",
+  siteAllowEmpty: "항상 자동 번역하는 사이트가 아직 없습니다.",
+  siteAllowListAria: "항상 자동 번역하는 사이트",
+  siteBlockLabel: "자동 번역 안 함",
+  siteBlockEmpty: "자동 번역하지 않는 사이트가 아직 없습니다.",
+  siteBlockListAria: "자동 번역하지 않는 사이트",
+  siteRuleRemove: "삭제",
+  siteRuleRemoveAria: (domain) => `${domain} 삭제`,
+  siteRuleInvalid: "유효한 웹사이트 도메인을 입력하세요(예: example.com).",
+  siteRuleExists: "이 사이트는 이미 목록 중 하나에 있습니다.",
+  siteRuleAdded: (domain, listLabel) => `${listLabel} 목록에 ${domain} 추가됨`,
+  siteRuleRemoved: (domain) => `${domain} 삭제됨`,
   ttsCardTitle: "선택 읽기(TTS)",
   ttsCardDesc:
     "우클릭 메뉴에 독립 기능 ‘선택한 텍스트 읽기’를 추가합니다(OpenAI /v1/audio/speech 호환).",
@@ -274,6 +293,10 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
   ttsVoicePlaceholder: "alloy",
   ttsHelp:
     "오디오는 Web Audio로 메모리에서 디코딩·재생되며 최근 150개를 로컬에 캐시합니다. OS 음성 팩에 의존하지 않습니다.",
+  ttsSpeedLabel: "읽기 속도",
+  ttsSpeedAriaLabel: "읽기 속도",
+  ttsSpeedHelp:
+    "각 읽기 요청에 적용됩니다. TTS 서비스가 속도 매개변수를 지원하지 않으면 1.0×로 자동 전환하지 않고 오류를 표시합니다.",
   ttsTestBtn: "음성 테스트",
   ttsTestLoading: "샘플 합성 중…",
   ttsTestSuccess: (latencyMs) => `테스트 성공 · ${latencyMs}ms`,

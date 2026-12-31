@@ -28,6 +28,7 @@ import {
   normalizeContentPrefs,
   normalizeSelectionMode,
   normalizeShortcut,
+  PAGE_STATUS,
   PORT_NAMES,
   SELECTION_MODES,
   STREAM_EVENT_TYPES,
@@ -79,6 +80,7 @@ export {
   normalizeContentPrefs,
   normalizeSelectionMode,
   normalizeShortcut,
+  PAGE_STATUS,
   PORT_NAMES,
   PROVIDERS_REQUIRING_BASE_URL,
   parseStudyResult,
@@ -116,12 +118,25 @@ export const DEFAULT_TTS_MEMORY_CAPACITY = 50;
 export const DEFAULT_TTS_TIMEOUT_MS = 30_000;
 export const MAX_TTS_AUDIO_BYTES = 5 * 1024 * 1024;
 
+export const TTS_SPEED_PRESETS = Object.freeze([0.75, 1, 1.25, 1.5]);
+
+export function normalizeTtsSpeed(raw) {
+  const value =
+    typeof raw === "number"
+      ? raw
+      : typeof raw === "string" && raw.trim()
+        ? Number(raw)
+        : Number.NaN;
+  return TTS_SPEED_PRESETS.includes(value) ? value : 1;
+}
+
 export const DEFAULT_TTS_CONFIG = Object.freeze({
   ttsEnabled: false,
   ttsBaseUrl: "",
   ttsApiKey: "",
   ttsModel: "",
   ttsVoice: "",
+  ttsSpeed: 1,
 });
 
 export const DEFAULT_DICTIONARY_ENABLED = true;
@@ -188,6 +203,7 @@ export function normalizeTtsConfig(raw) {
       typeof source.ttsApiKey === "string" ? source.ttsApiKey.trim() : "",
     ttsModel: typeof source.ttsModel === "string" ? source.ttsModel.trim() : "",
     ttsVoice: typeof source.ttsVoice === "string" ? source.ttsVoice.trim() : "",
+    ttsSpeed: normalizeTtsSpeed(source.ttsSpeed),
   };
 }
 

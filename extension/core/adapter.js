@@ -76,7 +76,8 @@
  * }} triggers
  * @property {{
  *   openOptionsPage: () => Promise<void>,
- *   setActionTitle?: (title: string) => Promise<void>
+ *   setActionTitle?: (title: string) => Promise<void>,
+ *   setBadge?: (tabId: number, options: { text?: string, color?: string }) => Promise<void>
  * }} ui
  * @property {{
  *   browserName: string,

@@ -27,6 +27,7 @@ import {
   MESSAGE_TYPES,
   matchesShortcut,
   normalizeContentPrefs,
+  PAGE_STATUS,
   PORT_NAMES,
   SELECTION_MODES,
   STREAM_EVENT_TYPES,
@@ -51,12 +52,15 @@ import {
   captureSelectionRect,
   clearSelectionPopover,
   clearSpeechBar,
+  clearTranslationProgressBar,
   showSelectionPopover,
   showSpeechBar,
+  showTranslationProgressBar,
 } from "./selection-popover.js";
+import { resolveSiteAutoTranslate } from "./site-rules.js";
 
 const OWN_SEL =
-  ".pi-trans-node, .pi-trans-error-banner, .pi-trans-selection-popover, .pi-trans-speech-bar, #pi-pure-trans-style, #pi-pure-trans-shadow-state";
+  ".pi-trans-node, .pi-trans-error-banner, .pi-trans-selection-popover, .pi-trans-speech-bar, .pi-trans-progress-bar, #pi-pure-trans-style, #pi-pure-trans-shadow-state";
 const OBS_CFG = { childList: true, subtree: true, characterData: true };
 const MUTATION_MAX_WAIT_MS = 1500;
 const SCAN_SLICE_BUDGET_MS = 50;
@@ -107,11 +111,14 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   let keyPage = initialPrefs.shortcutTogglePage;
   let keyTrans = initialPrefs.shortcutTranslateSelection;
   let keySpeak = initialPrefs.shortcutSpeakSelection;
+  let autoTranslateAllowlist = initialPrefs.autoTranslateAllowlist;
+  let autoTranslateBlocklist = initialPrefs.autoTranslateBlocklist;
   const loc = () => resolveUiLocale(targetLang);
   const getCopy = () => getContentMessages(loc());
   let enabled = false;
   let hasActivated = false;
   let uiInjected = false;
+  let destroyed = false;
 
   let io = null;
   let mo = null;
@@ -142,6 +149,85 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   let ttsSeq = 0;
   let stopTts = null;
   const streams = new Map();
+  let progressShown = false;
+  let pageErrorInPass = false;
+  let finishTimer = null;
+  let lastReportedStatus = null;
+
+  function reportPageStatus(status) {
+    if (status === lastReportedStatus) return;
+    lastReportedStatus = status;
+    try {
+      const pending = sendBg({
+        type: MESSAGE_TYPES.REPORT_PAGE_STATUS,
+        status,
+      });
+      pending?.catch?.(() => {});
+    } catch {}
+  }
+
+  function clearFinishTimer() {
+    if (finishTimer !== null) clearTimeout(finishTimer);
+    finishTimer = null;
+  }
+
+  function showProgressBar() {
+    if (progressShown) return;
+    progressShown = true;
+    ensureUiInjected();
+    showTranslationProgressBar(doc, {
+      locale: loc(),
+      onStop: () => {
+        stopTranslation();
+      },
+    });
+  }
+
+  function hideProgressBar() {
+    if (!progressShown) return;
+    progressShown = false;
+    clearTranslationProgressBar(doc);
+  }
+
+  function beginPassUi() {
+    clearFinishTimer();
+    pageErrorInPass = false;
+    showProgressBar();
+    reportPageStatus(PAGE_STATUS.BUSY);
+  }
+
+  function finishPassUi() {
+    clearFinishTimer();
+    hideProgressBar();
+    if (enabled && !pageErrorInPass) {
+      reportPageStatus(PAGE_STATUS.DONE);
+    } else if (pageErrorInPass) {
+      reportPageStatus(PAGE_STATUS.ERROR);
+    }
+  }
+
+  function recordPassError(fatal = false) {
+    pageErrorInPass = true;
+    reportPageStatus(PAGE_STATUS.ERROR);
+    if (fatal) {
+      clearFinishTimer();
+      hideProgressBar();
+    }
+  }
+
+  function scheduleFinishCheck() {
+    if (!enabled) return;
+    clearFinishTimer();
+    finishTimer = setTimeout(() => {
+      finishTimer = null;
+      if (!enabled) return;
+      if (scanRunning || scanScheduled || scanJobs.length > 0) return;
+      if (typeof batchQueue.isIdle === "function" && !batchQueue.isIdle()) {
+        return;
+      }
+      finishPassUi();
+    }, 120);
+  }
 
   function ensureUiInjected() {
     if (uiInjected) return;
@@ -455,6 +541,8 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     }
     if (yielded && enabled && epoch === scanEpoch && scanJobs.length > 0) {
       requestScanSlice(epoch);
+    } else if (enabled && epoch === scanEpoch) {
+      scheduleFinishCheck();
     }
   }
 
@@ -918,11 +1006,24 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     onError: (e) => {
       ensureUiInjected();
       showErrorBanner(doc, e, { locale: loc(), ...openOpt });
+      recordPassError(Boolean(e?.fatal));
     },
     onCircuitBreak: () => {
       stopObs();
       closePort();
       enabled = false;
+      clearFinishTimer();
+      hideProgressBar();
+      reportPageStatus(PAGE_STATUS.ERROR);
+    },
+    onBusy: () => {
+      if (!enabled) return;
+      showProgressBar();
+      reportPageStatus(PAGE_STATUS.BUSY);
+    },
+    onIdle: () => {
+      if (!enabled) return;
+      scheduleFinishCheck();
     },
   });
 
@@ -930,6 +1031,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     ensureUiInjected();
     clearErrorBanner(doc);
     setHidden(false);
+    beginPassUi();
     if (!enabled) {
       enabled = true;
       batchQueue.enable();
@@ -943,13 +1045,31 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
         if (enabled) scanDoc();
       });
     }
+    scheduleFinishCheck();
     return true;
   };
+
+  function stopTranslation() {
+    enabled = false;
+    clearFinishTimer();
+    cancelPendingScans();
+    pendingDirty = new WeakSet();
+    batchQueue.disable();
+    stopObs();
+    closePort();
+    hideProgressBar();
+    reportPageStatus(PAGE_STATUS.IDLE);
+    return true;
+  }
+
   const hide = (keep = false) => {
+    clearFinishTimer();
     batchQueue.disable();
     stopObs();
     closePort();
     enabled = false;
+    hideProgressBar();
+    reportPageStatus(PAGE_STATUS.IDLE);
     if (!keep) setHidden(true);
     return false;
   };
@@ -966,7 +1086,29 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       keyTrans = c.shortcutTranslateSelection;
     if (!storageUpdatedKeys.has("shortcutSpeakSelection"))
       keySpeak = c.shortcutSpeakSelection;
+    if (!storageUpdatedKeys.has("autoTranslateAllowlist"))
+      autoTranslateAllowlist = c.autoTranslateAllowlist;
+    if (!storageUpdatedKeys.has("autoTranslateBlocklist"))
+      autoTranslateBlocklist = c.autoTranslateBlocklist;
   };
+
+  function pageHostname() {
+    try {
+      const loc = doc?.defaultView?.location;
+      const host = loc?.hostname || loc?.host || "";
+      return typeof host === "string" ? host : "";
+    } catch {
+      return "";
+    }
+  }
+
+  function shouldAutoTranslatePage() {
+    return resolveSiteAutoTranslate(pageHostname(), {
+      allow: autoTranslateAllowlist,
+      block: autoTranslateBlocklist,
+    });
+  }
+
   const ready = (async () => {
     try {
       applyPrefs(
@@ -976,6 +1118,10 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       // Keep default prefs if storage read fails.
     } finally {
       initSettled = true;
+    }
+    if (!destroyed) reportPageStatus(PAGE_STATUS.IDLE);
+    if (!destroyed && !enabled && shouldAutoTranslatePage()) {
+      start();
     }
   })();
 
@@ -1039,7 +1185,9 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
         clearAllTranslations();
         if (enabled) {
           batchQueue.enable();
+          beginPassUi();
           scanDoc();
+          scheduleFinishCheck();
         }
       }
     }
@@ -1059,6 +1207,14 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       storageUpdatedKeys.add("shortcutSpeakSelection");
       keySpeak = g("shortcutSpeakSelection");
     }
+    if (has(ch, "autoTranslateAllowlist")) {
+      storageUpdatedKeys.add("autoTranslateAllowlist");
+      autoTranslateAllowlist = g("autoTranslateAllowlist");
+    }
+    if (has(ch, "autoTranslateBlocklist")) {
+      storageUpdatedKeys.add("autoTranslateBlocklist");
+      autoTranslateBlocklist = g("autoTranslateBlocklist");
+    }
   });
   const offMessage = adapter.messaging.onMessage?.((m) => {
     const t = m?.type;
@@ -1076,7 +1232,10 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   });
 
   function destroy() {
+    destroyed = true;
     selSeq += 1;
+    clearFinishTimer();
+    hideProgressBar();
     clearSelectionPopover(doc);
     clearErrorBanner(doc);
     stopSpeech();
@@ -1089,6 +1248,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
 
   return {
     toggle,
+    stopTranslation,
     isEnabled: () => enabled,
     hasActivated: () => hasActivated,
     ready,

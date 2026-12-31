@@ -93,11 +93,14 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       ttsApiKey: "",
       ttsModel: "",
       ttsVoice: "",
+      ttsSpeed: 1,
       targetLang: "Simplified Chinese",
       selectionMode: "fast",
       shortcutTogglePage: "Alt+KeyP",
       shortcutTranslateSelection: "Alt+KeyT",
       shortcutSpeakSelection: "Alt+KeyS",
+      autoTranslateAllowlist: [],
+      autoTranslateBlocklist: [],
       dictionaryEnabled: true,
     });
     expect(normalizeSelectionMode("study")).toBe(SELECTION_MODES.STUDY);
@@ -121,11 +124,14 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       ttsApiKey: "",
       ttsModel: "",
       ttsVoice: "",
+      ttsSpeed: 1,
       targetLang: "Simplified Chinese",
       selectionMode: "fast",
       shortcutTogglePage: "Alt+KeyP",
       shortcutTranslateSelection: "Alt+KeyT",
       shortcutSpeakSelection: "Alt+KeyS",
+      autoTranslateAllowlist: [],
+      autoTranslateBlocklist: [],
       dictionaryEnabled: true,
     });
 
@@ -902,6 +908,8 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       "shortcutTogglePage",
       "shortcutTranslateSelection",
       "shortcutSpeakSelection",
+      "autoTranslateAllowlist",
+      "autoTranslateBlocklist",
     ]);
     expect("apiKey" in mock.calls.storageGet[0]).toBe(false);
     expect("ttsApiKey" in mock.calls.storageGet[0]).toBe(false);
@@ -2809,6 +2817,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     );
     const ctrl = initContentApp(mock.adapter, doc);
     await ctrl.ready;
+    sent.length = 0;
 
     // Empty selection does nothing for selection shortcuts and must not preventDefault.
     let prevented = false;
@@ -3209,6 +3218,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     );
     const ctrl = initContentApp(mock.adapter, doc);
     await ctrl.ready;
+    sent.length = 0;
 
     // Shadow DOM <input> or contenteditable="" / plaintext-only inside composedPath blocks shortcut.
     const shadowInput = doc.createElement("input");

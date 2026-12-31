@@ -47,6 +47,7 @@ export function createMockAdapter(
     menuSetups: [],
     menuUpdates: [],
     actionTitles: [],
+    badgeCalls: [],
     openOptions: 0,
   };
   const listeners: Record<string, Array<(...args: any[]) => any>> = {
@@ -141,6 +142,12 @@ export function createMockAdapter(
       },
       async setActionTitle(title: string) {
         calls.actionTitles.push(title);
+      },
+      async setBadge(
+        tabId: number,
+        options: { text?: string; color?: string },
+      ) {
+        calls.badgeCalls.push({ tabId, ...options });
       },
     },
     meta: {
