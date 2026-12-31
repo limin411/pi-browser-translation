@@ -547,7 +547,7 @@ describe("Study Mode upgrade", () => {
     ]);
   });
 
-  test("study popover docks an on-demand side chat pane with quick prompts on the card", async () => {
+  test("study popover docks an on-demand side chat pane without quick prompt buttons", async () => {
     const doc = createDomStub() as any;
     doc.defaultView.innerWidth = 1400;
     doc.defaultView.innerHeight = 800;
@@ -584,9 +584,9 @@ describe("Study Mode upgrade", () => {
     expect(chatPane.hidden).toBe(true);
     expect(pop.style.getPropertyValue("width")).toBe("480px");
 
-    // Quick prompts stay on the visible card; the chat input lives in the side pane.
-    const quickButtons = cardPane.querySelectorAll(".pi-s-followup-quick-btn");
-    expect(quickButtons.length).toBe(3);
+    // Quick prompt buttons are gone; only the chat input remains in the side pane.
+    expect(pop.querySelector(".pi-s-followup-quick-btn")).toBeNull();
+    expect(cardPane.querySelector(".pi-s-followup-quick-btn")).toBeNull();
     expect(chatPane.querySelector(".pi-s-followup-quick-btn")).toBeNull();
     expect(chatPane.querySelector(".pi-s-followup-input")).not.toBeNull();
     const toggle = cardPane.querySelector(".pi-s-followup-toggle") as any;
@@ -603,7 +603,7 @@ describe("Study Mode upgrade", () => {
     expect(pop.style.getPropertyValue("width")).toBe("912px");
     expect(chatPane.style.getPropertyValue("width")).toBe("420px");
     expect(handle.hidden).toBe(false);
-    expect(cardPane.querySelector(".pi-s-followup-quick-btn")).not.toBeNull();
+    expect(pop.querySelector(".pi-s-followup-quick-btn")).toBeNull();
 
     // Dragging the corner while the chat is open widens only the chat column and keeps the height minimum.
     handle.dispatchEvent({
@@ -635,15 +635,23 @@ describe("Study Mode upgrade", () => {
     expect(pop.style.getPropertyValue("width")).toBe("480px");
     expect(handle.hidden).toBe(false);
 
-    // A quick prompt opens the side pane automatically and sends the question.
-    quickButtons[0].click();
+    // Reopening the side pane focuses the input; submitting sends the question.
+    toggle.click();
     expect(pop.classList.contains("has-chat")).toBe(true);
     expect(chatPane.hidden).toBe(false);
     expect(pop.style.getPropertyValue("width")).toBe("972px");
+    const sideInput = chatPane.querySelector(".pi-s-followup-input") as any;
+    sideInput.value = "再举个例子";
+    sideInput.dispatchEvent({
+      type: "keydown",
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+    });
     await waitFor(
       () => chatPane.querySelector(".pi-s-followup-a") !== null,
       1000,
-      "side-pane quick follow-up answer",
+      "side-pane follow-up answer",
     );
     expect(asked).toEqual(["再举个例子"]);
     expect(chatPane.querySelector(".pi-s-followup-a")?.textContent).toBe(
@@ -678,27 +686,14 @@ describe("Study Mode upgrade", () => {
     expect(narrowPop.classList.contains("is-chat-overlay")).toBe(true);
     expect(narrowChat.hidden).toBe(false);
     expect(narrowPop.style.getPropertyValue("width")).toBe("480px");
-    // Quick prompts move into the overlay chat controls so they stay reachable.
-    expect(narrowChat.querySelectorAll(".pi-s-followup-quick-btn").length).toBe(
-      3,
-    );
-    expect(
-      narrowPop
-        .querySelector(".pi-s-card-pane")
-        ?.querySelectorAll(".pi-s-followup-quick-btn").length,
-    ).toBe(0);
+    // Overlay keeps the input form and never reintroduces quick prompt buttons.
+    expect(narrowPop.querySelector(".pi-s-followup-quick-btn")).toBeNull();
+    expect(narrowChat.querySelector(".pi-s-followup-input")).not.toBeNull();
     (narrowChat.querySelector(".pi-s-chat-collapse") as any).click();
     expect(narrowPop.classList.contains("has-chat")).toBe(false);
     expect(narrowPop.classList.contains("is-chat-overlay")).toBe(false);
     expect(narrowChat.hidden).toBe(true);
-    expect(
-      narrowPop
-        .querySelector(".pi-s-card-pane")
-        ?.querySelectorAll(".pi-s-followup-quick-btn").length,
-    ).toBe(3);
-    expect(narrowChat.querySelectorAll(".pi-s-followup-quick-btn").length).toBe(
-      0,
-    );
+    expect(narrowPop.querySelector(".pi-s-followup-quick-btn")).toBeNull();
 
     // The side-by-side layout switches to the full-width chat overlay at 920px and below.
     const borderDoc = createDomStub() as any;
@@ -1532,7 +1527,7 @@ describe("Study Mode upgrade", () => {
     expect(badConfig).toMatchObject({ ok: false });
   });
 
-  test("content-app follow-up supports presets, input, 3-round memory, retry, and resets on new selection", async () => {
+  test("content-app follow-up supports input, 3-round memory, retry, and resets on new selection", async () => {
     const doc = createDomStub() as any;
     const sent: any[] = [];
     const followPending: Array<(value: any) => void> = [];
@@ -1577,9 +1572,7 @@ describe("Study Mode upgrade", () => {
       1000,
       "follow-up controls",
     );
-    const quickButtons = doc.querySelectorAll(".pi-s-followup-quick-btn");
-    expect(quickButtons.length).toBe(3);
-    expect(quickButtons[0].textContent).toBe("再举个例子");
+    expect(doc.querySelector(".pi-s-followup-quick-btn")).toBeNull();
     const pop = doc.querySelector(".pi-trans-selection-popover") as any;
     const chatPane = doc.querySelector(".pi-s-chat-pane") as any;
     expect(pop.classList.contains("has-chat")).toBe(false);
@@ -1588,10 +1581,17 @@ describe("Study Mode upgrade", () => {
     const sendBtn = doc.querySelector(".pi-s-followup-send") as any;
     expect(input.getAttribute("placeholder")).toBe("问一个关于这里的问题…");
 
-    // Preset quick action opens the side chat pane and sends with the card context.
-    quickButtons[0].click();
+    // The follow-up button opens the side chat pane; typing sends with the card context.
+    doc.querySelector(".pi-s-followup-toggle")?.click();
     expect(pop.classList.contains("has-chat")).toBe(true);
     expect(chatPane.hidden).toBe(false);
+    input.value = "再举个例子";
+    input.dispatchEvent({
+      type: "keydown",
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+    });
     await waitFor(
       () =>
         sent.filter((m) => m.type === MESSAGE_TYPES.FOLLOW_UP_STUDY).length ===
@@ -1613,7 +1613,6 @@ describe("Study Mode upgrade", () => {
     );
     expect(input.hasAttribute("disabled")).toBe(true);
     expect(sendBtn.hasAttribute("disabled")).toBe(true);
-    expect(quickButtons[0].hasAttribute("disabled")).toBe(true);
 
     followPending.shift()?.({
       ok: true,
@@ -1678,7 +1677,13 @@ describe("Study Mode upgrade", () => {
 
     // Ask two more rounds; only the latest 3 rounds are retained and sent.
     for (let i = 3; i <= 4; i += 1) {
-      quickButtons[1].click();
+      input.value = `第 ${i} 个问题`;
+      input.dispatchEvent({
+        type: "keydown",
+        key: "Enter",
+        bubbles: true,
+        cancelable: true,
+      });
       await waitFor(
         () =>
           sent.filter((m) => m.type === MESSAGE_TYPES.FOLLOW_UP_STUDY)
@@ -1762,7 +1767,15 @@ describe("Study Mode upgrade", () => {
     expect((doc.querySelector(".pi-s-followup-empty") as any)?.hidden).toBe(
       false,
     );
-    doc.querySelector(".pi-s-followup-quick-btn")?.click();
+    doc.querySelector(".pi-s-followup-toggle")?.click();
+    const freshInput = doc.querySelector(".pi-s-followup-input") as any;
+    freshInput.value = "新一轮问题";
+    freshInput.dispatchEvent({
+      type: "keydown",
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+    });
     await waitFor(
       () =>
         sent.filter((m) => m.type === MESSAGE_TYPES.FOLLOW_UP_STUDY).length ===
@@ -1773,6 +1786,7 @@ describe("Study Mode upgrade", () => {
     const freshReq = sent.filter(
       (m) => m.type === MESSAGE_TYPES.FOLLOW_UP_STUDY,
     )[6];
+    expect(freshReq.question).toBe("新一轮问题");
     expect(freshReq.history).toEqual([]);
     followPending.shift()?.({ ok: true, answer: "新一轮回答" });
     ctrl.destroy();

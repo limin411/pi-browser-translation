@@ -17,7 +17,7 @@ export {
 };
 
 const CONTENT_MSG_KEYS =
-  "errorBannerTitleFatal errorBannerTitleTransient errorBannerOpenSettings errorBannerClose errorDefaultMessage streamDisconnected streamDisconnectedRetry selTitle selLoading selCopy selCopied selEmpty selSpeakTitle selSpeakLoading selSpeakPlaying selStop selSpeakEmpty selDictionaryBadge pageProgressAriaLabel selSpeakSource selFollowUpTitle selFollowUpPlaceholder selFollowUpSend selFollowUpExamples selFollowUpExplain selFollowUpRephrase selFollowUpLoading selFollowUpRetry selFollowUpCollapse selFollowUpEmpty".split(
+  "errorBannerTitleFatal errorBannerTitleTransient errorBannerOpenSettings errorBannerClose errorDefaultMessage streamDisconnected streamDisconnectedRetry selTitle selLoading selCopy selCopied selEmpty selSpeakTitle selSpeakLoading selSpeakPlaying selStop selSpeakEmpty selDictionaryBadge pageProgressAriaLabel selSpeakSource selFollowUpTitle selFollowUpPlaceholder selFollowUpSend selFollowUpLoading selFollowUpRetry selFollowUpCollapse selFollowUpEmpty".split(
     " ",
   );
 
@@ -46,13 +46,10 @@ const CONTENT_MSG_ROWS = {
     "继续追问",
     "问一个关于这里的问题…",
     "发送",
-    "再举个例子",
-    "解释更详细",
-    "换个说法",
     "正在思考…",
     "重试",
     "收起追问",
-    "还没有追问，选择下方快捷问题或输入你想了解的内容。",
+    "还没有追问，输入你想了解的内容。",
   ],
   [UI_LOCALES.ZH_TW]: [
     "Pi 網頁翻譯已暫停",
@@ -78,13 +75,10 @@ const CONTENT_MSG_ROWS = {
     "繼續追問",
     "問一個關於這裡的問題…",
     "傳送",
-    "再舉個例子",
-    "解釋更詳細",
-    "換個說法",
     "正在思考…",
     "重試",
     "收起追問",
-    "還沒有追問，選擇下方快速問題或輸入你想了解的內容。",
+    "還沒有追問，輸入你想了解的內容。",
   ],
   [UI_LOCALES.EN]: [
     "Pi Web Translation Paused",
@@ -110,13 +104,10 @@ const CONTENT_MSG_ROWS = {
     "Ask a follow-up",
     "Ask a follow-up question…",
     "Send",
-    "More examples",
-    "Explain in more detail",
-    "Rephrase",
     "Thinking…",
     "Retry",
     "Hide follow-up",
-    "No follow-ups yet. Pick a quick question below or type your own.",
+    "No follow-ups yet. Type your question below.",
   ],
   [UI_LOCALES.JA]: [
     "Pi ウェブ翻訳を一時停止しました",
@@ -142,13 +133,10 @@ const CONTENT_MSG_ROWS = {
     "追加で質問",
     "この内容について質問…",
     "送信",
-    "例をもっと見る",
-    "もっと詳しく説明",
-    "言い換える",
     "考え中…",
     "再試行",
     "質問を閉じる",
-    "まだ追加の質問はありません。下の候補を選ぶか、質問を入力してください。",
+    "まだ追加の質問はありません。質問を入力してください。",
   ],
   [UI_LOCALES.KO]: [
     "Pi 웹 번역 일시 중지됨",
@@ -174,13 +162,10 @@ const CONTENT_MSG_ROWS = {
     "추가 질문",
     "이 내용에 대해 질문…",
     "보내기",
-    "예문 더 보기",
-    "더 자세히 설명",
-    "바꿔 말하기",
     "생각 중…",
     "다시 시도",
     "질문 접기",
-    "아직 추가 질문이 없습니다. 아래 빠른 질문을 선택하거나 직접 입력하세요.",
+    "아직 추가 질문이 없습니다. 궁금한 내용을 입력하세요.",
   ],
   [UI_LOCALES.FR]: [
     "Traduction Web Pi en pause",
@@ -206,13 +191,10 @@ const CONTENT_MSG_ROWS = {
     "Poser une question",
     "Poser une question sur ce passage…",
     "Envoyer",
-    "Plus d’exemples",
-    "Expliquer plus en détail",
-    "Reformuler",
     "Réflexion…",
     "Réessayer",
     "Masquer les questions",
-    "Aucune question pour l’instant. Choisissez une suggestion ci-dessous ou saisissez votre question.",
+    "Aucune question pour l’instant. Saisissez votre question.",
   ],
   [UI_LOCALES.RU]: [
     "Веб-перевод Pi приостановлен",
@@ -238,13 +220,10 @@ const CONTENT_MSG_ROWS = {
     "Уточняющий вопрос",
     "Задайте вопрос по этому фрагменту…",
     "Отправить",
-    "Ещё примеры",
-    "Объяснить подробнее",
-    "Перефразировать",
     "Думаю…",
     "Повторить",
     "Скрыть вопросы",
-    "Пока нет уточняющих вопросов. Выберите быстрый вопрос ниже или введите свой.",
+    "Пока нет уточняющих вопросов. Введите свой вопрос.",
   ],
   [UI_LOCALES.HI]: [
     "Pi वेब अनुवाद रोक दिया गया",
@@ -270,13 +249,10 @@ const CONTENT_MSG_ROWS = {
     "आगे सवाल पूछें",
     "इसके बारे में सवाल पूछें…",
     "भेजें",
-    "और उदाहरण",
-    "और विस्तार से समझाएँ",
-    "दूसरे शब्दों में कहें",
     "सोच रहा है…",
     "फिर कोशिश करें",
     "प्रश्न छिपाएँ",
-    "अभी कोई अतिरिक्त प्रश्न नहीं। नीचे दिया त्वरित प्रश्न चुनें या अपना प्रश्न लिखें।",
+    "अभी कोई अतिरिक्त प्रश्न नहीं। अपना प्रश्न लिखें।",
   ],
 };
 

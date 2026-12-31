@@ -2020,8 +2020,13 @@ describe.skipIf(skipBrowserTest)(
               const cardPane = pop?.querySelector(".pi-s-card-pane");
               const chatPane = pop?.querySelector(".pi-s-chat-pane");
               const hasFollowUp = Boolean(pop?.querySelector(".pi-s-followup-controls"));
+              const footerLineRemoved = getComputedStyle(pop?.querySelector(".pi-s-actions")).borderTopWidth === "0px";
+              const chatHeadBox = chatPane ? getComputedStyle(chatPane.querySelector(".pi-s-chat-head")) : null;
+              const chatHeadLineInset = chatHeadBox?.marginLeft === "16px" && chatHeadBox?.marginRight === "12px";
+              const chatComposerPill = chatPane ? getComputedStyle(chatPane.querySelector(".pi-s-followup-form")).borderRadius === "999px" && getComputedStyle(chatPane.querySelector(".pi-s-followup-controls")).borderTopWidth === "0px" : false;
               const quickCount = pop?.querySelectorAll(".pi-s-followup-quick-btn").length || 0;
               const cardQuickCount = cardPane?.querySelectorAll(".pi-s-followup-quick-btn").length || 0;
+              const quickLabelsAbsent = !(pop?.textContent || "").includes("再举个例子") && !(pop?.textContent || "").includes("解释更详细") && !(pop?.textContent || "").includes("换个说法");
               const chatStartsClosed = !pop?.classList.contains("has-chat") && Boolean(chatPane?.hidden);
               const headerClose = Boolean(pop?.querySelector(".pi-s-head .pi-s-close"));
               const footerClose = Boolean(pop?.querySelector(".pi-s-actions .pi-s-close"));
@@ -2034,14 +2039,18 @@ describe.skipIf(skipBrowserTest)(
               const closedCardStyle = cardPane ? getComputedStyle(cardPane) : null;
               const singleLayerCard = Boolean(closedPopStyle && closedCardStyle && closedPopRect && closedCardRect && closedPopStyle.backgroundColor === "rgba(0, 0, 0, 0)" && closedCardStyle.backgroundColor === "rgb(255, 255, 255)" && Math.abs(closedCardRect.left - closedPopRect.left) <= 1 && Math.abs(closedCardRect.right - closedPopRect.right) <= 1 && Math.abs(closedCardRect.top - closedPopRect.top) <= 1 && Math.abs(closedCardRect.bottom - closedPopRect.bottom) <= 1 && parseFloat(closedCardStyle.borderTopLeftRadius) >= 10 && closedCardStyle.boxShadow !== "none");
               window.__lastFollowUpRequest = null;
-              pop?.querySelector(".pi-s-followup-quick-btn")?.click();
+              pop?.querySelector(".pi-s-followup-toggle")?.click();
+              await new Promise((r) => setTimeout(r, 20));
+              const chatOpenAfterToggle = Boolean(pop?.classList.contains("has-chat")) && chatPane?.hidden === false;
+              const input = pop?.querySelector(".pi-s-followup-input");
+              input.value = "再举个例子";
+              input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
               let deadline = Date.now() + 4000;
               while (Date.now() < deadline) {
-                if (pop?.querySelector(".pi-s-followup-a")?.textContent?.includes("补充说明")) break;
+                if (pop?.querySelector(".pi-s-followup-a")?.textContent?.includes("补充说明：再举个例子")) break;
                 await new Promise((r) => setTimeout(r, 25));
               }
-              const quickAnswer = pop?.querySelector(".pi-s-followup-a")?.textContent || "";
-              const chatOpenAfterQuick = Boolean(pop?.classList.contains("has-chat")) && chatPane?.hidden === false;
+              const firstAnswer = pop?.querySelector(".pi-s-followup-a")?.textContent || "";
               const cardRect = cardPane?.getBoundingClientRect();
               const chatRect = chatPane?.getBoundingClientRect();
               const sideBySide = Boolean(cardRect && chatRect && cardRect.width > 100 && chatRect.width > 100 && chatRect.left >= cardRect.right - 2);
@@ -2070,7 +2079,6 @@ describe.skipIf(skipBrowserTest)(
               const storedWAfterChatResize = storedAfterChat.selectionPopupWidth;
               const storedHAfterChatResize = storedAfterChat.selectionPopupHeight;
               const storedChatAfterResize = storedAfterChat.selectionChatWidth;
-              const input = pop?.querySelector(".pi-s-followup-input");
               input.value = "自定义问题";
               input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
               deadline = Date.now() + 4000;
@@ -2130,14 +2138,18 @@ describe.skipIf(skipBrowserTest)(
                 storedHAfterChatResize,
                 storedChatAfterResize,
                 hasFollowUp,
+                footerLineRemoved,
+                chatHeadLineInset,
+                chatComposerPill,
                 quickCount,
                 cardQuickCount,
+                quickLabelsAbsent,
                 chatStartsClosed,
                 headerClose,
                 footerClose,
                 exampleBlocks,
                 chipCount,
-                chatOpenAfterQuick,
+                chatOpenAfterToggle,
                 sideBySide,
                 chatHasQuick,
                 widthWithChat,
@@ -2147,7 +2159,7 @@ describe.skipIf(skipBrowserTest)(
                 threadPreserved,
                 chatReopened,
                 inputFocused,
-                quickAnswer,
+                firstAnswer,
                 threadText: pop?.querySelector(".pi-s-followup-thread")?.textContent || "",
                 roundCount: pop?.querySelectorAll(".pi-s-followup-round").length || 0,
                 lastFollowUp: window.__lastFollowUpRequest || null,
@@ -2184,14 +2196,18 @@ describe.skipIf(skipBrowserTest)(
         Math.abs(studyExtrasState.storedH - studyExtrasState.afterH),
       ).toBeLessThanOrEqual(1);
       expect(studyExtrasState.hasFollowUp).toBe(true);
-      expect(studyExtrasState.quickCount).toBe(3);
-      expect(studyExtrasState.cardQuickCount).toBe(3);
+      expect(studyExtrasState.footerLineRemoved).toBe(true);
+      expect(studyExtrasState.chatHeadLineInset).toBe(true);
+      expect(studyExtrasState.chatComposerPill).toBe(true);
+      expect(studyExtrasState.quickCount).toBe(0);
+      expect(studyExtrasState.cardQuickCount).toBe(0);
+      expect(studyExtrasState.quickLabelsAbsent).toBe(true);
       expect(studyExtrasState.chatStartsClosed).toBe(true);
       expect(studyExtrasState.headerClose).toBe(true);
       expect(studyExtrasState.footerClose).toBe(false);
       expect(studyExtrasState.exampleBlocks).toBe(2);
       expect(studyExtrasState.chipCount).toBe(2);
-      expect(studyExtrasState.chatOpenAfterQuick).toBe(true);
+      expect(studyExtrasState.chatOpenAfterToggle).toBe(true);
       expect(studyExtrasState.sideBySide).toBe(true);
       expect(studyExtrasState.chatHasQuick).toBe(false);
       expect(studyExtrasState.storedChatW).toBe(420);
@@ -2241,7 +2257,7 @@ describe.skipIf(skipBrowserTest)(
       expect(studyExtrasState.threadPreserved).toBe(true);
       expect(studyExtrasState.chatReopened).toBe(true);
       expect(studyExtrasState.inputFocused).toBe(true);
-      expect(studyExtrasState.quickAnswer).toBe("补充说明：再举个例子");
+      expect(studyExtrasState.firstAnswer).toBe("补充说明：再举个例子");
       expect(studyExtrasState.threadText).toContain("自定义问题");
       expect(studyExtrasState.roundCount).toBe(2);
       expect(studyExtrasState.inputCleared).toBe(true);
@@ -2295,6 +2311,7 @@ describe.skipIf(skipBrowserTest)(
               const overlaySingleCard = Boolean(popRect && chatRect && popStyle && chatStyle && popStyle.backgroundColor === "rgba(0, 0, 0, 0)" && chatStyle.backgroundColor === "rgb(255, 255, 255)" && parseFloat(chatStyle.borderTopLeftRadius) >= 10 && chatStyle.boxShadow !== "none" && Math.abs(insetL) <= 1 && Math.abs(insetR) <= 1 && Math.abs(insetT) <= 1 && Math.abs(insetB) <= 1);
               const chatTallEnough = Boolean(chatRect && popRect && Math.abs(chatRect.height - popRect.height) <= 2 && chatRect.height >= 250);
               const overlayQuickCount = chatPane?.querySelectorAll(".pi-s-followup-quick-btn").length || 0;
+              const overlayHasInput = Boolean(chatPane?.querySelector(".pi-s-followup-input"));
               const overlayCloseBtn = chatPane?.querySelector(".pi-s-chat-close");
               const overlayCloseVisible = overlayCloseBtn ? getComputedStyle(overlayCloseBtn).display !== "none" : false;
               const cardQuickInOverlay = cardPane?.querySelectorAll(".pi-s-followup-quick-btn").length || 0;
@@ -2317,7 +2334,7 @@ describe.skipIf(skipBrowserTest)(
               const cardRestored = cardPane ? getComputedStyle(cardPane).display !== "none" : false;
               const restoredQuickCount = cardPane?.querySelectorAll(".pi-s-followup-quick-btn").length || 0;
               pop?.querySelector(".pi-s-close")?.click();
-              return { overlayOpen, cardHidden, chatVisible, overlaySingleCard, chatTallEnough, overlayQuickCount, cardQuickInOverlay, overlayCloseVisible, resizeWidthConsistent, overlayStillSingle, overlayClosed, cardRestored, restoredQuickCount };
+              return { overlayOpen, cardHidden, chatVisible, overlaySingleCard, chatTallEnough, overlayQuickCount, overlayHasInput, cardQuickInOverlay, overlayCloseVisible, resizeWidthConsistent, overlayStillSingle, overlayClosed, cardRestored, restoredQuickCount };
             })()))()`,
         ),
       );
@@ -2327,14 +2344,15 @@ describe.skipIf(skipBrowserTest)(
         chatVisible: true,
         overlaySingleCard: true,
         chatTallEnough: true,
-        overlayQuickCount: 3,
+        overlayQuickCount: 0,
+        overlayHasInput: true,
         cardQuickInOverlay: 0,
         overlayCloseVisible: true,
         resizeWidthConsistent: true,
         overlayStillSingle: true,
         overlayClosed: true,
         cardRestored: true,
-        restoredQuickCount: 3,
+        restoredQuickCount: 0,
       });
       await client.send("Emulation.setDeviceMetricsOverride", {
         width: 1280,
