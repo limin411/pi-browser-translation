@@ -13,25 +13,20 @@ import {
   applyStaticI18n,
   collectOptionsDom,
   findById,
-  formatShortcutLabel,
   readSectionFromHash,
   SECTION_KEYS,
   setHidden,
-  setTone,
   writeSectionHash,
 } from "./options/dom-helpers.js";
+import { bindOptionsEvents } from "./options/event-bindings.js";
 import {
-  renderBaseUrlView,
   renderCacheStatsView,
   renderFeedbackStatesView,
-  renderModelFetchStatusView,
-  renderProviderHintsView,
-  renderStatusViews,
-  renderThinkingInfoView,
   renderUsageStatsView,
 } from "./options/feedback-view.js";
+import { createFormDraftsController } from "./options/form-drafts.js";
+import { createModelPickerView } from "./options/model-picker-view.js";
 import {
-  buildCustomThinkingOptions,
   buildModelOptions,
   buildProviderOptions,
   buildTargetLangOptions,
@@ -39,29 +34,15 @@ import {
 } from "./options/option-builders.js";
 import { createSiteRulesController } from "./options/site-rules-view.js";
 import {
-  buildFetchedModelsScopeKey,
   CUSTOM_THINKING_MODES,
   DEFAULT_CONFIG,
-  DEFAULT_SHORTCUT_SPEAK_SELECTION,
-  DEFAULT_SHORTCUT_TOGGLE_PAGE,
-  DEFAULT_SHORTCUT_TRANSLATE_SELECTION,
-  eventToShortcut,
   FETCHED_MODELS_STORAGE_KEY,
-  isCustomProvider,
-  isReservedBrowserShortcut,
-  MODIFIER_KEY_RE,
-  normalizeAiConfig,
   normalizeConfig,
   normalizeCustomThinkingMode,
   normalizeFetchedModelsCache,
-  normalizeTtsConfig,
-  normalizeTtsSpeed,
-  SELECTION_MODES,
-  TOKEN_USAGE_STORAGE_KEY,
 } from "./protocol.js";
 import {
   BUILTIN_CATALOG_DATE,
-  getCatalogModel,
   getProviderCatalogEntry,
   PROVIDER_CATALOG,
 } from "./provider-catalog.js";
@@ -135,6 +116,11 @@ export function initOptionsApp(adapter, rootDocument) {
   let stopTtsAudioFn = null;
 
   const t = () => getOptionsMessages(state.currentLocale);
+  const stopTtsAudio = () => {
+    const fn = stopTtsAudioFn;
+    stopTtsAudioFn = null;
+    if (fn) fn();
+  };
 
   const initialDict = t();
   const providerPicker = createCustomSelect(doc, dom.providerPickerRoot, {
@@ -148,7 +134,7 @@ export function initOptionsApp(adapter, rootDocument) {
     emptyText: initialDict.providerPickerEmptyText,
     clearLabel: initialDict.modelPickerClearLabel,
     onChange(nextProviderId) {
-      handleProviderChanged(nextProviderId);
+      modelView.handleProviderChanged(nextProviderId);
     },
   });
 
@@ -167,10 +153,10 @@ export function initOptionsApp(adapter, rootDocument) {
       state.customModelMode = false;
       state.selectedCustomThinkingMode = CUSTOM_THINKING_MODES.AUTO;
       setHidden(dom.customModelInput, true);
-      updateModelFooterAction();
+      modelView.updateModelFooterAction();
       state.lastConfigError = null;
       dom.configError.textContent = "";
-      updateThinkingInfo();
+      modelView.updateThinkingInfo();
       updateDirtyState();
     },
     resolveCustomCreate(rawQuery) {
@@ -189,7 +175,7 @@ export function initOptionsApp(adapter, rootDocument) {
       };
     },
     onCustomCreate(customId) {
-      enterCustomModelMode(customId, true);
+      modelView.enterCustomModelMode(customId, true);
     },
   });
 
@@ -207,7 +193,7 @@ export function initOptionsApp(adapter, rootDocument) {
         onChange(nextMode) {
           state.selectedCustomThinkingMode =
             normalizeCustomThinkingMode(nextMode);
-          updateThinkingInfo();
+          modelView.updateThinkingInfo();
           updateDirtyState();
         },
       })
@@ -231,33 +217,7 @@ export function initOptionsApp(adapter, rootDocument) {
     },
   });
 
-  function getActiveScopeKey(
-    providerId = state.selectedProviderId,
-    rawBaseUrl = dom.baseUrlInput.value,
-  ) {
-    return buildFetchedModelsScopeKey(providerId, rawBaseUrl);
-  }
-
-  function getLiveModelsScope(
-    providerId = state.selectedProviderId,
-    rawBaseUrl = dom.baseUrlInput.value,
-  ) {
-    const scopeKey = getActiveScopeKey(providerId, rawBaseUrl);
-    return state.fetchedModelsCache[scopeKey] ?? null;
-  }
-
-  function hasPickerModelsForProvider(
-    providerId = state.selectedProviderId,
-    rawBaseUrl = dom.baseUrlInput.value,
-  ) {
-    if (isCustomProvider(providerId)) {
-      const liveScope = getLiveModelsScope(providerId, rawBaseUrl);
-      return Boolean(liveScope && liveScope.models.length > 0);
-    }
-    return Boolean(getProviderCatalogEntry(providerId));
-  }
-
-  function renderUsageStats() {
+  const renderUsageStats = () =>
     renderUsageStatsView(
       doc,
       dom,
@@ -265,23 +225,8 @@ export function initOptionsApp(adapter, rootDocument) {
       state.currentLocale,
       state.lastUsageStats,
     );
-  }
-
-  function renderCacheStats() {
+  const renderCacheStats = () =>
     renderCacheStatsView(dom, t(), state.lastCacheStats);
-  }
-
-  function renderModelFetchStatus() {
-    renderModelFetchStatusView({
-      dom,
-      dict: t(),
-      locale: state.currentLocale,
-      providerId: state.selectedProviderId,
-      activeScopeKey: getActiveScopeKey(),
-      lastModelFetchFeedback: state.lastModelFetchFeedback,
-      cachedScope: getLiveModelsScope(),
-    });
-  }
 
   function renderFeedbackStates() {
     renderFeedbackStatesView({
@@ -300,7 +245,7 @@ export function initOptionsApp(adapter, rootDocument) {
       lastCacheStatus: state.lastCacheStatus,
       lastUsageStatus: state.lastUsageStatus,
     });
-    renderModelFetchStatus();
+    modelView.renderModelFetchStatus();
   }
 
   function renderHostPermissionsBanner() {
@@ -347,14 +292,13 @@ export function initOptionsApp(adapter, rootDocument) {
 
   async function refreshHostPermissions() {
     const permissions = adapter.permissions;
-    if (!permissions || typeof permissions.contains !== "function") {
-      state.hostPermissionsMissing = false;
-      state.hostPermissionsDenied = false;
-      renderHostPermissionsBanner();
-      return;
-    }
-    const origins = permissions.requiredOrigins;
-    if (!Array.isArray(origins) || origins.length === 0) {
+    const origins = permissions?.requiredOrigins;
+    if (
+      !permissions ||
+      typeof permissions.contains !== "function" ||
+      !Array.isArray(origins) ||
+      origins.length === 0
+    ) {
       state.hostPermissionsMissing = false;
       state.hostPermissionsDenied = false;
       renderHostPermissionsBanner();
@@ -372,102 +316,40 @@ export function initOptionsApp(adapter, rootDocument) {
     renderHostPermissionsBanner();
   }
 
-  function updateApiKeyToggleLabel() {
-    const dict = t();
-    dom.toggleApiKeyBtn.setAttribute(
-      "aria-label",
-      state.apiKeyVisible ? dict.apiKeyHideLabel : dict.apiKeyShowLabel,
-    );
-    dom.toggleTtsApiKeyBtn?.setAttribute(
-      "aria-label",
-      state.ttsApiKeyVisible
-        ? dict.ttsApiKeyHideLabel
-        : dict.ttsApiKeyShowLabel,
-    );
-  }
+  const { renderSiteRules, addSiteRule } = createSiteRulesController({
+    adapter,
+    doc,
+    dom,
+    state,
+    callbacks: { t: () => t() },
+  });
 
-  function updateRefreshModelsButtonLabel() {
-    if (!dom.refreshModelsBtn) return;
-    const dict = t();
-    if (dom.refreshModelsLabel) {
-      dom.refreshModelsLabel.textContent = state.fetchingModels
-        ? dict.refreshModelsLoading
-        : dict.refreshModelsBtn;
-    }
-    dom.refreshModelsBtn.setAttribute?.(
-      "aria-label",
-      dict.refreshModelsAriaLabel,
-    );
-  }
+  const drafts = createFormDraftsController({
+    doc,
+    dom,
+    state,
+    targetLangPicker,
+    callbacks: {
+      t,
+      renderSiteRules,
+      renderFeedbackStates,
+      updateDirtyState: () => updateDirtyState(),
+    },
+  });
 
-  function updateModelFooterAction() {
-    if (!hasPickerModelsForProvider(state.selectedProviderId)) {
-      modelPicker.setFooterAction(null);
-      return;
-    }
-    modelPicker.setFooterAction({
-      value: CUSTOM_MODEL_OPTION,
-      label: t().modelPickerFooterAction,
-      active: state.customModelMode,
-      onTrigger() {
-        enterCustomModelMode(dom.customModelInput.value || "", true);
-      },
-    });
-  }
-
-  function enterCustomModelMode(initialValue = "", focusInput = false) {
-    const dict = t();
-    state.customModelMode = true;
-    const trimmed = String(initialValue ?? "").trim();
-    if (hasPickerModelsForProvider(state.selectedProviderId)) {
-      modelPicker.setCustomDisplay({
-        value: CUSTOM_MODEL_OPTION,
-        label: dict.modelPickerCustomDisplayLabel,
-        tags: [{ text: dict.modelPickerCustomDisplayTag, tone: "accent" }],
-      });
-    }
-    dom.customModelInput.value = trimmed;
-    setHidden(dom.customModelInput, false);
-    updateModelFooterAction();
-    state.lastConfigError = null;
-    dom.configError.textContent = "";
-    updateThinkingInfo();
-    updateDirtyState();
-    if (focusInput && typeof dom.customModelInput.focus === "function") {
-      dom.customModelInput.focus();
-    }
-  }
-
-  function resolveFormModelValue() {
-    if (
-      state.customModelMode ||
-      !hasPickerModelsForProvider(state.selectedProviderId)
-    ) {
-      return String(dom.customModelInput.value || "").trim();
-    }
-    return String(modelPicker.getValue() || "").trim();
-  }
-
-  function isCurrentModelUnlisted() {
-    const modelId = resolveFormModelValue();
-    return (
-      isCustomProvider(state.selectedProviderId) ||
-      (modelId.length > 0 &&
-        !getCatalogModel(state.selectedProviderId, modelId))
-    );
-  }
-
-  function readAiDraft() {
-    return normalizeAiConfig({
-      provider: state.selectedProviderId,
-      model: resolveFormModelValue(),
-      apiKey: dom.apiKeyInput.value,
-      baseUrl: dom.baseUrlInput.value,
-      customThinkingMode: isCurrentModelUnlisted()
-        ? state.selectedCustomThinkingMode
-        : CUSTOM_THINKING_MODES.AUTO,
-    });
-  }
+  const modelView = createModelPickerView({
+    dom,
+    state,
+    providerDrafts,
+    providerPicker,
+    modelPicker,
+    customThinkingPicker,
+    callbacks: {
+      t,
+      maskApiKeys: drafts.maskApiKeys,
+      updateDirtyState: () => updateDirtyState(),
+    },
+  });
 
   const {
     computeDirtySections,
@@ -479,436 +361,14 @@ export function initOptionsApp(adapter, rootDocument) {
     state,
     callbacks: {
       t: () => t(),
-      readAiDraft,
-      readSelectedTargetLang,
-      readSelectedSelectionMode,
-      readDictionaryEnabled,
-      readTtsDraft,
-      readShortcutsDraft,
+      readAiDraft: modelView.readAiDraft,
+      readSelectedTargetLang: drafts.readSelectedTargetLang,
+      readSelectedSelectionMode: drafts.readSelectedSelectionMode,
+      readDictionaryEnabled: drafts.readDictionaryEnabled,
+      readTtsDraft: drafts.readTtsDraft,
+      readShortcutsDraft: drafts.readShortcutsDraft,
     },
   });
-
-  function updateCustomThinkingUi() {
-    if (!dom.customThinkingField && !customThinkingPicker) return;
-    const isUnlisted = isCurrentModelUnlisted();
-    setHidden(dom.customThinkingField, !isUnlisted);
-    if (!customThinkingPicker) return;
-    const options = buildCustomThinkingOptions(
-      state.selectedProviderId,
-      state.currentLocale,
-    );
-    customThinkingPicker.setOptions(options);
-    const allowed = new Set(options.map((opt) => opt.value));
-    if (!allowed.has(state.selectedCustomThinkingMode)) {
-      state.selectedCustomThinkingMode = CUSTOM_THINKING_MODES.AUTO;
-    }
-    customThinkingPicker.setValue(state.selectedCustomThinkingMode, {
-      silent: true,
-    });
-  }
-
-  function updateThinkingInfo() {
-    updateCustomThinkingUi();
-    renderThinkingInfoView({
-      dom,
-      dict: t(),
-      providerId: state.selectedProviderId,
-      modelId: resolveFormModelValue(),
-      customThinkingMode: state.selectedCustomThinkingMode,
-    });
-  }
-
-  function updateBaseUrlUi(expandedOverride) {
-    const nextExpanded =
-      typeof expandedOverride === "boolean"
-        ? expandedOverride
-        : state.baseUrlExpanded;
-    state.baseUrlExpanded = renderBaseUrlView({
-      dom,
-      dict: t(),
-      providerId: state.selectedProviderId,
-      currentUrl: String(dom.baseUrlInput.value || "").trim(),
-      expanded: nextExpanded,
-    });
-  }
-
-  function updateProviderHints(providerId) {
-    renderProviderHintsView({ dom, dict: t(), providerId });
-  }
-
-  function updateStatusViews() {
-    renderStatusViews({
-      dom,
-      dict: t(),
-      locale: state.currentLocale,
-      config: state.config,
-    });
-  }
-
-  function populateModelForProvider(
-    providerId,
-    preferredModel = "",
-    preserveEmptyCustomMode = false,
-  ) {
-    const dict = t();
-    const entry = getProviderCatalogEntry(providerId);
-    const customProvider = isCustomProvider(providerId);
-    const liveScope = getLiveModelsScope(providerId, dom.baseUrlInput.value);
-    const showPicker =
-      Boolean(entry) &&
-      (!customProvider || Boolean(liveScope && liveScope.models.length > 0));
-    const trimmedPreferred = String(preferredModel || "").trim();
-
-    if (!showPicker) {
-      state.customModelMode = true;
-      setHidden(dom.modelPickerRoot, true);
-      modelPicker.setOptions([]);
-      modelPicker.setValue("", { silent: true });
-      modelPicker.setFooterAction(null);
-      dom.customModelInput.value = trimmedPreferred;
-      dom.customModelInput.setAttribute(
-        "placeholder",
-        dict.customModelPlaceholder,
-      );
-      setHidden(dom.customModelInput, false);
-    } else {
-      const modelOptions = buildModelOptions(
-        entry,
-        state.currentLocale,
-        liveScope,
-      );
-      const knownIds = new Set(modelOptions.map((item) => item.value));
-      setHidden(dom.modelPickerRoot, false);
-      modelPicker.setOptions(modelOptions);
-
-      if (trimmedPreferred && knownIds.has(trimmedPreferred)) {
-        state.customModelMode = false;
-        modelPicker.setValue(trimmedPreferred, { silent: true });
-        dom.customModelInput.value = "";
-        setHidden(dom.customModelInput, true);
-      } else if (trimmedPreferred || preserveEmptyCustomMode) {
-        state.customModelMode = true;
-        modelPicker.setCustomDisplay({
-          value: CUSTOM_MODEL_OPTION,
-          label: dict.modelPickerCustomDisplayLabel,
-          tags: [{ text: dict.modelPickerCustomDisplayTag, tone: "accent" }],
-        });
-        dom.customModelInput.value = trimmedPreferred;
-        setHidden(dom.customModelInput, false);
-      } else {
-        state.customModelMode = false;
-        modelPicker.setValue("", { silent: true });
-        dom.customModelInput.value = "";
-        setHidden(dom.customModelInput, true);
-      }
-      updateModelFooterAction();
-    }
-
-    updateProviderHints(providerId);
-    updateThinkingInfo();
-    renderModelFetchStatus();
-  }
-
-  function maskApiKeys() {
-    state.apiKeyVisible = false;
-    state.ttsApiKeyVisible = false;
-    dom.apiKeyInput?.setAttribute?.("type", "password");
-    dom.toggleApiKeyBtn?.setAttribute?.("data-visible", "false");
-    dom.toggleApiKeyBtn?.setAttribute?.("aria-pressed", "false");
-    dom.ttsApiKeyInput?.setAttribute?.("type", "password");
-    dom.toggleTtsApiKeyBtn?.setAttribute?.("data-visible", "false");
-    dom.toggleTtsApiKeyBtn?.setAttribute?.("aria-pressed", "false");
-    updateApiKeyToggleLabel();
-  }
-
-  function saveOutgoingProviderDraft() {
-    if (!state.selectedProviderId) return;
-    providerDrafts.set(state.selectedProviderId, {
-      apiKey: dom.apiKeyInput.value,
-      baseUrl: dom.baseUrlInput.value,
-      model: resolveFormModelValue(),
-      customThinkingMode: state.selectedCustomThinkingMode,
-    });
-  }
-
-  function handleProviderChanged(nextProviderId) {
-    const incomingId = String(nextProviderId || "").trim();
-    if (incomingId !== state.selectedProviderId) {
-      saveOutgoingProviderDraft();
-    }
-    state.selectedProviderId = incomingId;
-    const saved = normalizeAiConfig(state.config);
-    const restored =
-      providerDrafts.get(incomingId) ??
-      (incomingId && incomingId === saved.provider
-        ? {
-            apiKey: saved.apiKey,
-            baseUrl: saved.baseUrl,
-            model: saved.model,
-            customThinkingMode: saved.customThinkingMode,
-          }
-        : {
-            apiKey: "",
-            baseUrl: "",
-            model: "",
-            customThinkingMode: CUSTOM_THINKING_MODES.AUTO,
-          });
-    // Never leak previous provider's masked API key or Base URL into the newly selected provider.
-    dom.apiKeyInput.value = restored.apiKey;
-    dom.baseUrlInput.value = restored.baseUrl;
-    state.selectedCustomThinkingMode = normalizeCustomThinkingMode(
-      restored.customThinkingMode,
-    );
-    maskApiKeys();
-    state.lastConfigError = null;
-    state.lastTestResult = null;
-    state.lastModelFetchFeedback = null;
-    dom.configError.textContent = "";
-    dom.testResult.textContent = "";
-    setTone(dom.testResult, "");
-    populateModelForProvider(state.selectedProviderId, restored.model);
-    const nextEntry = getProviderCatalogEntry(state.selectedProviderId);
-    const shouldExpand =
-      isCustomProvider(state.selectedProviderId) ||
-      Boolean(nextEntry?.requiresBaseUrl) ||
-      String(dom.baseUrlInput.value || "").trim().length > 0;
-    updateBaseUrlUi(shouldExpand);
-    updateDirtyState();
-  }
-
-  function selectProvider(providerId) {
-    const resolved = String(providerId || "").trim();
-    providerPicker.setValue(resolved, { silent: true });
-    handleProviderChanged(resolved);
-  }
-
-  function selectModel(modelId) {
-    const trimmed = String(modelId || "").trim();
-    const showPicker = hasPickerModelsForProvider(state.selectedProviderId);
-    const liveScope = getLiveModelsScope(
-      state.selectedProviderId,
-      dom.baseUrlInput.value,
-    );
-    const isKnownOption =
-      Boolean(getCatalogModel(state.selectedProviderId, trimmed)) ||
-      Boolean(liveScope?.models?.some((m) => m.id === trimmed));
-
-    if (!showPicker) {
-      state.customModelMode = true;
-      dom.customModelInput.value = trimmed;
-      setHidden(dom.customModelInput, false);
-    } else if (!trimmed) {
-      state.customModelMode = false;
-      state.selectedCustomThinkingMode = CUSTOM_THINKING_MODES.AUTO;
-      modelPicker.setValue("", { silent: true });
-      dom.customModelInput.value = "";
-      setHidden(dom.customModelInput, true);
-      updateModelFooterAction();
-    } else if (isKnownOption) {
-      state.customModelMode = false;
-      if (getCatalogModel(state.selectedProviderId, trimmed)) {
-        state.selectedCustomThinkingMode = CUSTOM_THINKING_MODES.AUTO;
-      }
-      modelPicker.setValue(trimmed, { silent: true });
-      dom.customModelInput.value = "";
-      setHidden(dom.customModelInput, true);
-      updateModelFooterAction();
-    } else {
-      enterCustomModelMode(trimmed, false);
-      return;
-    }
-    state.lastConfigError = null;
-    dom.configError.textContent = "";
-    updateThinkingInfo();
-    updateDirtyState();
-  }
-
-  function applyConfigToForm() {
-    const defaultProvider = PROVIDER_CATALOG[0]?.id || "minimax-cn";
-    state.selectedProviderId = state.config.provider || defaultProvider;
-    state.selectedCustomThinkingMode = normalizeCustomThinkingMode(
-      state.config.customThinkingMode,
-    );
-    const knownEntry = getProviderCatalogEntry(state.selectedProviderId);
-    if (knownEntry) {
-      providerPicker.setValue(state.selectedProviderId, { silent: true });
-    } else {
-      providerPicker.setCustomDisplay({
-        value: state.selectedProviderId,
-        label: state.selectedProviderId,
-        tags: [{ text: t().modelPickerCustomDisplayTag, tone: "neutral" }],
-      });
-    }
-    dom.apiKeyInput.value = state.config.apiKey;
-    dom.baseUrlInput.value = state.config.baseUrl;
-    if (state.config.provider) {
-      providerDrafts.set(state.config.provider, {
-        apiKey: state.config.apiKey,
-        baseUrl: state.config.baseUrl,
-        model: state.config.model,
-        customThinkingMode: state.selectedCustomThinkingMode,
-      });
-    }
-    populateModelForProvider(state.selectedProviderId, state.config.model);
-    const shouldExpandBaseUrl =
-      !knownEntry ||
-      isCustomProvider(state.selectedProviderId) ||
-      Boolean(knownEntry?.requiresBaseUrl) ||
-      state.config.baseUrl.length > 0;
-    updateBaseUrlUi(shouldExpandBaseUrl);
-    state.lastConfigError = null;
-    dom.configError.textContent = "";
-    updateDirtyState();
-    updateStatusViews();
-  }
-
-  function readSelectedTargetLang() {
-    return (
-      state.selectedTargetLang ||
-      targetLangPicker.getValue() ||
-      DEFAULT_CONFIG.targetLang
-    );
-  }
-
-  function readSelectedSelectionMode() {
-    return dom.selectionModeStudy?.checked
-      ? SELECTION_MODES.STUDY
-      : SELECTION_MODES.FAST;
-  }
-
-  function readDictionaryEnabled() {
-    return dom.dictionaryEnabledInput
-      ? Boolean(dom.dictionaryEnabledInput.checked)
-      : state.config.dictionaryEnabled !== false;
-  }
-
-  function readSelectedTtsSpeed() {
-    for (const input of dom.ttsSpeedInputs ?? []) {
-      if (input?.checked) return normalizeTtsSpeed(input.value);
-    }
-    return normalizeTtsSpeed(state.config.ttsSpeed);
-  }
-
-  function readTtsDraft() {
-    return normalizeTtsConfig({
-      ttsEnabled: Boolean(dom.ttsEnabledInput?.checked),
-      ttsBaseUrl: dom.ttsBaseUrlInput?.value,
-      ttsApiKey: dom.ttsApiKeyInput?.value,
-      ttsModel: dom.ttsModelInput?.value,
-      ttsVoice: dom.ttsVoiceInput?.value,
-      ttsSpeed: readSelectedTtsSpeed(),
-    });
-  }
-
-  function syncTtsPanelVisibility() {
-    setHidden(dom.ttsPanel, !dom.ttsEnabledInput?.checked);
-  }
-
-  function stopTtsAudio() {
-    const fn = stopTtsAudioFn;
-    stopTtsAudioFn = null;
-    if (fn) fn();
-  }
-
-  const { renderSiteRules, addSiteRule } = createSiteRulesController({
-    adapter,
-    doc,
-    dom,
-    state,
-    callbacks: { t: () => t() },
-  });
-
-  function populatePreferences() {
-    const selectedLang = resolveSelectableTargetLang(state.config.targetLang);
-    state.selectedTargetLang = selectedLang;
-    targetLangPicker.setValue(selectedLang, { silent: true });
-    const isStudy = state.config.selectionMode === SELECTION_MODES.STUDY;
-    if (dom.selectionModeFast) dom.selectionModeFast.checked = !isStudy;
-    if (dom.selectionModeStudy) dom.selectionModeStudy.checked = isStudy;
-    if (dom.dictionaryEnabledInput) {
-      dom.dictionaryEnabledInput.checked =
-        state.config.dictionaryEnabled !== false;
-    }
-    renderSiteRules();
-    state.lastTargetLangError = null;
-    dom.targetLangError.textContent = "";
-    updateDirtyState();
-  }
-
-  function populateTts() {
-    if (dom.ttsEnabledInput) {
-      dom.ttsEnabledInput.checked = Boolean(state.config.ttsEnabled);
-    }
-    if (dom.ttsBaseUrlInput) {
-      dom.ttsBaseUrlInput.value = state.config.ttsBaseUrl || "";
-    }
-    if (dom.ttsApiKeyInput) {
-      dom.ttsApiKeyInput.value = state.config.ttsApiKey || "";
-    }
-    if (dom.ttsModelInput) {
-      dom.ttsModelInput.value = state.config.ttsModel || "";
-    }
-    if (dom.ttsVoiceInput) {
-      dom.ttsVoiceInput.value = state.config.ttsVoice || "";
-    }
-    const speed = normalizeTtsSpeed(state.config.ttsSpeed);
-    for (const input of dom.ttsSpeedInputs ?? []) {
-      input.checked = normalizeTtsSpeed(input.value) === speed;
-    }
-    syncTtsPanelVisibility();
-    state.lastTtsError = null;
-    if (dom.ttsError) dom.ttsError.textContent = "";
-    updateDirtyState();
-  }
-
-  const isMacPlatform = () => {
-    const nav = doc?.defaultView?.navigator;
-    return /Mac|iPhone|iPad/i.test(nav?.platform || nav?.userAgent || "");
-  };
-
-  function renderShortcutInputs() {
-    const dict = t();
-    const isMac = isMacPlatform();
-    const pairs = [
-      ["shortcutTogglePage", dom.shortcutPageInput],
-      ["shortcutTranslateSelection", dom.shortcutTranslateInput],
-      ["shortcutSpeakSelection", dom.shortcutSpeakInput],
-    ];
-    for (const [key, input] of pairs) {
-      if (!input) continue;
-      const isRec = state.recordingShortcut === key;
-      const combo = state.shortcutDraft[key];
-      input.classList?.toggle?.("is-recording", isRec);
-      input.classList?.toggle?.("is-unset", !isRec && !combo);
-      input.value = isRec
-        ? dict.shortcutRecording
-        : combo
-          ? formatShortcutLabel(combo, isMac)
-          : dict.shortcutUnset;
-    }
-  }
-
-  function populateShortcuts() {
-    state.shortcutDraft = {
-      shortcutTogglePage: state.config.shortcutTogglePage,
-      shortcutTranslateSelection: state.config.shortcutTranslateSelection,
-      shortcutSpeakSelection: state.config.shortcutSpeakSelection,
-    };
-    state.recordingShortcut = null;
-    state.lastShortcutsError = null;
-    renderShortcutInputs();
-    renderFeedbackStates();
-    updateDirtyState();
-  }
-
-  function readShortcutsDraft() {
-    return {
-      shortcutTogglePage: state.shortcutDraft.shortcutTogglePage,
-      shortcutTranslateSelection:
-        state.shortcutDraft.shortcutTranslateSelection,
-      shortcutSpeakSelection: state.shortcutDraft.shortcutSpeakSelection,
-    };
-  }
 
   function applyLocale(nextLocale) {
     state.currentLocale = resolveUiLocale(nextLocale);
@@ -917,13 +377,9 @@ export function initOptionsApp(adapter, rootDocument) {
     dom.testConnectionBtn.textContent = dict.testConnectionBtn;
     dom.resetConfigBtn.textContent = dict.resetConfigBtn;
     dom.saveConfigBtn.textContent = dict.saveConfigBtn;
-    if (dom.resetPrefsBtn) {
-      dom.resetPrefsBtn.textContent = dict.resetConfigBtn;
-    }
+    if (dom.resetPrefsBtn) dom.resetPrefsBtn.textContent = dict.resetConfigBtn;
     dom.savePrefsBtn.textContent = dict.savePrefsBtn;
-    if (dom.resetTtsBtn) {
-      dom.resetTtsBtn.textContent = dict.resetConfigBtn;
-    }
+    if (dom.resetTtsBtn) dom.resetTtsBtn.textContent = dict.resetConfigBtn;
     if (dom.saveTtsBtn) dom.saveTtsBtn.textContent = dict.saveTtsBtn;
     if (dom.resetShortcutsBtn) {
       dom.resetShortcutsBtn.textContent = dict.resetShortcutsBtn;
@@ -952,7 +408,6 @@ export function initOptionsApp(adapter, rootDocument) {
       emptyText: dict.modelPickerEmptyText,
       clearLabel: dict.modelPickerClearLabel,
     });
-
     providerPicker.setLabels({
       ariaLabel: dict.providerPickerAriaLabel,
       placeholder: dict.providerPickerPlaceholder,
@@ -961,7 +416,6 @@ export function initOptionsApp(adapter, rootDocument) {
       clearLabel: dict.modelPickerClearLabel,
     });
     providerPicker.setOptions(buildProviderOptions(state.currentLocale));
-
     modelPicker.setLabels({
       ariaLabel: dict.modelPickerAriaLabel,
       placeholder: dict.modelPickerPlaceholder,
@@ -969,9 +423,9 @@ export function initOptionsApp(adapter, rootDocument) {
       emptyText: dict.modelPickerEmptyText,
       clearLabel: dict.modelPickerClearLabel,
     });
-    if (hasPickerModelsForProvider(state.selectedProviderId)) {
+    if (modelView.hasPickerModelsForProvider(state.selectedProviderId)) {
       const entry = getProviderCatalogEntry(state.selectedProviderId);
-      const liveScope = getLiveModelsScope(
+      const liveScope = modelView.getLiveModelsScope(
         state.selectedProviderId,
         dom.baseUrlInput.value,
       );
@@ -990,22 +444,22 @@ export function initOptionsApp(adapter, rootDocument) {
       "placeholder",
       dict.customModelPlaceholder,
     );
-    updateRefreshModelsButtonLabel();
+    modelView.updateRefreshModelsButtonLabel();
     if (dom.aboutCatalogValue && BUILTIN_CATALOG_DATE) {
       dom.aboutCatalogValue.textContent =
         dict.metaCatalogLabel(BUILTIN_CATALOG_DATE);
       setHidden(dom.aboutCatalogValue, false);
       setHidden(dom.aboutCatalogSep, false);
     }
-    updateModelFooterAction();
-    updateProviderHints(state.selectedProviderId);
-    updateApiKeyToggleLabel();
-    updateThinkingInfo();
-    updateBaseUrlUi();
-    updateStatusViews();
+    modelView.updateModelFooterAction();
+    modelView.updateProviderHints(state.selectedProviderId);
+    drafts.updateApiKeyToggleLabel();
+    modelView.updateThinkingInfo();
+    modelView.updateBaseUrlUi();
+    modelView.updateStatusViews();
     renderCacheStats();
     renderUsageStats();
-    renderShortcutInputs();
+    drafts.renderShortcutInputs();
     renderFeedbackStates();
     renderSiteRules();
     renderHostPermissionsBanner();
@@ -1035,23 +489,23 @@ export function initOptionsApp(adapter, rootDocument) {
           customThinkingMode: saved.customThinkingMode,
         });
       },
-      maskApiKeys,
+      maskApiKeys: drafts.maskApiKeys,
       renderCacheStats,
       renderUsageStats,
       renderFeedbackStates,
-      renderModelFetchStatus,
-      updateRefreshModelsButtonLabel,
-      getActiveScopeKey,
-      resolveFormModelValue,
-      populateModelForProvider,
-      readAiDraft,
-      readSelectedTargetLang,
-      readSelectedSelectionMode,
-      readDictionaryEnabled,
-      readTtsDraft,
-      readShortcutsDraft,
-      populateShortcuts,
-      isMacPlatform,
+      renderModelFetchStatus: modelView.renderModelFetchStatus,
+      updateRefreshModelsButtonLabel: modelView.updateRefreshModelsButtonLabel,
+      getActiveScopeKey: modelView.getActiveScopeKey,
+      resolveFormModelValue: modelView.resolveFormModelValue,
+      populateModelForProvider: modelView.populateModelForProvider,
+      readAiDraft: modelView.readAiDraft,
+      readSelectedTargetLang: drafts.readSelectedTargetLang,
+      readSelectedSelectionMode: drafts.readSelectedSelectionMode,
+      readDictionaryEnabled: drafts.readDictionaryEnabled,
+      readTtsDraft: drafts.readTtsDraft,
+      readShortcutsDraft: drafts.readShortcutsDraft,
+      populateShortcuts: drafts.populateShortcuts,
+      isMacPlatform: drafts.isMacPlatform,
       stopTtsAudio,
       setTtsAudioStop(fn) {
         stopTtsAudioFn = fn;
@@ -1059,10 +513,10 @@ export function initOptionsApp(adapter, rootDocument) {
       clearTtsAudioStop(fn) {
         if (stopTtsAudioFn === fn) stopTtsAudioFn = null;
       },
-      applyConfigToForm,
+      applyConfigToForm: modelView.applyConfigToForm,
       updateDirtyState,
-      updateStatusViews,
-      updateBaseUrlUi,
+      updateStatusViews: modelView.updateStatusViews,
+      updateBaseUrlUi: modelView.updateBaseUrlUi,
       applyLocale: applyLocaleAsync,
     },
   });
@@ -1070,23 +524,20 @@ export function initOptionsApp(adapter, rootDocument) {
   function applySectionVisibility(sectionId, updateHash = false) {
     const resolved = SECTION_KEYS.includes(sectionId) ? sectionId : "ai";
     state.activeSection = resolved;
-
     providerPicker.close(false);
     modelPicker.close(false);
     customThinkingPicker?.close(false);
     targetLangPicker.close(false);
-    maskApiKeys();
+    drafts.maskApiKeys();
     if (state.recordingShortcut !== null) {
       state.recordingShortcut = null;
       state.lastShortcutsError = null;
-      renderShortcutInputs();
+      drafts.renderShortcutInputs();
       renderFeedbackStates();
     }
-
     for (const key of SECTION_KEYS) {
       setHidden(dom.sectionElements[key], key !== resolved);
     }
-
     for (const button of dom.navButtons) {
       const target = button.getAttribute?.("data-nav-target");
       const isCurrent = target === resolved;
@@ -1095,10 +546,7 @@ export function initOptionsApp(adapter, rootDocument) {
       button.setAttribute?.("tabindex", isCurrent ? "0" : "-1");
       button.removeAttribute?.("aria-current");
     }
-
-    if (updateHash) {
-      writeSectionHash(doc, resolved);
-    }
+    if (updateHash) writeSectionHash(doc, resolved);
     if (initDone) {
       if (resolved === "preferences") {
         if (state.lastCacheStatus?.kind === "cleared") {
@@ -1118,700 +566,32 @@ export function initOptionsApp(adapter, rootDocument) {
   }
 
   applyLocale(state.config.targetLang);
-  applyConfigToForm();
+  modelView.applyConfigToForm();
   applySectionVisibility(state.activeSection, false);
 
-  for (let idx = 0; idx < dom.navButtons.length; idx += 1) {
-    const button = dom.navButtons[idx];
-    button.addEventListener?.(
-      "click",
-      () => {
-        const target = button.getAttribute?.("data-nav-target");
-        if (target) applySectionVisibility(target, true);
-      },
+  const { onBeforeUnload, offPermissionsChanged, offStorage } =
+    bindOptionsEvents({
+      adapter,
+      doc,
+      dom,
+      state,
       listenerOpt,
-    );
-    button.addEventListener?.(
-      "keydown",
-      (e) => {
-        const key = e?.key;
-        if (
-          key !== "ArrowRight" &&
-          key !== "ArrowLeft" &&
-          key !== "Home" &&
-          key !== "End"
-        ) {
-          return;
-        }
-        e.preventDefault?.();
-        const count = dom.navButtons.length;
-        const nextIdx =
-          key === "Home"
-            ? 0
-            : key === "End"
-              ? count - 1
-              : key === "ArrowRight"
-                ? (idx + 1) % count
-                : (idx - 1 + count) % count;
-        const nextBtn = dom.navButtons[nextIdx];
-        const target = nextBtn?.getAttribute?.("data-nav-target");
-        if (target) {
-          applySectionVisibility(target, true);
-          nextBtn.focus?.();
-        }
+      actions,
+      modelView,
+      drafts,
+      callbacks: {
+        applySectionVisibility,
+        renderFeedbackStates,
+        renderHostPermissionsBanner,
+        refreshHostPermissions,
+        renderSiteRules,
+        addSiteRule,
+        stopTtsAudio,
+        applyLocaleAsync,
+        hasUnsavedChanges,
+        updateDirtyState,
       },
-      listenerOpt,
-    );
-  }
-
-  dom.aiStatusPill.addEventListener?.(
-    "click",
-    () => {
-      if (state.activeSection !== "ai") {
-        applySectionVisibility("ai", true);
-      }
-    },
-    listenerOpt,
-  );
-
-  const onHashChange = () => {
-    if (state.destroyed) return;
-    applySectionVisibility(readSectionFromHash(doc), false);
-  };
-  doc.defaultView?.addEventListener?.("hashchange", onHashChange, listenerOpt);
-
-  dom.customModelInput.addEventListener?.(
-    "input",
-    () => {
-      state.lastConfigError = null;
-      dom.configError.textContent = "";
-      updateThinkingInfo();
-      updateDirtyState();
-    },
-    listenerOpt,
-  );
-
-  dom.apiKeyInput.addEventListener?.(
-    "input",
-    () => {
-      state.lastConfigError = null;
-      dom.configError.textContent = "";
-      updateDirtyState();
-    },
-    listenerOpt,
-  );
-
-  dom.baseUrlInput.addEventListener?.(
-    "input",
-    () => {
-      state.lastConfigError = null;
-      state.lastModelFetchFeedback = null;
-      dom.configError.textContent = "";
-      const preservedModel = resolveFormModelValue();
-      populateModelForProvider(
-        state.selectedProviderId,
-        preservedModel,
-        state.customModelMode && !preservedModel,
-      );
-      updateBaseUrlUi();
-      updateDirtyState();
-    },
-    listenerOpt,
-  );
-
-  dom.refreshModelsBtn?.addEventListener(
-    "click",
-    () => {
-      void actions.refreshModels();
-    },
-    listenerOpt,
-  );
-
-  dom.hostPermissionsGrantBtn?.addEventListener?.(
-    "click",
-    () => {
-      if (state.requestingHostPermissions) return;
-      const permissions = adapter.permissions;
-      if (!permissions || typeof permissions.request !== "function") return;
-      const origins = permissions.requiredOrigins;
-      if (!Array.isArray(origins) || origins.length === 0) return;
-      state.requestingHostPermissions = true;
-      state.hostPermissionsDenied = false;
-      renderHostPermissionsBanner();
-      // Invoke synchronously before any await so browsers preserve the user gesture.
-      let requestPromise;
-      try {
-        requestPromise = permissions.request(origins);
-      } catch {
-        requestPromise = Promise.resolve(false);
-      }
-      void (async () => {
-        let granted = false;
-        try {
-          granted = Boolean(await requestPromise);
-        } catch {
-          granted = false;
-        }
-        try {
-          if (state.destroyed) return;
-          if (granted) {
-            state.hostPermissionsMissing = false;
-            state.hostPermissionsDenied = false;
-          } else {
-            state.hostPermissionsMissing = true;
-            state.hostPermissionsDenied = true;
-            if (typeof permissions.contains === "function") {
-              try {
-                const stillGranted = Boolean(
-                  await permissions.contains(origins),
-                );
-                if (!state.destroyed && stillGranted) {
-                  state.hostPermissionsMissing = false;
-                  state.hostPermissionsDenied = false;
-                }
-              } catch {
-                // Keep the banner visible with denial feedback.
-              }
-            }
-          }
-        } finally {
-          state.requestingHostPermissions = false;
-          if (!state.destroyed) renderHostPermissionsBanner();
-        }
-      })();
-    },
-    listenerOpt,
-  );
-
-  dom.baseUrlToggleBtn?.addEventListener?.(
-    "click",
-    () => {
-      updateBaseUrlUi(!state.baseUrlExpanded);
-      if (
-        state.baseUrlExpanded &&
-        typeof dom.baseUrlInput.focus === "function"
-      ) {
-        dom.baseUrlInput.focus();
-      }
-    },
-    listenerOpt,
-  );
-
-  dom.toggleApiKeyBtn.addEventListener(
-    "click",
-    () => {
-      state.apiKeyVisible = !state.apiKeyVisible;
-      dom.apiKeyInput.setAttribute(
-        "type",
-        state.apiKeyVisible ? "text" : "password",
-      );
-      dom.toggleApiKeyBtn.setAttribute(
-        "data-visible",
-        state.apiKeyVisible ? "true" : "false",
-      );
-      dom.toggleApiKeyBtn.setAttribute(
-        "aria-pressed",
-        state.apiKeyVisible ? "true" : "false",
-      );
-      updateApiKeyToggleLabel();
-    },
-    listenerOpt,
-  );
-
-  dom.testConnectionBtn.addEventListener(
-    "click",
-    () => {
-      void actions.testConnection();
-    },
-    listenerOpt,
-  );
-  dom.resetConfigBtn.addEventListener(
-    "click",
-    () => {
-      actions.resetAiFormToSaved();
-    },
-    listenerOpt,
-  );
-  dom.saveConfigBtn.addEventListener(
-    "click",
-    () => {
-      void actions.saveConfig();
-    },
-    listenerOpt,
-  );
-  dom.savePrefsBtn.addEventListener(
-    "click",
-    () => {
-      void actions.savePreferences();
-    },
-    listenerOpt,
-  );
-  dom.resetPrefsBtn?.addEventListener(
-    "click",
-    () => {
-      if (state.destroyed) return;
-      state.lastPrefsStatus = null;
-      state.lastTargetLangError = null;
-      populatePreferences();
-      renderFeedbackStates();
-    },
-    listenerOpt,
-  );
-  for (const input of [dom.selectionModeFast, dom.selectionModeStudy]) {
-    input?.addEventListener?.(
-      "change",
-      () => {
-        state.lastPrefsStatus = null;
-        renderFeedbackStates();
-        updateDirtyState();
-      },
-      listenerOpt,
-    );
-  }
-  dom.dictionaryEnabledInput?.addEventListener?.(
-    "change",
-    () => {
-      state.lastPrefsStatus = null;
-      renderFeedbackStates();
-      updateDirtyState();
-    },
-    listenerOpt,
-  );
-  dom.siteAllowAddBtn?.addEventListener(
-    "click",
-    () => {
-      void addSiteRule("allow");
-    },
-    listenerOpt,
-  );
-  dom.siteBlockAddBtn?.addEventListener(
-    "click",
-    () => {
-      void addSiteRule("block");
-    },
-    listenerOpt,
-  );
-  dom.siteAllowInput?.addEventListener(
-    "keydown",
-    (e) => {
-      if (e?.key !== "Enter") return;
-      e.preventDefault?.();
-      void addSiteRule("allow");
-    },
-    listenerOpt,
-  );
-  dom.siteBlockInput?.addEventListener(
-    "keydown",
-    (e) => {
-      if (e?.key !== "Enter") return;
-      e.preventDefault?.();
-      void addSiteRule("block");
-    },
-    listenerOpt,
-  );
-  dom.saveTtsBtn?.addEventListener(
-    "click",
-    () => {
-      void actions.saveTtsConfig();
-    },
-    listenerOpt,
-  );
-  dom.resetTtsBtn?.addEventListener(
-    "click",
-    () => {
-      if (state.destroyed) return;
-      stopTtsAudio();
-      state.lastTtsError = null;
-      state.lastTtsTestResult = null;
-      state.lastTtsStatus = null;
-      populateTts();
-      renderFeedbackStates();
-    },
-    listenerOpt,
-  );
-  dom.saveShortcutsBtn?.addEventListener(
-    "click",
-    () => {
-      void actions.saveShortcuts();
-    },
-    listenerOpt,
-  );
-  dom.resetShortcutsBtn?.addEventListener(
-    "click",
-    () => {
-      state.shortcutDraft = {
-        shortcutTogglePage: DEFAULT_SHORTCUT_TOGGLE_PAGE,
-        shortcutTranslateSelection: DEFAULT_SHORTCUT_TRANSLATE_SELECTION,
-        shortcutSpeakSelection: DEFAULT_SHORTCUT_SPEAK_SELECTION,
-      };
-      state.recordingShortcut = null;
-      state.lastShortcutsError = null;
-      state.lastShortcutsStatus = null;
-      renderShortcutInputs();
-      renderFeedbackStates();
-      updateDirtyState();
-    },
-    listenerOpt,
-  );
-  const bindShortcutRecorder = (fieldKey, input, clearBtn) => {
-    const startRec = () => {
-      if (state.recordingShortcut === fieldKey) return;
-      state.recordingShortcut = fieldKey;
-      state.lastShortcutsError = null;
-      state.lastShortcutsStatus = null;
-      renderShortcutInputs();
-      renderFeedbackStates();
-    };
-    const stopRec = () => {
-      if (state.recordingShortcut !== fieldKey) return;
-      state.recordingShortcut = null;
-      state.lastShortcutsError = null;
-      renderShortcutInputs();
-      renderFeedbackStates();
-    };
-    input?.addEventListener?.("focus", startRec, listenerOpt);
-    input?.addEventListener?.("click", startRec, listenerOpt);
-    input?.addEventListener?.("blur", stopRec, listenerOpt);
-    input?.addEventListener?.(
-      "keydown",
-      (e) => {
-        if (e?.key === "Tab") return;
-        if (e?.repeat || e?.isComposing || e?.keyCode === 229) return;
-        e?.preventDefault?.();
-        e?.stopPropagation?.();
-        if (e?.key === "Escape") {
-          stopRec();
-          input.blur?.();
-          return;
-        }
-        if (
-          (e?.key === "Backspace" || e?.key === "Delete") &&
-          !e?.ctrlKey &&
-          !e?.altKey &&
-          !e?.metaKey &&
-          !e?.shiftKey
-        ) {
-          state.shortcutDraft[fieldKey] = "";
-          state.recordingShortcut = null;
-          state.lastShortcutsError = null;
-          state.lastShortcutsStatus = null;
-          renderShortcutInputs();
-          renderFeedbackStates();
-          updateDirtyState();
-          input.blur?.();
-          return;
-        }
-        if (
-          MODIFIER_KEY_RE.test(e?.code || "") ||
-          MODIFIER_KEY_RE.test(e?.key || "")
-        ) {
-          return;
-        }
-        const combo = eventToShortcut(e);
-        if (!combo) {
-          state.lastShortcutsError = { kind: "invalid" };
-          state.lastShortcutsStatus = null;
-          renderFeedbackStates();
-          return;
-        }
-        if (isReservedBrowserShortcut(combo, { isMac: isMacPlatform() })) {
-          state.lastShortcutsError = { kind: "reserved" };
-          state.lastShortcutsStatus = null;
-          renderFeedbackStates();
-          return;
-        }
-        const hasConflict = Object.entries(state.shortcutDraft).some(
-          ([k, v]) => k !== fieldKey && v && v === combo,
-        );
-        if (hasConflict) {
-          state.lastShortcutsError = { kind: "conflict" };
-          state.lastShortcutsStatus = null;
-          renderFeedbackStates();
-          return;
-        }
-        state.shortcutDraft[fieldKey] = combo;
-        state.recordingShortcut = null;
-        state.lastShortcutsError = null;
-        state.lastShortcutsStatus = null;
-        renderShortcutInputs();
-        renderFeedbackStates();
-        updateDirtyState();
-        input.blur?.();
-      },
-      listenerOpt,
-    );
-    clearBtn?.addEventListener?.(
-      "click",
-      () => {
-        state.shortcutDraft[fieldKey] = "";
-        state.recordingShortcut = null;
-        state.lastShortcutsError = null;
-        state.lastShortcutsStatus = null;
-        renderShortcutInputs();
-        renderFeedbackStates();
-        updateDirtyState();
-      },
-      listenerOpt,
-    );
-  };
-  bindShortcutRecorder(
-    "shortcutTogglePage",
-    dom.shortcutPageInput,
-    dom.shortcutPageClearBtn,
-  );
-  bindShortcutRecorder(
-    "shortcutTranslateSelection",
-    dom.shortcutTranslateInput,
-    dom.shortcutTranslateClearBtn,
-  );
-  bindShortcutRecorder(
-    "shortcutSpeakSelection",
-    dom.shortcutSpeakInput,
-    dom.shortcutSpeakClearBtn,
-  );
-  dom.clearCacheBtn?.addEventListener(
-    "click",
-    () => {
-      void actions.clearCache();
-    },
-    listenerOpt,
-  );
-  dom.clearUsageBtn?.addEventListener(
-    "click",
-    () => {
-      void actions.clearUsageStats();
-    },
-    listenerOpt,
-  );
-  dom.ttsEnabledInput?.addEventListener(
-    "change",
-    () => {
-      stopTtsAudio();
-      syncTtsPanelVisibility();
-      state.lastTtsError = null;
-      state.lastTtsTestResult = null;
-      state.lastTtsStatus = null;
-      renderFeedbackStates();
-      updateDirtyState();
-    },
-    listenerOpt,
-  );
-  dom.ttsFillFromAiBtn?.addEventListener(
-    "click",
-    () => {
-      stopTtsAudio();
-      const entry = getProviderCatalogEntry(state.selectedProviderId);
-      const url =
-        String(dom.baseUrlInput.value || "").trim() ||
-        entry?.defaultBaseUrl ||
-        "";
-      if (dom.ttsBaseUrlInput) dom.ttsBaseUrlInput.value = url;
-      if (dom.ttsApiKeyInput) dom.ttsApiKeyInput.value = dom.apiKeyInput.value;
-      state.lastTtsError = null;
-      state.lastTtsTestResult = null;
-      state.lastTtsStatus = null;
-      renderFeedbackStates();
-      updateDirtyState();
-    },
-    listenerOpt,
-  );
-  dom.toggleTtsApiKeyBtn?.addEventListener(
-    "click",
-    () => {
-      state.ttsApiKeyVisible = !state.ttsApiKeyVisible;
-      dom.ttsApiKeyInput.setAttribute(
-        "type",
-        state.ttsApiKeyVisible ? "text" : "password",
-      );
-      dom.toggleTtsApiKeyBtn.setAttribute(
-        "data-visible",
-        state.ttsApiKeyVisible ? "true" : "false",
-      );
-      dom.toggleTtsApiKeyBtn.setAttribute(
-        "aria-pressed",
-        state.ttsApiKeyVisible ? "true" : "false",
-      );
-      updateApiKeyToggleLabel();
-    },
-    listenerOpt,
-  );
-  dom.ttsTestBtn?.addEventListener(
-    "click",
-    () => {
-      void actions.testTts();
-    },
-    listenerOpt,
-  );
-  for (const input of dom.ttsSpeedInputs ?? []) {
-    input?.addEventListener?.(
-      "change",
-      () => {
-        stopTtsAudio();
-        state.lastTtsError = null;
-        state.lastTtsTestResult = null;
-        state.lastTtsStatus = null;
-        renderFeedbackStates();
-        updateDirtyState();
-      },
-      listenerOpt,
-    );
-  }
-  for (const el of [
-    dom.ttsBaseUrlInput,
-    dom.ttsApiKeyInput,
-    dom.ttsModelInput,
-    dom.ttsVoiceInput,
-  ]) {
-    el?.addEventListener?.(
-      "input",
-      () => {
-        stopTtsAudio();
-        state.lastTtsError = null;
-        state.lastTtsTestResult = null;
-        state.lastTtsStatus = null;
-        renderFeedbackStates();
-        updateDirtyState();
-      },
-      listenerOpt,
-    );
-  }
-
-  const offPermissionsChanged =
-    typeof adapter.permissions?.onChanged === "function"
-      ? adapter.permissions.onChanged(() => {
-          if (!state.destroyed) void refreshHostPermissions();
-        })
-      : null;
-
-  const offStorage =
-    typeof adapter.storage.onChanged === "function"
-      ? adapter.storage.onChanged((changes) => {
-          if (state.destroyed || !changes || typeof changes !== "object")
-            return;
-          const next = { ...state.config };
-          let aiChanged = false;
-          let prefsChanged = false;
-          let prefsCoreChanged = false;
-          let siteRulesChanged = false;
-          let ttsChanged = false;
-          let shortcutsChanged = false;
-          let targetLangChanged = false;
-          for (const key of [
-            "provider",
-            "model",
-            "apiKey",
-            "baseUrl",
-            "customThinkingMode",
-          ]) {
-            if (Object.hasOwn(changes, key)) {
-              next[key] = changes[key]?.newValue;
-              aiChanged = true;
-            }
-          }
-          if (Object.hasOwn(changes, "targetLang")) {
-            next.targetLang = changes.targetLang?.newValue;
-            prefsChanged = true;
-            prefsCoreChanged = true;
-            targetLangChanged = true;
-          }
-          if (Object.hasOwn(changes, "selectionMode")) {
-            next.selectionMode = changes.selectionMode?.newValue;
-            prefsChanged = true;
-            prefsCoreChanged = true;
-          }
-          if (Object.hasOwn(changes, "dictionaryEnabled")) {
-            next.dictionaryEnabled = changes.dictionaryEnabled?.newValue;
-            prefsChanged = true;
-            prefsCoreChanged = true;
-          }
-          if (Object.hasOwn(changes, "autoTranslateAllowlist")) {
-            next.autoTranslateAllowlist =
-              changes.autoTranslateAllowlist?.newValue;
-            prefsChanged = true;
-            siteRulesChanged = true;
-          }
-          if (Object.hasOwn(changes, "autoTranslateBlocklist")) {
-            next.autoTranslateBlocklist =
-              changes.autoTranslateBlocklist?.newValue;
-            prefsChanged = true;
-            siteRulesChanged = true;
-          }
-          for (const key of [
-            "ttsEnabled",
-            "ttsBaseUrl",
-            "ttsApiKey",
-            "ttsModel",
-            "ttsVoice",
-            "ttsSpeed",
-          ]) {
-            if (Object.hasOwn(changes, key)) {
-              next[key] = changes[key]?.newValue;
-              ttsChanged = true;
-            }
-          }
-          for (const key of [
-            "shortcutTogglePage",
-            "shortcutTranslateSelection",
-            "shortcutSpeakSelection",
-          ]) {
-            if (Object.hasOwn(changes, key)) {
-              next[key] = changes[key]?.newValue;
-              shortcutsChanged = true;
-            }
-          }
-          if (Object.hasOwn(changes, FETCHED_MODELS_STORAGE_KEY)) {
-            state.fetchedModelsCache = normalizeFetchedModelsCache(
-              changes[FETCHED_MODELS_STORAGE_KEY]?.newValue,
-            );
-            const preservedModel = resolveFormModelValue();
-            populateModelForProvider(
-              state.selectedProviderId,
-              preservedModel,
-              state.customModelMode && !preservedModel,
-            );
-          }
-          if (
-            Object.hasOwn(changes, TOKEN_USAGE_STORAGE_KEY) &&
-            state.activeSection === "usage"
-          ) {
-            void actions.refreshUsageStats();
-          }
-          const wasDirty = { ...updateDirtyState() };
-          state.config = normalizeConfig(next);
-          if (aiChanged) {
-            if (!wasDirty.ai) {
-              applyConfigToForm();
-            } else {
-              updateStatusViews();
-            }
-          }
-          if (targetLangChanged) {
-            void applyLocaleAsync(state.config.targetLang);
-          }
-          if (prefsChanged) {
-            if (!wasDirty.preferences) {
-              populatePreferences();
-            } else if (siteRulesChanged || !prefsCoreChanged) {
-              renderSiteRules();
-            }
-          }
-          if (ttsChanged && !wasDirty.tts) populateTts();
-          if (shortcutsChanged && !wasDirty.shortcuts) populateShortcuts();
-          updateDirtyState();
-        })
-      : null;
-
-  const onBeforeUnload = (event) => {
-    if (state.destroyed || !hasUnsavedChanges()) return undefined;
-    event?.preventDefault?.();
-    if (event) event.returnValue = "";
-    return "";
-  };
-  doc.defaultView?.addEventListener?.(
-    "beforeunload",
-    onBeforeUnload,
-    listenerOpt,
-  );
+    });
 
   const ready = (async () => {
     try {
@@ -1835,18 +615,14 @@ export function initOptionsApp(adapter, rootDocument) {
     await loadOptionsMessages(resolveUiLocale(state.config.targetLang));
     if (state.destroyed) return;
     initDone = true;
-    applyConfigToForm();
-    populatePreferences();
-    populateTts();
-    populateShortcuts();
+    modelView.applyConfigToForm();
+    drafts.populatePreferences();
+    drafts.populateTts();
+    drafts.populateShortcuts();
     applyLocale(state.config.targetLang);
     applySectionVisibility(readSectionFromHash(doc), false);
-    if (state.activeSection !== "preferences") {
-      void actions.refreshCacheStats();
-    }
-    if (state.activeSection !== "usage") {
-      void actions.refreshUsageStats();
-    }
+    if (state.activeSection !== "preferences") void actions.refreshCacheStats();
+    if (state.activeSection !== "usage") void actions.refreshUsageStats();
     await refreshHostPermissions();
   })();
 
@@ -1862,14 +638,10 @@ export function initOptionsApp(adapter, rootDocument) {
     targetLangPicker.destroy();
     try {
       offStorage?.();
-    } catch {
-      // Ignore teardown failures.
-    }
+    } catch {}
     try {
       offPermissionsChanged?.();
-    } catch {
-      // Ignore teardown failures.
-    }
+    } catch {}
   }
 
   return {
@@ -1886,10 +658,10 @@ export function initOptionsApp(adapter, rootDocument) {
     getLocale: () => state.currentLocale,
     hasUnsavedChanges,
     getDirtySections: () => computeDirtySections(),
-    setProvider: (providerId) => selectProvider(providerId),
-    setModel: (modelId) => selectModel(modelId),
+    setProvider: (providerId) => modelView.selectProvider(providerId),
+    setModel: (modelId) => modelView.selectModel(modelId),
     isBaseUrlExpanded: () => state.baseUrlExpanded,
-    toggleBaseUrl: () => updateBaseUrlUi(!state.baseUrlExpanded),
+    toggleBaseUrl: () => modelView.updateBaseUrlUi(!state.baseUrlExpanded),
     clearCache: actions.clearCache,
     refreshCacheStats: actions.refreshCacheStats,
     clearUsageStats: actions.clearUsageStats,

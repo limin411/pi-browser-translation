@@ -6,6 +6,7 @@ import {
   lookupDictionary,
   MIN_DICTIONARY_ENTRIES,
   normalizeLookupKey,
+  parseBundledDictionaryJson,
   parseDictionaryJson,
   parseDictionaryTsv,
   serializeDictionaryJson,
@@ -217,5 +218,28 @@ describe("offline dictionary fast path", () => {
 
     const noFetch = createOfflineDictionary();
     expect(await noFetch.lookup("settings")).toBeNull();
+  });
+
+  test("fast bundled dictionary loader validates top-level shape, blocks prototype keys, and matches strict lookups", async () => {
+    expect(parseBundledDictionaryJson("not json")).toBeNull();
+    expect(parseBundledDictionaryJson("[]")).toBeNull();
+    expect(parseBundledDictionaryJson("{}")).toBeNull();
+    expect(parseBundledDictionaryJson('"text"')).toBeNull();
+
+    const json = JSON.stringify({
+      settings: "设置",
+      docs: "文档",
+      management: "管理",
+    });
+    const strictMap = parseDictionaryJson(json)!;
+    const fastDict = createOfflineDictionary({
+      fetchText: async () => json,
+    });
+    for (const [key, expected] of strictMap.entries()) {
+      expect(await fastDict.lookup(key)).toBe(expected);
+    }
+    expect(await fastDict.lookup("constructor")).toBeNull();
+    expect(await fastDict.lookup("toString")).toBeNull();
+    expect(await fastDict.lookup("hasOwnProperty")).toBeNull();
   });
 });

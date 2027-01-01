@@ -22,6 +22,7 @@ import {
   serializeDictionaryJson,
 } from "../extension/core/offline-dictionary.js";
 import { loadBuiltinCatalogSnapshot } from "../extension/core/provider-catalog-source.js";
+import { isUnsupportedBrowserProvider } from "../extension/core/unsupported-providers.js";
 
 export const SUPPORTED_TARGETS = [
   "chrome",
@@ -175,6 +176,70 @@ export function createSlimCatalogSourceModule(): string {
     "}",
     `const SNAPSHOT = unpackBuiltinCatalogSnapshot(${JSON.stringify(packed)});`,
     "export function loadBuiltinCatalogSnapshot() { return SNAPSHOT; }",
+  ].join("\n");
+}
+
+export function createSlimBuiltinProvidersModule(): string {
+  const providersDir = path.join(
+    REPO_ROOT,
+    "node_modules",
+    "@earendil-works",
+    "pi-ai",
+    "dist",
+    "providers",
+  );
+  const allPath = path.join(providersDir, "all.js");
+  const source = readFileSync(allPath, "utf8");
+  const factoryByFile = new Map<string, string>();
+  const importRe =
+    /^import\s+\{\s*([A-Za-z0-9_$]+)\s*\}\s+from\s+"\.\/([^"]+\.js)";/gm;
+  for (const match of source.matchAll(importRe)) {
+    factoryByFile.set(match[2], match[1]);
+  }
+  const bodyMatch =
+    /export function builtinProviders\(\)\s*\{[\s\S]*?return\s*\[([\s\S]*?)\];/.exec(
+      source,
+    );
+  if (!bodyMatch) {
+    throw new Error(
+      "Could not parse builtinProviders() list in @earendil-works/pi-ai/dist/providers/all.js",
+    );
+  }
+  const fileByFactory = new Map<string, string>();
+  for (const [file, fn] of factoryByFile.entries()) {
+    fileByFactory.set(fn, file);
+  }
+  const imports: string[] = [];
+  const calls: string[] = [];
+  for (const match of bodyMatch[1].matchAll(/([A-Za-z0-9_$]+)\(\)/g)) {
+    const fn = match[1];
+    const file = fileByFactory.get(fn);
+    if (!file) {
+      throw new Error(
+        `Could not locate module file for provider factory "${fn}" in providers/all.js`,
+      );
+    }
+    const providerId = file.replace(/\.js$/, "");
+    if (isUnsupportedBrowserProvider(providerId)) continue;
+    const fullPath = path.join(providersDir, file);
+    if (!existsSync(fullPath)) {
+      throw new Error(`Missing provider module: ${fullPath}`);
+    }
+    imports.push(`import { ${fn} } from ${JSON.stringify(fullPath)};`);
+    calls.push(`  ${fn}(),`);
+  }
+  if (calls.length === 0) {
+    throw new Error(
+      "Slim builtinProviders module resolved zero supported providers",
+    );
+  }
+  return [
+    ...imports,
+    "export function builtinProviders() {",
+    "  return [",
+    ...calls,
+    "  ];",
+    "}",
   ].join("\n");
 }
 
@@ -371,6 +436,20 @@ export async function buildExtension(
     },
   };
 
+  const backgroundPlugins: Bun.BunPlugin = {
+    name: "background-prune-unsupported-providers",
+    setup(build) {
+      build.onLoad({ filter: /builtin-providers-source\.js$/ }, () => ({
+        contents: createSlimBuiltinProvidersModule(),
+        loader: "js",
+      }));
+      build.onLoad({ filter: /provider-catalog-source\.js$/ }, () => ({
+        contents: createSlimCatalogSourceModule(),
+        loader: "js",
+      }));
+    },
+  };
+
   for (const spec of bundleSpecs) {
     const entry = path.join(adapterDir, spec.file);
     const result = await Bun.build({
@@ -384,7 +463,9 @@ export async function buildExtension(
         ? { plugins: [optionsPlugins] }
         : spec.file === "content.js"
           ? { plugins: [contentPlugins] }
-          : {}),
+          : spec.file === "background.js"
+            ? { plugins: [backgroundPlugins] }
+            : {}),
     });
     if (!result.success) {
       throw new Error(

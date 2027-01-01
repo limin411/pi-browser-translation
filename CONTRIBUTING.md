@@ -44,6 +44,7 @@ bun run build:all
 | `bun test` | Run the full offline unit suite plus native Headless Chrome CDP tests (Firefox E2E runs when Firefox + geckodriver are available) |
 | `PI_SKIP_BROWSER_TEST=1 bun test` | Run offline tests without requiring a local Chrome binary |
 | `bun run check:models -- --offline` | Verify built-in provider catalog parity with `@earendil-works/pi-ai` |
+| `bun run bench` | Run local performance benchmarks (dictionary load, synthetic large-DOM scan, idle startup IPC, bundle sizes; not a CI gate) |
 | `bun run test:live` | Run opt-in live upstream provider tests (`PI_LIVE_API_KEY` required) |
 
 ## Architectural Invariants
@@ -55,7 +56,7 @@ Please read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before making structura
 3. **Bundle isolation (identical across all 4 targets)**:
    - `content.js` must stay a lightweight IIFE (`< 100 KB`, minified; active locale copy and popover CSS are delivered lazily via `GET_CONTENT_COPY`) with zero model SDK, options/study/error/browser-UI dictionary bloat, background adapter APIs, `createWebExtensionPermissions`, `permissions.request`, `tabs`, `apiKey`, `ttsApiKey`, `ttsBaseUrl`, `speechSynthesis`, or `@keyframes pi-s-spin`.
    - `options.js` (`< 260 KB`, non-default locales emitted as lazy `locales/*.js` chunks) must depend only on static slimmed catalog metadata and UI code.
-   - `background.js` (`< 3 MB`) bundles the browser-compatible `@earendil-works/pi-ai` runtime with zero static/dynamic `node:` imports.
+   - `background.js` (`< 3 MB`) bundles the browser-compatible `@earendil-works/pi-ai` runtime (pruned at build time of `UNSUPPORTED_BROWSER_PROVIDERS` and `models.generated.js`) with zero static/dynamic `node:` imports.
    - Per-target manifests: Chrome/Edge use `background.service_worker` plus prerelease `version_name`; Firefox uses `background.scripts` with `browser_specific_settings.gecko` (`id: pi-browser-translation@limin411.github.io`, `strict_min_version: "140.0"`, `data_collection_permissions: { required: ["none"] }`); Safari uses `background.service_worker` with Bundle ID `io.github.limin411.pi-browser-translation` and no committed `.xcodeproj` (generated projects live under `dist/safari-app/`).
 4. **No silent model fallback**: Configuration, auth, missing-model, and missing host-permission (`PERMISSION_REQUIRED`) errors must surface clearly and trip the fatal error circuit breaker rather than silently switching models.
 5. **Full-stack 8-language i18n parity**: Any new user-facing string in `extension/core/locales/`, `extension/core/i18n-locales.js`, `extension/core/i18n-options.js`, `extension/core/i18n-runtime.js`, `extension/core/i18n-browser-ui.js`, `extension/core/i18n-errors.js`, `extension/core/i18n-validation-errors.js`, `extension/core/i18n-study.js`, or `extension/adapters/shared/_locales/` must be added across all 8 locales (`en`, `zh-CN`, `zh-TW`, `ja`, `ko`, `fr`, `ru`, `hi`) so `tests/i18n.test.ts` stays green.
@@ -73,7 +74,7 @@ bun test
 bun run build:all
 ```
 
-If upstream adds a non-browser, OAuth-only, or non-chat provider, classify it explicitly in `UNSUPPORTED_BROWSER_PROVIDERS` inside [`extension/core/provider-catalog-source.js`](extension/core/provider-catalog-source.js) and explain why.
+If upstream adds a non-browser, OAuth-only, or non-chat provider, classify it explicitly in `UNSUPPORTED_BROWSER_PROVIDERS` inside [`extension/core/unsupported-providers.js`](extension/core/unsupported-providers.js) (re-exported by [`extension/core/provider-catalog-source.js`](extension/core/provider-catalog-source.js)) and explain why.
 
 ## Branching & Release Workflow
 

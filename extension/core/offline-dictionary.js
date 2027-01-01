@@ -175,6 +175,23 @@ export function parseDictionaryJson(raw) {
   return map;
 }
 
+export function parseBundledDictionaryJson(raw) {
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return null;
+  }
+  for (const key in parsed) {
+    if (Object.hasOwn(parsed, key)) return parsed;
+  }
+  return null;
+}
+
 export function createOfflineDictionary({
   fetchText,
   assetPath = DICTIONARY_ASSET_PATH,
@@ -190,7 +207,7 @@ export function createOfflineDictionary({
       if (typeof fetchText !== "function") return null;
       try {
         const raw = await fetchText(assetPath);
-        return parseDictionaryJson(raw);
+        return parseBundledDictionaryJson(raw);
       } catch {
         return null;
       }
@@ -204,10 +221,8 @@ export function createOfflineDictionary({
   async function lookup(rawText) {
     const key = extractDictionaryCandidate(rawText);
     if (!key) return null;
-    const map = await load();
-    if (!(map instanceof Map)) return null;
-    const value = map.get(key);
-    return typeof value === "string" && value ? value : null;
+    const dict = await load();
+    return readEntry(dict, key);
   }
 
   return {

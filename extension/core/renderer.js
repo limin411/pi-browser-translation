@@ -1,10 +1,10 @@
 import {
-  computeTextSignature,
   extractBlockText,
   extractCleanText,
   findLeadingBlockBoundary,
   TRANSLATE_SELECTOR,
 } from "./dom-extractor.js";
+import { computeTextSignature } from "./hash-utils.js";
 import {
   DEFAULT_UI_LOCALE,
   getContentMessages,
@@ -15,7 +15,7 @@ import {
   makeEl,
   removeByClass,
   removeEl,
-} from "./selection-popover.js";
+} from "./selection-overlay-utils.js";
 import { getSelectionPopoverStyles } from "./selection-popover-styles.js";
 
 export const STYLE_ELEMENT_ID = "pi-pure-trans-style";
@@ -261,6 +261,7 @@ const isTransNode = (c) =>
 function findWrap(el, getCS, view, elSt) {
   let cur = el;
   let curStyle = elSt;
+  let curText = null;
   for (let d = 0; d < 4; d += 1) {
     if (
       !cur?.childNodes?.length ||
@@ -280,14 +281,17 @@ function findWrap(el, getCS, view, elSt) {
       cand.getAttribute?.("translate") === "no" ||
       cand.classList?.contains?.("notranslate") ||
       cand.matches?.(TRANSLATE_SELECTOR) ||
-      findLeadingBlockBoundary(cand) ||
-      extractCleanText(cand) !== extractCleanText(cur)
+      findLeadingBlockBoundary(cand)
     )
       break;
+    if (curText === null) curText = extractCleanText(cur);
+    const candText = extractCleanText(cand);
+    if (candText !== curText) break;
     const c = readStyle(getCS, view, cand);
     if (c && (c.display === "none" || c.visibility === "hidden")) break;
     cur = cand;
     curStyle = c ?? curStyle;
+    curText = candText;
   }
   return [cur, curStyle];
 }
@@ -438,7 +442,7 @@ function fillSpan(doc, span, tr, slots) {
   } else span.textContent = stripTags(tr);
 }
 
-export function renderTranslation(
+function prepareRenderPlan(
   element,
   originalText,
   translatedText,
@@ -451,21 +455,15 @@ export function renderTranslation(
   const effectiveSlots = slots && HAS_INLINE_TOKEN_RE.test(tr) ? slots : null;
   const plain = stripTags(tr).trim();
   const origSig = computeTextSignature(orig);
-  const markDone = () => {
-    element.setAttribute(STATE_ATTR, "done");
-    element.setAttribute(SRC_ATTR, origSig);
-  };
   if (
     options?.verifyLiveText === true &&
     element.getAttribute?.(STATE_ATTR) === "pending" &&
     computeTextSignature(extractBlockText(element)) !== origSig
   ) {
-    element.removeAttribute?.(STATE_ATTR);
-    return null;
+    return { element, kind: "stale" };
   }
   if (!plain || plain === orig) {
-    markDone();
-    return null;
+    return { element, origSig, kind: "noop" };
   }
 
   const doc = element.ownerDocument;
@@ -476,16 +474,46 @@ export function renderTranslation(
     globalThis.getComputedStyle;
   const elSt = readStyle(getCS, view, element);
   const prevHost = hostByEl.get(element);
-  restoreHostDirectText(element);
-  if (prevHost && prevHost !== element) stripNodes(prevHost);
-  stripNodes(element);
-
   const bound = findLeadingBlockBoundary(element);
   const [host, hs] =
     !bound && !effectiveSlots
       ? findWrap(element, getCS, view, elSt)
       : [element, elSt];
+  return {
+    element,
+    doc,
+    tr,
+    effectiveSlots,
+    origSig,
+    prevHost,
+    bound,
+    host,
+    hs,
+    kind: "write",
+  };
+}
 
+function applyRenderPlan(plan) {
+  if (!plan) return null;
+  const { element, origSig } = plan;
+  if (plan.kind === "stale") {
+    element.removeAttribute?.(STATE_ATTR);
+    return null;
+  }
+  const markDone = () => {
+    element.setAttribute(STATE_ATTR, "done");
+    element.setAttribute(SRC_ATTR, origSig);
+  };
+  if (plan.kind === "noop") {
+    markDone();
+    return null;
+  }
+  const { doc, tr, effectiveSlots, prevHost, bound, host, hs } = plan;
+  if (prevHost || stashByHost.has(element)) {
+    restoreHostDirectText(element);
+    if (prevHost && prevHost !== element) stripNodes(prevHost);
+    stripNodes(element);
+  }
   if (prevHost && prevHost !== host) {
     clearAttrs(prevHost);
     replaceDocs.get(doc)?.delete(prevHost);
@@ -540,6 +568,34 @@ export function renderTranslation(
   hostByEl.set(element, host);
   addHost(doc, host);
   return span;
+}
+
+export function renderTranslation(
+  element,
+  originalText,
+  translatedText,
+  options = {},
+) {
+  return applyRenderPlan(
+    prepareRenderPlan(element, originalText, translatedText, options),
+  );
+}
+
+/**
+ * Reads computed styles for every entry before applying DOM writes so bursts of
+ * cached/dictionary translations avoid interleaved forced layouts.
+ */
+export function renderTranslationBatch(entries, options = {}) {
+  if (!Array.isArray(entries) || entries.length === 0) return [];
+  const plans = entries.map((entry) =>
+    prepareRenderPlan(
+      entry?.element,
+      entry?.originalText,
+      entry?.translatedText,
+      entry?.options ?? options,
+    ),
+  );
+  return plans.map((plan) => applyRenderPlan(plan));
 }
 
 export const clearErrorBanner = (doc) =>

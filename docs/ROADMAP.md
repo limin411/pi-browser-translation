@@ -5,7 +5,11 @@
 
 ---
 
-## Recently Shipped (`v0.6.0`)
+## Recently Shipped (`v0.7.0`)
+
+- [x] [v0.7.0 Development Plan](plans/v0.7.0.md) — Performance and architecture refactoring release (zero new features, zero breaking changes): eliminated idle-page background wake-ups (`GET_CONTENT_COPY` / startup `idle` badge), switched DOM collection to incremental single-pass `TreeWalker` with per-pass memoized checks and batched style reads, cut dictionary cold-load time by 51.9%, pruned unsupported providers and `models.generated.js` from `background.js` (`-97.3 KB` raw), tightened keyless web-search failover timeouts (`2.5s` / `8s`), fixed the `renderer.js` layer inversion and duplicated FNV-1a hashing, split all five `> 1,000`-line modules (`options-app.js`, `translator-service.js`, `content-app.js`, `background-app.js`, `custom-select.js`), and added `scripts/bench-local.ts` (`bun run bench`).
+
+### Earlier (`v0.6.0`)
 
 - [x] [v0.6.0 Development Plan](plans/v0.6.0.md) — Implemented Settings-managed per-site auto-translate allow/block lists (domain + subdomain matching, deny wins), per-tab toolbar badge status (`…` / `✓` / `!`), a bottom-right indeterminate progress bar with cancellation that preserves translated content, and fixed read-aloud speed presets (`0.75× / 1.0× / 1.25× / 1.5×`) with explicit provider errors and speed-scoped audio cache.
   - Upgraded Study Mode cards, redesigned the resizable popover (`480px` default, 8-direction invisible edge/corner resize, inline source TTS), and added an on-demand side follow-up chat with streaming progress, lightweight `textContent`-only Markdown, collapsible search traces/sources, and keyless `web_search` provider failover.
