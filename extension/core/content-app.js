@@ -62,6 +62,10 @@ import {
   showSpeechBar,
   showTranslationProgressBar,
 } from "./selection-popover.js";
+import {
+  getSelectionPopoverStyles,
+  setSelectionPopoverStyles,
+} from "./selection-popover-styles.js";
 import { resolveSiteAutoTranslate } from "./site-rules.js";
 
 const STATE_ATTR = "data-pi-trans-state";
@@ -1239,6 +1243,11 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       });
       if (res?.ok && res.messages && typeof res.messages === "object") {
         setContentMessages(wanted, res.messages);
+      }
+      if (res?.ok && typeof res.styles === "string" && res.styles) {
+        const changed = res.styles !== getSelectionPopoverStyles();
+        setSelectionPopoverStyles(res.styles);
+        if (changed && uiInjected) injectStyles(doc, true);
       }
     } catch {
       // Fall back to any previously loaded or fallback copy.

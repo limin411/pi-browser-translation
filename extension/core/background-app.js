@@ -22,6 +22,7 @@ import {
   STREAM_EVENT_TYPES,
   validateTranslateConfig,
 } from "./protocol.js";
+import { SELECTION_POPOVER_STYLES } from "./selection-popover-styles.js";
 import { createTranslatorService } from "./translator-service.js";
 import { createTtsService } from "./tts-client.js";
 import { createUsageTracker } from "./usage-tracker.js";
@@ -534,7 +535,11 @@ export function initBackgroundApp(adapter, deps = {}) {
             locale = DEFAULT_UI_LOCALE;
           }
         }
-        return { ok: true, messages: getContentMessages(locale) };
+        return {
+          ok: true,
+          messages: getContentMessages(locale),
+          styles: SELECTION_POPOVER_STYLES,
+        };
       }
 
       if (

@@ -1105,6 +1105,8 @@ describe("Study Mode upgrade", () => {
     expect(jaCopy).toMatchObject({ ok: true });
     expect(jaCopy.messages.selFollowUpTitle).toBe("追加で質問");
     expect(jaCopy.messages.selFollowUpSources).toBe("出典");
+    expect(typeof jaCopy.styles).toBe("string");
+    expect(jaCopy.styles).toContain("@keyframes pi-s-spin");
     background.destroy();
   });
 

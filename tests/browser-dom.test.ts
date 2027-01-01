@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { CONTENT_MESSAGES } from "../extension/core/i18n.js";
+import { SELECTION_POPOVER_STYLES } from "../extension/core/selection-popover-styles.js";
 import { buildExtension } from "../scripts/build-extension.ts";
 
 const skipBrowserTest = process.env.PI_SKIP_BROWSER_TEST === "1";
@@ -410,7 +411,7 @@ function makeSilentWavBytes(sampleCount = 200, sampleRate = 8000): Uint8Array {
 const SILENT_WAV_BYTES = makeSilentWavBytes();
 const SILENT_WAV_BASE64 = Buffer.from(SILENT_WAV_BYTES).toString("base64");
 
-function chromeMockBootstrap(silentWavBase64, contentMessages) {
+function chromeMockBootstrap(silentWavBase64, contentMessages, popoverStyles) {
   const pagePath = window.location.pathname || "";
   const isOptions = pagePath.indexOf("options") !== -1;
   const store = isOptions
@@ -652,7 +653,11 @@ function chromeMockBootstrap(silentWavBase64, contentMessages) {
         message?.locale && contentMessages[message.locale]
           ? message.locale
           : "zh-CN";
-      return Promise.resolve({ ok: true, messages: contentMessages[locale] });
+      return Promise.resolve({
+        ok: true,
+        messages: contentMessages[locale],
+        styles: popoverStyles,
+      });
     }
     if (type === "SPEAK_TEXT") {
       window.__lastSpeakRequest = message;
@@ -1292,7 +1297,7 @@ describe.skipIf(skipBrowserTest)(
       await client.send("Runtime.enable");
       await client.send("Page.enable");
       await client.send("Page.addScriptToEvaluateOnNewDocument", {
-        source: `(${chromeMockBootstrap.toString()})(${JSON.stringify(SILENT_WAV_BASE64)}, ${JSON.stringify(CONTENT_MESSAGES)});`,
+        source: `(${chromeMockBootstrap.toString()})(${JSON.stringify(SILENT_WAV_BASE64)}, ${JSON.stringify(CONTENT_MESSAGES)}, ${JSON.stringify(SELECTION_POPOVER_STYLES)});`,
       });
     }, 60000);
 

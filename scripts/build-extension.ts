@@ -311,6 +311,25 @@ export function getContentMessages(locale) {
 `;
 }
 
+function createContentStylesClientModule() {
+  return `import { DEFAULT_SELECTION_CHAT_WIDTH } from "./protocol-constants.js";
+
+export const SELECTION_CHAT_PANE_WIDTH = DEFAULT_SELECTION_CHAT_WIDTH;
+export const SELECTION_CHAT_OVERLAY_MAX_VIEWPORT = 920;
+export const SELECTION_POPOVER_STYLES = "";
+
+let _styles = "";
+
+export function getSelectionPopoverStyles() {
+  return _styles;
+}
+
+export function setSelectionPopoverStyles(css) {
+  if (typeof css === "string" && css) _styles = css;
+}
+`;
+}
+
 export async function buildExtension(
   options: BuildExtensionOptions,
 ): Promise<void> {
@@ -354,10 +373,14 @@ export async function buildExtension(
   ];
 
   const contentPlugins: Bun.BunPlugin = {
-    name: "content-slim-i18n-copy",
+    name: "content-slim-i18n-and-styles",
     setup(build) {
       build.onLoad({ filter: /i18n-runtime\.js$/ }, () => ({
         contents: createContentI18nClientModule(),
+        loader: "js",
+      }));
+      build.onLoad({ filter: /selection-popover-styles\.js$/ }, () => ({
+        contents: createContentStylesClientModule(),
         loader: "js",
       }));
     },

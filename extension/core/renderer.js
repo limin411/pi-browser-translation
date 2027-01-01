@@ -15,8 +15,8 @@ import {
   makeEl,
   removeByClass,
   removeEl,
-  SELECTION_POPOVER_STYLES,
 } from "./selection-popover.js";
+import { getSelectionPopoverStyles } from "./selection-popover-styles.js";
 
 export const STYLE_ELEMENT_ID = "pi-pure-trans-style";
 const SHADOW_STATE_STYLE_ID = "pi-pure-trans-shadow-state";
@@ -33,7 +33,8 @@ const BASE_NODE_STYLES = `.pi-trans-node{display:inline;font-size:inherit;line-h
 const CJK_NODE_STYLES = ".pi-trans-node{letter-spacing:normal}";
 const ACTIVE_HIDE_ORIG_STYLES = `[${HAS_NODE_ATTR}="1"]>:not(.pi-trans-node),[${ORIG_ATTR}="1"]{display:none!important}`;
 const SHADOW_HIDDEN_STYLES = ".pi-trans-node{display:none!important}";
-const STYLES = `${BASE_NODE_STYLES}html[data-pi-target-script="cjk"] ${CJK_NODE_STYLES}html:not(.pi-trans-hidden) [${HAS_NODE_ATTR}="1"]>:not(.pi-trans-node),html:not(.pi-trans-hidden) [${ORIG_ATTR}="1"]{display:none!important}.pi-trans-hidden .pi-trans-node{display:none!important}.pi-trans-error-banner{top:16px;right:16px;max-width:360px;padding:12px 14px;border-radius:10px;border:1px solid #b91c1c59;background:#fef2f2;color:#7f1d1d;box-shadow:0 12px 28px -8px #0f172a38;.pi-trans-error-title{margin:0 0 4px;font-size:13px;font-weight:700}.pi-trans-error-message{margin:0 0 8px;word-break:break-word}.pi-trans-error-code{display:inline-block;margin-bottom:8px;padding:1px 6px;border-radius:4px;background:#b91c1c1f;font:11px monospace}.pi-trans-error-actions{display:flex;gap:8px}button{padding:4px 10px;border-radius:6px;border:1px solid #b91c1c59;background:#fff;color:#7f1d1d;font:inherit;cursor:pointer;transition:.16s;&:hover{background:#fee2e2}&:active{transform:scale(.96)}}}${SELECTION_POPOVER_STYLES}`;
+const BASE_STYLES = `${BASE_NODE_STYLES}html[data-pi-target-script="cjk"] ${CJK_NODE_STYLES}html:not(.pi-trans-hidden) [${HAS_NODE_ATTR}="1"]>:not(.pi-trans-node),html:not(.pi-trans-hidden) [${ORIG_ATTR}="1"]{display:none!important}.pi-trans-hidden .pi-trans-node{display:none!important}.pi-trans-error-banner{top:16px;right:16px;max-width:360px;padding:12px 14px;border-radius:10px;border:1px solid #b91c1c59;background:#fef2f2;color:#7f1d1d;box-shadow:0 12px 28px -8px #0f172a38;.pi-trans-error-title{margin:0 0 4px;font-size:13px;font-weight:700}.pi-trans-error-message{margin:0 0 8px;word-break:break-word}.pi-trans-error-code{display:inline-block;margin-bottom:8px;padding:1px 6px;border-radius:4px;background:#b91c1c1f;font:11px monospace}.pi-trans-error-actions{display:flex;gap:8px}button{padding:4px 10px;border-radius:6px;border:1px solid #b91c1c59;background:#fff;color:#7f1d1d;font:inherit;cursor:pointer;transition:.16s;&:hover{background:#fee2e2}&:active{transform:scale(.96)}}}`;
+const buildStyles = () => `${BASE_STYLES}${getSelectionPopoverStyles()}`;
 
 const toArr = (v) => Array.from(v ?? []);
 const findStyle = (root, id) =>
@@ -49,8 +50,10 @@ function upsertStyle(doc, root, id, css, overwrite = true) {
   return st;
 }
 
-export function injectStyles(doc) {
-  return doc ? upsertStyle(doc, doc, STYLE_ELEMENT_ID, STYLES, false) : null;
+export function injectStyles(doc, overwrite = false) {
+  return doc
+    ? upsertStyle(doc, doc, STYLE_ELEMENT_ID, buildStyles(), overwrite)
+    : null;
 }
 
 const shadowDocs = new WeakMap();
