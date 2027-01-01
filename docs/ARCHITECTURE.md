@@ -37,7 +37,10 @@ extension/
 │   ├── protected-terms.js        # Brand/product protected terms, verbatim slot splitting & prompt rule
 │   ├── batch-queue.js            # Viewport-prioritized batching, generation tokens, circuit breaker
 │   ├── renderer.js               # Non-destructive translation-only rendering, safe inline cloning (SVG ID remap), Shadow DOM styles & error banner
-│   ├── selection-popover.js      # Draggable plain-text selection popover (in-place update, Escape stack), speech bar & indeterminate translation progress bar
+│   ├── selection-popover.js      # Draggable/resizable selection popover & study follow-up orchestrator (re-exports overlay helpers & bars)
+│   ├── selection-overlay-utils.js # Shared overlay DOM primitives, Escape stack & selection context/rect capture
+│   ├── selection-bars.js         # Speech playback bar & indeterminate cancellable translation progress bar
+│   ├── selection-chat-view.js    # Study section rows, safe lightweight Markdown, search trace/source cards & thinking state UI
 │   ├── selection-popover-styles.js # Popover/bar/progress CSS (content builds use a slim client delivered alongside GET_CONTENT_COPY)
 │   ├── audio-player.js           # Shared CSP-safe Web Audio (AudioContext) base64 player (resume/suspend/close)
 │   ├── content-app.js            # Page-side lifecycle, site auto-translate startup, lazy UI injection, observers, Shadow DOM, progress/stop & badge status, shortcuts & Read Aloud

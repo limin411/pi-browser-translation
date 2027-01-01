@@ -8,12 +8,12 @@ import {
   resolveSelectableTargetLang,
 } from "./i18n-options.js";
 import { createOptionsActions } from "./options/actions.js";
+import { createDirtyStateController } from "./options/dirty-state.js";
 import {
   applyStaticI18n,
   collectOptionsDom,
   findById,
   formatShortcutLabel,
-  isSameAiConfig,
   readSectionFromHash,
   SECTION_KEYS,
   setHidden,
@@ -37,6 +37,7 @@ import {
   buildTargetLangOptions,
   CUSTOM_MODEL_OPTION,
 } from "./options/option-builders.js";
+import { createSiteRulesController } from "./options/site-rules-view.js";
 import {
   buildFetchedModelsScopeKey,
   CUSTOM_THINKING_MODES,
@@ -53,7 +54,6 @@ import {
   normalizeConfig,
   normalizeCustomThinkingMode,
   normalizeFetchedModelsCache,
-  normalizeShortcut,
   normalizeTtsConfig,
   normalizeTtsSpeed,
   SELECTION_MODES,
@@ -65,7 +65,6 @@ import {
   getProviderCatalogEntry,
   PROVIDER_CATALOG,
 } from "./provider-catalog.js";
-import { normalizeSiteDomain } from "./site-rules.js";
 
 export function initOptionsApp(adapter, rootDocument) {
   assertOptionsAdapter(adapter);
@@ -470,125 +469,24 @@ export function initOptionsApp(adapter, rootDocument) {
     });
   }
 
-  const DIRTY_SECTION_KEYS = ["ai", "preferences", "tts", "shortcuts"];
-
-  function setButtonDisabled(button, disabled) {
-    if (!button) return;
-    if (disabled) {
-      button.setAttribute?.("disabled", "");
-      button.disabled = true;
-    } else {
-      button.removeAttribute?.("disabled");
-      button.disabled = false;
-    }
-  }
-
-  function computeAiDirty() {
-    const saved = normalizeAiConfig(state.config);
-    const defaultProvider = PROVIDER_CATALOG[0]?.id || "minimax-cn";
-    const isUnconfigured =
-      !saved.provider && !saved.model && !saved.apiKey && !saved.baseUrl;
-    const baseline = isUnconfigured
-      ? { ...saved, provider: defaultProvider }
-      : saved;
-    const draft = readAiDraft();
-    return !isSameAiConfig(baseline, draft);
-  }
-
-  function computePreferencesDirty() {
-    const saved = normalizeConfig(state.config);
-    const savedLang = resolveSelectableTargetLang(saved.targetLang);
-    const draftLang = resolveSelectableTargetLang(readSelectedTargetLang());
-    return (
-      draftLang !== savedLang ||
-      readSelectedSelectionMode() !== saved.selectionMode ||
-      readDictionaryEnabled() !== (saved.dictionaryEnabled !== false)
-    );
-  }
-
-  function computeTtsDirty() {
-    const saved = normalizeTtsConfig(state.config);
-    const draft = readTtsDraft();
-    if (!saved.ttsEnabled && !draft.ttsEnabled) return false;
-    return (
-      saved.ttsEnabled !== draft.ttsEnabled ||
-      saved.ttsBaseUrl !== draft.ttsBaseUrl ||
-      saved.ttsApiKey !== draft.ttsApiKey ||
-      saved.ttsModel !== draft.ttsModel ||
-      saved.ttsVoice !== draft.ttsVoice ||
-      saved.ttsSpeed !== draft.ttsSpeed
-    );
-  }
-
-  function computeShortcutsDirty() {
-    const saved = normalizeConfig(state.config);
-    const draft = readShortcutsDraft();
-    return (
-      normalizeShortcut(draft.shortcutTogglePage, "") !==
-        saved.shortcutTogglePage ||
-      normalizeShortcut(draft.shortcutTranslateSelection, "") !==
-        saved.shortcutTranslateSelection ||
-      normalizeShortcut(draft.shortcutSpeakSelection, "") !==
-        saved.shortcutSpeakSelection
-    );
-  }
-
-  function renderDirtyIndicators() {
-    const dict = t();
-    const sections = state.dirtySections;
-    const badges = dom.dirtyBadges ?? {};
-    const dots = dom.navDirtyDots ?? {};
-    for (const key of DIRTY_SECTION_KEYS) {
-      const isDirty = Boolean(sections?.[key]);
-      setHidden(badges[key], !isDirty);
-      setHidden(dots[key], !isDirty);
-    }
-    setHidden(dom.dirtyBadge, !sections.ai);
-    setButtonDisabled(dom.resetConfigBtn, !sections.ai);
-    setButtonDisabled(dom.resetPrefsBtn, !sections.preferences);
-    setButtonDisabled(dom.resetTtsBtn, !sections.tts);
-
-    const navLabels = {
-      ai: dict.navAi,
-      preferences: dict.navPreferences,
-      tts: dict.navTts,
-      shortcuts: dict.navShortcuts,
-    };
-    for (const button of dom.navButtons) {
-      const target = button.getAttribute?.("data-nav-target");
-      if (!target || !Object.hasOwn(navLabels, target)) continue;
-      if (sections[target]) {
-        button.setAttribute?.(
-          "aria-label",
-          `${navLabels[target]} — ${dict.dirtyBadge}`,
-        );
-      } else {
-        button.removeAttribute?.("aria-label");
-      }
-    }
-  }
-
-  function computeDirtySections() {
-    return {
-      ai: computeAiDirty(),
-      preferences: computePreferencesDirty(),
-      tts: computeTtsDirty(),
-      shortcuts: computeShortcutsDirty(),
-    };
-  }
-
-  function updateDirtyState() {
-    const sections = computeDirtySections();
-    state.dirtySections = sections;
-    state.dirty = sections.ai;
-    renderDirtyIndicators();
-    return sections;
-  }
-
-  function hasUnsavedChanges() {
-    const sections = computeDirtySections();
-    return DIRTY_SECTION_KEYS.some((key) => Boolean(sections[key]));
-  }
+  const {
+    computeDirtySections,
+    renderDirtyIndicators,
+    updateDirtyState,
+    hasUnsavedChanges,
+  } = createDirtyStateController({
+    dom,
+    state,
+    callbacks: {
+      t: () => t(),
+      readAiDraft,
+      readSelectedTargetLang,
+      readSelectedSelectionMode,
+      readDictionaryEnabled,
+      readTtsDraft,
+      readShortcutsDraft,
+    },
+  });
 
   function updateCustomThinkingUi() {
     if (!dom.customThinkingField && !customThinkingPicker) return;
@@ -912,149 +810,13 @@ export function initOptionsApp(adapter, rootDocument) {
     if (fn) fn();
   }
 
-  function renderSiteRuleList(listEl, emptyEl, domains, kind) {
-    if (!listEl) return;
-    const dict = t();
-    listEl.textContent = "";
-    const list = Array.isArray(domains) ? domains : [];
-    if (emptyEl) setHidden(emptyEl, list.length > 0);
-    for (const domain of list) {
-      const item = doc.createElement("li");
-      item.className = "site-rule-item";
-      const label = doc.createElement("span");
-      label.className = "site-rule-domain";
-      label.textContent = domain;
-      const removeBtn = doc.createElement("button");
-      removeBtn.setAttribute("type", "button");
-      removeBtn.className = "site-rule-remove";
-      removeBtn.textContent = dict.siteRuleRemove;
-      removeBtn.setAttribute("aria-label", dict.siteRuleRemoveAria(domain));
-      removeBtn.addEventListener("click", () => {
-        void removeSiteRule(kind, domain);
-      });
-      item.appendChild(label);
-      item.appendChild(removeBtn);
-      listEl.appendChild(item);
-    }
-  }
-
-  function renderSiteRules() {
-    const dict = t();
-    renderSiteRuleList(
-      dom.siteAllowList,
-      dom.siteAllowEmpty,
-      state.config.autoTranslateAllowlist,
-      "allow",
-    );
-    renderSiteRuleList(
-      dom.siteBlockList,
-      dom.siteBlockEmpty,
-      state.config.autoTranslateBlocklist,
-      "block",
-    );
-    if (!dom.siteRulesStatus) return;
-    const st = state.lastSiteRulesStatus;
-    if (!st) {
-      dom.siteRulesStatus.textContent = "";
-      setTone(dom.siteRulesStatus, "");
-      return;
-    }
-    let text = "";
-    let tone = "ok";
-    if (st.kind === "invalid") {
-      text = dict.siteRuleInvalid;
-      tone = "error";
-    } else if (st.kind === "exists") {
-      text = dict.siteRuleExists;
-      tone = "error";
-    } else if (st.kind === "added") {
-      const listLabel =
-        st.listKind === "block" ? dict.siteBlockLabel : dict.siteAllowLabel;
-      text = dict.siteRuleAdded(st.domain, listLabel);
-    } else if (st.kind === "removed") {
-      text = dict.siteRuleRemoved(st.domain);
-    } else if (st.kind === "storageError") {
-      text = dict.storageSaveError(st.error ?? "");
-      tone = "error";
-    }
-    setTone(dom.siteRulesStatus, tone);
-    dom.siteRulesStatus.textContent = text;
-  }
-
-  async function addSiteRule(kind) {
-    if (state.destroyed) return;
-    const input = kind === "allow" ? dom.siteAllowInput : dom.siteBlockInput;
-    const domain = normalizeSiteDomain(input?.value ?? "");
-    if (!domain) {
-      state.lastSiteRulesStatus = { kind: "invalid" };
-      renderSiteRules();
-      return;
-    }
-    const allow = Array.isArray(state.config.autoTranslateAllowlist)
-      ? state.config.autoTranslateAllowlist
-      : [];
-    const block = Array.isArray(state.config.autoTranslateBlocklist)
-      ? state.config.autoTranslateBlocklist
-      : [];
-    if (allow.includes(domain) || block.includes(domain)) {
-      state.lastSiteRulesStatus = { kind: "exists" };
-      renderSiteRules();
-      return;
-    }
-    const payload = {
-      autoTranslateAllowlist:
-        kind === "allow" ? [...allow, domain] : [...allow],
-      autoTranslateBlocklist:
-        kind === "block" ? [...block, domain] : [...block],
-    };
-    try {
-      await adapter.storage.set(payload);
-    } catch (err) {
-      if (state.destroyed) return;
-      state.lastSiteRulesStatus = {
-        kind: "storageError",
-        error: err instanceof Error ? err.message : String(err),
-      };
-      renderSiteRules();
-      return;
-    }
-    if (state.destroyed) return;
-    state.config = normalizeConfig({ ...state.config, ...payload });
-    if (input) input.value = "";
-    state.lastSiteRulesStatus = { kind: "added", domain, listKind: kind };
-    renderSiteRules();
-  }
-
-  async function removeSiteRule(kind, domain) {
-    if (state.destroyed) return;
-    const allow = Array.isArray(state.config.autoTranslateAllowlist)
-      ? state.config.autoTranslateAllowlist
-      : [];
-    const block = Array.isArray(state.config.autoTranslateBlocklist)
-      ? state.config.autoTranslateBlocklist
-      : [];
-    const payload = {
-      autoTranslateAllowlist:
-        kind === "allow" ? allow.filter((item) => item !== domain) : [...allow],
-      autoTranslateBlocklist:
-        kind === "block" ? block.filter((item) => item !== domain) : [...block],
-    };
-    try {
-      await adapter.storage.set(payload);
-    } catch (err) {
-      if (state.destroyed) return;
-      state.lastSiteRulesStatus = {
-        kind: "storageError",
-        error: err instanceof Error ? err.message : String(err),
-      };
-      renderSiteRules();
-      return;
-    }
-    if (state.destroyed) return;
-    state.config = normalizeConfig({ ...state.config, ...payload });
-    state.lastSiteRulesStatus = { kind: "removed", domain };
-    renderSiteRules();
-  }
+  const { renderSiteRules, addSiteRule } = createSiteRulesController({
+    adapter,
+    doc,
+    dom,
+    state,
+    callbacks: { t: () => t() },
+  });
 
   function populatePreferences() {
     const selectedLang = resolveSelectableTargetLang(state.config.targetLang);

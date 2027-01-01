@@ -1,10 +1,45 @@
-import { extractBlockText, extractCleanText } from "./dom-extractor.js";
 import { DEFAULT_UI_LOCALE, getContentMessages } from "./i18n-runtime.js";
 import {
-  MAX_STUDY_CONTEXT_CHARS,
   MIN_SELECTION_CHAT_WIDTH,
   normalizeSelectionChatWidth,
 } from "./protocol-constants.js";
+import {
+  clearSpeechBar,
+  clearTranslationProgressBar,
+  PROGRESS_BAR_CLASS,
+  SPEECH_BAR_CLASS,
+  showSpeechBar,
+  showTranslationProgressBar,
+} from "./selection-bars.js";
+import {
+  buildFollowLoading,
+  buildSearchTrace,
+  buildSectionRow,
+  buildSourceCards,
+  normalizeSectionText,
+  renderRichAnswer,
+  scrollChatBottom,
+  updateFollowLoading,
+} from "./selection-chat-view.js";
+import {
+  addBtn,
+  addEl,
+  appendErrActs,
+  captureSelectionContext,
+  captureSelectionRect,
+  getSt,
+  initCard,
+  makeEl,
+  OWN_SEL,
+  pushEscapeHandler,
+  qs,
+  removeByClass,
+  removeEl,
+  removeEscapeHandler,
+  safeOpen,
+  setAttr,
+  setSt,
+} from "./selection-overlay-utils.js";
 import {
   SELECTION_CHAT_OVERLAY_MAX_VIEWPORT,
   SELECTION_CHAT_PANE_WIDTH,
@@ -12,244 +47,28 @@ import {
 } from "./selection-popover-styles.js";
 
 export {
+  addBtn,
+  appendErrActs,
+  captureSelectionContext,
+  captureSelectionRect,
+  clearSpeechBar,
+  clearTranslationProgressBar,
+  makeEl,
+  OWN_SEL,
+  PROGRESS_BAR_CLASS,
+  removeByClass,
+  removeEl,
   SELECTION_CHAT_OVERLAY_MAX_VIEWPORT,
   SELECTION_CHAT_PANE_WIDTH,
   SELECTION_POPOVER_STYLES,
+  SPEECH_BAR_CLASS,
+  showSpeechBar,
+  showTranslationProgressBar,
 };
 
 export const SELECTION_POPOVER_CLASS = "pi-trans-selection-popover";
-export const SPEECH_BAR_CLASS = "pi-trans-speech-bar";
-export const PROGRESS_BAR_CLASS = "pi-trans-progress-bar";
-
-export const OWN_SEL =
-  ".pi-trans-node,.pi-trans-error-banner,.pi-trans-selection-popover,.pi-trans-speech-bar,.pi-trans-progress-bar,#pi-pure-trans-style,#pi-pure-trans-shadow-state";
-const CTX_TAG_RE =
-  /^(?:P|LI|H[1-6]|BLOCKQUOTE|DD|DT|SUMMARY|FIGCAPTION|CAPTION|LEGEND|TD|TH|DIV|ARTICLE|SECTION|MAIN|ASIDE)$/;
-const ABBR_RE = /(?:^|[\s(])(?:e\.g|i\.e|mr|mrs|ms|dr|vs|etc)$/i;
-const CLOSE_Q_RE = /["'”’)\]]/;
-const SECTION_KEYS = new Set([
-  "senses",
-  "structure",
-  "expressions",
-  "parts",
-  "nuance",
-  "collocations",
-  "example",
-  "related",
-]);
-const SECTION_COMPARE_RE = /[\s;；,，、·]/g;
 
 const popoverStateByDoc = new WeakMap();
-const speechCleanupByDoc = new WeakMap();
-const escapeStackByDoc = new WeakMap();
-
-export const removeEl = (n) =>
-  n?.remove ? n.remove() : n?.parentNode?.removeChild?.(n);
-
-const setAttr = (el, k, v) => el?.setAttribute?.(k, v);
-const qs = (el, s) => el?.querySelector?.(s);
-const getSt = (s, k) => s?.getPropertyValue?.(k);
-const setSt = (s, k, v) =>
-  v == null ? s?.removeProperty?.(k) : s?.setProperty?.(k, v);
-const addEl = (p, ...cs) => {
-  for (const c of cs) if (c) p.appendChild(c);
-  return p;
-};
-
-export const makeEl = (doc, tag, cls, txt) => {
-  const n = doc.createElement(tag);
-  if (cls) n.className = cls;
-  if (txt !== undefined) n.textContent = txt;
-  return n;
-};
-
-export const addBtn = (doc, p, lbl, fn, cls) => {
-  const b = makeEl(doc, "button", cls, lbl);
-  setAttr(b, "type", "button");
-  b.addEventListener("click", fn);
-  p.appendChild(b);
-  return b;
-};
-
-export const removeByClass = (doc, cls) => {
-  const q = `.${cls}`;
-  const list = doc.querySelectorAll?.(q);
-  if (list) for (const el of Array.from(list)) removeEl(el);
-  else removeEl(doc.querySelector?.(q));
-};
-
-function pushEscapeHandler(doc, id, onEscape) {
-  let state = escapeStackByDoc.get(doc);
-  if (!state) {
-    const stack = [];
-    const listener = (e) => {
-      if (e?.key !== "Escape" || stack.length === 0) return;
-      const top = stack[stack.length - 1];
-      e.preventDefault?.();
-      e.stopPropagation?.();
-      top.onEscape();
-    };
-    state = { stack, listener };
-    escapeStackByDoc.set(doc, state);
-    doc.addEventListener?.("keydown", listener);
-  }
-  const existingIdx = state.stack.findIndex((item) => item.id === id);
-  if (existingIdx !== -1) state.stack.splice(existingIdx, 1);
-  state.stack.push({ id, onEscape });
-}
-
-function removeEscapeHandler(doc, id) {
-  const state = escapeStackByDoc.get(doc);
-  if (!state) return;
-  const idx = state.stack.findIndex((item) => item.id === id);
-  if (idx !== -1) state.stack.splice(idx, 1);
-  if (state.stack.length === 0) {
-    doc.removeEventListener?.("keydown", state.listener);
-    escapeStackByDoc.delete(doc);
-  }
-}
-
-const initCard = (doc, cls, role, label) => {
-  const el = makeEl(doc, "div", cls);
-  setAttr(el, "translate", "no");
-  setAttr(el, "role", role);
-  setAttr(el, "aria-label", label);
-  return el;
-};
-
-export const appendErrActs = (
-  doc,
-  box,
-  copy,
-  actions,
-  close,
-  cls = "pi-s-actions",
-  alwaysOpen = false,
-) => {
-  const acts = makeEl(doc, "div", cls);
-  if (alwaysOpen || typeof actions.onOpenOptions === "function") {
-    addBtn(doc, acts, copy.errorBannerOpenSettings, () =>
-      safeOpen(actions.onOpenOptions),
-    );
-  }
-  addBtn(doc, acts, copy.errorBannerClose, close);
-  box.appendChild(acts);
-  return acts;
-};
-
-const safeOpen = (fn) => {
-  try {
-    fn()?.catch?.(() => {});
-  } catch {}
-};
-
-function resolveActiveSelection(doc) {
-  let root = doc;
-  let active = doc?.activeElement;
-  for (let d = 0; d < 6 && active?.shadowRoot; d += 1) {
-    root = active.shadowRoot;
-    active = root.activeElement;
-  }
-  const shadowSel =
-    root !== doc && typeof root?.getSelection === "function"
-      ? root.getSelection()
-      : null;
-  if (shadowSel && shadowSel.rangeCount > 0) return shadowSel;
-  return doc?.defaultView?.getSelection?.() ?? null;
-}
-
-const isSentEnd = (s, i) => {
-  const ch = s[i];
-  if (/[。！？।]/.test(ch)) return true;
-  if (!/[.!?]/.test(ch)) return false;
-  let j = i + 1;
-  while (j < s.length && CLOSE_Q_RE.test(s[j])) j += 1;
-  if (j < s.length && !/\s/.test(s[j])) return false;
-  return ch !== "." || !ABBR_RE.test(s.slice(Math.max(0, i - 6), i));
-};
-
-const sliceCtx = (full, q, idx) => {
-  let st = 0;
-  for (let i = idx - 1; i >= 0; i -= 1) {
-    if (isSentEnd(full, i)) {
-      st = i + 1;
-      while (st < idx && /[\s"'”’)\]]/.test(full[st])) st += 1;
-      break;
-    }
-  }
-  let en = full.length;
-  for (let i = Math.max(idx, idx + q.length - 1); i < full.length; i += 1) {
-    if (isSentEnd(full, i)) {
-      en = i + 1;
-      while (en < full.length && CLOSE_Q_RE.test(full[en])) en += 1;
-      break;
-    }
-  }
-  const s = full.slice(st, en).trim();
-  const cap = MAX_STUDY_CONTEXT_CHARS - 2;
-  if (s.length <= MAX_STUDY_CONTEXT_CHARS) return s;
-  const rel = Math.max(0, Math.min(s.length - q.length, idx - st));
-  let ws = Math.max(0, rel - Math.max(0, ((cap - q.length) / 2) | 0));
-  let we = Math.min(s.length, ws + cap);
-  if (we === s.length) ws = Math.max(0, we - cap);
-  const ls = ws > 0 ? s.indexOf(" ", ws) : -1;
-  if (ls !== -1 && ls < rel) ws = ls + 1;
-  const rs = we < s.length ? s.lastIndexOf(" ", we) : -1;
-  if (rs > rel + q.length) we = rs;
-  return `${ws > 0 ? "…" : ""}${s.slice(ws, we).trim()}${we < s.length ? "…" : ""}`;
-};
-
-export function captureSelectionContext(doc, selectedText) {
-  try {
-    const sel = resolveActiveSelection(doc);
-    const q = String(selectedText ?? "")
-      .replace(/\s+/g, " ")
-      .trim();
-    const range = sel?.rangeCount ? sel.getRangeAt(0) : null;
-    let cur = range?.commonAncestorContainer;
-    if (cur?.nodeType === 3) cur = cur.parentElement ?? cur.parentNode;
-    if (!q || !cur || cur.closest?.(OWN_SEL)) return "";
-    const lq = q.toLowerCase();
-    let box = null;
-    let full = "";
-    for (let d = 0; d < 6 && cur; d += 1, cur = cur.parentElement) {
-      if (cur.nodeType !== 1 || /^(?:BODY|HTML)$/.test(cur.tagName)) break;
-      if (cur.matches?.(OWN_SEL)) return "";
-      if (!CTX_TAG_RE.test(cur.tagName)) continue;
-      const blk = extractBlockText(cur);
-      const t = blk.toLowerCase().includes(lq) ? blk : extractCleanText(cur);
-      if (t.length > q.length + 4) {
-        box = cur;
-        full = t;
-        break;
-      }
-    }
-    if (!full) return "";
-    const hay = full.includes(q) ? full : full.toLowerCase();
-    const ndl = hay === full ? q : lq;
-    const hits = [];
-    for (let p = hay.indexOf(ndl); p !== -1; p = hay.indexOf(ndl, p + 1)) {
-      hits.push(p);
-    }
-    if (!hits.length) return "";
-    let idx = hits[0];
-    if (hits.length > 1 && doc.createRange) {
-      try {
-        const pre = doc.createRange();
-        pre.selectNodeContents(box);
-        pre.setEnd(range.startContainer, range.startOffset);
-        const off = pre.toString().replace(/\s+/g, " ").trimStart().length;
-        idx = hits.reduce((b, h) =>
-          Math.abs(h - off) < Math.abs(b - off) ? h : b,
-        );
-      } catch {}
-    }
-    const s = sliceCtx(full, q, idx);
-    return s.length > q.length + 4 && s.toLowerCase() !== lq ? s : "";
-  } catch {
-    return "";
-  }
-}
 
 const getViewSize = (doc) => {
   const v = doc?.defaultView;
@@ -572,476 +391,6 @@ export function clearSelectionPopover(doc) {
   }
   removeEscapeHandler(doc, "popover");
   removeByClass(doc, SELECTION_POPOVER_CLASS);
-}
-
-export function clearSpeechBar(doc) {
-  if (!doc) return;
-  const fn = speechCleanupByDoc.get(doc);
-  if (fn) {
-    speechCleanupByDoc.delete(doc);
-    fn();
-  }
-  removeEscapeHandler(doc, "speech");
-  removeByClass(doc, SPEECH_BAR_CLASS);
-}
-
-function syncSpeechBarOffset(doc) {
-  try {
-    const speech = qs(doc, `.${SPEECH_BAR_CLASS}`);
-    if (!speech?.style?.setProperty) return;
-    setSt(
-      speech.style,
-      "bottom",
-      qs(doc, `.${PROGRESS_BAR_CLASS}`) ? "68px" : null,
-    );
-  } catch {}
-}
-
-export function clearTranslationProgressBar(doc) {
-  if (!doc) return;
-  removeByClass(doc, PROGRESS_BAR_CLASS);
-  syncSpeechBarOffset(doc);
-}
-
-export function showTranslationProgressBar(doc, actions = {}) {
-  if (!doc?.createElement) return null;
-  clearTranslationProgressBar(doc);
-  const copy = getContentMessages(actions.locale ?? DEFAULT_UI_LOCALE);
-  const bar = initCard(
-    doc,
-    PROGRESS_BAR_CLASS,
-    "status",
-    copy.pageProgressAriaLabel,
-  );
-  const track = makeEl(doc, "div", "pi-trans-progress-track");
-  setAttr(track, "aria-hidden", "true");
-  addEl(
-    bar,
-    makeEl(doc, "span", "pi-trans-progress-text", copy.selLoading),
-    track,
-  );
-  setAttr(
-    addBtn(
-      doc,
-      bar,
-      copy.selStop,
-      () => actions.onStop?.(),
-      "pi-trans-progress-stop",
-    ),
-    "aria-label",
-    copy.selStop,
-  );
-  (doc.body || doc.documentElement)?.appendChild(bar);
-  syncSpeechBarOffset(doc);
-  return bar;
-}
-
-export function showSpeechBar(doc, payload, actions = {}) {
-  if (!doc?.createElement) return null;
-  clearSpeechBar(doc);
-  const copy = getContentMessages(actions.locale ?? DEFAULT_UI_LOCALE);
-  const st = payload?.status || "loading";
-  const isErr = st === "error";
-  const bar = initCard(
-    doc,
-    isErr ? `${SPEECH_BAR_CLASS} is-error` : `${SPEECH_BAR_CLASS} is-row`,
-    isErr ? "alert" : "status",
-    copy.selSpeakTitle,
-  );
-  const close = (stop) => {
-    clearSpeechBar(doc);
-    if (stop) actions.onStop?.();
-    actions.onDismiss?.();
-  };
-  if (isErr) {
-    addEl(
-      bar,
-      makeEl(doc, "div", "pi-s-head", copy.selSpeakTitle),
-      makeEl(
-        doc,
-        "div",
-        "pi-s-body is-error",
-        String(payload?.text ?? "") || copy.errorDefaultMessage,
-      ),
-      typeof payload?.code === "string" && payload.code
-        ? makeEl(doc, "span", "pi-s-code", payload.code)
-        : null,
-    );
-    appendErrActs(doc, bar, copy, actions, () => close(false));
-  } else {
-    const p = st === "playing";
-    addEl(
-      bar,
-      makeEl(doc, "span", p ? "pi-tts-dot is-playing" : "pi-tts-dot"),
-      makeEl(
-        doc,
-        "span",
-        "pi-tts-msg",
-        p ? copy.selSpeakPlaying : copy.selSpeakLoading,
-      ),
-    );
-    setAttr(
-      addBtn(doc, bar, copy.selStop, () => close(true), "pi-tts-stop"),
-      "aria-busy",
-      p ? "false" : "true",
-    );
-  }
-  (doc.body || doc.documentElement)?.appendChild(bar);
-  syncSpeechBarOffset(doc);
-  pushEscapeHandler(doc, "speech", () => close(!isErr));
-  speechCleanupByDoc.set(doc, () => {});
-  return bar;
-}
-
-export function captureSelectionRect(doc) {
-  const pick = (r) =>
-    r && (r.width || r.height)
-      ? {
-          top: r.top,
-          bottom: r.bottom,
-          left: r.left,
-          width: r.width,
-          height: r.height,
-        }
-      : null;
-  try {
-    const sel = resolveActiveSelection(doc);
-    const direct = pick(
-      sel?.rangeCount ? sel.getRangeAt(0)?.getBoundingClientRect?.() : null,
-    );
-    if (direct) return direct;
-    const first = sel?.getComposedRanges?.()?.[0];
-    if (first && doc.createRange) {
-      const cr = doc.createRange();
-      cr.setStart(first.startContainer, first.startOffset);
-      cr.setEnd(first.endContainer, first.endOffset);
-      return pick(cr.getBoundingClientRect?.());
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-const normalizeSectionText = (value) =>
-  String(value ?? "")
-    .toLowerCase()
-    .replace(SECTION_COMPARE_RE, "");
-
-const buildSectionRow = (doc, section, bodyKey = "") => {
-  const key =
-    typeof section.key === "string" && SECTION_KEYS.has(section.key)
-      ? section.key
-      : "";
-  const row = makeEl(doc, "div", key ? `pi-s-sec is-${key}` : "pi-s-sec");
-  if (key) setAttr(row, "data-key", key);
-  const value = makeEl(doc, "div", "pi-s-v");
-  const raw = String(section.text ?? "");
-  if (key === "example") {
-    const wrap = makeEl(doc, "div", "pi-s-examples");
-    for (const block of raw.split(/\n{2,}/)) {
-      const lines = block
-        .split("\n")
-        .map((line) => line.trim())
-        .filter(Boolean);
-      if (!lines.length) continue;
-      addEl(
-        wrap,
-        addEl(
-          makeEl(doc, "div", "pi-s-example"),
-          makeEl(doc, "div", "pi-s-example-s", lines[0]),
-          lines.length > 1
-            ? makeEl(doc, "div", "pi-s-example-t", lines.slice(1).join("\n"))
-            : null,
-        ),
-      );
-    }
-    addEl(value, wrap);
-  } else if (key === "senses") {
-    const list = makeEl(doc, "ul", "pi-s-list");
-    for (const line of raw.split("\n")) {
-      const text = line.trim();
-      if (text && (!bodyKey || normalizeSectionText(text) !== bodyKey)) {
-        addEl(list, makeEl(doc, "li", "pi-s-li", text));
-      }
-    }
-    addEl(value, list);
-  } else if (key === "collocations" || key === "related") {
-    const chips = makeEl(doc, "div", "pi-s-chips");
-    for (const part of raw.split(/\s*·\s*|\n/)) {
-      const text = part.trim();
-      if (text) addEl(chips, makeEl(doc, "span", "pi-s-chip", text));
-    }
-    addEl(value, chips);
-  } else {
-    value.textContent = raw;
-  }
-  return addEl(row, makeEl(doc, "span", "pi-s-k", section.label), value);
-};
-
-const formatCount = (template, count) =>
-  String(template ?? "").replace("{n}", String(count));
-
-function appendInlineText(doc, parent, text) {
-  for (const part of String(text ?? "").split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g)) {
-    if (!part) continue;
-    addEl(
-      parent,
-      part.length > 4 && part.startsWith("**") && part.endsWith("**")
-        ? makeEl(doc, "strong", null, part.slice(2, -2))
-        : part.length > 2 && part.startsWith("`") && part.endsWith("`")
-          ? makeEl(doc, "code", "pi-s-md-code", part.slice(1, -1))
-          : doc.createTextNode
-            ? doc.createTextNode(part)
-            : makeEl(doc, "span", null, part),
-    );
-  }
-}
-
-function renderRichAnswer(doc, container, raw) {
-  const lines = String(raw ?? "")
-    .replace(/\r\n?/g, "\n")
-    .split("\n");
-  const listMatch = (line) => /^\s*([-*]|\d+[.)])\s+(.*)$/.exec(line);
-  const isQuote = (line) => /^\s*>\s?/.test(line);
-  const isFence = (line) => /^\s*```/.test(line);
-  let i = 0;
-  while (i < lines.length) {
-    const line = lines[i];
-    if (!line.trim()) {
-      i += 1;
-      continue;
-    }
-    if (isFence(line)) {
-      const codeLines = [];
-      i += 1;
-      while (i < lines.length && !isFence(lines[i])) codeLines.push(lines[i++]);
-      if (i < lines.length) i += 1;
-      addEl(
-        container,
-        addEl(
-          makeEl(doc, "pre", "pi-s-md-pre"),
-          makeEl(doc, "code", null, codeLines.join("\n")),
-        ),
-      );
-      continue;
-    }
-    if (isQuote(line)) {
-      const quote = makeEl(doc, "blockquote", "pi-s-md-quote");
-      for (let first = true; i < lines.length && isQuote(lines[i]); i += 1) {
-        if (!first) addEl(quote, doc.createElement("br"));
-        appendInlineText(doc, quote, lines[i].replace(/^\s*>\s?/, ""));
-        first = false;
-      }
-      addEl(container, quote);
-      continue;
-    }
-    const listStart = listMatch(line);
-    if (listStart) {
-      const ordered = /^\d/.test(listStart[1]);
-      const list = makeEl(doc, ordered ? "ol" : "ul", "pi-s-md-list");
-      while (i < lines.length) {
-        const item = listMatch(lines[i]);
-        if (!item || /^\d/.test(item[1]) !== ordered) break;
-        const li = makeEl(doc, "li");
-        appendInlineText(doc, li, item[2]);
-        addEl(list, li);
-        i += 1;
-      }
-      addEl(container, list);
-      continue;
-    }
-    const p = makeEl(doc, "p");
-    let first = true;
-    while (
-      i < lines.length &&
-      lines[i].trim() &&
-      !isFence(lines[i]) &&
-      !isQuote(lines[i]) &&
-      !listMatch(lines[i])
-    ) {
-      if (!first) addEl(p, doc.createElement("br"));
-      appendInlineText(doc, p, lines[i]);
-      first = false;
-      i += 1;
-    }
-    if (!first) addEl(container, p);
-    else i += 1;
-  }
-}
-
-function buildSearchTrace(doc, webSearch, copy) {
-  const searches = Array.isArray(webSearch?.searches)
-    ? webSearch.searches.filter(
-        (row) => row && typeof row.query === "string" && row.query.trim(),
-      )
-    : [];
-  if (!searches.length) return null;
-  const details = makeEl(doc, "details", "pi-s-search");
-  setAttr(details, "open", "");
-  const steps = makeEl(doc, "div", "pi-s-search-steps");
-  for (const search of searches) {
-    const count = Number.isFinite(search.resultCount)
-      ? search.resultCount
-      : Array.isArray(search.results)
-        ? search.results.length
-        : 0;
-    addEl(
-      steps,
-      addEl(
-        makeEl(doc, "div", "pi-s-search-step"),
-        makeEl(doc, "span", "pi-s-search-q", search.query.trim()),
-        makeEl(
-          doc,
-          "span",
-          "pi-s-search-n",
-          formatCount(copy.selFollowUpResultCount, count),
-        ),
-      ),
-    );
-  }
-  return addEl(
-    details,
-    addEl(
-      makeEl(doc, "summary", "pi-s-search-head"),
-      makeEl(
-        doc,
-        "span",
-        "pi-s-search-title",
-        formatCount(copy.selFollowUpSearched, searches.length),
-      ),
-    ),
-    steps,
-  );
-}
-
-function buildSourceCards(doc, webSearch, copy) {
-  const rows = Array.isArray(webSearch?.sources) ? webSearch.sources : [];
-  const cards = [];
-  const seen = new Set();
-  for (const item of rows) {
-    if (!item || typeof item !== "object") continue;
-    const rawUrl = typeof item.url === "string" ? item.url.trim() : "";
-    if (!rawUrl || seen.has(rawUrl)) continue;
-    let parsed;
-    try {
-      parsed = new URL(rawUrl);
-    } catch {
-      continue;
-    }
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") continue;
-    seen.add(rawUrl);
-    const card = makeEl(doc, "a", "pi-s-source");
-    setAttr(card, "href", rawUrl);
-    setAttr(card, "target", "_blank");
-    setAttr(card, "rel", "noopener noreferrer");
-    const snippet = String(item.snippet ?? "").trim();
-    addEl(
-      card,
-      addEl(
-        makeEl(doc, "div", "pi-s-source-top"),
-        makeEl(
-          doc,
-          "span",
-          "pi-s-source-title",
-          String(item.title ?? "").trim() || parsed.hostname,
-        ),
-        makeEl(
-          doc,
-          "span",
-          "pi-s-source-host",
-          parsed.hostname.replace(/^www\./, ""),
-        ),
-      ),
-      snippet ? makeEl(doc, "span", "pi-s-source-snippet", snippet) : null,
-    );
-    cards.push(card);
-  }
-  if (!cards.length) return null;
-  const list = addEl(makeEl(doc, "div", "pi-s-search-steps"), ...cards);
-  return addEl(
-    makeEl(doc, "details", "pi-s-search pi-s-sources"),
-    addEl(
-      makeEl(doc, "summary", "pi-s-search-head"),
-      makeEl(
-        doc,
-        "span",
-        "pi-s-search-title",
-        `${copy.selFollowUpSources} (${cards.length})`,
-      ),
-    ),
-    list,
-  );
-}
-
-function updateFollowLoading(doc, el, copy, pending, swap) {
-  const p = pending?.progress;
-  const phase =
-    p?.phase === "searching" || p?.phase === "answering" ? p.phase : "thinking";
-  const label =
-    phase === "searching"
-      ? copy.selFollowUpSearching
-      : phase === "answering"
-        ? copy.selFollowUpAnswering
-        : copy.selFollowUpLoading;
-  const query =
-    phase === "searching" && typeof p?.query === "string" ? p.query.trim() : "";
-  setAttr(el, "data-phase", phase);
-  const hd = qs(el, ".pi-th");
-  if (!hd) return;
-  const prevT = qs(hd, ".pi-tt");
-  const prevQ = qs(hd, ".pi-s-followup-query");
-  if (!prevT || prevT.textContent !== label) {
-    removeEl(prevT);
-    const txt = makeEl(doc, "span", swap ? "pi-tt is-swap" : "pi-tt", label);
-    if (prevQ && hd.insertBefore) hd.insertBefore(txt, prevQ);
-    else {
-      removeEl(prevQ);
-      addEl(
-        hd,
-        txt,
-        query ? makeEl(doc, "span", "pi-s-followup-query", query) : null,
-      );
-      return;
-    }
-  }
-  if (query) {
-    if (!prevQ || prevQ.textContent !== query) {
-      removeEl(prevQ);
-      addEl(hd, makeEl(doc, "span", "pi-s-followup-query", query));
-    }
-  } else removeEl(prevQ);
-}
-
-function buildFollowLoading(doc, copy, pending) {
-  const bars = addEl(
-    makeEl(doc, "div", "pi-tb"),
-    makeEl(doc, "i"),
-    makeEl(doc, "i"),
-  );
-  setAttr(bars, "aria-hidden", "true");
-  const el = addEl(
-    makeEl(doc, "div", "pi-s-followup-loading"),
-    makeEl(doc, "span", "pi-th"),
-    bars,
-  );
-  updateFollowLoading(doc, el, copy, pending, false);
-  return el;
-}
-
-function scrollChatBottom(doc, el, smooth) {
-  const top = el?.scrollHeight || 0;
-  if (
-    smooth &&
-    el?.scrollTo &&
-    !doc?.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches
-  ) {
-    try {
-      el.scrollTo({ top, behavior: "smooth" });
-      return;
-    } catch {}
-  }
-  el.scrollTop = top;
 }
 
 const isChatOverlayViewport = (doc) => {
