@@ -419,6 +419,79 @@ describe("dom-extractor offline tests", () => {
     doc.body.appendChild(docsNav);
     expect(shouldTranslateElement(docsLink)).toBe(true);
 
+    // Semantic sidebar/documentation navs (including underscore tokens and nested inner navs).
+    const plainSidebarNav = doc.createElement("nav");
+    plainSidebarNav.className = "sidebar";
+    plainSidebarNav.setAttribute("aria-label", "Documentation");
+    const areaList = doc.createElement("ul");
+    const areaItem = doc.createElement("li");
+    const areaLink = makeTextElement(doc, "Guides", "a", areaItem);
+    areaLink.setAttribute("href", "guides/index.html");
+    const areaCount = makeTextElement(doc, "39", "span", areaItem);
+    areaCount.className = "count";
+    areaList.appendChild(areaItem);
+    plainSidebarNav.appendChild(areaList);
+    doc.body.appendChild(plainSidebarNav);
+    expect(shouldTranslateElement(areaItem)).toBe(true);
+
+    // Lowercase SVG tagName (as returned by real browser SVG namespace elements) emits a <vN/> slot.
+    const svgItem = doc.createElement("li");
+    svgItem.nodeType = 1;
+    const svgLink = doc.createElement("a");
+    svgLink.nodeType = 1;
+    svgLink.setAttribute("href", "https://example.com/community");
+    const svgIcon = doc.createElement("svg");
+    svgIcon.nodeType = 1;
+    svgIcon.tagName = "svg";
+    svgIcon.setAttribute("aria-hidden", "true");
+    const communityText = { nodeType: 3, nodeValue: "Community" };
+    Object.defineProperty(svgLink, "childNodes", {
+      value: [svgIcon, communityText],
+      configurable: true,
+    });
+    Object.defineProperty(svgLink, "textContent", {
+      get: () => "Community",
+      configurable: true,
+    });
+    Object.defineProperty(svgItem, "childNodes", {
+      value: [svgLink],
+      configurable: true,
+    });
+    Object.defineProperty(svgItem, "textContent", {
+      get: () => "Community",
+      configurable: true,
+    });
+    svgItem.appendChild(svgLink);
+    const svgTagged = extractTaggedBlock(svgItem);
+    expect(svgTagged.sendText).toBe("<i0><v1/>Community</i0>");
+    expect(svgTagged.slots?.length).toBe(2);
+
+    const underscoreNav = doc.createElement("div");
+    underscoreNav.className = "docs_sidebar_list";
+    const underscoreLink = makeTextElement(
+      doc,
+      "Changelog",
+      "a",
+      underscoreNav,
+    );
+    doc.body.appendChild(underscoreNav);
+    expect(shouldTranslateElement(underscoreLink)).toBe(true);
+
+    const nestedSidebar = doc.createElement("aside");
+    nestedSidebar.className = "docs-sidebar";
+    const innerNav = doc.createElement("nav");
+    innerNav.setAttribute("aria-label", "Reference navigation");
+    const innerLink = makeTextElement(doc, "Scene types", "a", innerNav);
+    nestedSidebar.appendChild(innerNav);
+    doc.body.appendChild(nestedSidebar);
+    expect(shouldTranslateElement(innerLink)).toBe(true);
+
+    const nonNavSidebarDiv = doc.createElement("div");
+    nonNavSidebarDiv.className = "sidebar";
+    const nonNavShort = makeTextElement(doc, "Ad", "div", nonNavSidebarDiv);
+    doc.body.appendChild(nonNavSidebarDiv);
+    expect(shouldTranslateElement(nonNavShort)).toBe(false);
+
     // Same-language navigation labels skip normally.
     const chineseCrumb = makeTextElement(
       doc,
@@ -432,17 +505,50 @@ describe("dom-extractor offline tests", () => {
       }),
     ).toBe(false);
 
-    // Header/footer primary nav remain skipped.
+    // Header primary nav translates (excluding hidden ancestors, controls, and pagination).
     const header = doc.createElement("header");
     const headerNav = doc.createElement("nav");
     headerNav.setAttribute("aria-label", "Main navigation");
     const headerList = doc.createElement("ul");
     headerNav.appendChild(headerList);
     const headerItem = makeTextElement(doc, "Documentation", "li", headerList);
+    const headerDropdown = doc.createElement("details");
+    const headerSummary = makeTextElement(
+      doc,
+      "Product",
+      "summary",
+      headerDropdown,
+    );
+    headerNav.appendChild(headerDropdown);
     header.appendChild(headerNav);
+    const hiddenHeaderMenu = doc.createElement("details");
+    hiddenHeaderMenu.className = "menu";
+    const hiddenHeaderNav = doc.createElement("nav");
+    hiddenHeaderNav.setAttribute("aria-label", "Main (menu)");
+    const hiddenHeaderItem = makeTextElement(
+      doc,
+      "Mobile Menu",
+      "li",
+      hiddenHeaderNav,
+    );
+    hiddenHeaderMenu.appendChild(hiddenHeaderNav);
+    header.appendChild(hiddenHeaderMenu);
+    const headerDocsNav = doc.createElement("nav");
+    headerDocsNav.className = "docs-nav";
+    const headerDocsLink = makeTextElement(doc, "Docs", "a", headerDocsNav);
+    header.appendChild(headerDocsNav);
     doc.body.appendChild(header);
-    expect(shouldTranslateElement(headerItem)).toBe(false);
+    expect(shouldTranslateElement(headerItem)).toBe(true);
+    expect(shouldTranslateElement(headerSummary)).toBe(true);
+    expect(shouldTranslateElement(headerDocsLink)).toBe(true);
+    expect(
+      shouldTranslateElement(hiddenHeaderItem, {
+        getComputedStyle: (el) =>
+          el === hiddenHeaderMenu ? { display: "none" } : { display: "block" },
+      }),
+    ).toBe(false);
 
+    // Footer nav and standalone unrecognized nav remain skipped.
     const footer = doc.createElement("footer");
     const footerNav = doc.createElement("nav");
     footerNav.setAttribute("aria-label", "Table of contents");
@@ -752,7 +858,7 @@ describe("dom-extractor offline tests", () => {
     expect(shouldTranslateElement(roleButton)).toBe(true);
     expect(shouldTranslateElement(componentButton)).toBe(true);
     expect(shouldTranslateElement(signIn)).toBe(true);
-    expect(shouldTranslateElement(headerNavLink)).toBe(false);
+    expect(shouldTranslateElement(headerNavLink)).toBe(true);
     expect(shouldTranslateElement(cookies)).toBe(true);
     expect(shouldTranslateElement(footerNavButton)).toBe(false);
     expect(shouldTranslateElement(tabButton)).toBe(false);

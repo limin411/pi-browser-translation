@@ -34,11 +34,14 @@ const STATE_ATTR = "data-pi-trans-state";
 const SRC_ATTR = "data-pi-trans-src";
 const HAS_NODE_ATTR = "data-pi-trans-has-node";
 const ORIG_ATTR = "data-pi-trans-orig";
+const CONTENTS_ATTR = "data-pi-trans-contents";
+const FLEX_GRID_DISPLAY_RE = /^(?:inline-)?(?:flex|grid)$/;
 const BASE_NODE_STYLES = `.pi-trans-node{display:inline;font-size:inherit;line-height:var(--pi-orig-lh,inherit);font-weight:inherit;font-style:inherit;text-decoration:inherit;color:inherit;overflow-wrap:break-word;animation:pi-n-in .16s ease-out}@keyframes pi-n-in{from{opacity:0}to{opacity:1}}@media(prefers-reduced-motion:reduce){.pi-trans-node{animation:none}}`;
 const CJK_NODE_STYLES = ".pi-trans-node{letter-spacing:normal}";
 const ACTIVE_HIDE_ORIG_STYLES = `[${ORIG_ATTR}="1"]{display:none!important}`;
+const CONTENTS_STYLES = `.pi-trans-node[${CONTENTS_ATTR}="1"]{display:contents}`;
 const SHADOW_HIDDEN_STYLES = ".pi-trans-node{display:none!important}";
-const BASE_STYLES = `${BASE_NODE_STYLES}html[data-pi-target-script="cjk"] ${CJK_NODE_STYLES}html:not(.pi-trans-hidden) [${ORIG_ATTR}="1"]{display:none!important}.pi-trans-hidden .pi-trans-node{display:none!important}.pi-trans-error-banner{top:16px;right:16px;max-width:360px;padding:12px 14px;border-radius:10px;border:1px solid #b91c1c59;background:#fef2f2;color:#7f1d1d;box-shadow:0 12px 28px -8px #0f172a38;.pi-trans-error-title{margin:0 0 4px;font-size:13px;font-weight:700}.pi-trans-error-message{margin:0 0 8px;word-break:break-word}.pi-trans-error-code{display:inline-block;margin-bottom:8px;padding:1px 6px;border-radius:4px;background:#b91c1c1f;font:11px monospace}.pi-trans-error-actions{display:flex;gap:8px}button{padding:4px 10px;border-radius:6px;border:1px solid #b91c1c59;background:#fff;color:#7f1d1d;font:inherit;cursor:pointer;transition:.16s;&:hover{background:#fee2e2}&:active{transform:scale(.96)}}}`;
+const BASE_STYLES = `${BASE_NODE_STYLES}html[data-pi-target-script="cjk"] ${CJK_NODE_STYLES}html:not(.pi-trans-hidden) [${ORIG_ATTR}="1"]{display:none!important}html:not(.pi-trans-hidden) ${CONTENTS_STYLES}.pi-trans-hidden .pi-trans-node{display:none!important}.pi-trans-error-banner{top:16px;right:16px;max-width:360px;padding:12px 14px;border-radius:10px;border:1px solid #b91c1c59;background:#fef2f2;color:#7f1d1d;box-shadow:0 12px 28px -8px #0f172a38;.pi-trans-error-title{margin:0 0 4px;font-size:13px;font-weight:700}.pi-trans-error-message{margin:0 0 8px;word-break:break-word}.pi-trans-error-code{display:inline-block;margin-bottom:8px;padding:1px 6px;border-radius:4px;background:#b91c1c1f;font:11px monospace}.pi-trans-error-actions{display:flex;gap:8px}button{padding:4px 10px;border-radius:6px;border:1px solid #b91c1c59;background:#fff;color:#7f1d1d;font:inherit;cursor:pointer;transition:.16s;&:hover{background:#fee2e2}&:active{transform:scale(.96)}}}`;
 const buildStyles = () => `${BASE_STYLES}${getSelectionPopoverStyles()}`;
 
 const toArr = (v) => Array.from(v ?? []);
@@ -158,8 +161,8 @@ function shadowCss(doc) {
   const root = doc?.documentElement;
   if (root?.classList?.contains?.(HIDDEN_CLASS)) return SHADOW_HIDDEN_STYLES;
   return root?.getAttribute?.("data-pi-target-script") === "cjk"
-    ? `${ACTIVE_HIDE_ORIG_STYLES}${CJK_NODE_STYLES}`
-    : ACTIVE_HIDE_ORIG_STYLES;
+    ? `${ACTIVE_HIDE_ORIG_STYLES}${CONTENTS_STYLES}${CJK_NODE_STYLES}`
+    : `${ACTIVE_HIDE_ORIG_STYLES}${CONTENTS_STYLES}`;
 }
 
 function syncShadowStyles(doc) {
@@ -445,8 +448,9 @@ function hasAbsorbedText(node) {
 function hasKeptVisualOrCloned(node, clonedNodes) {
   if (!node?.children?.length) return false;
   for (const c of toArr(node.children)) {
-    if (!c || isTransNode(c) || isSkippedChild(c)) continue;
+    if (!c || isTransNode(c)) continue;
     if (clonedNodes?.has(c)) return true;
+    if (isSkippedChild(c)) continue;
     if (isVoidVisualTag(c.tagName)) return true;
     if (containsProtectedElement(c)) return true;
     if (hasKeptVisualOrCloned(c, clonedNodes)) return true;
@@ -587,12 +591,7 @@ function markOrigChildren(
       continue;
     }
     if (c.nodeType !== 1 && !(c.nodeType === undefined && c.tagName)) continue;
-    if (
-      isTransNode(c) ||
-      isSkippedChild(c) ||
-      keptSet.has(c) ||
-      containsProtectedElement(c)
-    ) {
+    if (isTransNode(c) || keptSet.has(c) || containsProtectedElement(c)) {
       continue;
     }
     if (clonedNodes?.has(c)) {
@@ -600,6 +599,7 @@ function markOrigChildren(
       noteAnchor(c);
       continue;
     }
+    if (isSkippedChild(c)) continue;
     if (isVoidVisualTag(c.tagName)) continue;
     if (!hasAbsorbedText(c) && !hasKeptVisualOrCloned(c, clonedNodes)) {
       continue;
@@ -777,6 +777,9 @@ function applyRenderPlan(plan) {
   );
   const keptSet = new Set(expectedKeep);
   const targetHost = bound ? element : host;
+  const useContents = Boolean(
+    effectiveSlots && FLEX_GRID_DISPLAY_RE.test(readCssProp(hs, "display", "")),
+  );
   const parents = new Set([targetHost]);
   const firstAnchor = markOrigChildren(
     targetHost,
@@ -792,6 +795,7 @@ function applyRenderPlan(plan) {
     let lastKeep = null;
     for (const seg of segments) {
       if (seg.span) {
+        if (useContents) seg.span.setAttribute(CONTENTS_ATTR, "1");
         if (!firstSpan) firstSpan = seg.span;
         if (seg.keepNode && seg.keepNode.parentNode === targetHost) {
           insertSpanBefore(targetHost, seg.span, seg.keepNode);
@@ -820,6 +824,7 @@ function applyRenderPlan(plan) {
   }
   const singleSpan = span ?? segments?.find((seg) => seg.span)?.span ?? null;
   if (!singleSpan) return null;
+  if (useContents) singleSpan.setAttribute(CONTENTS_ATTR, "1");
   if (bound && typeof element.insertBefore === "function") {
     hostByEl.delete(element);
     if (firstAnchor?.inChild) {

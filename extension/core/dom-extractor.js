@@ -42,8 +42,10 @@ const INLINE_HIDDEN_SEL = `.pi-trans-node, [role='tooltip'], ${SR_SEL}`;
 const PLACEHOLDER_RE = /<\/?[icv]\d+\s*\/?>/;
 const MAX_INLINE_SLOTS = 24;
 
-export const isVoidVisualTag = (tag) => ATOMIC_VOID_RE.test(String(tag || ""));
-export const isInlineSkipTag = (tag) => INLINE_SKIP_RE.test(String(tag || ""));
+export const isVoidVisualTag = (tag) =>
+  ATOMIC_VOID_RE.test(String(tag || "").toUpperCase());
+export const isInlineSkipTag = (tag) =>
+  INLINE_SKIP_RE.test(String(tag || "").toUpperCase());
 export { INLINE_HIDDEN_SEL };
 
 const isElementLike = (node) =>
@@ -54,7 +56,7 @@ const isElementLike = (node) =>
 
 export function isProtectedElement(node) {
   if (!isElementLike(node)) return false;
-  const tag = String(node.tagName || "");
+  const tag = String(node.tagName || "").toUpperCase();
   return (
     UNSAFE_EMBED_RE.test(tag) ||
     tag.includes("-") ||
@@ -143,7 +145,9 @@ const BREADCRUMB_TOKEN_RE = /\bbreadcrumbs?\b/i;
 const TOC_TOKEN_RE =
   /\b(?:toc|table[\s_-]*of[\s_-]*contents|outline|on[\s_-]*this[\s_-]*page)\b/i;
 const SIDEBAR_NAV_TOKEN_RE =
-  /\b(?:sidebar[\s_-]*(?:nav|navigation|outline|toc|tree)|side[\s_-]*nav|sidenav|docs?[\s_-]*(?:nav|navigation|sidebar)|nav[\s_-]*sidebar)\b/i;
+  /(?:^|[^a-z0-9])(?:sidebar[\s_-]*(?:nav|navigation|outline|toc|tree)|side[\s_-]*nav|sidenav|docs?[\s_-]*(?:nav|navigation|sidebar)|nav[\s_-]*sidebar)(?:$|[^a-z0-9])/i;
+const SEMANTIC_SIDEBAR_RE =
+  /(?:^|[^a-z0-9])(?:sidebar|documentation|docs?)(?:$|[^a-z0-9])/i;
 const NAV_ANCHOR_FORBID_SEL = `${BLOCK_SELECTOR}, table, ul, ol, pre, form, nav, footer, hr`;
 const CONTENT_ANCHOR_FORBID_SEL = `${NAV_ANCHOR_FORBID_SEL}, header, footer, article, section, div, button, input, select, textarea`;
 
@@ -162,13 +166,20 @@ export function getRecognizedNavKind(el, cache = null) {
   const map = cache?.navKind;
   if (map?.has(el)) return map.get(el);
   let kind = "";
-  if (
-    /^(?:NAV|ASIDE|DIV|SECTION|OL|UL)$/.test(String(el.tagName).toUpperCase())
-  ) {
+  const tag = String(el.tagName).toUpperCase();
+  const isNavEl =
+    tag === "NAV" ||
+    String(el.getAttribute?.("role") || "").toLowerCase() === "navigation";
+  if (isNavEl || /^(?:ASIDE|DIV|SECTION|OL|UL)$/.test(tag)) {
     const attrs = navAttrText(el);
     if (BREADCRUMB_TOKEN_RE.test(attrs)) kind = "breadcrumb";
-    else if (TOC_TOKEN_RE.test(attrs)) kind = "toc";
+    else if (isNavEl && el.closest?.("header") && !el.closest?.("footer")) {
+      kind = "header";
+    } else if (TOC_TOKEN_RE.test(attrs)) kind = "toc";
     else if (SIDEBAR_NAV_TOKEN_RE.test(attrs)) kind = "sidebar";
+    else if ((isNavEl || tag === "ASIDE") && SEMANTIC_SIDEBAR_RE.test(attrs)) {
+      kind = "sidebar";
+    }
   }
   if (map) map.set(el, kind);
   return kind;
@@ -234,6 +245,21 @@ function isVisHidden(c) {
   );
 }
 
+function hasHiddenAncestor(el, view, getCS) {
+  if (typeof getCS !== "function") return false;
+  for (
+    let cur = el?.parentElement;
+    cur && cur.tagName !== "BODY" && cur.tagName !== "HTML";
+    cur = cur.parentElement
+  ) {
+    try {
+      if (isVisHidden(getCS.call(view ?? globalThis, cur))) return true;
+    } catch {}
+    if (cur.tagName === "HEADER") break;
+  }
+  return false;
+}
+
 function inNavList(el, cache = null) {
   if (!el) return false;
   const map = cache?.inNav;
@@ -248,18 +274,17 @@ function inNavList(el, cache = null) {
     const cls = cur.getAttribute?.("class") || "";
     const label = cur.getAttribute?.("aria-label") || "";
     const id = cur.getAttribute?.("id") || "";
-    if (/\b(?:pagination|pager|paging)\b/i.test(`${cls} ${id} ${label}`)) {
-      blocked = true;
-      break;
-    }
-    if (/\ba11y-menu\b/i.test(cls)) {
+    if (
+      /\b(?:pagination|pager|paging|a11y-menu)\b/i.test(`${cls} ${id} ${label}`)
+    ) {
       blocked = true;
       break;
     }
     if (
       /^(?:OL|UL|NAV)$/.test(tag) &&
-      /\b(?:breadcrumbs?|pagination|navigation|a11y-menu)\b/i.test(label) &&
-      !getRecognizedNavKind(cur, cache)
+      /\b(?:breadcrumbs?|navigation)\b/i.test(label) &&
+      !getRecognizedNavKind(cur, cache) &&
+      !getRecognizedNavContext(cur, cache)
     ) {
       blocked = true;
       break;
@@ -275,7 +300,12 @@ function isBlockedElementContext(el, cache = null) {
   if (map?.has(el)) return map.get(el);
   let blocked = false;
   const navCtx = getRecognizedNavContext(el, cache);
-  if (navCtx && navCtx.kind !== "breadcrumb" && el.closest?.("header")) {
+  if (
+    navCtx &&
+    navCtx.kind !== "breadcrumb" &&
+    navCtx.kind !== "header" &&
+    el.closest?.("header")
+  ) {
     blocked = true;
   } else if (navCtx && el.closest?.("footer")) {
     blocked = true;
@@ -291,7 +321,8 @@ function isBlockedElementContext(el, cache = null) {
       }
       if (
         cur.matches?.("nav, [role='navigation']") &&
-        !getRecognizedNavKind(cur, cache)
+        !getRecognizedNavKind(cur, cache) &&
+        !getRecognizedNavContext(cur, cache)
       ) {
         blocked = true;
         break;
@@ -468,7 +499,7 @@ export function extractTaggedBlock(element) {
       }
       if (n.nodeType !== 1) continue;
       if (stopAtBlock && n.matches?.(NESTED_BOUNDARY_SELECTOR)) break;
-      const tag = String(n.tagName || "");
+      const tag = String(n.tagName || "").toUpperCase();
       if (
         INLINE_SKIP_RE.test(tag) ||
         n.hidden ||
@@ -801,7 +832,7 @@ function prepareTranslationCandidate(el, options = {}) {
   ) {
     return null;
   }
-  return { min, view: el.ownerDocument?.defaultView, text, cache };
+  return { min, view: el.ownerDocument?.defaultView, text, cache, navCtx };
 }
 
 export function isPotentialTranslationCandidate(el, options = {}) {
@@ -827,6 +858,12 @@ export function shouldTranslateElement(el, options = {}) {
     try {
       if (isVisHidden(getCS.call(view ?? globalThis, el))) return false;
     } catch {}
+    if (
+      prepared.navCtx?.kind === "header" &&
+      hasHiddenAncestor(el, view, getCS)
+    ) {
+      return false;
+    }
   }
   return true;
 }
