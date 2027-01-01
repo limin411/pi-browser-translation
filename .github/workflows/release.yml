@@ -204,7 +204,7 @@ jobs:
       contents: write
     steps:
       - name: Download verified release artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: pi-browser-translation-v${{ needs.verify-linux.outputs.version }}
           path: dist
@@ -259,7 +259,7 @@ jobs:
           bun-version: "1.3.14"
 
       - name: Download verified release artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: pi-browser-translation-v${{ needs.verify-linux.outputs.version }}
           path: dist
