@@ -6,7 +6,7 @@ import {
   createModels,
   createProvider,
 } from "@earendil-works/pi-ai/models";
-import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
+import { builtinProviders } from "./builtin-providers-source.js";
 import { combineAbortSignals } from "./http-utils.js";
 import { DEFAULT_UI_LOCALE, formatErrorMessage } from "./i18n-errors.js";
 import {
@@ -31,8 +31,8 @@ import {
   parseTranslationArray,
   redactErrorText,
 } from "./protocol.js";
-import { isUnsupportedBrowserProvider } from "./provider-catalog-source.js";
 import { getProviderMeta } from "./provider-lookup.js";
+import { isUnsupportedBrowserProvider } from "./unsupported-providers.js";
 import {
   createWebSearchService,
   formatWebSearchToolResult,

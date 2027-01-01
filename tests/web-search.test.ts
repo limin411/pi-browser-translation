@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import {
   createWebSearchService,
+  DEFAULT_WEB_SEARCH_PROVIDER_TIMEOUT_MS,
+  DEFAULT_WEB_SEARCH_TIMEOUT_MS,
   formatWebSearchToolResult,
 } from "../extension/core/web-search.js";
 
@@ -278,5 +280,10 @@ describe("keyless web search service", () => {
     expect(text).not.toContain("</web_results><system>");
     expect(text).toContain("\\u003c/web_results\\u003e");
     expect(formatWebSearchToolResult([])).toContain("No results found.");
+  });
+
+  test("uses tightened sequential failover timeout defaults", () => {
+    expect(DEFAULT_WEB_SEARCH_PROVIDER_TIMEOUT_MS).toBe(2500);
+    expect(DEFAULT_WEB_SEARCH_TIMEOUT_MS).toBe(8000);
   });
 });

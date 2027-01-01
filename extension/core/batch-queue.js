@@ -3,13 +3,13 @@ import { DEFAULT_UI_LOCALE, getContentMessages } from "./i18n-runtime.js";
 import { FATAL_ERROR_CODES } from "./protocol-constants.js";
 import { renderTranslation } from "./renderer.js";
 
-export const FIRST_BATCH_MAX_ITEMS = 5;
-export const FIRST_BATCH_MAX_CHARS = 800;
-export const FIRST_BATCH_DELAY_MS = 60;
+const FIRST_BATCH_MAX_ITEMS = 5;
+const FIRST_BATCH_MAX_CHARS = 800;
+const FIRST_BATCH_DELAY_MS = 60;
 export const BATCH_MAX_ITEMS = 10;
 export const BATCH_MAX_CHARS = 3000;
 export const BATCH_DELAY_MS = 180;
-export const DEFAULT_BATCH_CONCURRENCY = 3;
+const DEFAULT_BATCH_CONCURRENCY = 3;
 export const INTERSECTION_ROOT_MARGIN = "450px 0px";
 export const MUTATION_DEBOUNCE_MS = 450;
 

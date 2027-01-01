@@ -7,11 +7,11 @@ import {
 import { DEFAULT_UI_LOCALE, formatErrorMessage } from "./i18n-errors.js";
 
 export const WEB_SEARCH_TOOL_NAME = "web_search";
-export const MAX_WEB_SEARCH_QUERY_CHARS = 300;
+const MAX_WEB_SEARCH_QUERY_CHARS = 300;
 export const MAX_WEB_SEARCH_RESULTS = 5;
-export const MAX_WEB_SEARCH_RESPONSE_BYTES = 256 * 1024;
-export const DEFAULT_WEB_SEARCH_TIMEOUT_MS = 15_000;
-export const DEFAULT_WEB_SEARCH_PROVIDER_TIMEOUT_MS = 5_000;
+const MAX_WEB_SEARCH_RESPONSE_BYTES = 256 * 1024;
+export const DEFAULT_WEB_SEARCH_TIMEOUT_MS = 8_000;
+export const DEFAULT_WEB_SEARCH_PROVIDER_TIMEOUT_MS = 2_500;
 
 export const WEB_SEARCH_TOOL = Object.freeze({
   name: WEB_SEARCH_TOOL_NAME,

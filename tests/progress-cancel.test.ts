@@ -201,6 +201,48 @@ describe("translation progress bar and cancellation", () => {
     expect(ctrl.isEnabled()).toBe(false);
     ctrl.destroy();
   });
+
+  test("emits zero background wake-ups on idle page init and inactive targetLang changes", async () => {
+    const doc = createDomStub();
+    doc.defaultView.location = { hostname: "docs.example.com" };
+    const sent: string[] = [];
+    const mock = createMockAdapter(
+      {
+        targetLang: "Simplified Chinese",
+        autoTranslateAllowlist: [],
+        autoTranslateBlocklist: ["example.com"],
+      },
+      {
+        sendToBackground: async (msg: any) => {
+          sent.push(String(msg?.type ?? ""));
+          if (msg?.type === MESSAGE_TYPES.GET_CONTENT_COPY) {
+            return { ok: true, messages: {}, styles: "" };
+          }
+          return { ok: true };
+        },
+      },
+    );
+    const ctrl = initContentApp(mock.adapter, doc);
+    await ctrl.ready;
+    expect(sent).toEqual([]);
+
+    // Changing targetLang while inactive must not wake the background either.
+    await mock.adapter.storage.set({ targetLang: "English" });
+    await Bun.sleep(10);
+    expect(sent).toEqual([]);
+
+    // Activating translation lazily fetches copy exactly once.
+    ctrl.toggle();
+    await waitFor(
+      () => sent.includes(MESSAGE_TYPES.GET_CONTENT_COPY),
+      500,
+      "lazy GET_CONTENT_COPY on first toggle",
+    );
+    expect(
+      sent.filter((type) => type === MESSAGE_TYPES.GET_CONTENT_COPY).length,
+    ).toBe(1);
+    ctrl.destroy();
+  });
 });
 
 describe("background badge status handler", () => {

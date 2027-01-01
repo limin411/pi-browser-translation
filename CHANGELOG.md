@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2027-01-01
+
+### Changed
+
+- **Zero idle-page background wake-ups**: content script initialization no longer eagerly sends `GET_CONTENT_COPY` (locale copy + ~16.5 KB popover CSS) or startup `REPORT_PAGE_STATUS` (`idle`) on unactivated pages; copy and styles load lazily on the first translation, selection, Read Aloud, auto-translate, error, or progress trigger (with `targetLang` changes refreshing lazily when inactive), and `loading` popovers/speech bars still render synchronously while fetching copy in parallel.
+- **Incremental long-page DOM scanning & batched rendering**: switched `TreeWalker`-capable browsers to single-pass time-sliced element collection and shadow-root discovery (eliminating the upfront synchronous double `querySelectorAll` sweep), added per-pass `WeakMap` memoization for ancestor context checks (`getRecognizedNavContext`, `isBlockedElementContext`, `inNavList`), avoided duplicate `extractCleanText` work in `findWrap`, deferred cleanups on first render, and added `renderTranslationBatch` to read computed styles before DOM writes.
+- **Faster offline dictionary loading & background provider pruning**: added `parseBundledDictionaryJson` to trust deterministic build-time TSV validation and skip redundant runtime `Object.entries` + per-entry regex checks (reading plain objects safely via `Object.hasOwn`), extracted dependency-free `unsupported-providers.js` and `builtin-providers-source.js`, and pruned `UNSUPPORTED_BROWSER_PROVIDERS` plus `models.generated.js` / `IMAGE_MODELS` / `CLASSIFIER_MODELS` / `bedrock-converse-stream` from `background.js` at build time across all four targets (`-97.3 KB` raw).
+- **Tightened keyless web-search failover timeouts**: lowered `DEFAULT_WEB_SEARCH_PROVIDER_TIMEOUT_MS` from `5,000 ms` to `2,500 ms` and `DEFAULT_WEB_SEARCH_TIMEOUT_MS` from `15,000 ms` to `8,000 ms` while keeping sequential keyless failover without extra concurrent load.
+- **Architecture cleanup & modularization of all 5 `> 1,000`-line modules**: fixed the `renderer.js` → `selection-popover.js` layer inversion (importing DOM helpers directly from `selection-overlay-utils.js`), extracted shared FNV-1a hashing (`extension/core/hash-utils.js`), and split `options-app.js` (1,900 lines), `translator-service.js` (1,385 lines), `content-app.js` (1,384 lines), `background-app.js` (1,068 lines), and `custom-select.js` (1,018 lines) into focused submodules under `options/`, `translator/`, `content/`, and `background/` (zero files `> 1,000` lines remaining, zero circular imports).
+
+### Added
+
+- **Local benchmark script**: added `scripts/bench-local.ts` (`bun run bench`) to measure offline dictionary cold load, synthetic large-DOM scan/extraction, idle-page startup IPC counts, and `dist/chrome/` raw/gzip bundle sizes locally without adding brittle wall-clock CI gates.
+
+### Performance
+
+- Measured locally with `bun run bench` (`v0.6.0` → `v0.7.0`):
+  - Offline dictionary cold load (`79,909` entries): `26.05 ms` → `12.53 ms` avg (`-51.9%`).
+  - Large synthetic DOM scan (`120` sections, `1,564` collected / `1,444` extracted): `101.85 ms` → `56.89 ms` (`-44.1%`; `collectMs` `33.58 → 22.56 ms`, `filterExtractMs` `68.27 → 34.32 ms`).
+  - Idle-page startup IPC wake-ups: `2` messages (`GET_CONTENT_COPY`, `REPORT_PAGE_STATUS`) → `0` messages (`-100%`).
+  - `dist/chrome/background.js` raw size: `2,590,180 B` → `2,492,889 B` (`-97,291 B`, `bedrock-runtime` / `bedrock-converse-stream` / `IMAGE_MODELS` / `CLASSIFIER_MODELS` removed).
+
 ## [0.6.0] - 2027-01-01
 
 ### Added

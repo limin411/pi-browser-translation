@@ -121,7 +121,7 @@ export function buildProviderOptions(locale) {
   return result;
 }
 
-export function buildBuiltinModelOption(model, dict, groupMeta = null) {
+function buildBuiltinModelOption(model, dict, groupMeta = null) {
   const tags = [];
   const ctx = formatContextWindow(model.contextWindow);
   if (ctx) {
@@ -152,11 +152,7 @@ export function buildBuiltinModelOption(model, dict, groupMeta = null) {
   };
 }
 
-export function buildLiveModelOption(
-  model,
-  dict,
-  { isNew, group, groupLabel },
-) {
+function buildLiveModelOption(model, dict, { isNew, group, groupLabel }) {
   const tags = [];
   const ctx = formatContextWindow(model.contextWindow);
   if (ctx) {

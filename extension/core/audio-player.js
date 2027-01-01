@@ -28,7 +28,7 @@ export function closeAudioContext(win) {
   } catch {}
 }
 
-export function decodeBase64Bytes(b64) {
+function decodeBase64Bytes(b64) {
   const s = atob(String(b64 ?? ""));
   return Uint8Array.from(s, (ch) => ch.charCodeAt(0));
 }

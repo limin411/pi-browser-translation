@@ -90,7 +90,7 @@ jobs:
               "bun update @earendil-works/pi-ai",
               "bun run check:models -- --offline",
               "bun test",
-              "bun run build:chrome",
+              "bun run build:all",
               "```",
               "",
               "Browser-compatible API-key providers from `@earendil-works/pi-ai/providers/all` are synced automatically. If `bun run check:models -- --offline` flags a new OAuth-only or non-browser provider, add it to `UNSUPPORTED_BROWSER_PROVIDERS` in `extension/core/provider-catalog-source.js`.",

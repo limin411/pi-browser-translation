@@ -395,7 +395,7 @@ export const HI_OPTIONS_MESSAGES = Object.freeze({
 
   metaVersionLabel: "संस्करण",
   metaCatalogLabel: (date) => `कैटलॉग ${date}`,
-  metaRuntime: "Chrome MV3 · कोई स्थानीय डेमन नहीं",
+  metaRuntime: "WebExtension MV3 · कोई स्थानीय डेमन नहीं",
   apiKeyLabel: "API Key",
   shortcutClearPageAria: "पूरा पृष्ठ अनुवाद/मूल शॉर्टकट हटाएँ",
   shortcutClearTranslateAria: "चयनित पाठ अनुवाद शॉर्टकट हटाएँ",

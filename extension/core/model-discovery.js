@@ -19,7 +19,7 @@ import {
 const MAX_MODELS_RESPONSE_BYTES = 2 * 1024 * 1024;
 const MAX_MODELS_ERROR_BYTES = 16 * 1024;
 
-export const DEFAULT_LIST_MODELS_TIMEOUT_MS = 15_000;
+const DEFAULT_LIST_MODELS_TIMEOUT_MS = 15_000;
 
 const NON_CHAT_MODEL_TYPES = Object.freeze(
   new Set([

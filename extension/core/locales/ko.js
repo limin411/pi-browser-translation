@@ -397,7 +397,7 @@ export const KO_OPTIONS_MESSAGES = Object.freeze({
 
   metaVersionLabel: "버전",
   metaCatalogLabel: (date) => `내장 카탈로그 ${date}`,
-  metaRuntime: "Chrome MV3 · 로컬 데몬 불필요",
+  metaRuntime: "WebExtension MV3 · 로컬 데몬 불필요",
   apiKeyLabel: "API Key",
   shortcutClearPageAria: "전체 페이지 번역/원문 단축키 지우기",
   shortcutClearTranslateAria: "선택한 텍스트 번역 단축키 지우기",

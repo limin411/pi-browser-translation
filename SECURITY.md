@@ -30,7 +30,7 @@ We aim to acknowledge reports within **5 business days** and coordinate a fix an
 
 Pi Browser Translation is designed with a minimal attack surface:
 
-- **Direct-to-provider network model**: No developer-operated backend, proxy, or telemetry server exists; requests go directly from the browser Service Worker to the provider endpoint configured by the user.
+- **Direct-to-provider network model**: No developer-operated backend, proxy, or telemetry server exists; requests go directly from the extension MV3 background runtime (Service Worker on Chrome, Edge, and Safari; module background script on Firefox) to the provider endpoint configured by the user.
 - **Strict plain-text DOM rendering**: Translated segments and error banners are rendered exclusively via `textContent` (no `innerHTML`, `outerHTML`, or `insertAdjacentHTML`), enforced by automated static checks.
-- **Secret redaction**: API keys are stored locally in `chrome.storage.local` and stripped from surfaced error messages via `redactErrorText`.
-- **Prompt-injection resilience**: Page text is isolated inside escaped `<segments_json>` fences with structured output parsing.
+- **Secret redaction**: API keys are stored locally in WebExtension `storage.local` and stripped from surfaced error messages via `redactErrorText`.
+- **Prompt-injection resilience**: Page text is isolated inside escaped `<segments_json>` fences with structured output parsing, Study Mode context inside `<selection_context>`, and keyless follow-up search results inside escaped `<web_results>` fences treated as untrusted data.

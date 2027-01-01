@@ -13,11 +13,16 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { packBuiltinCatalogSnapshot } from "../extension/core/catalog-packer.js";
 import {
+  CONTENT_MESSAGES,
+  UI_LOCALES,
+} from "../extension/core/i18n-runtime.js";
+import {
   MIN_DICTIONARY_ENTRIES,
   parseDictionaryTsv,
   serializeDictionaryJson,
 } from "../extension/core/offline-dictionary.js";
 import { loadBuiltinCatalogSnapshot } from "../extension/core/provider-catalog-source.js";
+import { isUnsupportedBrowserProvider } from "../extension/core/unsupported-providers.js";
 
 export const SUPPORTED_TARGETS = [
   "chrome",
@@ -174,6 +179,70 @@ export function createSlimCatalogSourceModule(): string {
   ].join("\n");
 }
 
+export function createSlimBuiltinProvidersModule(): string {
+  const providersDir = path.join(
+    REPO_ROOT,
+    "node_modules",
+    "@earendil-works",
+    "pi-ai",
+    "dist",
+    "providers",
+  );
+  const allPath = path.join(providersDir, "all.js");
+  const source = readFileSync(allPath, "utf8");
+  const factoryByFile = new Map<string, string>();
+  const importRe =
+    /^import\s+\{\s*([A-Za-z0-9_$]+)\s*\}\s+from\s+"\.\/([^"]+\.js)";/gm;
+  for (const match of source.matchAll(importRe)) {
+    factoryByFile.set(match[2], match[1]);
+  }
+  const bodyMatch =
+    /export function builtinProviders\(\)\s*\{[\s\S]*?return\s*\[([\s\S]*?)\];/.exec(
+      source,
+    );
+  if (!bodyMatch) {
+    throw new Error(
+      "Could not parse builtinProviders() list in @earendil-works/pi-ai/dist/providers/all.js",
+    );
+  }
+  const fileByFactory = new Map<string, string>();
+  for (const [file, fn] of factoryByFile.entries()) {
+    fileByFactory.set(fn, file);
+  }
+  const imports: string[] = [];
+  const calls: string[] = [];
+  for (const match of bodyMatch[1].matchAll(/([A-Za-z0-9_$]+)\(\)/g)) {
+    const fn = match[1];
+    const file = fileByFactory.get(fn);
+    if (!file) {
+      throw new Error(
+        `Could not locate module file for provider factory "${fn}" in providers/all.js`,
+      );
+    }
+    const providerId = file.replace(/\.js$/, "");
+    if (isUnsupportedBrowserProvider(providerId)) continue;
+    const fullPath = path.join(providersDir, file);
+    if (!existsSync(fullPath)) {
+      throw new Error(`Missing provider module: ${fullPath}`);
+    }
+    imports.push(`import { ${fn} } from ${JSON.stringify(fullPath)};`);
+    calls.push(`  ${fn}(),`);
+  }
+  if (calls.length === 0) {
+    throw new Error(
+      "Slim builtinProviders module resolved zero supported providers",
+    );
+  }
+  return [
+    ...imports,
+    "export function builtinProviders() {",
+    "  return [",
+    ...calls,
+    "  ];",
+    "}",
+  ].join("\n");
+}
+
 function createLazyOptionsLocalesModule(): string {
   const zhCnPath = path.join(
     REPO_ROOT,
@@ -263,40 +332,7 @@ export {
 };
 
 const COPY = Object.create(null);
-const FALLBACK = {
-  errorBannerTitleFatal: "Pi Web Translation Error",
-  errorBannerTitleTransient: "Pi Web Translation Paused",
-  errorBannerOpenSettings: "Open Settings",
-  errorBannerClose: "Close",
-  errorDefaultMessage: "Translation request failed.",
-  streamDisconnected: "Translation connection interrupted.",
-  streamDisconnectedRetry: "Translation connection interrupted. Please try again.",
-  selTitle: "Selection Translation",
-  selLoading: "Translating…",
-  selCopy: "Copy",
-  selCopied: "Copied",
-  selEmpty: "No selected text to translate.",
-  selSpeakTitle: "Read Aloud",
-  selSpeakLoading: "Synthesizing speech…",
-  selSpeakPlaying: "Reading aloud…",
-  selStop: "Stop",
-  selSpeakEmpty: "No selected text to read aloud.",
-  selDictionaryBadge: "Offline dictionary",
-  pageProgressAriaLabel: "Page translation progress",
-  selSpeakSource: "Listen",
-  selFollowUpTitle: "Ask a follow-up",
-  selFollowUpPlaceholder: "Ask a follow-up question…",
-  selFollowUpSend: "Send",
-  selFollowUpLoading: "Thinking…",
-  selFollowUpRetry: "Retry",
-  selFollowUpCollapse: "Hide follow-up",
-  selFollowUpEmpty: "No follow-ups yet. Type your question below.",
-  selFollowUpSearching: "Searching the web…",
-  selFollowUpAnswering: "Composing answer…",
-  selFollowUpSearched: "Searched the web {n} time(s)",
-  selFollowUpResultCount: "{n} result(s)",
-  selFollowUpSources: "Sources",
-};
+const FALLBACK = ${JSON.stringify(CONTENT_MESSAGES[UI_LOCALES.EN])};
 
 export function setContentMessages(locale, messages) {
   if (messages && typeof messages === "object") {
@@ -307,6 +343,25 @@ export function setContentMessages(locale, messages) {
 export function getContentMessages(locale) {
   const resolved = normalizeUiLocale(locale);
   return COPY[resolved] || COPY[DEFAULT_UI_LOCALE] || FALLBACK;
+}
+`;
+}
+
+function createContentStylesClientModule() {
+  return `import { DEFAULT_SELECTION_CHAT_WIDTH } from "./protocol-constants.js";
+
+export const SELECTION_CHAT_PANE_WIDTH = DEFAULT_SELECTION_CHAT_WIDTH;
+export const SELECTION_CHAT_OVERLAY_MAX_VIEWPORT = 920;
+export const SELECTION_POPOVER_STYLES = "";
+
+let _styles = "";
+
+export function getSelectionPopoverStyles() {
+  return _styles;
+}
+
+export function setSelectionPopoverStyles(css) {
+  if (typeof css === "string" && css) _styles = css;
 }
 `;
 }
@@ -354,10 +409,14 @@ export async function buildExtension(
   ];
 
   const contentPlugins: Bun.BunPlugin = {
-    name: "content-slim-i18n-copy",
+    name: "content-slim-i18n-and-styles",
     setup(build) {
       build.onLoad({ filter: /i18n-runtime\.js$/ }, () => ({
         contents: createContentI18nClientModule(),
+        loader: "js",
+      }));
+      build.onLoad({ filter: /selection-popover-styles\.js$/ }, () => ({
+        contents: createContentStylesClientModule(),
         loader: "js",
       }));
     },
@@ -377,6 +436,20 @@ export async function buildExtension(
     },
   };
 
+  const backgroundPlugins: Bun.BunPlugin = {
+    name: "background-prune-unsupported-providers",
+    setup(build) {
+      build.onLoad({ filter: /builtin-providers-source\.js$/ }, () => ({
+        contents: createSlimBuiltinProvidersModule(),
+        loader: "js",
+      }));
+      build.onLoad({ filter: /provider-catalog-source\.js$/ }, () => ({
+        contents: createSlimCatalogSourceModule(),
+        loader: "js",
+      }));
+    },
+  };
+
   for (const spec of bundleSpecs) {
     const entry = path.join(adapterDir, spec.file);
     const result = await Bun.build({
@@ -390,7 +463,9 @@ export async function buildExtension(
         ? { plugins: [optionsPlugins] }
         : spec.file === "content.js"
           ? { plugins: [contentPlugins] }
-          : {}),
+          : spec.file === "background.js"
+            ? { plugins: [backgroundPlugins] }
+            : {}),
     });
     if (!result.success) {
       throw new Error(

@@ -51,6 +51,7 @@ import {
   injectStyles,
   isStashedTextMutation,
   renderTranslation,
+  renderTranslationBatch,
   restoreHostDirectText,
   STYLE_ELEMENT_ID,
   showErrorBanner,
@@ -3594,5 +3595,37 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     expect(doc2.querySelector(`.${ERROR_BANNER_CLASS}`)).toBeNull();
     expect(batchResolvers).toHaveLength(0);
     ctrl2.destroy();
+  });
+
+  test("renderTranslationBatch reads all computed styles before performing any DOM writes", () => {
+    const events: string[] = [];
+    const doc = createDomStub({
+      getComputedStyle: (el) => {
+        events.push(`read:${el.textContent}`);
+        return { fontSize: "16px", lineHeight: "20px" };
+      },
+    });
+    const p1 = makeTextElement(doc, "First paragraph text.");
+    const p2 = makeTextElement(doc, "Second paragraph text.");
+    for (const el of [p1, p2]) {
+      const origSet = el.setAttribute.bind(el);
+      el.setAttribute = (name: string, value: string) => {
+        events.push(`write:${name}`);
+        origSet(name, value);
+      };
+    }
+
+    const spans = renderTranslationBatch([
+      { element: p1, originalText: p1.textContent, translatedText: "第一段。" },
+      { element: p2, originalText: p2.textContent, translatedText: "第二段。" },
+    ]);
+    expect(spans).toHaveLength(2);
+    expect(events.slice(0, 2)).toEqual([
+      "read:First paragraph text.",
+      "read:Second paragraph text.",
+    ]);
+    expect(events.slice(2).every((entry) => entry.startsWith("write:"))).toBe(
+      true,
+    );
   });
 });

@@ -101,6 +101,68 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
     );
     expect(coreOffenders).toEqual([]);
 
+    // Ensure renderer never imports from selection-popover (layer inversion).
+    const rendererSrc = readFileSync(
+      path.join(repoRoot, "extension", "core", "renderer.js"),
+      "utf8",
+    );
+    expect(rendererSrc).not.toContain("./selection-popover.js");
+
+    // Ensure zero circular relative imports across extension/core/**/*.js.
+    const coreDir = path.join(repoRoot, "extension", "core");
+    const coreFiles = walkFiles(coreDir).filter((file) => file.endsWith(".js"));
+    const graph = new Map<string, string[]>();
+    const importRe = /from\s+["'](\.[^"']+\.js)["']/g;
+    for (const file of coreFiles) {
+      const src = readFileSync(file, "utf8");
+      const deps: string[] = [];
+      for (const match of src.matchAll(importRe)) {
+        deps.push(path.resolve(path.dirname(file), match[1]));
+      }
+      graph.set(file, deps);
+    }
+    const visiting = new Set<string>();
+    const visited = new Set<string>();
+    const cycles: string[] = [];
+    const visit = (node: string, stack: string[]) => {
+      if (visiting.has(node)) {
+        const start = stack.indexOf(node);
+        cycles.push(
+          [...stack.slice(start), node]
+            .map((p) => path.relative(coreDir, p))
+            .join(" -> "),
+        );
+        return;
+      }
+      if (visited.has(node)) return;
+      visiting.add(node);
+      stack.push(node);
+      for (const dep of graph.get(node) ?? []) {
+        if (graph.has(dep)) visit(dep, stack);
+      }
+      stack.pop();
+      visiting.delete(node);
+      visited.add(node);
+    };
+    for (const file of coreFiles) visit(file, []);
+    expect(cycles).toEqual([]);
+
+    // Ensure background bundle prunes unsupported provider drivers and model tables.
+    const builtChromeBg = path.join(
+      repoRoot,
+      "dist",
+      "chrome",
+      "background.js",
+    );
+    if (existsSync(builtChromeBg)) {
+      const bgText = readFileSync(builtChromeBg, "utf8");
+      expect(bgText).not.toContain("bedrock-runtime");
+      expect(bgText).not.toContain("bedrock-converse-stream");
+      expect(bgText).not.toContain("amazon.nova-lite-v1:0");
+      expect(bgText).not.toContain("IMAGE_MODELS");
+      expect(bgText).not.toContain("CLASSIFIER_MODELS");
+    }
+
     const packageJson = JSON.parse(
       readFileSync(path.join(repoRoot, "package.json"), "utf8"),
     );
@@ -305,6 +367,7 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
       expect(contentJs).not.toContain("SpeechSynthesisUtterance");
       expect(contentJs).not.toContain("createWebExtensionPermissions");
       expect(contentJs).not.toContain("permissions.request");
+      expect(contentJs).not.toContain("@keyframes pi-s-spin");
 
       // options.js must ship only the slimmed catalog snapshot + lazy locale chunks and zero runtime SDK.
       const optionsJs = readFileSync(path.join(outDir, "options.js"), "utf8");
@@ -613,6 +676,7 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
           "ttsBaseUrl",
           "speechSynthesis",
           "SpeechSynthesisUtterance",
+          "@keyframes pi-s-spin",
         ]) {
           expect(contentJs).not.toContain(forbidden);
         }
@@ -1169,6 +1233,7 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
     addMarkdownFile(path.join("docs", "ARCHITECTURE.md"));
     addMarkdownFile(path.join("docs", "ROADMAP.md"));
     addMarkdownFile(path.join("docs", "plans", "v0.5.0.md"));
+    addMarkdownFile(path.join("docs", "plans", "v0.6.0.md"));
     addMarkdownFile(path.join("extension", "dictionary", "README.md"));
 
     const brokenLinks: string[] = [];

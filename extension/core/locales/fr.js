@@ -411,7 +411,7 @@ export const FR_OPTIONS_MESSAGES = Object.freeze({
 
   metaVersionLabel: "Version",
   metaCatalogLabel: (date) => `Catalogue ${date}`,
-  metaRuntime: "Chrome MV3 · Zéro démon local",
+  metaRuntime: "WebExtension MV3 · Zéro démon local",
   apiKeyLabel: "Clé API",
   shortcutClearPageAria: "Effacer le raccourci Traduire / Original",
   shortcutClearTranslateAria: "Effacer le raccourci Traduire la sélection",

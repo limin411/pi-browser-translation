@@ -10,7 +10,7 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [CONTRIBUTING.md](CONTRIBU
 - `extension/dictionary/` — Curated + ECDICT-filtered English → Simplified Chinese source wordlist (`en-zh-cn.tsv`, ~80k entries; validated minimum ≥ 5,000), editorial rules, and ECDICT MIT provenance/attribution (`README.md`); compiled at build time into each target's lazy `dict/en-zh-cn.json` asset.
 - `extension/adapters/shared/` — Shared WebExtension adapter layer (`background-adapter.js`, `content-adapter.js`, `options-adapter.js`, `permissions-helper.js`), shared `options.html`, `options.css`, and `_locales/`.
 - `extension/adapters/{chrome,edge,firefox,safari}/` — Thin per-browser entrypoints (`background.js`, `content.js`, `options.js`), per-target `manifest.json`, and Chrome compatibility adapter wrappers.
-- `scripts/` — 4-target Bun build/packaging CLI ([scripts/build-extension.ts](scripts/build-extension.ts)), macOS Safari app packager ([scripts/build-safari-app.ts](scripts/build-safari-app.ts)), Chrome Web Store API v2 publisher ([scripts/publish-cws.ts](scripts/publish-cws.ts)), disposable Firefox/Edge Docker QA runner ([scripts/qa-docker.ts](scripts/qa-docker.ts)), and provider catalog audit ([scripts/check-models.ts](scripts/check-models.ts)).
+- `scripts/` — 4-target Bun build/packaging CLI ([scripts/build-extension.ts](scripts/build-extension.ts)), macOS Safari app packager ([scripts/build-safari-app.ts](scripts/build-safari-app.ts)), Chrome Web Store API v2 publisher ([scripts/publish-cws.ts](scripts/publish-cws.ts)), disposable Firefox/Edge Docker QA runner ([scripts/qa-docker.ts](scripts/qa-docker.ts)), provider catalog audit ([scripts/check-models.ts](scripts/check-models.ts)), and local benchmark CLI ([scripts/bench-local.ts](scripts/bench-local.ts)).
 - `docker/` — Disposable Firefox/Edge QA images (`Dockerfile.firefox`, `Dockerfile.edge`) and `entrypoint.sh` (headless tests + VNC mode).
 - `tests/` — Domain unit tests, WebExtension adapter tests ([tests/webextension-adapter.test.ts](tests/webextension-adapter.test.ts)), Headless Chrome/Edge CDP integration tests ([tests/browser-dom.test.ts](tests/browser-dom.test.ts)), Headless Firefox geckodriver E2E tests ([tests/browser-firefox.test.ts](tests/browser-firefox.test.ts)), static boundary checks ([tests/build.test.ts](tests/build.test.ts)), and opt-in live tests ([tests/live-pi-ai.test.ts](tests/live-pi-ai.test.ts)).
 - `assets/logo/` — Single source of truth for extension icons (copied into `dist/` at build time).
@@ -38,6 +38,7 @@ bun run build:all                  # Build dist/{chrome,edge,firefox,safari}/
 ```
 
 - In environments without local Chrome, run `PI_SKIP_BROWSER_TEST=1 bun test`.
+- Optional local performance benchmark (no CI wall-clock gates): `bun run bench`.
 - Optional macOS Safari app packaging (requires Xcode): `bun run build:safari:app -- --build`.
 - Optional disposable Docker QA: `bun run qa:firefox` / `bun run qa:edge` (headless E2E; optional `DOCKER_HOST=ssh://<user>@<remote-host>` offload to a remote Docker host).
 - Never run `bun run test:live` without explicit user confirmation and an explicit `PI_LIVE_API_KEY`.
@@ -49,9 +50,9 @@ Most rules below are enforced automatically in [tests/build.test.ts](tests/build
 1. **Zero platform globals in `extension/core/**`**: Never reference `chrome.*` or `browser.*` directly; route browser APIs through `BrowserAdapter` (including the optional `permissions` domain).
 2. **XSS-safe plain-text DOM rendering**: Never use `innerHTML`, `outerHTML`, or `insertAdjacentHTML` in `extension/` or `scripts/`. Render translations and banners with `textContent` only.
 3. **Strict bundle boundaries (enforced identically across all 4 targets)**:
-   - `content.js`: minified IIFE `< 100 KB`, zero model SDK, zero `OPTIONS_MESSAGES`, `STUDY_SECTION_LABELS`, `ERROR_TEMPLATES`, `VALIDATION_ERROR_TEMPLATES`, `CHROME_UI_MESSAGES`, `TARGET_LANGUAGE_ENTRIES`, `CUSTOM_THINKING_MODES`, `PROVIDER_CATALOG`, background adapter APIs, `createWebExtensionPermissions`, `permissions.request`, `tabs`, `apiKey`, `ttsApiKey`, `ttsBaseUrl`, `speechSynthesis`, or `SpeechSynthesisUtterance`.
+   - `content.js`: minified IIFE `< 100 KB` (active locale copy from `i18n-runtime.js` and popover CSS from `selection-popover-styles.js` are delivered lazily via `GET_CONTENT_COPY`), zero model SDK, zero `OPTIONS_MESSAGES`, `STUDY_SECTION_LABELS`, `ERROR_TEMPLATES`, `VALIDATION_ERROR_TEMPLATES`, `CHROME_UI_MESSAGES`, `TARGET_LANGUAGE_ENTRIES`, `CUSTOM_THINKING_MODES`, `PROVIDER_CATALOG`, background adapter APIs, `createWebExtensionPermissions`, `permissions.request`, `tabs`, `apiKey`, `ttsApiKey`, `ttsBaseUrl`, `speechSynthesis`, `SpeechSynthesisUtterance`, or `@keyframes pi-s-spin`.
    - `options.js`: static slimmed catalog metadata + UI only (`< 260 KB`, with non-default UI locales emitted as lazy `locales/*.js` chunks; zero runtime inference SDK, zero `speechSynthesis`).
-   - `background.js`: `< 3 MB`, zero static/dynamic `node:` imports.
+   - `background.js`: `< 3 MB`, zero static/dynamic `node:` imports, build-time pruned of `UNSUPPORTED_BROWSER_PROVIDERS` and `models.generated.js` (`IMAGE_MODELS`, `CLASSIFIER_MODELS`, `bedrock-converse-stream`).
    - Per-target manifests: Chrome/Edge use `background.service_worker` plus prerelease `version_name`; Firefox uses `background.scripts` with `browser_specific_settings.gecko` (`id: pi-browser-translation@limin411.github.io`, `strict_min_version: "140.0"`, `data_collection_permissions: { required: ["none"] }`); Safari uses `background.service_worker` with Bundle ID `io.github.limin411.pi-browser-translation` and no committed `.xcodeproj`.
 4. **No silent model fallback**: Surface config, auth, missing-model, and missing host-permission (`PERMISSION_REQUIRED`) errors explicitly and trip the fatal error circuit breaker.
 5. **8-language i18n parity**: Any new user-facing copy must be added across all 8 locales (`en`, `zh-CN`, `zh-TW`, `ja`, `ko`, `fr`, `ru`, `hi`) in `extension/core/locales/`, `extension/core/i18n-locales.js`, `extension/core/i18n-options.js`, `extension/core/i18n-runtime.js`, `extension/core/i18n-browser-ui.js`, `extension/core/i18n-errors.js`, `extension/core/i18n-validation-errors.js`, `extension/core/i18n-study.js`, and/or `extension/adapters/shared/_locales/*/messages.json`.
@@ -67,7 +68,7 @@ Most rules below are enforced automatically in [tests/build.test.ts](tests/build
 
 ## Updating `@earendil-works/pi-ai` & Provider Catalog
 
-When updating `@earendil-works/pi-ai`, run `bun update @earendil-works/pi-ai` followed by `bun run check:models -- --offline`, `bun test`, and `bun run build:all`. Classify any new non-browser, OAuth-only, or non-chat upstream provider in `UNSUPPORTED_BROWSER_PROVIDERS` inside [extension/core/provider-catalog-source.js](extension/core/provider-catalog-source.js).
+When updating `@earendil-works/pi-ai`, run `bun update @earendil-works/pi-ai` followed by `bun run check:models -- --offline`, `bun test`, and `bun run build:all`. Classify any new non-browser, OAuth-only, or non-chat upstream provider in `UNSUPPORTED_BROWSER_PROVIDERS` inside [extension/core/unsupported-providers.js](extension/core/unsupported-providers.js) (re-exported by [extension/core/provider-catalog-source.js](extension/core/provider-catalog-source.js)).
 
 ## Keeping This File Current
 

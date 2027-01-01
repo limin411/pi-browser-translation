@@ -404,7 +404,7 @@ export const JA_OPTIONS_MESSAGES = Object.freeze({
 
   metaVersionLabel: "バージョン",
   metaCatalogLabel: (date) => `内蔵カタログ ${date}`,
-  metaRuntime: "Chrome MV3 · ローカル常駐サービス不要",
+  metaRuntime: "WebExtension MV3 · ローカル常駐サービス不要",
   apiKeyLabel: "API Key",
   shortcutClearPageAria: "ページ全体 翻訳/原文ショートカットをクリア",
   shortcutClearTranslateAria: "選択テキスト翻訳ショートカットをクリア",

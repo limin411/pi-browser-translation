@@ -1,10 +1,10 @@
 import {
-  computeTextSignature,
   extractBlockText,
   extractCleanText,
   findLeadingBlockBoundary,
   TRANSLATE_SELECTOR,
 } from "./dom-extractor.js";
+import { computeTextSignature } from "./hash-utils.js";
 import {
   DEFAULT_UI_LOCALE,
   getContentMessages,
@@ -15,8 +15,8 @@ import {
   makeEl,
   removeByClass,
   removeEl,
-  SELECTION_POPOVER_STYLES,
-} from "./selection-popover.js";
+} from "./selection-overlay-utils.js";
+import { getSelectionPopoverStyles } from "./selection-popover-styles.js";
 
 export const STYLE_ELEMENT_ID = "pi-pure-trans-style";
 const SHADOW_STATE_STYLE_ID = "pi-pure-trans-shadow-state";
@@ -33,7 +33,8 @@ const BASE_NODE_STYLES = `.pi-trans-node{display:inline;font-size:inherit;line-h
 const CJK_NODE_STYLES = ".pi-trans-node{letter-spacing:normal}";
 const ACTIVE_HIDE_ORIG_STYLES = `[${HAS_NODE_ATTR}="1"]>:not(.pi-trans-node),[${ORIG_ATTR}="1"]{display:none!important}`;
 const SHADOW_HIDDEN_STYLES = ".pi-trans-node{display:none!important}";
-const STYLES = `${BASE_NODE_STYLES}html[data-pi-target-script="cjk"] ${CJK_NODE_STYLES}html:not(.pi-trans-hidden) [${HAS_NODE_ATTR}="1"]>:not(.pi-trans-node),html:not(.pi-trans-hidden) [${ORIG_ATTR}="1"]{display:none!important}.pi-trans-hidden .pi-trans-node{display:none!important}.pi-trans-error-banner{top:16px;right:16px;max-width:360px;padding:12px 14px;border-radius:10px;border:1px solid #b91c1c59;background:#fef2f2;color:#7f1d1d;box-shadow:0 12px 28px -8px #0f172a38;.pi-trans-error-title{margin:0 0 4px;font-size:13px;font-weight:700}.pi-trans-error-message{margin:0 0 8px;word-break:break-word}.pi-trans-error-code{display:inline-block;margin-bottom:8px;padding:1px 6px;border-radius:4px;background:#b91c1c1f;font:11px monospace}.pi-trans-error-actions{display:flex;gap:8px}button{padding:4px 10px;border-radius:6px;border:1px solid #b91c1c59;background:#fff;color:#7f1d1d;font:inherit;cursor:pointer;transition:.16s;&:hover{background:#fee2e2}&:active{transform:scale(.96)}}}${SELECTION_POPOVER_STYLES}`;
+const BASE_STYLES = `${BASE_NODE_STYLES}html[data-pi-target-script="cjk"] ${CJK_NODE_STYLES}html:not(.pi-trans-hidden) [${HAS_NODE_ATTR}="1"]>:not(.pi-trans-node),html:not(.pi-trans-hidden) [${ORIG_ATTR}="1"]{display:none!important}.pi-trans-hidden .pi-trans-node{display:none!important}.pi-trans-error-banner{top:16px;right:16px;max-width:360px;padding:12px 14px;border-radius:10px;border:1px solid #b91c1c59;background:#fef2f2;color:#7f1d1d;box-shadow:0 12px 28px -8px #0f172a38;.pi-trans-error-title{margin:0 0 4px;font-size:13px;font-weight:700}.pi-trans-error-message{margin:0 0 8px;word-break:break-word}.pi-trans-error-code{display:inline-block;margin-bottom:8px;padding:1px 6px;border-radius:4px;background:#b91c1c1f;font:11px monospace}.pi-trans-error-actions{display:flex;gap:8px}button{padding:4px 10px;border-radius:6px;border:1px solid #b91c1c59;background:#fff;color:#7f1d1d;font:inherit;cursor:pointer;transition:.16s;&:hover{background:#fee2e2}&:active{transform:scale(.96)}}}`;
+const buildStyles = () => `${BASE_STYLES}${getSelectionPopoverStyles()}`;
 
 const toArr = (v) => Array.from(v ?? []);
 const findStyle = (root, id) =>
@@ -49,8 +50,10 @@ function upsertStyle(doc, root, id, css, overwrite = true) {
   return st;
 }
 
-export function injectStyles(doc) {
-  return doc ? upsertStyle(doc, doc, STYLE_ELEMENT_ID, STYLES, false) : null;
+export function injectStyles(doc, overwrite = false) {
+  return doc
+    ? upsertStyle(doc, doc, STYLE_ELEMENT_ID, buildStyles(), overwrite)
+    : null;
 }
 
 const shadowDocs = new WeakMap();
@@ -60,7 +63,7 @@ const stashByHost = new WeakMap();
 const stashedSet = new WeakSet();
 const boundByHost = new WeakMap();
 
-export const isCjkTargetLang = (targetLang) =>
+const isCjkTargetLang = (targetLang) =>
   /^(?:zh-|ja|ko)/.test(matchTargetLangLocale(targetLang) || "");
 
 const isActive = (doc) =>
@@ -135,7 +138,7 @@ function shadowCss(doc) {
     : ACTIVE_HIDE_ORIG_STYLES;
 }
 
-export function syncShadowStyles(doc) {
+function syncShadowStyles(doc) {
   if (!doc) return;
   const set = shadowDocs.get(doc);
   if (!set?.size) return;
@@ -258,6 +261,7 @@ const isTransNode = (c) =>
 function findWrap(el, getCS, view, elSt) {
   let cur = el;
   let curStyle = elSt;
+  let curText = null;
   for (let d = 0; d < 4; d += 1) {
     if (
       !cur?.childNodes?.length ||
@@ -277,14 +281,17 @@ function findWrap(el, getCS, view, elSt) {
       cand.getAttribute?.("translate") === "no" ||
       cand.classList?.contains?.("notranslate") ||
       cand.matches?.(TRANSLATE_SELECTOR) ||
-      findLeadingBlockBoundary(cand) ||
-      extractCleanText(cand) !== extractCleanText(cur)
+      findLeadingBlockBoundary(cand)
     )
       break;
+    if (curText === null) curText = extractCleanText(cur);
+    const candText = extractCleanText(cand);
+    if (candText !== curText) break;
     const c = readStyle(getCS, view, cand);
     if (c && (c.display === "none" || c.visibility === "hidden")) break;
     cur = cand;
     curStyle = c ?? curStyle;
+    curText = candText;
   }
   return [cur, curStyle];
 }
@@ -435,7 +442,7 @@ function fillSpan(doc, span, tr, slots) {
   } else span.textContent = stripTags(tr);
 }
 
-export function renderTranslation(
+function prepareRenderPlan(
   element,
   originalText,
   translatedText,
@@ -448,21 +455,15 @@ export function renderTranslation(
   const effectiveSlots = slots && HAS_INLINE_TOKEN_RE.test(tr) ? slots : null;
   const plain = stripTags(tr).trim();
   const origSig = computeTextSignature(orig);
-  const markDone = () => {
-    element.setAttribute(STATE_ATTR, "done");
-    element.setAttribute(SRC_ATTR, origSig);
-  };
   if (
     options?.verifyLiveText === true &&
     element.getAttribute?.(STATE_ATTR) === "pending" &&
     computeTextSignature(extractBlockText(element)) !== origSig
   ) {
-    element.removeAttribute?.(STATE_ATTR);
-    return null;
+    return { element, kind: "stale" };
   }
   if (!plain || plain === orig) {
-    markDone();
-    return null;
+    return { element, origSig, kind: "noop" };
   }
 
   const doc = element.ownerDocument;
@@ -473,16 +474,46 @@ export function renderTranslation(
     globalThis.getComputedStyle;
   const elSt = readStyle(getCS, view, element);
   const prevHost = hostByEl.get(element);
-  restoreHostDirectText(element);
-  if (prevHost && prevHost !== element) stripNodes(prevHost);
-  stripNodes(element);
-
   const bound = findLeadingBlockBoundary(element);
   const [host, hs] =
     !bound && !effectiveSlots
       ? findWrap(element, getCS, view, elSt)
       : [element, elSt];
+  return {
+    element,
+    doc,
+    tr,
+    effectiveSlots,
+    origSig,
+    prevHost,
+    bound,
+    host,
+    hs,
+    kind: "write",
+  };
+}
 
+function applyRenderPlan(plan) {
+  if (!plan) return null;
+  const { element, origSig } = plan;
+  if (plan.kind === "stale") {
+    element.removeAttribute?.(STATE_ATTR);
+    return null;
+  }
+  const markDone = () => {
+    element.setAttribute(STATE_ATTR, "done");
+    element.setAttribute(SRC_ATTR, origSig);
+  };
+  if (plan.kind === "noop") {
+    markDone();
+    return null;
+  }
+  const { doc, tr, effectiveSlots, prevHost, bound, host, hs } = plan;
+  if (prevHost || stashByHost.has(element)) {
+    restoreHostDirectText(element);
+    if (prevHost && prevHost !== element) stripNodes(prevHost);
+    stripNodes(element);
+  }
   if (prevHost && prevHost !== host) {
     clearAttrs(prevHost);
     replaceDocs.get(doc)?.delete(prevHost);
@@ -537,6 +568,34 @@ export function renderTranslation(
   hostByEl.set(element, host);
   addHost(doc, host);
   return span;
+}
+
+export function renderTranslation(
+  element,
+  originalText,
+  translatedText,
+  options = {},
+) {
+  return applyRenderPlan(
+    prepareRenderPlan(element, originalText, translatedText, options),
+  );
+}
+
+/**
+ * Reads computed styles for every entry before applying DOM writes so bursts of
+ * cached/dictionary translations avoid interleaved forced layouts.
+ */
+export function renderTranslationBatch(entries, options = {}) {
+  if (!Array.isArray(entries) || entries.length === 0) return [];
+  const plans = entries.map((entry) =>
+    prepareRenderPlan(
+      entry?.element,
+      entry?.originalText,
+      entry?.translatedText,
+      entry?.options ?? options,
+    ),
+  );
+  return plans.map((plan) => applyRenderPlan(plan));
 }
 
 export const clearErrorBanner = (doc) =>
