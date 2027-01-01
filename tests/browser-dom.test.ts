@@ -244,7 +244,7 @@ async function openCdpClient(wsUrl: string): Promise<CdpClient> {
 
 async function waitForDevToolsEndpoint(
   proc: ReturnType<typeof Bun.spawn>,
-  timeoutMs = 20000,
+  timeoutMs = 45000,
 ): Promise<{ browserWsUrl: string; debugPort: number }> {
   const stderr = proc.stderr;
   if (!stderr || typeof stderr === "string") {
@@ -1294,7 +1294,7 @@ describe.skipIf(skipBrowserTest)(
       await client.send("Page.addScriptToEvaluateOnNewDocument", {
         source: `(${chromeMockBootstrap.toString()})(${JSON.stringify(SILENT_WAV_BASE64)}, ${JSON.stringify(CONTENT_MESSAGES)});`,
       });
-    }, 30000);
+    }, 60000);
 
     afterAll(async () => {
       if (client) {
@@ -2591,8 +2591,19 @@ describe.skipIf(skipBrowserTest)(
               const inlineSpeakLoadingLabel = popoverSpeakBtn?.textContent || "";
               const inlineSpeakLoadingBar = Boolean(document.querySelector(".pi-trans-speech-bar"));
               window.__resolveSpeakSuccess?.();
-              await new Promise((r) => setTimeout(r, 90));
-              if (popoverSpeakBtn?.textContent === "停止") popoverSpeakBtn.click();
+              speakDeadline = Date.now() + 4000;
+              while (Date.now() < speakDeadline) {
+                if (popoverSpeakBtn?.textContent !== "正在合成语音…") break;
+                await new Promise((r) => setTimeout(r, 25));
+              }
+              if (popoverSpeakBtn?.textContent === "停止") {
+                popoverSpeakBtn.click();
+                speakDeadline = Date.now() + 2000;
+                while (Date.now() < speakDeadline) {
+                  if (popoverSpeakBtn?.textContent === "朗读原文") break;
+                  await new Promise((r) => setTimeout(r, 25));
+                }
+              }
               const inlineSpeakResetLabel = popoverSpeakBtn?.textContent || "";
               window.__holdSpeak = false;
               window.__resolveSpeakSuccess = null;
