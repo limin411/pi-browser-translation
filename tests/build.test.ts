@@ -1171,6 +1171,7 @@ describe("static boundaries, Chrome MV3 pi-ai build, and doc link checks", () =>
     addMarkdownFile(path.join("docs", "ARCHITECTURE.md"));
     addMarkdownFile(path.join("docs", "ROADMAP.md"));
     addMarkdownFile(path.join("docs", "plans", "v0.5.0.md"));
+    addMarkdownFile(path.join("docs", "plans", "v0.6.0.md"));
     addMarkdownFile(path.join("extension", "dictionary", "README.md"));
 
     const brokenLinks: string[] = [];

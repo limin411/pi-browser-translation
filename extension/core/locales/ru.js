@@ -407,7 +407,7 @@ export const RU_OPTIONS_MESSAGES = Object.freeze({
 
   metaVersionLabel: "Версия",
   metaCatalogLabel: (date) => `Каталог ${date}`,
-  metaRuntime: "Chrome MV3 · Без локального демона",
+  metaRuntime: "WebExtension MV3 · Без локального демона",
   apiKeyLabel: "API Key",
   shortcutClearPageAria: "Очистить сочетание для всей страницы",
   shortcutClearTranslateAria: "Очистить сочетание для перевода выделения",

@@ -400,7 +400,7 @@ export const EN_OPTIONS_MESSAGES = Object.freeze({
 
   metaVersionLabel: "Version",
   metaCatalogLabel: (date) => `Catalog ${date}`,
-  metaRuntime: "Chrome MV3 · Zero local daemon",
+  metaRuntime: "WebExtension MV3 · Zero local daemon",
   apiKeyLabel: "API Key",
   shortcutClearPageAria: "Clear whole-page translate/original shortcut",
   shortcutClearTranslateAria: "Clear translate selection shortcut",

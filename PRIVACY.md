@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Effective date:** 2026-12-31
+**Effective date:** 2027-01-01
 
 **Pi Browser Translation** is an open-source, local-first browser extension. We do not operate any backend server, cloud relay, analytics service, or tracking infrastructure, and we never collect, sell, or share your personal data.
 
@@ -8,7 +8,7 @@
 
 All extension state stays inside your browser profile:
 
-- **Extension settings (`storage.local`)**: Selected AI provider, model ID, API key (when required by your chosen provider), optional custom Base URL, custom thinking disable mode, target language, selection mode (`fast` or `study`), offline dictionary preference (`dictionaryEnabled`, default on), per-site auto-translate allow/block domain lists (`autoTranslateAllowlist`, `autoTranslateBlocklist`), Read Aloud TTS settings (`ttsEnabled`, `ttsBaseUrl`, `ttsApiKey`, `ttsModel`, `ttsVoice`, `ttsSpeed`), custom in-page keyboard shortcuts (`shortcutTogglePage`, `shortcutTranslateSelection`, `shortcutSpeakSelection`), and on-demand fetched `/models` metadata cache. Stored via WebExtension `storage.local` across Chrome, Edge, Firefox, and Safari.
+- **Extension settings (`storage.local`)**: Selected AI provider, model ID, API key (when required by your chosen provider), optional custom Base URL, custom thinking disable mode, target language, selection mode (`fast` or `study`), remembered selection popover and side-chat dimensions (`selectionPopupWidth`, `selectionPopupHeight`, `selectionChatWidth`), offline dictionary preference (`dictionaryEnabled`, default on), per-site auto-translate allow/block domain lists (`autoTranslateAllowlist`, `autoTranslateBlocklist`), Read Aloud TTS settings (`ttsEnabled`, `ttsBaseUrl`, `ttsApiKey`, `ttsModel`, `ttsVoice`, `ttsSpeed`), custom in-page keyboard shortcuts (`shortcutTogglePage`, `shortcutTranslateSelection`, `shortcutSpeakSelection`), and on-demand fetched `/models` metadata cache. Stored via WebExtension `storage.local` across Chrome, Edge, Firefox, and Safari.
 - **Bundled offline dictionary asset**: A static read-only English → Simplified Chinese lexicon (`dict/en-zh-cn.json`, generated at build time from the reviewed repository source and shipped inside each extension package). It contains no user data, is loaded locally from the extension package only when translating into Simplified Chinese with `dictionaryEnabled` on, and dictionary hits are never written to translation caches or the token usage ledger.
 - **Local 7-day token usage ledger (`storage.local`)**: Daily aggregated token counts (`input`, `output`, `cacheRead`, `cacheWrite`, `totalTokens`, and request counts) stored under `tokenUsageDaily` for the rolling last 7 days only. No translated text or page URLs are recorded in usage stats.
 - **Translation cache (`IndexedDB` + in-memory LRU)**: Recently translated text segments keyed by SHA-256 hash of `(provider, model, baseUrl, targetLang, customThinkingMode, origin, text)` (and context hash for Study Mode) to prevent cross-site poisoning and avoid storing cleartext webpage text in IndexedDB keys or indexes (capped at 5,000 persistent entries).

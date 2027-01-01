@@ -383,7 +383,7 @@ export const ZH_TW_OPTIONS_MESSAGES = Object.freeze({
 
   metaVersionLabel: "版本",
   metaCatalogLabel: (date) => `內建目錄 ${date}`,
-  metaRuntime: "Chrome MV3 · 零本機常駐服務",
+  metaRuntime: "WebExtension MV3 · 零本機常駐服務",
   apiKeyLabel: "API Key",
   shortcutClearPageAria: "清空全頁面翻譯/原文快捷鍵",
   shortcutClearTranslateAria: "清空劃詞翻譯快捷鍵",

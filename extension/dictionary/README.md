@@ -1,6 +1,6 @@
 # Offline Dictionary Source (English → Simplified Chinese)
 
-`en-zh-cn.tsv` is the source wordlist for the built-in offline dictionary fast path. It is intentionally **English → Simplified Chinese only** for `v0.5.0` and is compiled at build time into a compact lazy runtime asset (`dist/<target>/dict/en-zh-cn.json`) for all four extension targets.
+`en-zh-cn.tsv` is the source wordlist for the built-in offline dictionary fast path. It is currently **English → Simplified Chinese only** (introduced in `v0.5.0`) and is compiled at build time into a compact lazy runtime asset (`dist/<target>/dict/en-zh-cn.json`) for all four extension targets.
 
 ## Coverage & Editorial Rules
 
