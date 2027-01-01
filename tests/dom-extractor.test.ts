@@ -1084,7 +1084,7 @@ describe("dom-extractor offline tests", () => {
     expect(literalRes.sendText).toBe(literalRes.plainText);
   });
 
-  test("extractTaggedBlock aborts tagged cloning on unsafe embeds and custom elements", () => {
+  test("extractTaggedBlock keeps unsafe embeds and custom elements as non-cloned keep slots", () => {
     const doc = createDomStub();
     const textNode = (value: string) => ({ nodeType: 3, nodeValue: value });
     const withChildNodes = (el: any, nodes: any[]) => {
@@ -1106,8 +1106,14 @@ describe("dom-extractor offline tests", () => {
     for (const unsafeTag of [
       "iframe",
       "input",
+      "button",
+      "select",
+      "textarea",
       "video",
       "canvas",
+      "progress",
+      "meter",
+      "slot",
       "my-widget",
     ]) {
       const strong = withChildNodes(doc.createElement("strong"), [
@@ -1123,9 +1129,56 @@ describe("dom-extractor offline tests", () => {
         textNode(" after text."),
       ]);
       const res = extractTaggedBlock(p);
-      expect(res.slots).toBeNull();
-      expect(res.sendText).toBe(res.plainText);
+      expect(res.skip).toBe(false);
+      expect(res.plainText).toBe("Lead before after text.");
+      expect(res.sendText).toBe("<i0>Lead</i0> before <v1/> after text.");
+      expect(res.slots).toEqual([
+        { kind: "i", node: strong, emitted: true },
+        { kind: "v", node: unsafe, emitted: true, keep: true },
+      ]);
     }
+
+    // Container holding only a protected element is skipped via extractBlockText(el, true).
+    const onlyBtn = withChildNodes(doc.createElement("button"), [
+      textNode("Submit"),
+    ]);
+    const onlyBtnP = withChildNodes(doc.createElement("p"), [onlyBtn]);
+    expect(shouldTranslateElement(onlyBtnP)).toBe(false);
+    expect(shouldTranslateElement(onlyBtn)).toBe(true);
+
+    // Role-based interactive controls are also kept intact and excluded from own text.
+    const switchEl = withChildNodes(doc.createElement("span"), [
+      textNode("On"),
+    ]);
+    switchEl.setAttribute("role", "switch");
+    const switchP = withChildNodes(doc.createElement("p"), [
+      textNode("Dark mode "),
+      switchEl,
+      textNode(" enabled"),
+    ]);
+    const switchRes = extractTaggedBlock(switchP);
+    expect(switchRes.plainText).toBe("Dark mode enabled");
+    expect(switchRes.sendText).toBe("Dark mode <v0/> enabled");
+    expect(switchRes.slots).toEqual([
+      { kind: "v", node: switchEl, emitted: true, keep: true },
+    ]);
+
+    // Button wrapped in a plain element keeps the wrapper untouched as a top-level keep slot.
+    const innerBtn = withChildNodes(doc.createElement("button"), [
+      textNode("Copy"),
+    ]);
+    const actionWrap = withChildNodes(doc.createElement("span"), [innerBtn]);
+    const li = withChildNodes(doc.createElement("li"), [
+      textNode("Useful guide "),
+      actionWrap,
+      textNode(" details"),
+    ]);
+    const liRes = extractTaggedBlock(li);
+    expect(liRes.plainText).toBe("Useful guide details");
+    expect(liRes.sendText).toBe("Useful guide <v0/> details");
+    expect(liRes.slots).toEqual([
+      { kind: "v", node: actionWrap, emitted: true, keep: true },
+    ]);
   });
 
   test("shouldTranslateElement skips contenteditable empty and plaintext-only while allowing false", () => {

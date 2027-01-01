@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.1] - 2027-01-01
+
+### Fixed
+
+- **Prevent full-page translation from hiding buttons, controls, custom elements, and icons**: replaced the blanket `[data-pi-trans-has-node="1"]>:not(.pi-trans-node){display:none!important}` hiding rule in both light DOM and Shadow DOM with precise `[data-pi-trans-orig="1"]{display:none!important}` marking limited strictly to absorbed text-bearing phrasing nodes and cloned slots.
+- **Preserve interactive, embedded, and custom elements in place**: expanded protected element detection in `extension/core/dom-extractor.js` (`iframe`, `video`, `audio`, `canvas`, `input`, `button`, `select`, `textarea`, `object`, `embed`, `progress`, `meter`, `slot`, custom elements, interactive ARIA roles, and `contenteditable`), excluded protected subtrees from `extractBlockText(el, true)` / `verifyLiveText` / mutation re-check signatures so sibling button translations never invalidate the parent, skipped containers containing only protected elements, and kept top-level protected elements as non-cloned `keep: true` `<vN/>` slots spliced around the exact live DOM nodes (even if the model drops `<vN/>`).
+- **Keep decorative/uncloned icons and dynamic DOM insertions visible**: non-void `aria-hidden="true"` icons, empty CSS/icon-font elements, uncloned `<svg>`/`<img>`/`<picture>`/`<math>` visuals (including inside icon wrappers), and elements dynamically injected into already-translated containers stay visible; kept `firstChild` as the original text node when no kept sibling follows it so in-place text updates continue to trigger re-translation cleanly.
+
 ## [0.7.0] - 2027-01-01
 
 ### Changed

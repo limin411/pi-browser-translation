@@ -30,7 +30,10 @@ const PHRASING_TAG_RE =
   /^(?:SPAN|A|EM|STRONG|B|I|U|S|MARK|SMALL|SUB|SUP|ABBR|TIME|CODE|BR|WBR)$/;
 const ATOMIC_VOID_RE = /^(?:BR|WBR|IMG|SVG|MATH|PICTURE)$/;
 const UNSAFE_EMBED_RE =
-  /^(?:IFRAME|VIDEO|AUDIO|CANVAS|INPUT|BUTTON|SELECT|OBJECT|EMBED)$/;
+  /^(?:IFRAME|VIDEO|AUDIO|CANVAS|INPUT|BUTTON|SELECT|TEXTAREA|OBJECT|EMBED|PROGRESS|METER|SLOT)$/;
+const PROTECTED_ROLE_SEL =
+  "[role='button'], [role='checkbox'], [role='switch'], [role='radio'], [role='slider'], [role='combobox'], [role='menu'], [role='toolbar'], [role='tablist'], [role='tab'], [role='menubar'], [role='listbox'], [contenteditable]:not([contenteditable='false'])";
+const PROTECTED_CHILD_SEL = `iframe, video, audio, canvas, input, button, select, textarea, object, embed, progress, meter, slot, ${PROTECTED_ROLE_SEL}`;
 const ATOMIC_CODE_RE = /^(?:CODE|KBD|SAMP|VAR)$/;
 const INLINE_WRAPPER_RE =
   /^(?:A|STRONG|B|EM|I|U|S|DEL|INS|MARK|SMALL|SUB|SUP|ABBR|Q|CITE|DFN|TIME|SPAN)$/;
@@ -38,6 +41,60 @@ const INLINE_SKIP_RE = /^(?:SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/;
 const INLINE_HIDDEN_SEL = `.pi-trans-node, [role='tooltip'], ${SR_SEL}`;
 const PLACEHOLDER_RE = /<\/?[icv]\d+\s*\/?>/;
 const MAX_INLINE_SLOTS = 24;
+
+export const isVoidVisualTag = (tag) => ATOMIC_VOID_RE.test(String(tag || ""));
+export const isInlineSkipTag = (tag) => INLINE_SKIP_RE.test(String(tag || ""));
+export { INLINE_HIDDEN_SEL };
+
+const isElementLike = (node) =>
+  Boolean(
+    node &&
+      (node.nodeType === 1 || (node.nodeType === undefined && node.tagName)),
+  );
+
+export function isProtectedElement(node) {
+  if (!isElementLike(node)) return false;
+  const tag = String(node.tagName || "");
+  return (
+    UNSAFE_EMBED_RE.test(tag) ||
+    tag.includes("-") ||
+    Boolean(node.matches?.(PROTECTED_ROLE_SEL))
+  );
+}
+
+export function containsProtectedElement(node) {
+  if (isProtectedElement(node)) return true;
+  if (!isElementLike(node)) return false;
+  if (node.querySelector?.(PROTECTED_CHILD_SEL)) return true;
+  const kids = node.children?.length ? node.children : node.childNodes;
+  if (!kids?.length) return false;
+  for (let i = 0; i < kids.length; i += 1) {
+    const child = kids[i];
+    if (isElementLike(child) && containsProtectedElement(child)) return true;
+  }
+  return false;
+}
+
+function hasProtectedDescendant(node) {
+  if (!isElementLike(node)) return false;
+  const kids = node.children?.length ? node.children : node.childNodes;
+  if (!kids?.length) return false;
+  if (node.querySelector?.(PROTECTED_CHILD_SEL)) return true;
+  for (let i = 0; i < kids.length; i += 1) {
+    const child = kids[i];
+    if (isElementLike(child) && containsProtectedElement(child)) return true;
+  }
+  return false;
+}
+
+function removeProtectedChildren(root) {
+  if (!root?.children?.length) return;
+  for (const child of Array.from(root.children)) {
+    if (containsProtectedElement(child)) {
+      removeAll([child]);
+    }
+  }
+}
 
 const RELATIVE_TIME_RE =
   /^\d+\s+(?:second|minute|hour|day|week|month|year)s?\s+ago$/i;
@@ -275,11 +332,12 @@ function isCtrlOnly(el, min = MIN_PROSE_CHARS) {
 
 const HIDE_CHILD_SEL = `.pi-trans-node, [aria-hidden='true'], [role='tooltip'], ${SR_SEL}`;
 
-function walkCleanText(node) {
+function walkCleanText(node, skipProtected = false, isRoot = true) {
   if (!node) return "";
   if (node.nodeType === 3) return node.nodeValue ?? "";
   if (node.nodeType !== 1) return "";
   if (node.matches?.(HIDE_CHILD_SEL)) return "";
+  if (skipProtected && !isRoot && containsProtectedElement(node)) return "";
   const children = node.childNodes;
   if (
     !children ||
@@ -290,20 +348,22 @@ function walkCleanText(node) {
   }
   let buf = "";
   for (let i = 0; i < children.length; i += 1) {
-    buf += walkCleanText(children[i]);
+    buf += walkCleanText(children[i], skipProtected, false);
   }
   return buf;
 }
 
-export function extractCleanText(el) {
+export function extractCleanText(el, skipProtected = false) {
   if (!el) return "";
   let raw;
-  if (el.querySelector?.(HIDE_CHILD_SEL)) {
+  const checkProtected = skipProtected && hasProtectedDescendant(el);
+  if (el.querySelector?.(HIDE_CHILD_SEL) || checkProtected) {
     if (el.childNodes?.length > 0) {
-      raw = walkCleanText(el);
+      raw = walkCleanText(el, skipProtected, true);
     } else if (typeof el.cloneNode === "function") {
       const clone = el.cloneNode(true);
       removeAll(clone.querySelectorAll?.(HIDE_CHILD_SEL) ?? []);
+      if (checkProtected) removeProtectedChildren(clone);
       raw = clone.textContent ?? "";
     } else {
       raw = el.textContent ?? "";
@@ -338,42 +398,31 @@ export function findLeadingBlockBoundary(element) {
   return null;
 }
 
-export function extractLeadingText(el) {
+export function extractLeadingText(el, skipProtected = false) {
   let buf = "";
   for (const c of el?.childNodes ?? []) {
     if (!c) continue;
     if (c.nodeType === 3) buf += c.nodeValue ?? "";
     else if (c.nodeType === 1) {
       if (c.matches?.(NESTED_BOUNDARY_SELECTOR)) break;
-      if (!c.matches?.(HIDE_CHILD_SEL)) buf += extractCleanText(c);
+      if (c.matches?.(HIDE_CHILD_SEL)) continue;
+      if (skipProtected && containsProtectedElement(c)) continue;
+      buf += extractCleanText(c, skipProtected);
     }
   }
   return buf.replace(/\s+/g, " ").trim();
 }
 
-export const extractBlockText = (el) =>
+export const extractBlockText = (el, skipProtected = false) =>
   !el
     ? ""
     : findLeadingBlockBoundary(el)
-      ? extractLeadingText(el)
-      : extractCleanText(el);
-
-function containsUnsafeEmbedOrCustomEl(node) {
-  if (node?.nodeType !== 1) return false;
-  const tag = String(node.tagName || "");
-  if (UNSAFE_EMBED_RE.test(tag) || tag.includes("-")) return true;
-  if (typeof node.querySelectorAll === "function") {
-    for (const child of node.querySelectorAll("*")) {
-      const cTag = String(child?.tagName || "");
-      if (UNSAFE_EMBED_RE.test(cTag) || cTag.includes("-")) return true;
-    }
-  }
-  return false;
-}
+      ? extractLeadingText(el, skipProtected)
+      : extractCleanText(el, skipProtected);
 
 export function extractTaggedBlock(element) {
   const boundary = findLeadingBlockBoundary(element);
-  const plainText = extractBlockText(element);
+  const plainText = extractBlockText(element, true);
   if (
     !plainText ||
     !element?.childNodes?.length ||
@@ -382,18 +431,22 @@ export function extractTaggedBlock(element) {
     return { plainText, sendText: plainText, slots: null, skip: false };
   }
   const slots = [];
-  let unsafeAbort = false;
-  const push = (kind, node, emitted = true, text = null) =>
-    slots.push({
-      kind,
-      node,
-      emitted,
-      ...(text === null ? {} : { text }),
-    }) - 1;
-  const walk = (nodes, stopAtBlock) => {
+  let hasKeep = false;
+  const push = (kind, node, emitted = true, text = null, keep = false) => {
+    if (keep) hasKeep = true;
+    return (
+      slots.push({
+        kind,
+        node,
+        emitted,
+        ...(text === null ? {} : { text }),
+        ...(keep ? { keep: true } : {}),
+      }) - 1
+    );
+  };
+  const walk = (nodes, stopAtBlock, isTopLevel) => {
     let out = "";
     for (const n of nodes) {
-      if (unsafeAbort) return "";
       if (!n) continue;
       if (n.nodeType === 3) {
         const value = n.nodeValue ?? "";
@@ -424,24 +477,27 @@ export function extractTaggedBlock(element) {
       ) {
         continue;
       }
-      if (UNSAFE_EMBED_RE.test(tag) || tag.includes("-")) {
-        unsafeAbort = true;
-        return "";
+      if (n.getAttribute?.("aria-hidden") === "true") {
+        if (ATOMIC_VOID_RE.test(tag) && !containsProtectedElement(n)) {
+          out += `<v${push("v", n)}/>`;
+        }
+        continue;
+      }
+      if (containsProtectedElement(n)) {
+        if (isTopLevel) {
+          out += `<v${push("v", n, true, null, true)}/>`;
+        }
+        continue;
       }
       if (ATOMIC_VOID_RE.test(tag)) {
         out += `<v${push("v", n)}/>`;
         continue;
       }
-      if (n.getAttribute?.("aria-hidden") === "true") continue;
       if (
         ATOMIC_CODE_RE.test(tag) ||
         n.getAttribute?.("translate") === "no" ||
         n.classList?.contains?.("notranslate")
       ) {
-        if (containsUnsafeEmbedOrCustomEl(n)) {
-          unsafeAbort = true;
-          return "";
-        }
         const raw = extractCleanText(n);
         out += raw
           ? `<c${push("c", n)}>${raw}</c${slots.length - 1}>`
@@ -450,31 +506,31 @@ export function extractTaggedBlock(element) {
       }
       if (INLINE_WRAPPER_RE.test(tag)) {
         if (tag === "SPAN" && !(n.attributes?.length ?? n.attributes?.size)) {
-          out += walk(n.childNodes ?? [], false);
+          out += walk(n.childNodes ?? [], false, false);
           continue;
         }
         const id = push("i", n, false);
-        const inner = walk(n.childNodes ?? [], false);
+        const inner = walk(n.childNodes ?? [], false, false);
         if (inner.trim() || /<[cv]\d+/.test(inner)) {
           slots[id].emitted = true;
           out += `<i${id}>${inner}</i${id}>`;
         }
         continue;
       }
-      out += walk(n.childNodes ?? [], false);
+      out += walk(n.childNodes ?? [], false, false);
     }
     return out;
   };
-  const sendText = walk(element.childNodes, Boolean(boundary))
+  const sendText = walk(element.childNodes, Boolean(boundary), true)
     .replace(/\s+/g, " ")
     .trim();
   const emitted = slots.filter((s) => s.emitted);
   if (
-    unsafeAbort ||
     !emitted.length ||
     slots.length > MAX_INLINE_SLOTS ||
     sendText.length > MAX_SEGMENT_CHARS ||
-    (emitted.length === 1 &&
+    (!hasKeep &&
+      emitted.length === 1 &&
       emitted[0].kind === "i" &&
       sendText.startsWith("<i0>") &&
       sendText.endsWith("</i0>"))
@@ -580,7 +636,7 @@ export function isSpaLeafCandidate(el, cache = null) {
   ) {
     return false;
   }
-  const text = extractCleanText(el);
+  const text = extractCleanText(el, true);
   if (isAnchorOnlyLeaf(el, text)) return false;
   const min = minChars(el, cache);
   return (
@@ -725,7 +781,9 @@ function prepareTranslationCandidate(el, options = {}) {
   ) {
     return null;
   }
-  const text = hasBlk ? extractLeadingText(el) : extractBlockText(el);
+  const text = hasBlk
+    ? extractLeadingText(el, true)
+    : extractBlockText(el, true);
   const navCtx = getRecognizedNavContext(el, cache);
   if (
     isProtectedTermText(text) ||
