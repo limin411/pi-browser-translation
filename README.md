@@ -139,6 +139,7 @@ DOCKER_HOST=ssh://<user>@<remote-host> bun run qa:firefox
 ## Documentation & Community
 
 - [Architecture Overview](docs/ARCHITECTURE.md)
+- [Browser Store Publishing Guide](docs/STORE_PUBLISHING.md)
 - [Roadmap & Backlog](docs/ROADMAP.md)
 - [Changelog](CHANGELOG.md)
 - [Privacy Policy](PRIVACY.md)

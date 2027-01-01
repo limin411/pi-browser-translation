@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Automated Microsoft Edge Add-ons & Mozilla AMO (Firefox) publishing**: added zero-dependency Bun publisher CLIs (`scripts/publish-edge.ts` / `bun run publish:edge` for Edge Add-ons API v1.1, and `scripts/publish-amo.ts` / `bun run publish:firefox` for Mozilla AMO API v5 with per-request HS256 JWTs, validation polling, and multipart source-archive submission), generated deterministic `git archive` source ZIPs in `.github/workflows/release.yml`, wired decoupled `publish-edge-addons` and `publish-firefox-amo` release jobs (skipping gracefully on tag pushes when credentials are unset and failing explicitly on manual `workflow_dispatch` runs), added unit tests (`tests/publish-edge.test.ts`, `tests/publish-amo.test.ts`), and documented first-time store setup, reviewer build reproduction, and credential rotation in `docs/STORE_PUBLISHING.md`.
+
 ## [0.7.1] - 2027-01-01
 
 ### Fixed
