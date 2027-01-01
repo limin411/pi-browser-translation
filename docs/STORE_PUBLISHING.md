@@ -18,7 +18,7 @@ All three jobs in [`.github/workflows/release.yml`](../.github/workflows/release
 | **Mozilla AMO (Firefox)** | Slug `pi-browser-translation`, ID `pi-browser-translation@limin411.github.io` | `firefox-amo` (`AMO_ADDON_ID`, `AMO_JWT_ISSUER`, `AMO_JWT_SECRET`) ✅ (live `--status` verified) | `v0.7.1` submitted (`nominated` / awaiting review, `en-US` listing + `source.zip` + 6 EN screenshots) | 1. Wait for AMO review approval.<br>2. Optionally rotate `AMO_JWT_SECRET` in Developer Hub and update the GitHub Environment secret (initial key was shared in chat during setup). |
 | **Microsoft Edge Add-ons** | Product ID `3faa7d06-751b-4480-b733-7804f297a79d` · Store ID `0RDCKCZCQJFW` · CRX ID `foaiblkbhgbdjinpgbfflkdibjbbffen` | `edge-addons` (`EDGE_PRODUCT_ID`, `EDGE_CLIENT_ID`, `EDGE_API_KEY`) ✅ | `v0.7.1` draft complete (`Packages`, `Availability`, `Properties`, `Privacy`, `Store listings → English` with `300×300` logo + 6 `1280×800` EN screenshots + 7 search terms) | 1. Wait for Microsoft Partner Center developer account verification to complete.<br>2. Open Partner Center and click **Publish** on the saved `0.7.1` draft.<br>3. Rotate `EDGE_API_KEY` before **`2027-03-14`** (72-day expiry; optionally rotate earlier since the initial key appeared in setup output). |
 
-- **Repository follow-up**: commit & push the new publisher scripts, workflow jobs, tests, and docs on `develop` (and merge to `main` via Merge Commit before the next release tag).
+- **Repository follow-up**: publisher scripts, workflow jobs, tests, and docs are committed on `develop`; merge `develop` → `main` via Merge Commit before the next release tag.
 
 ---
 
