@@ -162,7 +162,7 @@ jobs:
           RELEASE_VERSION: ${{ steps.meta.outputs.version }}
 
       - name: Upload workflow build artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: pi-browser-translation-v${{ steps.meta.outputs.version }}
           path: |
