@@ -2071,6 +2071,9 @@ describe.skipIf(skipBrowserTest)(
               await new Promise((r) => setTimeout(r, 20));
               const chatOpenAfterToggle = Boolean(pop?.classList.contains("has-chat")) && chatPane?.hidden === false;
               const chatAnim = chatPane ? getComputedStyle(chatPane).animationName : "";
+              const chatHeadAnim = chatPane?.querySelector(".pi-s-chat-head")
+                ? getComputedStyle(chatPane.querySelector(".pi-s-chat-head")).animationName
+                : "";
               const input = pop?.querySelector(".pi-s-followup-input");
               input.value = "再举个例子";
               input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
@@ -2232,6 +2235,7 @@ describe.skipIf(skipBrowserTest)(
                 traceCount,
                 cardAnim,
                 chatAnim,
+                chatHeadAnim,
                 sourceStepsAnim,
                 sourceTransition,
                 formTransition,
@@ -2359,10 +2363,30 @@ describe.skipIf(skipBrowserTest)(
       expect(studyExtrasState.sourcesExpanded).toBe(true);
       expect(studyExtrasState.cardAnim).toContain("pi-s-in");
       expect(studyExtrasState.chatAnim).toContain("pi-s-in");
+      expect(studyExtrasState.chatHeadAnim).toBe("pi-s-in-x");
       expect(studyExtrasState.sourceStepsAnim).toContain("pi-s-in");
       expect(studyExtrasState.roundAnim).toContain("pi-s-in");
       expect(studyExtrasState.sourceTransition).not.toBe("0s");
       expect(studyExtrasState.formTransition).not.toBe("0s");
+
+      // Emulating prefers-reduced-motion: reduce must disable animations on the popover card and chat pane.
+      await client.send("Emulation.setEmulatedMedia", {
+        features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+      });
+      const reducedMotionState = JSON.parse(
+        await evaluate(
+          client,
+          `JSON.stringify({
+            cardAnim: getComputedStyle(document.querySelector(".pi-s-card-pane")).animationName,
+            chatAnim: getComputedStyle(document.querySelector(".pi-s-chat-pane")).animationName,
+            chatHeadAnim: getComputedStyle(document.querySelector(".pi-s-chat-head")).animationName,
+          })`,
+        ),
+      );
+      await client.send("Emulation.setEmulatedMedia", { features: [] });
+      expect(reducedMotionState.cardAnim).toBe("none");
+      expect(reducedMotionState.chatAnim).toBe("none");
+      expect(reducedMotionState.chatHeadAnim).toBe("none");
       expect(studyExtrasState.sourceHref).toBe("https://www.example.com/docs");
       expect(studyExtrasState.sourceTarget).toBe("_blank");
       expect(studyExtrasState.sourceRel).toBe("noopener noreferrer");
