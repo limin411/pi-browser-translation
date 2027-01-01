@@ -243,6 +243,24 @@ export const ZH_CN_OPTIONS_MESSAGES = Object.freeze({
   dictionaryEnabledLabel: "离线词典优先替换",
   dictionaryEnabledDesc:
     "翻译为简体中文时，优先使用内置离线词典替换独立英文单词，不发起网络请求、不读写缓存、不计入用量；未命中内容仍使用已配置的 AI 模型，学习模式保持不变。",
+  siteRulesTitle: "按网站自动翻译",
+  siteRulesDesc:
+    "打开“始终自动翻译”名单中的网站时自动翻译页面，命中“永不自动翻译”名单时不再自动开始。按域名匹配并包含子域名（例如 docker.com 同时匹配 docs.docker.com）。修改立即保存并在下次打开页面时生效；“永不自动翻译”优先于“始终自动翻译”。手动右键和快捷键操作不受名单限制。",
+  siteRulesAutoSaveHint: "名单修改立即保存，无需点击“保存偏好”。",
+  siteRulePlaceholder: "例如 docs.example.com 或 example.com",
+  siteRuleAddBtn: "添加",
+  siteAllowLabel: "始终自动翻译",
+  siteAllowEmpty: "暂无始终自动翻译的网站",
+  siteAllowListAria: "始终自动翻译的网站",
+  siteBlockLabel: "永不自动翻译",
+  siteBlockEmpty: "暂无永不自动翻译的网站",
+  siteBlockListAria: "永不自动翻译的网站",
+  siteRuleRemove: "移除",
+  siteRuleRemoveAria: (domain) => `移除 ${domain}`,
+  siteRuleInvalid: "请输入有效的网站域名（例如 example.com）。",
+  siteRuleExists: "该网站已在名单中。",
+  siteRuleAdded: (domain, listLabel) => `已加入${listLabel}：${domain}`,
+  siteRuleRemoved: (domain) => `已移除：${domain}`,
   ttsCardTitle: "划词朗读（TTS）",
   ttsCardDesc:
     "独立右键菜单「朗读选中文本」，兼容任意 OpenAI /v1/audio/speech 服务",
@@ -261,6 +279,10 @@ export const ZH_CN_OPTIONS_MESSAGES = Object.freeze({
   ttsVoicePlaceholder: "alloy",
   ttsHelp:
     "音频通过 Web Audio 在内存中解码播放并本地缓存最近 150 条；完全不依赖操作系统语音包。",
+  ttsSpeedLabel: "朗读语速",
+  ttsSpeedAriaLabel: "朗读语速",
+  ttsSpeedHelp:
+    "应用到每次朗读请求；若朗读服务不支持语速参数，会直接报错，不会自动回退到 1.0×。",
   ttsTestBtn: "试听语音",
   ttsTestLoading: "正在合成试听…",
   ttsTestSuccess: (latencyMs) => `试听成功 · ${latencyMs}ms`,
@@ -353,7 +375,7 @@ export const ZH_CN_OPTIONS_MESSAGES = Object.freeze({
     "内置 5000 条 IndexedDB 持久化 LRU 缓存与 2000 条内存缓存（按服务商、模型、地址与目标语言隔离），支持流式逐段渲染与并发上限 4。",
   cap4Title: "本地存储与安全渲染",
   cap4Desc:
-    "API Key 仅保存在本机浏览器存储并直连所选接口，零第三方中转；译文与报错全程以纯文本写入防 XSS。",
+    "API Key 仅保存在本机浏览器存储并直连所选接口，零第三方中转；追问触发联网搜索时仅将搜索词发送给免 Key 公共搜索服务；译文与报错全程以纯文本写入防 XSS。",
 
   metaVersionLabel: "版本",
   metaCatalogLabel: (date) => `内置目录 ${date}`,

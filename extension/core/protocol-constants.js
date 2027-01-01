@@ -1,3 +1,5 @@
+import { normalizeSiteRuleList } from "./site-rules.js";
+
 export const DEFAULT_TARGET_LANG = "Simplified Chinese";
 
 export const SELECTION_MODES = Object.freeze({
@@ -68,12 +70,26 @@ export function normalizeSelectionMode(raw) {
     : DEFAULT_SELECTION_MODE;
 }
 
+export const DEFAULT_SELECTION_POPUP_WIDTH = 0;
+export const DEFAULT_SELECTION_POPUP_HEIGHT = 0;
+export const MAX_SELECTION_POPUP_WIDTH = 1600;
+export const MAX_SELECTION_POPUP_HEIGHT = 2000;
+export const DEFAULT_SELECTION_CHAT_WIDTH = 420;
+export const MIN_SELECTION_CHAT_WIDTH = 300;
+export const MAX_SELECTION_CHAT_WIDTH = 1200;
+
 export const DEFAULT_CONTENT_PREFS = Object.freeze({
   targetLang: DEFAULT_TARGET_LANG,
   selectionMode: DEFAULT_SELECTION_MODE,
   shortcutTogglePage: DEFAULT_SHORTCUT_TOGGLE_PAGE,
   shortcutTranslateSelection: DEFAULT_SHORTCUT_TRANSLATE_SELECTION,
   shortcutSpeakSelection: DEFAULT_SHORTCUT_SPEAK_SELECTION,
+  ttsEnabled: false,
+  selectionPopupWidth: DEFAULT_SELECTION_POPUP_WIDTH,
+  selectionPopupHeight: DEFAULT_SELECTION_POPUP_HEIGHT,
+  selectionChatWidth: DEFAULT_SELECTION_CHAT_WIDTH,
+  autoTranslateAllowlist: Object.freeze([]),
+  autoTranslateBlocklist: Object.freeze([]),
 });
 
 export const CONTENT_MESSAGE_TYPES = Object.freeze({
@@ -85,6 +101,17 @@ export const CONTENT_MESSAGE_TYPES = Object.freeze({
   SPEAK_TEXT: "SPEAK_TEXT",
   CACHE_LOOKUP: "CACHE_LOOKUP",
   OPEN_OPTIONS: "OPEN_OPTIONS",
+  REPORT_PAGE_STATUS: "REPORT_PAGE_STATUS",
+  SAVE_SELECTION_POPUP_SIZE: "SAVE_SELECTION_POPUP_SIZE",
+  FOLLOW_UP_STUDY: "FOLLOW_UP_STUDY",
+  GET_CONTENT_COPY: "GET_CONTENT_COPY",
+});
+
+export const PAGE_STATUS = Object.freeze({
+  BUSY: "busy",
+  DONE: "done",
+  ERROR: "error",
+  IDLE: "idle",
 });
 
 export const MESSAGE_TYPES = CONTENT_MESSAGE_TYPES;
@@ -95,6 +122,7 @@ export const PORT_NAMES = Object.freeze({
 
 export const STREAM_EVENT_TYPES = Object.freeze({
   ITEM: "ITEM",
+  STATUS: "STATUS",
   DONE: "DONE",
   ERROR: "ERROR",
 });
@@ -113,7 +141,46 @@ export const FATAL_ERROR_CODES = Object.freeze(
 
 export const MAX_STUDY_SELECTION_CHARS = 280;
 export const MAX_STUDY_CONTEXT_CHARS = 320;
+export const MAX_STUDY_FOLLOWUP_QUESTION_CHARS = 500;
+export const MAX_STUDY_FOLLOWUP_ANSWER_CHARS = 4000;
+export const MAX_STUDY_FOLLOWUP_HISTORY_ROUNDS = 3;
+
 export const MAX_TTS_TEXT_CHARS = 2000;
+
+function normalizePopupDimension(raw, max) {
+  const n = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(max, Math.max(1, Math.round(n)));
+}
+
+export const normalizeSelectionChatWidth = (raw) =>
+  Math.min(
+    MAX_SELECTION_CHAT_WIDTH,
+    Math.max(
+      MIN_SELECTION_CHAT_WIDTH,
+      normalizePopupDimension(raw, MAX_SELECTION_CHAT_WIDTH) ||
+        DEFAULT_SELECTION_CHAT_WIDTH,
+    ),
+  );
+
+export function normalizeStudyFollowUpHistory(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const q =
+      typeof item.q === "string"
+        ? item.q.trim().slice(0, MAX_STUDY_FOLLOWUP_QUESTION_CHARS)
+        : "";
+    const a =
+      typeof item.a === "string"
+        ? item.a.trim().slice(0, MAX_STUDY_FOLLOWUP_ANSWER_CHARS)
+        : "";
+    if (!q || !a) continue;
+    out.push({ q, a });
+  }
+  return out.slice(-MAX_STUDY_FOLLOWUP_HISTORY_ROUNDS);
+}
 
 export function isStudySelectionCandidate(rawText) {
   const t = typeof rawText === "string" ? rawText.trim() : "";
@@ -150,5 +217,17 @@ export function normalizeContentPrefs(raw) {
       r.shortcutSpeakSelection,
       DEFAULT_SHORTCUT_SPEAK_SELECTION,
     ),
+    ttsEnabled: Boolean(r.ttsEnabled),
+    selectionPopupWidth: normalizePopupDimension(
+      r.selectionPopupWidth,
+      MAX_SELECTION_POPUP_WIDTH,
+    ),
+    selectionPopupHeight: normalizePopupDimension(
+      r.selectionPopupHeight,
+      MAX_SELECTION_POPUP_HEIGHT,
+    ),
+    selectionChatWidth: normalizeSelectionChatWidth(r.selectionChatWidth),
+    autoTranslateAllowlist: normalizeSiteRuleList(r.autoTranslateAllowlist),
+    autoTranslateBlocklist: normalizeSiteRuleList(r.autoTranslateBlocklist),
   };
 }

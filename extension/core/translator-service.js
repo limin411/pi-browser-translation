@@ -11,10 +11,12 @@ import {
   DEFAULT_MAX_CONCURRENCY,
   MAX_BATCH_CHARS,
   MAX_SEGMENT_CHARS,
+  MAX_STUDY_FOLLOWUP_QUESTION_CHARS,
   MAX_STUDY_SELECTION_CHARS,
   MAX_TEXTS_PER_BATCH,
   normalizeCustomThinkingMode,
   normalizeStudyContext,
+  normalizeStudyFollowUpHistory,
   redactErrorText,
   validateAiConfig,
   validateTargetLang,
@@ -52,7 +54,7 @@ export function buildStudyCacheKey(
   context = "",
   origin = "",
 ) {
-  const base = `study::${aiConfig.provider}/${aiConfig.model}::${aiConfig.baseUrl || ""}::${targetLang}${thinkingSuffix(aiConfig)}${originSuffix(origin)}::${text}`;
+  const base = `study:v2::${aiConfig.provider}/${aiConfig.model}::${aiConfig.baseUrl || ""}::${targetLang}${thinkingSuffix(aiConfig)}${originSuffix(origin)}::${text}`;
   const cleanCtx = normalizeStudyContext(context, text);
   return cleanCtx ? `${base}::ctx=${hashContext(cleanCtx)}` : base;
 }
@@ -66,6 +68,18 @@ export function formatStudyPayload(
   if (!parsed || typeof parsed !== "object") return null;
   const labels = getStudySectionLabels(locale);
   const sections = [];
+  const senses = Array.isArray(parsed.senses)
+    ? parsed.senses.filter(
+        (item) => typeof item === "string" && item.trim().length > 0,
+      )
+    : [];
+  if (senses.length > 0) {
+    sections.push({
+      key: "senses",
+      label: labels.senses,
+      text: senses.join("\n"),
+    });
+  }
   if (parsed.structure) {
     sections.push({
       key: "structure",
@@ -97,13 +111,37 @@ export function formatStudyPayload(
       text: parsed.collocations.join(" · "),
     });
   }
-  if (parsed.example) {
+  const examples = [];
+  if (Array.isArray(parsed.examples)) {
+    for (const item of parsed.examples) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+      const s = typeof item.s === "string" ? item.s.trim() : "";
+      const t = typeof item.t === "string" ? item.t.trim() : "";
+      if (!s) continue;
+      examples.push({
+        s,
+        t: t && t.toLowerCase() !== s.toLowerCase() ? t : "",
+      });
+      if (examples.length >= 2) break;
+    }
+  }
+  if (examples.length === 0 && typeof parsed.example === "string") {
+    const s = parsed.example.trim();
+    const t = typeof parsed.exampleT === "string" ? parsed.exampleT.trim() : "";
+    if (s) {
+      examples.push({
+        s,
+        t: t && t.toLowerCase() !== s.toLowerCase() ? t : "",
+      });
+    }
+  }
+  if (examples.length > 0) {
     sections.push({
       key: "example",
       label: labels.example,
-      text: parsed.exampleT
-        ? `${parsed.example}\n${parsed.exampleT}`
-        : parsed.example,
+      text: examples
+        .map((item) => (item.t ? `${item.s}\n${item.t}` : item.s))
+        .join("\n\n"),
     });
   }
   if (Array.isArray(parsed.related) && parsed.related.length > 0) {
@@ -1192,6 +1230,146 @@ export function createTranslatorService(options) {
     });
   }
 
+  async function translateStudyFollowUp({
+    aiConfig,
+    targetLang,
+    text,
+    context,
+    translation,
+    study,
+    history,
+    question,
+    timeoutMs,
+    locale = DEFAULT_UI_LOCALE,
+    signal,
+    onProgress,
+  }) {
+    const startedAt = Date.now();
+    const aiCheck = validateAiConfig(aiConfig, { locale });
+    if (!aiCheck.ok) return aiCheck;
+    const validatedAiConfig = aiCheck.aiConfig;
+
+    const langCheck = validateTargetLang(targetLang, { locale });
+    if (!langCheck.ok) return langCheck;
+    const validatedLang = langCheck.targetLang;
+
+    const cleanText = typeof text === "string" ? text.trim() : "";
+    if (!cleanText || cleanText.length > MAX_STUDY_SELECTION_CHARS) {
+      return {
+        ok: false,
+        code: "BAD_REQUEST",
+        error: `Study selection text must be between 1 and ${MAX_STUDY_SELECTION_CHARS} characters`,
+      };
+    }
+    const cleanQuestion =
+      typeof question === "string"
+        ? question.trim().slice(0, MAX_STUDY_FOLLOWUP_QUESTION_CHARS)
+        : "";
+    if (!cleanQuestion) {
+      return {
+        ok: false,
+        code: "BAD_REQUEST",
+        error: formatErrorMessage(locale, "followUpQuestionRequired"),
+      };
+    }
+    if (signal?.aborted) {
+      return {
+        ok: false,
+        code: "ABORTED",
+        error: formatErrorMessage(locale, "aborted"),
+      };
+    }
+    if (typeof translator.translateStudyFollowUp !== "function") {
+      return {
+        ok: false,
+        code: "UPSTREAM_ERROR",
+        error: formatErrorMessage(locale, "translateFailed"),
+      };
+    }
+
+    const cleanContext = normalizeStudyContext(context, cleanText);
+    const cleanHistory = normalizeStudyFollowUpHistory(history);
+    const cleanTranslation =
+      typeof translation === "string" ? translation.trim().slice(0, 2000) : "";
+    const cleanStudy =
+      study && typeof study === "object" && !Array.isArray(study)
+        ? study
+        : null;
+    const secrets = validatedAiConfig.apiKey ? [validatedAiConfig.apiKey] : [];
+    const acquired = await semaphore.acquire(signal);
+    if (!acquired) {
+      return {
+        ok: false,
+        code: "ABORTED",
+        error: formatErrorMessage(locale, "aborted"),
+      };
+    }
+    let settled;
+    try {
+      settled = await translator.translateStudyFollowUp({
+        aiConfig: validatedAiConfig,
+        targetLang: validatedLang,
+        text: cleanText,
+        context: cleanContext,
+        translation: cleanTranslation,
+        study: cleanStudy,
+        history: cleanHistory,
+        question: cleanQuestion,
+        timeoutMs,
+        locale,
+        signal,
+        onProgress,
+      });
+    } catch (err) {
+      return {
+        ok: false,
+        code: "UPSTREAM_ERROR",
+        error:
+          err instanceof Error
+            ? redactErrorText(err.message, secrets, [cleanText, cleanQuestion])
+            : formatErrorMessage(locale, "translateFailed"),
+      };
+    } finally {
+      semaphore.release();
+    }
+    if (!settled?.ok) {
+      return {
+        ok: false,
+        code: settled?.code || "UPSTREAM_ERROR",
+        error: settled?.error || formatErrorMessage(locale, "translateFailed"),
+      };
+    }
+    const answer =
+      typeof settled.answer === "string" ? settled.answer.trim() : "";
+    if (!answer) {
+      return {
+        ok: false,
+        code: "UPSTREAM_ERROR",
+        error: formatErrorMessage(locale, "emptyResponse"),
+      };
+    }
+    if (onUsage) {
+      try {
+        onUsage(settled.usage ?? null);
+      } catch {}
+    }
+    return {
+      ok: true,
+      answer,
+      ...(settled.webSearch && typeof settled.webSearch === "object"
+        ? { webSearch: settled.webSearch }
+        : {}),
+      meta: {
+        provider: validatedAiConfig.provider,
+        model: validatedAiConfig.model,
+        thinkingPolicy: "lowest-forced",
+        thinkingLevel: settled.thinkingLevel || "off",
+        cacheHit: false,
+        durationMs: Date.now() - startedAt,
+      },
+    };
+  }
+
   return {
     cache,
     persistentCache,
@@ -1201,6 +1379,7 @@ export function createTranslatorService(options) {
     clearCache,
     translateBatch,
     translateStudy,
+    translateStudyFollowUp,
     testConnection,
   };
 }

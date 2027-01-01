@@ -1167,7 +1167,7 @@ firefoxDescribe(
         () =>
           client.executeScript(
             `const pop = document.querySelector(".pi-trans-selection-popover");
-             const body = pop?.querySelector(".pi-sel-body");
+             const body = pop?.querySelector(".pi-s-body");
              return Boolean(pop && body && body.textContent.trim() === "Selection Popover Test");`,
           ),
         15000,
@@ -1177,7 +1177,7 @@ firefoxDescribe(
       const popoverState = await client.executeScript(
         `const pop = document.querySelector(".pi-trans-selection-popover");
          return {
-           bodyText: pop?.querySelector(".pi-sel-body")?.textContent?.trim() || "",
+           bodyText: pop?.querySelector(".pi-s-body")?.textContent?.trim() || "",
            display: pop ? getComputedStyle(pop).display : "",
            imgCount: pop ? pop.querySelectorAll("img").length : -1,
          };`,

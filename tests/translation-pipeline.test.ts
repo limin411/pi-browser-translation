@@ -93,11 +93,17 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       ttsApiKey: "",
       ttsModel: "",
       ttsVoice: "",
+      ttsSpeed: 1,
       targetLang: "Simplified Chinese",
       selectionMode: "fast",
+      selectionPopupWidth: 0,
+      selectionPopupHeight: 0,
+      selectionChatWidth: 420,
       shortcutTogglePage: "Alt+KeyP",
       shortcutTranslateSelection: "Alt+KeyT",
       shortcutSpeakSelection: "Alt+KeyS",
+      autoTranslateAllowlist: [],
+      autoTranslateBlocklist: [],
       dictionaryEnabled: true,
     });
     expect(normalizeSelectionMode("study")).toBe(SELECTION_MODES.STUDY);
@@ -121,11 +127,17 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       ttsApiKey: "",
       ttsModel: "",
       ttsVoice: "",
+      ttsSpeed: 1,
       targetLang: "Simplified Chinese",
       selectionMode: "fast",
+      selectionPopupWidth: 0,
+      selectionPopupHeight: 0,
+      selectionChatWidth: 420,
       shortcutTogglePage: "Alt+KeyP",
       shortcutTranslateSelection: "Alt+KeyT",
       shortcutSpeakSelection: "Alt+KeyS",
+      autoTranslateAllowlist: [],
+      autoTranslateBlocklist: [],
       dictionaryEnabled: true,
     });
 
@@ -902,6 +914,12 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       "shortcutTogglePage",
       "shortcutTranslateSelection",
       "shortcutSpeakSelection",
+      "ttsEnabled",
+      "selectionPopupWidth",
+      "selectionPopupHeight",
+      "selectionChatWidth",
+      "autoTranslateAllowlist",
+      "autoTranslateBlocklist",
     ]);
     expect("apiKey" in mock.calls.storageGet[0]).toBe(false);
     expect("ttsApiKey" in mock.calls.storageGet[0]).toBe(false);
@@ -1096,12 +1114,11 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       "selection popover error",
     );
     const errPop = doc.querySelector(".pi-trans-selection-popover")!;
-    const buttons = errPop.querySelectorAll("button");
-    buttons[0].click();
+    errPop.querySelector(".pi-s-actions button")!.click();
     expect(openedOptions).toBe(true);
 
-    // Clicking Close removes popover cleanly.
-    buttons[1].click();
+    // Clicking the header Close button removes the popover cleanly.
+    errPop.querySelector(".pi-s-close")!.click();
     expect(doc.querySelector(".pi-trans-selection-popover")).toBeNull();
     ctrl.destroy();
   });
@@ -1149,14 +1166,14 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     });
     await waitFor(
       () =>
-        doc.querySelector(".pi-trans-selection-popover .pi-sel-body")
+        doc.querySelector(".pi-trans-selection-popover .pi-s-body")
           ?.textContent === "设置",
       1000,
       "dictionary popover ready",
     );
     const dictPop = doc.querySelector(".pi-trans-selection-popover")!;
-    expect(dictPop.querySelector(".pi-sel-dict")?.textContent).toBe("离线词典");
-    expect(dictPop.querySelector(".pi-sel-body")?.textContent).toBe("设置");
+    expect(dictPop.querySelector(".pi-s-dict")?.textContent).toBe("离线词典");
+    expect(dictPop.querySelector(".pi-s-body")?.textContent).toBe("设置");
 
     // Reusing the popover for an AI result must clear the stale dictionary badge.
     await mock.listeners.message[0]({
@@ -1165,13 +1182,13 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     });
     await waitFor(
       () =>
-        doc.querySelector(".pi-trans-selection-popover .pi-sel-body")
+        doc.querySelector(".pi-trans-selection-popover .pi-s-body")
           ?.textContent === "AI:Settings page",
       1000,
       "AI popover ready",
     );
     const aiPop = doc.querySelector(".pi-trans-selection-popover")!;
-    expect(aiPop.querySelector(".pi-sel-dict")).toBeNull();
+    expect(aiPop.querySelector(".pi-s-dict")).toBeNull();
     ctrl.destroy();
 
     // The badge is localized with the content UI locale.
@@ -1181,7 +1198,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       { status: "ready", text: "设置", dictionary: true },
       { locale: "en" },
     );
-    expect(enDoc.querySelector(".pi-sel-dict")?.textContent).toBe(
+    expect(enDoc.querySelector(".pi-s-dict")?.textContent).toBe(
       "Offline dictionary",
     );
   });
@@ -1385,13 +1402,13 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       p: "",
       pos: "",
       lemma: "",
+      senses: [],
       structure: "",
       expressions: [],
       parts: "",
       nuance: "",
       collocations: [],
-      example: "",
-      exampleT: "",
+      examples: [],
       related: [],
     });
 
@@ -1405,13 +1422,13 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       p: "/juːˈbɪkwɪtəs/",
       pos: "adj.",
       lemma: "",
+      senses: [],
       structure: "",
       expressions: [],
       parts: "ubique (到处) + -ous",
       nuance: "",
       collocations: ["ubiquitous computing", "ubiquitous presence"],
-      example: "Smartphones are ubiquitous.",
-      exampleT: "",
+      examples: [{ s: "Smartphones are ubiquitous.", t: "" }],
       related: ["omnipresent", "pervasive"],
     });
 
@@ -1468,6 +1485,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       p: "",
       pos: "",
       lemma: "",
+      senses: [],
       structure: "Not only 置于句首引起部分倒装，强调“不仅……而且……”。",
       expressions: [
         "ship on time — 按时交付",
@@ -1476,8 +1494,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       parts: "",
       nuance: "偏技术团队口语，简洁有力。",
       collocations: [],
-      example: "",
-      exampleT: "",
+      examples: [],
       related: [],
     });
     expect(parseStudyResult('{"t":"点击保存以应用更改。"}').structure).toBe("");
@@ -1630,7 +1647,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       "用法",
       "搭配",
       "例句",
-      "相关词",
+      "近反义词 / 相关词",
     ]);
 
     // Same cache key rendered in English locale returns localized labels with zero extra upstream call.
@@ -1647,7 +1664,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       "Usage",
       "Collocations",
       "Example",
-      "Related",
+      "Synonyms & Related",
     ]);
 
     // Simple word yields study: null.
@@ -1884,23 +1901,19 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       selectionText: "ubiquitous",
     });
     await waitFor(
-      () => doc.querySelector(".pi-sel-study") !== null,
+      () => doc.querySelector(".pi-s-study") !== null,
       1000,
       "study popover rendered",
     );
     const richPop = doc.querySelector(".pi-trans-selection-popover")!;
-    expect(richPop.querySelector(".pi-sel-term")?.textContent).toBe(
-      "ubiquitous",
-    );
-    expect(richPop.querySelector(".pi-sel-phon")?.textContent).toBe(
+    expect(richPop.querySelector(".pi-s-term")?.textContent).toBe("ubiquitous");
+    expect(richPop.querySelector(".pi-s-phon")?.textContent).toBe(
       "/juːˈbɪkwɪtəs/",
     );
-    expect(richPop.querySelector(".pi-sel-pos")?.textContent).toBe("adj.");
-    expect(richPop.querySelector(".pi-sel-body")?.textContent).toBe(
-      "无处不在的",
-    );
+    expect(richPop.querySelector(".pi-s-pos")?.textContent).toBe("adj.");
+    expect(richPop.querySelector(".pi-s-body")?.textContent).toBe("无处不在的");
     expect(richPop.querySelectorAll("img").length).toBe(0);
-    expect(richPop.querySelector(".pi-sel-study")?.textContent).toContain(
+    expect(richPop.querySelector(".pi-s-study")?.textContent).toContain(
       "<img src=x>",
     );
 
@@ -1910,13 +1923,13 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       selectionText: "apple",
     });
     await waitFor(
-      () => doc.querySelector(".pi-sel-body")?.textContent === "苹果",
+      () => doc.querySelector(".pi-s-body")?.textContent === "苹果",
       1000,
       "simple study popover rendered",
     );
     const simplePop = doc.querySelector(".pi-trans-selection-popover")!;
-    expect(simplePop.querySelector(".pi-sel-meta")).toBeNull();
-    expect(simplePop.querySelector(".pi-sel-study")).toBeNull();
+    expect(simplePop.querySelector(".pi-s-meta")).toBeNull();
+    expect(simplePop.querySelector(".pi-s-study")).toBeNull();
 
     // 3. Complex single-line sentence in study mode -> TRANSLATE_SELECTION_STUDY without echoing term.
     const complexSent =
@@ -1928,15 +1941,15 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     await waitFor(
       () =>
         doc
-          .querySelector(".pi-sel-study")
+          .querySelector(".pi-s-study")
           ?.textContent?.includes("Not only 句首倒装") ?? false,
       1000,
       "sentence study popover rendered",
     );
     expect(sent.at(-1).type).toBe(MESSAGE_TYPES.TRANSLATE_SELECTION_STUDY);
     const sentPop = doc.querySelector(".pi-trans-selection-popover")!;
-    expect(sentPop.querySelector(".pi-sel-meta")).toBeNull();
-    expect(sentPop.querySelector(".pi-sel-body")?.textContent).toBe(
+    expect(sentPop.querySelector(".pi-s-meta")).toBeNull();
+    expect(sentPop.querySelector(".pi-s-body")?.textContent).toBe(
       "团队不仅按时交付，还将延迟减半。",
     );
 
@@ -1947,7 +1960,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     });
     await waitFor(
       () =>
-        doc.querySelector(".pi-sel-body")?.textContent?.startsWith("FAST:") ??
+        doc.querySelector(".pi-s-body")?.textContent?.startsWith("FAST:") ??
         false,
       1000,
       "multi-line fallback rendered",
@@ -1962,7 +1975,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     await waitFor(
       () =>
         doc
-          .querySelector(".pi-sel-body")
+          .querySelector(".pi-s-body")
           ?.textContent?.startsWith("FAST:word word") ?? false,
       1000,
       "long single-line fallback rendered",
@@ -1976,8 +1989,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       selectionText: "ubiquitous",
     });
     await waitFor(
-      () =>
-        doc.querySelector(".pi-sel-body")?.textContent === "FAST:ubiquitous",
+      () => doc.querySelector(".pi-s-body")?.textContent === "FAST:ubiquitous",
       1000,
       "fast mode switch applied",
     );
@@ -1986,7 +1998,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     ctrl.destroy();
   });
 
-  test("captureSelectionContext strips injected translations, popover omits speak button, and SPEAK_SELECTION drives standalone speech bar", async () => {
+  test("captureSelectionContext strips injected translations, popover renders speak button when wired, and SPEAK_SELECTION drives standalone speech bar", async () => {
     // Context extraction slices containing sentence and strips .pi-trans-node noise.
     const doc = createDomStub() as any;
     const docListeners = new Map<string, Set<(e: any) => void>>();
@@ -2055,7 +2067,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       "Generators yield values lazily.",
     );
 
-    // Selection translation popover must NEVER render a speak button even if onSpeak is passed.
+    // Selection translation popover renders a speak button when onSpeak is provided.
     const fakeB64 = encodeBytesToBase64(new Uint8Array([1, 2, 3, 4]));
     const pop = showSelectionPopover(
       doc,
@@ -2065,8 +2077,10 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
         onSpeak: async () => ({ ok: true, audioBase64: fakeB64 }),
       },
     )!;
-    expect(pop.querySelector(".pi-sel-speak")).toBeNull();
-    pop.querySelectorAll("button").at(-1)?.click();
+    const speakBtn = pop.querySelector(".pi-s-speak") as any;
+    expect(speakBtn).not.toBeNull();
+    expect(speakBtn.textContent).toBe("朗读原文");
+    pop.querySelector(".pi-s-close")?.click();
 
     // Standalone SPEAK_SELECTION via content-app: loading -> playing -> auto-dismiss onended,
     // Stop button & Escape stop playback, re-trigger cancels stale response, empty & error bars show XSS-safe alert + Open Settings.
@@ -2433,8 +2447,8 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       { status: "ready", text: "译文" },
       { locale: "zh-CN" },
     )!;
-    const head = pop.querySelector(".pi-sel-head")!;
-    const body = pop.querySelector(".pi-sel-body")!;
+    const head = pop.querySelector(".pi-s-head")!;
+    const body = pop.querySelector(".pi-s-body")!;
     expect(pop.style.getPropertyValue("top")).toBe("16px");
     expect(pop.style.getPropertyValue("right")).toBe("16px");
 
@@ -2549,7 +2563,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
       selectionText: "drag me",
     });
     const loadPop = doc.querySelector(".pi-trans-selection-popover")!;
-    const loadHead = loadPop.querySelector(".pi-sel-head")!;
+    const loadHead = loadPop.querySelector(".pi-s-head")!;
     loadHead.dispatchEvent({
       type: "pointerdown",
       button: 0,
@@ -2573,7 +2587,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     await waitFor(
       () =>
         doc
-          .querySelector(".pi-trans-selection-popover .pi-sel-body")
+          .querySelector(".pi-trans-selection-popover .pi-s-body")
           ?.textContent.includes("拖拽后的译文") ?? false,
       1000,
       "dragged ready popover",
@@ -2596,7 +2610,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     expect(freshPop.style.getPropertyValue("right")).toBe("16px");
 
     // Clicking Close removes popover, detaches popover keydown listener (keeping content-app's 1 shortcut listener), and cancels late loading response.
-    freshPop.querySelectorAll("button").at(-1)?.click();
+    freshPop.querySelector(".pi-s-close")!.click();
     expect(doc.querySelector(".pi-trans-selection-popover")).toBeNull();
     expect(docEm.map.get("keydown")?.size ?? 0).toBe(1);
     resolvers[1]({ ok: true, translations: ["不应重新弹出"] });
@@ -2809,6 +2823,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     );
     const ctrl = initContentApp(mock.adapter, doc);
     await ctrl.ready;
+    sent.length = 0;
 
     // Empty selection does nothing for selection shortcuts and must not preventDefault.
     let prevented = false;
@@ -2961,7 +2976,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     await waitFor(
       () =>
         sent.some((m) => m.type === MESSAGE_TYPES.TRANSLATE_BATCH) &&
-        doc.querySelector(".pi-trans-selection-popover .pi-sel-body")
+        doc.querySelector(".pi-trans-selection-popover .pi-s-body")
           ?.textContent === "你好",
     );
 
@@ -3209,6 +3224,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     );
     const ctrl = initContentApp(mock.adapter, doc);
     await ctrl.ready;
+    sent.length = 0;
 
     // Shadow DOM <input> or contenteditable="" / plaintext-only inside composedPath blocks shortcut.
     const shadowInput = doc.createElement("input");
@@ -3246,7 +3262,7 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     await pMsg;
     await waitFor(
       () =>
-        doc.querySelector(".pi-trans-selection-popover .pi-sel-body")
+        doc.querySelector(".pi-trans-selection-popover .pi-s-body")
           ?.textContent === "你好",
     );
     expect(doc.querySelector(".pi-trans-selection-popover")).toBe(loadPop);

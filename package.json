@@ -1,6 +1,6 @@
 {
   "name": "pi-browser-translation",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "description": "Lightweight plain-text web translation browser extension powered directly by @earendil-works/pi-ai (Chrome, Edge, Firefox & Safari for macOS MV3; zero local daemon).",

@@ -13,7 +13,7 @@ export const SPA_CANDIDATE_SELECTOR = "div, article, section, span";
 
 export const NESTED_BOUNDARY_SELECTOR = `${BLOCK_SELECTOR}, ul, ol, pre, table, div, section, article, hr`;
 
-const HARD_SKIP_ANCESTOR_SELECTOR = `pre, code, script, style, noscript, svg, math, textarea, input, select, [role='menu'], [role='toolbar'], [role='tablist'], [role='tab'], [role='menubar'], [role='listbox'], [contenteditable]:not([contenteditable='false']), [translate='no'], .notranslate, ${SR_SEL}, .pi-trans-node, .pi-trans-error-banner, .pi-trans-selection-popover, .pi-trans-speech-bar`;
+const HARD_SKIP_ANCESTOR_SELECTOR = `pre, code, script, style, noscript, svg, math, textarea, input, select, [role='menu'], [role='toolbar'], [role='tablist'], [role='tab'], [role='menubar'], [role='listbox'], [contenteditable]:not([contenteditable='false']), [translate='no'], .notranslate, ${SR_SEL}, .pi-trans-node, .pi-trans-error-banner, .pi-trans-selection-popover, .pi-trans-speech-bar, .pi-trans-progress-bar`;
 
 export const SKIP_ANCESTOR_SELECTOR = `${HARD_SKIP_ANCESTOR_SELECTOR}, nav, [role='navigation']`;
 

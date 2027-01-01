@@ -25,11 +25,15 @@ export const ERROR_BANNER_CLASS = "pi-trans-error-banner";
 export const HIDDEN_CLASS = "pi-trans-hidden";
 const SINGLE_WRAPPER_RE = /^(?:A|STRONG|B|EM|I|U|S|MARK|SMALL|SPAN|DIV)$/;
 
-const BASE_NODE_STYLES = `.pi-trans-node{display:inline;font-size:inherit;line-height:var(--pi-orig-lh,inherit);font-weight:inherit;font-style:inherit;text-decoration:inherit;color:inherit;overflow-wrap:break-word}`;
+const STATE_ATTR = "data-pi-trans-state";
+const SRC_ATTR = "data-pi-trans-src";
+const HAS_NODE_ATTR = "data-pi-trans-has-node";
+const ORIG_ATTR = "data-pi-trans-orig";
+const BASE_NODE_STYLES = `.pi-trans-node{display:inline;font-size:inherit;line-height:var(--pi-orig-lh,inherit);font-weight:inherit;font-style:inherit;text-decoration:inherit;color:inherit;overflow-wrap:break-word;animation:pi-n-in .16s ease-out}@keyframes pi-n-in{from{opacity:0}to{opacity:1}}@media(prefers-reduced-motion:reduce){.pi-trans-node{animation:none}}`;
 const CJK_NODE_STYLES = ".pi-trans-node{letter-spacing:normal}";
-const ACTIVE_HIDE_ORIG_STYLES = `[data-pi-trans-has-node="1"]>:not(.pi-trans-node),[data-pi-trans-orig="1"]{display:none!important}`;
+const ACTIVE_HIDE_ORIG_STYLES = `[${HAS_NODE_ATTR}="1"]>:not(.pi-trans-node),[${ORIG_ATTR}="1"]{display:none!important}`;
 const SHADOW_HIDDEN_STYLES = ".pi-trans-node{display:none!important}";
-const STYLES = `${BASE_NODE_STYLES}html[data-pi-target-script="cjk"] ${CJK_NODE_STYLES}html:not(.pi-trans-hidden) [data-pi-trans-has-node="1"]>:not(.pi-trans-node),html:not(.pi-trans-hidden) [data-pi-trans-orig="1"]{display:none!important}.pi-trans-hidden .pi-trans-node{display:none!important}.pi-trans-error-banner{position:fixed;top:16px;right:16px;z-index:2147483647;max-width:360px;padding:12px 14px;border-radius:8px;border:1px solid #b91c1c59;background:#fef2f2;color:#7f1d1d;box-shadow:0 8px 24px #0f172a33;font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;direction:ltr;text-transform:none;font-style:normal;font-weight:400;text-shadow:none;& .pi-trans-error-title{margin:0 0 4px;font-size:13px;font-weight:700}& .pi-trans-error-message{margin:0 0 8px;word-break:break-word}& .pi-trans-error-code{display:inline-block;margin-bottom:8px;padding:1px 6px;border-radius:4px;background:#b91c1c1f;font:11px ui-monospace,SFMono-Regular,Menlo,monospace}& .pi-trans-error-actions{display:flex;gap:8px}& button{padding:4px 10px;border-radius:5px;border:1px solid #b91c1c59;background:#fff;color:#7f1d1d;font:inherit;cursor:pointer}}${SELECTION_POPOVER_STYLES}`;
+const STYLES = `${BASE_NODE_STYLES}html[data-pi-target-script="cjk"] ${CJK_NODE_STYLES}html:not(.pi-trans-hidden) [${HAS_NODE_ATTR}="1"]>:not(.pi-trans-node),html:not(.pi-trans-hidden) [${ORIG_ATTR}="1"]{display:none!important}.pi-trans-hidden .pi-trans-node{display:none!important}.pi-trans-error-banner{top:16px;right:16px;max-width:360px;padding:12px 14px;border-radius:10px;border:1px solid #b91c1c59;background:#fef2f2;color:#7f1d1d;box-shadow:0 12px 28px -8px #0f172a38;.pi-trans-error-title{margin:0 0 4px;font-size:13px;font-weight:700}.pi-trans-error-message{margin:0 0 8px;word-break:break-word}.pi-trans-error-code{display:inline-block;margin-bottom:8px;padding:1px 6px;border-radius:4px;background:#b91c1c1f;font:11px monospace}.pi-trans-error-actions{display:flex;gap:8px}button{padding:4px 10px;border-radius:6px;border:1px solid #b91c1c59;background:#fff;color:#7f1d1d;font:inherit;cursor:pointer;transition:.16s;&:hover{background:#fee2e2}&:active{transform:scale(.96)}}}${SELECTION_POPOVER_STYLES}`;
 
 const toArr = (v) => Array.from(v ?? []);
 const findStyle = (root, id) =>
@@ -209,12 +213,11 @@ const stripNodes = (el) => {
 };
 const clearAttrs = (el) => {
   stripNodes(el);
-  el.removeAttribute?.("data-pi-trans-has-node");
+  el.removeAttribute?.(HAS_NODE_ATTR);
   el.style?.removeProperty?.("--pi-orig-lh");
 };
 const clearOrig = (el) => {
-  for (const c of toArr(el?.children))
-    c?.removeAttribute?.("data-pi-trans-orig");
+  for (const c of toArr(el?.children)) c?.removeAttribute?.(ORIG_ATTR);
 };
 
 export function clearElementTranslation(element) {
@@ -227,8 +230,8 @@ export function clearElementTranslation(element) {
   clearOrig(element);
   clearAttrs(host);
   if (host !== element) clearAttrs(element);
-  element.removeAttribute?.("data-pi-trans-state");
-  element.removeAttribute?.("data-pi-trans-src");
+  element.removeAttribute?.(STATE_ATTR);
+  element.removeAttribute?.(SRC_ATTR);
 }
 
 const readStyle = (fn, view, el) => {
@@ -446,15 +449,15 @@ export function renderTranslation(
   const plain = stripTags(tr).trim();
   const origSig = computeTextSignature(orig);
   const markDone = () => {
-    element.setAttribute("data-pi-trans-state", "done");
-    element.setAttribute("data-pi-trans-src", origSig);
+    element.setAttribute(STATE_ATTR, "done");
+    element.setAttribute(SRC_ATTR, origSig);
   };
   if (
     options?.verifyLiveText === true &&
-    element.getAttribute?.("data-pi-trans-state") === "pending" &&
+    element.getAttribute?.(STATE_ATTR) === "pending" &&
     computeTextSignature(extractBlockText(element)) !== origSig
   ) {
-    element.removeAttribute?.("data-pi-trans-state");
+    element.removeAttribute?.(STATE_ATTR);
     return null;
   }
   if (!plain || plain === orig) {
@@ -517,11 +520,11 @@ export function renderTranslation(
     for (const c of toArr(element.childNodes)) {
       if (c === bound) break;
       if (c?.nodeType === 1 && !isTransNode(c))
-        c.setAttribute?.("data-pi-trans-orig", "1");
+        c.setAttribute?.(ORIG_ATTR, "1");
     }
     element.insertBefore(span, bound);
     markDone();
-    element.removeAttribute?.("data-pi-trans-has-node");
+    element.removeAttribute?.(HAS_NODE_ATTR);
     boundByHost.set(element, bound);
     addHost(doc, element);
     return span;
@@ -530,7 +533,7 @@ export function renderTranslation(
   clearOrig(element);
   host.appendChild(span);
   markDone();
-  host.setAttribute("data-pi-trans-has-node", "1");
+  host.setAttribute(HAS_NODE_ATTR, "1");
   hostByEl.set(element, host);
   addHost(doc, host);
   return span;

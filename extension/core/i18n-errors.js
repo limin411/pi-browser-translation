@@ -19,6 +19,8 @@ const RUNTIME_ERROR_TEMPLATES = Object.freeze({
     upstreamCallFailed: ({ label }) => `模型 ${label} 调用失败`,
     modelUnresolved: ({ label }) => `无法解析服务商或模型 ${label}，请检查配置`,
     emptyResponse: () => "上游模型返回空响应",
+    followUpQuestionRequired: () => "请输入要追问的问题",
+    webSearchFailed: () => "联网搜索暂不可用，请稍后重试",
     invalidJsonOutput: () => "模型输出格式异常，无法解析为 JSON 数组",
     translateFailed: () => "翻译请求失败",
     testEmptySample: () => "测试连接成功但模型返回了空译文",
@@ -61,6 +63,8 @@ const RUNTIME_ERROR_TEMPLATES = Object.freeze({
     upstreamCallFailed: ({ label }) => `模型 ${label} 呼叫失敗`,
     modelUnresolved: ({ label }) => `無法解析服務商或模型 ${label}，請檢查設定`,
     emptyResponse: () => "上游模型回傳空回應",
+    followUpQuestionRequired: () => "請輸入要追問的問題",
+    webSearchFailed: () => "聯網搜尋暫時無法使用，請稍後重試",
     invalidJsonOutput: () => "模型輸出格式異常，無法解析為 JSON 陣列",
     translateFailed: () => "翻譯請求失敗",
     testEmptySample: () => "連線測試成功但模型回傳了空譯文",
@@ -111,6 +115,9 @@ const RUNTIME_ERROR_TEMPLATES = Object.freeze({
     modelUnresolved: ({ label }) =>
       `Unable to resolve provider or model ${label}. Please check your configuration.`,
     emptyResponse: () => "Upstream model returned an empty response.",
+    followUpQuestionRequired: () => "Please enter a follow-up question.",
+    webSearchFailed: () =>
+      "Web search is unavailable right now. Please try again later.",
     invalidJsonOutput: () =>
       "Model output format is invalid and could not be parsed as a JSON array.",
     translateFailed: () => "Translation request failed.",
@@ -172,6 +179,9 @@ const RUNTIME_ERROR_TEMPLATES = Object.freeze({
     modelUnresolved: ({ label }) =>
       `プロバイダーまたはモデル ${label} を解決できません。設定を確認してください`,
     emptyResponse: () => "モデルから空の応答が返されました",
+    followUpQuestionRequired: () => "追加で質問する内容を入力してください。",
+    webSearchFailed: () =>
+      "ウェブ検索は現在利用できません。しばらくしてから再試行してください",
     invalidJsonOutput: () =>
       "モデルの出力形式が無効で、JSON 配列として解析できませんでした",
     translateFailed: () => "翻訳リクエストに失敗しました",
@@ -230,6 +240,9 @@ const RUNTIME_ERROR_TEMPLATES = Object.freeze({
     modelUnresolved: ({ label }) =>
       `공급자 또는 모델 ${label}을(를) 확인할 수 없습니다. 설정을 확인해 주세요.`,
     emptyResponse: () => "모델이 빈 응답을 반환했습니다.",
+    followUpQuestionRequired: () => "추가로 질문할 내용을 입력해 주세요.",
+    webSearchFailed: () =>
+      "지금은 웹 검색을 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.",
     invalidJsonOutput: () =>
       "모델 출력 형식이 올바르지 않아 JSON 배열로 파싱할 수 없습니다.",
     translateFailed: () => "번역 요청에 실패했습니다.",
@@ -296,6 +309,10 @@ const RUNTIME_ERROR_TEMPLATES = Object.freeze({
     modelUnresolved: ({ label }) =>
       `Impossible de résoudre le fournisseur ou le modèle ${label}. Vérifiez votre configuration.`,
     emptyResponse: () => "Le modèle distant a renvoyé une réponse vide.",
+    followUpQuestionRequired: () =>
+      "Veuillez saisir une question complémentaire.",
+    webSearchFailed: () =>
+      "La recherche web est indisponible pour le moment. Veuillez réessayer plus tard.",
     invalidJsonOutput: () =>
       "Le format de sortie du modèle est invalide et ne peut pas être analysé en tableau JSON.",
     translateFailed: () => "Échec de la requête de traduction.",
@@ -364,6 +381,9 @@ const RUNTIME_ERROR_TEMPLATES = Object.freeze({
     modelUnresolved: ({ label }) =>
       `Не удалось определить провайдера или модель ${label}. Проверьте настройки.`,
     emptyResponse: () => "Модель вернула пустой ответ.",
+    followUpQuestionRequired: () => "Введите уточняющий вопрос.",
+    webSearchFailed: () =>
+      "Веб-поиск сейчас недоступен. Повторите попытку позже.",
     invalidJsonOutput: () =>
       "Неверный формат ответа модели: не удалось разобрать массив JSON.",
     translateFailed: () => "Ошибка запроса перевода.",
@@ -430,6 +450,8 @@ const RUNTIME_ERROR_TEMPLATES = Object.freeze({
     modelUnresolved: ({ label }) =>
       `प्रदाता या मॉडल ${label} का समाधान नहीं हो सका। कृपया अपनी सेटिंग्स जाँचें।`,
     emptyResponse: () => "अपस्ट्रीम मॉडल ने खाली प्रतिक्रिया दी।",
+    followUpQuestionRequired: () => "कृपया आगे पूछने के लिए सवाल लिखें।",
+    webSearchFailed: () => "वेब खोज अभी उपलब्ध नहीं है। कृपया बाद में पुनः प्रयास करें।",
     invalidJsonOutput: () =>
       "मॉडल आउटपुट प्रारूप अमान्य है और इसे JSON सरणी के रूप में पार्स नहीं किया जा सका।",
     translateFailed: () => "अनुवाद अनुरोध विफल रहा।",

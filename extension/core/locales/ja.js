@@ -260,6 +260,27 @@ export const JA_OPTIONS_MESSAGES = Object.freeze({
   dictionaryEnabledLabel: "オフライン辞書を優先置換",
   dictionaryEnabledDesc:
     "簡体字中国語への翻訳時に、独立した英単語を内蔵オフライン辞書で優先置換します。ネットワーク通信・キャッシュの読み書き・トークン消費はありません。一致しないテキストは設定済みの AI モデルを使用し、学習モードは AI のままです。",
+  siteRulesTitle: "サイトごとの自動翻訳",
+  siteRulesDesc:
+    "「常に自動翻訳」リストのサイトを開くと自動でページ翻訳を開始し、「自動翻訳しない」リストのサイトでは自動開始しません。ドメインとそのサブドメインで一致します（例：docker.com は docs.docker.com にも一致）。変更は即時保存され、次回ページを開いたときに反映されます。「自動翻訳しない」が「常に自動翻訳」より優先されます。右クリックやショートカットの手動操作には影響しません。",
+  siteRulesAutoSaveHint:
+    "リストの変更は即時保存されます。「設定を保存」をクリックする必要はありません。",
+  siteRulePlaceholder: "例: docs.example.com または example.com",
+  siteRuleAddBtn: "追加",
+  siteAllowLabel: "常に自動翻訳",
+  siteAllowEmpty: "常に自動翻訳するサイトはまだありません。",
+  siteAllowListAria: "常に自動翻訳するサイト",
+  siteBlockLabel: "自動翻訳しない",
+  siteBlockEmpty: "自動翻訳しないサイトはまだありません。",
+  siteBlockListAria: "自動翻訳しないサイト",
+  siteRuleRemove: "削除",
+  siteRuleRemoveAria: (domain) => `${domain} を削除`,
+  siteRuleInvalid:
+    "有効なウェブサイトのドメインを入力してください（例: example.com）。",
+  siteRuleExists: "このサイトはすでにいずれかのリストにあります。",
+  siteRuleAdded: (domain, listLabel) =>
+    `「${listLabel}」に ${domain} を追加しました`,
+  siteRuleRemoved: (domain) => `${domain} を削除しました`,
   ttsCardTitle: "選択読み上げ（TTS）",
   ttsCardDesc:
     "右クリックメニューに独立した「選択テキストを読み上げ」を追加します（OpenAI /v1/audio/speech 互換）。",
@@ -278,6 +299,10 @@ export const JA_OPTIONS_MESSAGES = Object.freeze({
   ttsVoicePlaceholder: "alloy",
   ttsHelp:
     "音声は Web Audio でメモリ内デコード・再生し、直近 150 件をローカルキャッシュします。OS 音声パックに依存しません。",
+  ttsSpeedLabel: "読み上げ速度",
+  ttsSpeedAriaLabel: "読み上げ速度",
+  ttsSpeedHelp:
+    "各読み上げリクエストに適用されます。TTS サービスが速度パラメータに対応していない場合は、1.0× に自動で戻さずエラーを表示します。",
   ttsTestBtn: "音声を試聴",
   ttsTestLoading: "音声を合成中…",
   ttsTestSuccess: (latencyMs) => `試聴成功 · ${latencyMs}ms`,
@@ -375,7 +400,7 @@ export const JA_OPTIONS_MESSAGES = Object.freeze({
     "プロバイダー・モデル・URL・翻訳先言語別に分離された 5000 件の IndexedDB LRU キャッシュと 2000 件のメモリキャッシュを備え、最大並列数 4 で逐次レンダリングします。",
   cap4Title: "ローカル保存と安全な描画",
   cap4Desc:
-    "API キーはブラウザ内にのみ保存し指定エンドポイントへ直接通信（第三者中継なし）。訳文とエラーは XSS 防止のためすべてプレーンテキストで描画します。",
+    "API キーはブラウザ内にのみ保存し指定エンドポイントへ直接通信（第三者中継なし）。追質問でウェブ検索が使われた場合、検索語のみがキー不要の公開検索サービスへ送信されます。訳文とエラーは XSS 防止のためすべてプレーンテキストで描画します。",
 
   metaVersionLabel: "バージョン",
   metaCatalogLabel: (date) => `内蔵カタログ ${date}`,

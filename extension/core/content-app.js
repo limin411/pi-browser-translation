@@ -20,13 +20,18 @@ import {
   shouldTranslateElement,
   splitLongSegment,
 } from "./dom-extractor.js";
-import { getContentMessages, resolveUiLocale } from "./i18n-runtime.js";
+import {
+  getContentMessages,
+  resolveUiLocale,
+  setContentMessages,
+} from "./i18n-runtime.js";
 import {
   DEFAULT_CONTENT_PREFS,
   isStudySelectionCandidate,
   MESSAGE_TYPES,
   matchesShortcut,
   normalizeContentPrefs,
+  PAGE_STATUS,
   PORT_NAMES,
   SELECTION_MODES,
   STREAM_EVENT_TYPES,
@@ -51,12 +56,16 @@ import {
   captureSelectionRect,
   clearSelectionPopover,
   clearSpeechBar,
+  clearTranslationProgressBar,
+  OWN_SEL,
   showSelectionPopover,
   showSpeechBar,
+  showTranslationProgressBar,
 } from "./selection-popover.js";
+import { resolveSiteAutoTranslate } from "./site-rules.js";
 
-const OWN_SEL =
-  ".pi-trans-node, .pi-trans-error-banner, .pi-trans-selection-popover, .pi-trans-speech-bar, #pi-pure-trans-style, #pi-pure-trans-shadow-state";
+const STATE_ATTR = "data-pi-trans-state";
+const SRC_ATTR = "data-pi-trans-src";
 const OBS_CFG = { childList: true, subtree: true, characterData: true };
 const MUTATION_MAX_WAIT_MS = 1500;
 const SCAN_SLICE_BUDGET_MS = 50;
@@ -101,17 +110,13 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   const doc = rootDocument;
 
   const sendBg = (m) => adapter.messaging.sendToBackground(m);
-  const initialPrefs = normalizeContentPrefs(DEFAULT_CONTENT_PREFS);
-  let targetLang = initialPrefs.targetLang;
-  let selMode = initialPrefs.selectionMode;
-  let keyPage = initialPrefs.shortcutTogglePage;
-  let keyTrans = initialPrefs.shortcutTranslateSelection;
-  let keySpeak = initialPrefs.shortcutSpeakSelection;
-  const loc = () => resolveUiLocale(targetLang);
+  const prefs = normalizeContentPrefs(DEFAULT_CONTENT_PREFS);
+  const loc = () => resolveUiLocale(prefs.targetLang);
   const getCopy = () => getContentMessages(loc());
   let enabled = false;
   let hasActivated = false;
   let uiInjected = false;
+  let destroyed = false;
 
   let io = null;
   let mo = null;
@@ -141,13 +146,93 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   let selSeq = 0;
   let ttsSeq = 0;
   let stopTts = null;
+  let speechStateCallback = null;
   const streams = new Map();
+  let progressShown = false;
+  let pageErrorInPass = false;
+  let finishTimer = null;
+  let lastReportedStatus = null;
+
+  function reportPageStatus(status) {
+    if (status === lastReportedStatus) return;
+    lastReportedStatus = status;
+    try {
+      const pending = sendBg({
+        type: MESSAGE_TYPES.REPORT_PAGE_STATUS,
+        status,
+      });
+      pending?.catch?.(() => {});
+    } catch {}
+  }
+
+  function clearFinishTimer() {
+    if (finishTimer !== null) clearTimeout(finishTimer);
+    finishTimer = null;
+  }
+
+  function showProgressBar() {
+    if (progressShown) return;
+    progressShown = true;
+    ensureUiInjected();
+    showTranslationProgressBar(doc, {
+      locale: loc(),
+      onStop: () => {
+        stopTranslation();
+      },
+    });
+  }
+
+  function hideProgressBar() {
+    if (!progressShown) return;
+    progressShown = false;
+    clearTranslationProgressBar(doc);
+  }
+
+  function beginPassUi() {
+    clearFinishTimer();
+    pageErrorInPass = false;
+    showProgressBar();
+    reportPageStatus(PAGE_STATUS.BUSY);
+  }
+
+  function finishPassUi() {
+    clearFinishTimer();
+    hideProgressBar();
+    if (enabled && !pageErrorInPass) {
+      reportPageStatus(PAGE_STATUS.DONE);
+    } else if (pageErrorInPass) {
+      reportPageStatus(PAGE_STATUS.ERROR);
+    }
+  }
+
+  function recordPassError(fatal = false) {
+    pageErrorInPass = true;
+    reportPageStatus(PAGE_STATUS.ERROR);
+    if (fatal) {
+      clearFinishTimer();
+      hideProgressBar();
+    }
+  }
+
+  function scheduleFinishCheck() {
+    if (!enabled) return;
+    clearFinishTimer();
+    finishTimer = setTimeout(() => {
+      finishTimer = null;
+      if (!enabled) return;
+      if (scanRunning || scanScheduled || scanJobs.length > 0) return;
+      if (typeof batchQueue.isIdle === "function" && !batchQueue.isIdle()) {
+        return;
+      }
+      finishPassUi();
+    }, 120);
+  }
 
   function ensureUiInjected() {
     if (uiInjected) return;
     uiInjected = true;
     injectStyles(doc);
-    applyTargetScript(doc, targetLang);
+    applyTargetScript(doc, prefs.targetLang);
   }
 
   const failStreams = (pred, error) => {
@@ -177,8 +262,11 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     port.onMessage?.((m) => {
       const e = m && streams.get(m.requestId);
       if (!e || e.port !== port) return;
-      if (m.type === STREAM_EVENT_TYPES.ITEM) {
+      if (m.type === STREAM_EVENT_TYPES.STATUS) {
+        e.onStatus?.({ phase: m.phase, query: m.query });
+      } else if (m.type === STREAM_EVENT_TYPES.ITEM) {
         if (
+          Array.isArray(e.translations) &&
           typeof m.index === "number" &&
           typeof m.text === "string" &&
           m.index >= 0 &&
@@ -193,7 +281,15 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
         }
       } else if (m.type === STREAM_EVENT_TYPES.DONE) {
         streams.delete(m.requestId);
-        e.resolve({ ok: true, translations: e.translations, meta: m.meta });
+        e.resolve(
+          e.followUp
+            ? {
+                ok: true,
+                answer: m.answer,
+                webSearch: m.webSearch ?? null,
+              }
+            : { ok: true, translations: e.translations, meta: m.meta },
+        );
       } else if (m.type === STREAM_EVENT_TYPES.ERROR) {
         streams.delete(m.requestId);
         e.resolve({
@@ -211,38 +307,43 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     return port;
   }
 
-  function postPort(port, texts, onItem) {
-    const requestId = `req-${++streamSeq}`;
-    let resolve;
-    const p = new Promise((r) => {
-      resolve = r;
-    });
-    streams.set(requestId, {
-      port,
-      translations: new Array(texts.length).fill(""),
-      onItem,
-      resolve,
-    });
-    try {
-      port.postMessage({ requestId, texts });
-      return p;
-    } catch {
-      streams.delete(requestId);
-      if (streamPort === port) streamPort = null;
-      safeCall(() => port.disconnect?.());
-      return null;
-    }
-  }
-
-  function streamBatch(texts, { onItem } = {}) {
+  function streamPortReq(prefix, payload, meta, fallbackMsg) {
     for (let i = 0; i < 2; i += 1) {
       const port = getPort();
       if (!port) break;
-      const p = postPort(port, texts, onItem);
-      if (p) return p;
+      const requestId = `${prefix}-${++streamSeq}`;
+      let resolve;
+      const p = new Promise((r) => {
+        resolve = r;
+      });
+      streams.set(requestId, { port, ...meta, resolve });
+      try {
+        port.postMessage({ ...payload, requestId });
+        return p;
+      } catch {
+        streams.delete(requestId);
+        if (streamPort === port) streamPort = null;
+        safeCall(() => port.disconnect?.());
+      }
     }
-    return sendBg({ type: MESSAGE_TYPES.TRANSLATE_BATCH, texts });
+    return sendBg(fallbackMsg);
   }
+
+  const streamBatch = (texts, { onItem } = {}) =>
+    streamPortReq(
+      "req",
+      { texts },
+      { translations: new Array(texts.length).fill(""), onItem },
+      { type: MESSAGE_TYPES.TRANSLATE_BATCH, texts },
+    );
+
+  const streamFollowUp = (message, onProgress) =>
+    streamPortReq(
+      "fu",
+      message,
+      { followUp: true, onStatus: onProgress },
+      message,
+    );
 
   const setHidden = (hide) => {
     doc?.documentElement?.classList?.[hide ? "add" : "remove"]?.(HIDDEN_CLASS);
@@ -275,8 +376,8 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   function enqBlock(el, priority) {
     const { plainText, sendText, slots, skip } = extractTaggedBlock(el);
     if (skip) {
-      setAttr(el, "data-pi-trans-state", "done");
-      setAttr(el, "data-pi-trans-src", computeTextSignature(plainText));
+      setAttr(el, STATE_ATTR, "done");
+      setAttr(el, SRC_ATTR, computeTextSignature(plainText));
       return false;
     }
     return sendText
@@ -285,7 +386,9 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   }
 
   const tryEnq = (el, priority = "normal") =>
-    !enabled || !el || !shouldTranslateElement(el, { targetLang })
+    !enabled ||
+    !el ||
+    !shouldTranslateElement(el, { targetLang: prefs.targetLang })
       ? false
       : enqBlock(el, priority);
 
@@ -294,10 +397,13 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   function processScanCandidate(el, epoch) {
     if (!enabled || epoch !== scanEpoch) return;
     if (!el || obsEls.has(el)) return;
-    const st = attr(el, "data-pi-trans-state");
+    const st = attr(el, STATE_ATTR);
     if (st === "pending" || st === "done") return;
     if (io) {
-      if (!isPotentialTranslationCandidate(el, { targetLang })) return;
+      if (
+        !isPotentialTranslationCandidate(el, { targetLang: prefs.targetLang })
+      )
+        return;
       obsEls.add(el);
       try {
         io.observe?.(el);
@@ -306,7 +412,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
         obsEls.delete(el);
       }
     }
-    if (!shouldTranslateElement(el, { targetLang })) return;
+    if (!shouldTranslateElement(el, { targetLang: prefs.targetLang })) return;
     enqBlock(el, isInView(el, doc) ? "high" : "normal");
   }
 
@@ -386,6 +492,9 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     const startedAt = Date.now();
     let processed = 0;
     let yielded = false;
+    const hitBudget = () =>
+      processed >= SCAN_SLICE_MAX_ITEMS ||
+      Date.now() - startedAt >= scanSliceBudgetMs;
     try {
       while (enabled && epoch === scanEpoch && scanJobs.length) {
         const job = scanJobs[0];
@@ -397,10 +506,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
           while (job.index < job.items.length) {
             processScanCandidate(job.items[job.index++], epoch);
             processed += 1;
-            if (
-              processed >= SCAN_SLICE_MAX_ITEMS ||
-              Date.now() - startedAt >= scanSliceBudgetMs
-            ) {
+            if (hitBudget()) {
               yielded = true;
               break;
             }
@@ -422,10 +528,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
           }
           visitShadowHost(cur, job.seenSr, epoch);
           processed += 1;
-          if (
-            processed >= SCAN_SLICE_MAX_ITEMS ||
-            Date.now() - startedAt >= scanSliceBudgetMs
-          ) {
+          if (hitBudget()) {
             yielded = true;
             break;
           }
@@ -436,10 +539,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
             const cur = job.items[job.index++];
             if (cur?.shadowRoot) visitShadowHost(cur, job.seenSr, epoch);
             processed += 1;
-            if (
-              processed >= SCAN_SLICE_MAX_ITEMS ||
-              Date.now() - startedAt >= scanSliceBudgetMs
-            ) {
+            if (hitBudget()) {
               yielded = true;
               break;
             }
@@ -455,6 +555,8 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     }
     if (yielded && enabled && epoch === scanEpoch && scanJobs.length > 0) {
       requestScanSlice(epoch);
+    } else if (enabled && epoch === scanEpoch) {
+      scheduleFinishCheck();
     }
   }
 
@@ -533,7 +635,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   function clearAllTranslations() {
     const clearIn = (root) => {
       if (!isFn(root?.querySelectorAll)) return;
-      for (const el of toArr(root.querySelectorAll("[data-pi-trans-state]"))) {
+      for (const el of toArr(root.querySelectorAll(`[${STATE_ATTR}]`))) {
         clearElementTranslation(el);
         unobs(el);
       }
@@ -544,12 +646,12 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
 
   function qMut(el) {
     if (!el || isOwn(el)) return false;
-    const doneHost = el.closest?.("[data-pi-trans-state='done']");
+    const doneHost = el.closest?.(`[${STATE_ATTR}='done']`);
     if (doneHost && !isOwn(doneHost)) {
       rechecks.add(doneHost);
       return true;
     }
-    const pendingHost = el.closest?.("[data-pi-trans-state='pending']");
+    const pendingHost = el.closest?.(`[${STATE_ATTR}='pending']`);
     if (pendingHost && !isOwn(pendingHost)) {
       pendingDirty.add(pendingHost);
       return true;
@@ -582,18 +684,11 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     rechecks.clear();
     mutRoots.clear();
     for (const h of rc) {
-      if (
-        !h ||
-        h.isConnected === false ||
-        attr(h, "data-pi-trans-state") !== "done"
-      ) {
+      if (!h || h.isConnected === false || attr(h, STATE_ATTR) !== "done") {
         continue;
       }
       const had = restoreHostDirectText(h);
-      if (
-        computeTextSignature(extractBlockText(h)) !==
-        attr(h, "data-pi-trans-src")
-      ) {
+      if (computeTextSignature(extractBlockText(h)) !== attr(h, SRC_ATTR)) {
         clearElementTranslation(h);
         unobs(h);
         rt.push(h);
@@ -669,7 +764,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
               if (!enabled || en?.isIntersecting === false) continue;
               const t = en?.target ?? en;
               if (!t) continue;
-              const st = attr(t, "data-pi-trans-state");
+              const st = attr(t, STATE_ATTR);
               if (st !== "pending" && st !== "done") {
                 const r = en?.boundingClientRect;
                 ((r && vh > 0 ? r.bottom >= 0 && r.top <= vh : isInView(t, doc))
@@ -741,10 +836,19 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     stopTts = null;
     safeCall(stop);
     clearSpeechBar(doc);
+    const cb = speechStateCallback;
+    speechStateCallback = null;
+    if (cb) {
+      try {
+        cb("idle");
+      } catch {}
+    }
   }
 
-  async function speakSel(rawText) {
+  async function speakSel(rawText, opts = {}) {
     ensureUiInjected();
+    const inline = opts?.inline === true;
+    const onState = typeof opts?.onState === "function" ? opts.onState : null;
     stopSpeech();
     const id = ttsSeq;
     const win = doc?.defaultView ?? globalThis;
@@ -754,17 +858,33 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
         onStop: stopSpeech,
         ...extra,
       });
+    const notifyState = (state) => {
+      if (!inline || !onState) return;
+      try {
+        onState(state);
+      } catch {}
+    };
+    const finishInline = () => {
+      if (id !== ttsSeq) return;
+      if (speechStateCallback === onState) speechStateCallback = null;
+      notifyState("idle");
+    };
+    if (inline) {
+      speechStateCallback = onState;
+      notifyState("loading");
+    }
     const text = readSelText(rawText);
     if (!initSettled) {
       await ready;
       if (id !== ttsSeq) return { ok: false, code: "STALE" };
     }
     if (!text) {
+      finishInline();
       bar({ status: "error", text: getCopy().selSpeakEmpty }, openOpt);
       return { ok: false, code: "EMPTY_SELECTION" };
     }
     const ctx = unlockAudioContext(win);
-    bar({ status: "loading" });
+    if (!inline) bar({ status: "loading" });
     let r;
     try {
       r = await sendBg({
@@ -777,6 +897,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     if (id !== ttsSeq) return { ok: false, code: "STALE" };
     if (!r?.ok || !r.audioBase64) {
       const err = r || { ok: false, code: "UPSTREAM_ERROR" };
+      finishInline();
       bar(toErrPayload(err), openOpt);
       return err;
     }
@@ -791,6 +912,13 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
           if (id === ttsSeq) {
             stopTts = null;
             clearSpeechBar(doc);
+            const cb = speechStateCallback;
+            speechStateCallback = null;
+            if (cb) {
+              try {
+                cb("idle");
+              } catch {}
+            }
           }
         },
       });
@@ -800,11 +928,13 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       }
       if (!ended) {
         stopTts = stop;
-        bar({ status: "playing" });
+        if (inline) notifyState("playing");
+        else bar({ status: "playing" });
       }
       return { ok: true };
     } catch (e) {
       if (id !== ttsSeq) return { ok: false, code: "STALE" };
+      finishInline();
       const msg = errOf(e);
       bar({ status: "error", code: "PLAYBACK_ERROR", text: msg }, openOpt);
       return { ok: false, code: "PLAYBACK_ERROR", error: msg };
@@ -813,17 +943,44 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
 
   async function transSel(rawText) {
     ensureUiInjected();
+    if (speechStateCallback) stopSpeech();
     const reqId = ++selSeq;
     const anchorRect = captureSelectionRect(doc);
     const pos = {};
+    const popBaseActions = {
+      locale: loc(),
+      anchorRect,
+      pos,
+      popupSize: {
+        width: prefs.selectionPopupWidth,
+        height: prefs.selectionPopupHeight,
+      },
+      chatWidth: prefs.selectionChatWidth,
+      onResizeEnd: (size) => {
+        const next = normalizeContentPrefs({
+          selectionPopupWidth: size.width,
+          selectionPopupHeight: size.height,
+          selectionChatWidth: size.chatWidth ?? prefs.selectionChatWidth,
+        });
+        prefs.selectionPopupWidth = next.selectionPopupWidth;
+        prefs.selectionPopupHeight = next.selectionPopupHeight;
+        prefs.selectionChatWidth = next.selectionChatWidth;
+        const r = sendBg({
+          type: MESSAGE_TYPES.SAVE_SELECTION_POPUP_SIZE,
+          width: prefs.selectionPopupWidth,
+          height: prefs.selectionPopupHeight,
+          chatWidth: prefs.selectionChatWidth,
+        });
+        r?.catch?.(() => {});
+      },
+      onDismiss: () => {
+        if (reqId === selSeq) selSeq += 1;
+        if (speechStateCallback) stopSpeech();
+      },
+    };
     const showPop = (payload, extra) =>
       showSelectionPopover(doc, payload, {
-        locale: loc(),
-        anchorRect,
-        pos,
-        onDismiss: () => {
-          if (reqId === selSeq) selSeq += 1;
-        },
+        ...popBaseActions,
         ...extra,
       });
     const text = readSelText(rawText);
@@ -838,7 +995,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       return { ok: false, code: "EMPTY_SELECTION" };
     }
     showPop({ status: "loading" });
-    const isSt = selMode === SELECTION_MODES.STUDY && cand;
+    const isSt = prefs.selectionMode === SELECTION_MODES.STUDY && cand;
     let res;
     try {
       res = await sendBg(
@@ -851,7 +1008,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
           : {
               type: MESSAGE_TYPES.TRANSLATE_BATCH,
               texts: splitLongSegment(text, MAX_SEGMENT_CHARS),
-              ...(selMode === SELECTION_MODES.STUDY
+              ...(prefs.selectionMode === SELECTION_MODES.STUDY
                 ? { skipDictionary: true }
                 : {}),
             },
@@ -874,13 +1031,73 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
           )
       ).trim() || text;
     const fromDictionary = !isSt && Number(res?.meta?.dictionaryHits) > 0;
-    showPop({
-      status: "ready",
-      text: out,
-      sourceText: text,
-      ...(isSt ? { study } : {}),
-      ...(fromDictionary ? { dictionary: true } : {}),
-    });
+    showPop(
+      {
+        status: "ready",
+        text: out,
+        sourceText: text,
+        ...(isSt ? { study } : {}),
+        ...(fromDictionary ? { dictionary: true } : {}),
+      },
+      {
+        ...(prefs.ttsEnabled
+          ? {
+              onSpeak: (speakOpts) =>
+                speakSel(text, {
+                  inline: true,
+                  onState: speakOpts?.onState,
+                }),
+              onStopSpeak: stopSpeech,
+            }
+          : {}),
+        ...(isSt
+          ? {
+              onFollowUp: async ({ question, history, onProgress }) => {
+                let r;
+                try {
+                  r = await streamFollowUp(
+                    {
+                      type: MESSAGE_TYPES.FOLLOW_UP_STUDY,
+                      text,
+                      ...(ctx ? { context: ctx } : {}),
+                      translation: out,
+                      ...(study ? { study } : {}),
+                      question,
+                      history,
+                    },
+                    onProgress,
+                  );
+                } catch (e) {
+                  r = { ok: false, code: "UPSTREAM_ERROR", error: errOf(e) };
+                }
+                if (!r?.ok) {
+                  return {
+                    ok: false,
+                    code: r?.code || "UPSTREAM_ERROR",
+                    error: r?.error || getCopy().errorDefaultMessage,
+                  };
+                }
+                const answer =
+                  typeof r.answer === "string" ? r.answer.trim() : "";
+                if (!answer) {
+                  return {
+                    ok: false,
+                    code: "UPSTREAM_ERROR",
+                    error: getCopy().errorDefaultMessage,
+                  };
+                }
+                return {
+                  ok: true,
+                  answer,
+                  ...(r.webSearch && typeof r.webSearch === "object"
+                    ? { webSearch: r.webSearch }
+                    : {}),
+                };
+              },
+            }
+          : {}),
+      },
+    );
     return isSt
       ? { ok: true, translation: out, study }
       : { ok: true, translation: out };
@@ -895,7 +1112,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       if (!el || el.isConnected === false) return null;
       if (pendingDirty.has(el)) {
         pendingDirty.delete(el);
-        el.removeAttribute?.("data-pi-trans-state");
+        el.removeAttribute?.(STATE_ATTR);
         unobs(el);
         if (enabled) tryEnq(el, "normal");
         return null;
@@ -907,7 +1124,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       if (
         rendered === null &&
         enabled &&
-        !attr(el, "data-pi-trans-state") &&
+        !attr(el, STATE_ATTR) &&
         el.isConnected !== false
       ) {
         unobs(el);
@@ -918,11 +1135,24 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     onError: (e) => {
       ensureUiInjected();
       showErrorBanner(doc, e, { locale: loc(), ...openOpt });
+      recordPassError(Boolean(e?.fatal));
     },
     onCircuitBreak: () => {
       stopObs();
       closePort();
       enabled = false;
+      clearFinishTimer();
+      hideProgressBar();
+      reportPageStatus(PAGE_STATUS.ERROR);
+    },
+    onBusy: () => {
+      if (!enabled) return;
+      showProgressBar();
+      reportPageStatus(PAGE_STATUS.BUSY);
+    },
+    onIdle: () => {
+      if (!enabled) return;
+      scheduleFinishCheck();
     },
   });
 
@@ -930,6 +1160,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
     ensureUiInjected();
     clearErrorBanner(doc);
     setHidden(false);
+    beginPassUi();
     if (!enabled) {
       enabled = true;
       batchQueue.enable();
@@ -943,39 +1174,91 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
         if (enabled) scanDoc();
       });
     }
+    scheduleFinishCheck();
     return true;
   };
+
+  function stopTranslation() {
+    enabled = false;
+    clearFinishTimer();
+    cancelPendingScans();
+    pendingDirty = new WeakSet();
+    batchQueue.disable();
+    stopObs();
+    closePort();
+    hideProgressBar();
+    reportPageStatus(PAGE_STATUS.IDLE);
+    return true;
+  }
+
   const hide = (keep = false) => {
+    clearFinishTimer();
     batchQueue.disable();
     stopObs();
     closePort();
     enabled = false;
+    hideProgressBar();
+    reportPageStatus(PAGE_STATUS.IDLE);
     if (!keep) setHidden(true);
     return false;
   };
   const toggle = () => (enabled ? hide() : start());
   const applyPrefs = (c) => {
-    if (!storageUpdatedKeys.has("targetLang")) {
-      targetLang = c.targetLang;
-      if (uiInjected) applyTargetScript(doc, targetLang);
+    for (const k of Object.keys(DEFAULT_CONTENT_PREFS)) {
+      if (storageUpdatedKeys.has(k)) continue;
+      prefs[k] = c[k];
+      if (k === "targetLang" && uiInjected) {
+        applyTargetScript(doc, prefs.targetLang);
+      }
     }
-    if (!storageUpdatedKeys.has("selectionMode")) selMode = c.selectionMode;
-    if (!storageUpdatedKeys.has("shortcutTogglePage"))
-      keyPage = c.shortcutTogglePage;
-    if (!storageUpdatedKeys.has("shortcutTranslateSelection"))
-      keyTrans = c.shortcutTranslateSelection;
-    if (!storageUpdatedKeys.has("shortcutSpeakSelection"))
-      keySpeak = c.shortcutSpeakSelection;
   };
+
+  function pageHostname() {
+    try {
+      const loc = doc?.defaultView?.location;
+      const host = loc?.hostname || loc?.host || "";
+      return typeof host === "string" ? host : "";
+    } catch {
+      return "";
+    }
+  }
+
+  function shouldAutoTranslatePage() {
+    return resolveSiteAutoTranslate(pageHostname(), {
+      allow: prefs.autoTranslateAllowlist,
+      block: prefs.autoTranslateBlocklist,
+    });
+  }
+
+  const loadCopy = async () => {
+    const wanted = loc();
+    try {
+      const res = await sendBg({
+        type: MESSAGE_TYPES.GET_CONTENT_COPY,
+        locale: wanted,
+      });
+      if (res?.ok && res.messages && typeof res.messages === "object") {
+        setContentMessages(wanted, res.messages);
+      }
+    } catch {
+      // Fall back to any previously loaded or fallback copy.
+    }
+  };
+
   const ready = (async () => {
     try {
       applyPrefs(
         normalizeContentPrefs(await adapter.storage.get(DEFAULT_CONTENT_PREFS)),
       );
+      await loadCopy();
     } catch {
       // Keep default prefs if storage read fails.
     } finally {
       initSettled = true;
+    }
+    if (!destroyed) reportPageStatus(PAGE_STATUS.IDLE);
+    if (!destroyed && !enabled && shouldAutoTranslatePage()) {
+      start();
     }
   })();
 
@@ -1007,13 +1290,13 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
       if (isAltGr && combo.includes("Ctrl+Alt+")) return false;
       return matchesShortcut(e, combo);
     };
-    if (match(keyPage)) {
+    if (match(prefs.shortcutTogglePage)) {
       e.preventDefault?.();
       toggle();
       return;
     }
-    const hT = match(keyTrans);
-    const hS = !hT && match(keySpeak);
+    const hT = match(prefs.shortcutTranslateSelection);
+    const hS = !hT && match(prefs.shortcutSpeakSelection);
     if (!hT && !hS) return;
     const text = readSelText();
     if (!text) return;
@@ -1025,13 +1308,18 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
 
   const offStorage = adapter.storage.onChanged?.((ch) => {
     if (!ch || typeof ch !== "object") return;
-    const g = (k) => normPref(k, ch[k]?.newValue);
-    if (has(ch, "targetLang")) {
-      const nextLang = g("targetLang");
-      storageUpdatedKeys.add("targetLang");
-      if (nextLang !== targetLang) {
-        targetLang = nextLang;
-        if (uiInjected) applyTargetScript(doc, targetLang);
+    for (const k of Object.keys(DEFAULT_CONTENT_PREFS)) {
+      if (!has(ch, k)) continue;
+      const next = normPref(k, ch[k]?.newValue);
+      storageUpdatedKeys.add(k);
+      if (k !== "targetLang") {
+        prefs[k] = next;
+        continue;
+      }
+      if (next !== prefs.targetLang) {
+        prefs.targetLang = next;
+        void loadCopy();
+        if (uiInjected) applyTargetScript(doc, prefs.targetLang);
         cancelPendingScans();
         pendingDirty = new WeakSet();
         batchQueue.disable();
@@ -1039,25 +1327,11 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
         clearAllTranslations();
         if (enabled) {
           batchQueue.enable();
+          beginPassUi();
           scanDoc();
+          scheduleFinishCheck();
         }
       }
-    }
-    if (has(ch, "selectionMode")) {
-      storageUpdatedKeys.add("selectionMode");
-      selMode = g("selectionMode");
-    }
-    if (has(ch, "shortcutTogglePage")) {
-      storageUpdatedKeys.add("shortcutTogglePage");
-      keyPage = g("shortcutTogglePage");
-    }
-    if (has(ch, "shortcutTranslateSelection")) {
-      storageUpdatedKeys.add("shortcutTranslateSelection");
-      keyTrans = g("shortcutTranslateSelection");
-    }
-    if (has(ch, "shortcutSpeakSelection")) {
-      storageUpdatedKeys.add("shortcutSpeakSelection");
-      keySpeak = g("shortcutSpeakSelection");
     }
   });
   const offMessage = adapter.messaging.onMessage?.((m) => {
@@ -1076,7 +1350,10 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
   });
 
   function destroy() {
+    destroyed = true;
     selSeq += 1;
+    clearFinishTimer();
+    hideProgressBar();
     clearSelectionPopover(doc);
     clearErrorBanner(doc);
     stopSpeech();
@@ -1089,6 +1366,7 @@ export function initContentApp(adapter, rootDocument, deps = {}) {
 
   return {
     toggle,
+    stopTranslation,
     isEnabled: () => enabled,
     hasActivated: () => hasActivated,
     ready,

@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { CONTENT_MESSAGES } from "../extension/core/i18n.js";
 import { buildExtension } from "../scripts/build-extension.ts";
 
 const skipBrowserTest = process.env.PI_SKIP_BROWSER_TEST === "1";
@@ -243,7 +244,7 @@ async function openCdpClient(wsUrl: string): Promise<CdpClient> {
 
 async function waitForDevToolsEndpoint(
   proc: ReturnType<typeof Bun.spawn>,
-  timeoutMs = 20000,
+  timeoutMs = 45000,
 ): Promise<{ browserWsUrl: string; debugPort: number }> {
   const stderr = proc.stderr;
   if (!stderr || typeof stderr === "string") {
@@ -409,7 +410,7 @@ function makeSilentWavBytes(sampleCount = 200, sampleRate = 8000): Uint8Array {
 const SILENT_WAV_BYTES = makeSilentWavBytes();
 const SILENT_WAV_BASE64 = Buffer.from(SILENT_WAV_BYTES).toString("base64");
 
-function chromeMockBootstrap(silentWavBase64) {
+function chromeMockBootstrap(silentWavBase64, contentMessages) {
   const pagePath = window.location.pathname || "";
   const isOptions = pagePath.indexOf("options") !== -1;
   const store = isOptions
@@ -646,13 +647,75 @@ function chromeMockBootstrap(silentWavBase64) {
       }
       return Promise.resolve({ ok: true });
     }
+    if (type === "GET_CONTENT_COPY") {
+      const locale =
+        message?.locale && contentMessages[message.locale]
+          ? message.locale
+          : "zh-CN";
+      return Promise.resolve({ ok: true, messages: contentMessages[locale] });
+    }
     if (type === "SPEAK_TEXT") {
       window.__lastSpeakRequest = message;
+      if (window.__holdSpeak) {
+        return new Promise((resolve) => {
+          const payload = {
+            ok: true,
+            audioBase64: silentWavBase64,
+            mimeType: "audio/wav",
+            cacheHit: false,
+          };
+          window.__resolveSpeakSuccess = () => resolve(payload);
+          window.__resolveSpeakError = () =>
+            resolve({
+              ok: false,
+              code: "UPSTREAM_ERROR",
+              error: "TTS failed in test",
+            });
+        });
+      }
       return Promise.resolve({
         ok: true,
         audioBase64: silentWavBase64,
         mimeType: "audio/wav",
         cacheHit: false,
+      });
+    }
+    if (type === "SAVE_SELECTION_POPUP_SIZE") {
+      store.selectionPopupWidth = message.width;
+      store.selectionPopupHeight = message.height;
+      if (message.chatWidth != null)
+        store.selectionChatWidth = message.chatWidth;
+      return Promise.resolve({
+        ok: true,
+        selectionPopupWidth: message.width,
+        selectionPopupHeight: message.height,
+        selectionChatWidth: message.chatWidth,
+      });
+    }
+    if (type === "FOLLOW_UP_STUDY") {
+      window.__lastFollowUpRequest = message;
+      const first = String(message.question || "").includes("再举个例子");
+      return Promise.resolve({
+        ok: true,
+        answer: first
+          ? "**补充说明**：再举个例子\n\n- 要点一\n- 要点二\n\n`yield` 关键字"
+          : `补充说明：${message.question}`,
+        ...(first
+          ? {
+              webSearch: {
+                searches: [
+                  { query: "yield keyword", resultCount: 2, results: [] },
+                ],
+                sources: [
+                  {
+                    title: "Example <b>Source</b>",
+                    url: "https://www.example.com/docs",
+                    snippet: 'Snippet <img src=x onerror="window.__xss=1">',
+                  },
+                ],
+              },
+            }
+          : {}),
       });
     }
     if (type === "TRANSLATE_BATCH") {
@@ -716,6 +779,16 @@ function chromeMockBootstrap(silentWavBase64) {
               label: "构词",
               text: 'ubique + -ous <img src=x onerror="window.__xss=1">',
             },
+            {
+              key: "example",
+              label: "例句",
+              text: "Ads are ubiquitous.\n广告无处不在。\n\nCloud storage is ubiquitous.\n云存储无处不在。",
+            },
+            {
+              key: "collocations",
+              label: "搭配",
+              text: "become ubiquitous · ubiquitous computing",
+            },
           ],
         },
       });
@@ -760,7 +833,7 @@ function chromeMockBootstrap(silentWavBase64) {
     },
     runtime: {
       lastError: undefined,
-      getManifest: () => ({ version: "0.5.0", version_name: "0.5.0" }),
+      getManifest: () => ({ version: "0.6.0", version_name: "0.6.0" }),
       onMessage: {
         addListener: (listener) => {
           runtimeMessageListeners.push(listener);
@@ -1219,9 +1292,9 @@ describe.skipIf(skipBrowserTest)(
       await client.send("Runtime.enable");
       await client.send("Page.enable");
       await client.send("Page.addScriptToEvaluateOnNewDocument", {
-        source: `(${chromeMockBootstrap.toString()})(${JSON.stringify(SILENT_WAV_BASE64)});`,
+        source: `(${chromeMockBootstrap.toString()})(${JSON.stringify(SILENT_WAV_BASE64)}, ${JSON.stringify(CONTENT_MESSAGES)});`,
       });
-    }, 30000);
+    }, 60000);
 
     afterAll(async () => {
       if (client) {
@@ -1739,7 +1812,7 @@ describe.skipIf(skipBrowserTest)(
       );
       await waitForValue(
         client,
-        `Boolean(document.querySelector(".pi-trans-selection-popover .pi-sel-body")?.textContent.includes("译文内容"))`,
+        `Boolean(document.querySelector(".pi-trans-selection-popover .pi-s-body")?.textContent.includes("译文内容"))`,
         5000,
         "selection translation popover ready",
       );
@@ -1748,8 +1821,8 @@ describe.skipIf(skipBrowserTest)(
           client,
           `JSON.stringify((() => {
               const pop = document.querySelector(".pi-trans-selection-popover");
-              const head = pop?.querySelector(".pi-sel-head");
-              const body = pop?.querySelector(".pi-sel-body");
+              const head = pop?.querySelector(".pi-s-head");
+              const body = pop?.querySelector(".pi-s-body");
               const pr = pop?.getBoundingClientRect();
               const hr = head?.getBoundingClientRect();
               const br = body?.getBoundingClientRect();
@@ -1806,7 +1879,7 @@ describe.skipIf(skipBrowserTest)(
             client,
             `JSON.stringify((() => {
                 const pop = document.querySelector(".pi-trans-selection-popover");
-                const head = pop?.querySelector(".pi-sel-head");
+                const head = pop?.querySelector(".pi-s-head");
                 const pr = pop?.getBoundingClientRect();
                 const hr = head?.getBoundingClientRect();
                 return {
@@ -1858,12 +1931,12 @@ describe.skipIf(skipBrowserTest)(
       expect(clampedBR.rect.right).toBeLessThanOrEqual(selState.vw - 8);
       expect(clampedBR.rect.bottom).toBeLessThanOrEqual(selState.vh - 8);
 
-      // Drag starting inside .pi-sel-body must NOT move the popover.
+      // Drag starting inside .pi-s-body must NOT move the popover.
       const bodyCenter = JSON.parse(
         await evaluate(
           client,
           `JSON.stringify((() => {
-              const br = document.querySelector(".pi-trans-selection-popover .pi-sel-body").getBoundingClientRect();
+              const br = document.querySelector(".pi-trans-selection-popover .pi-s-body").getBoundingClientRect();
               return { x: br.left + br.width / 2, y: br.top + br.height / 2 };
             })())`,
         ),
@@ -1897,7 +1970,7 @@ describe.skipIf(skipBrowserTest)(
           client,
           `JSON.stringify((() => {
               const openAfterOutsideClick = Boolean(document.querySelector(".pi-trans-selection-popover"));
-              const closeBtn = document.querySelector(".pi-trans-selection-popover .pi-sel-actions button:last-child");
+              const closeBtn = document.querySelector(".pi-trans-selection-popover .pi-s-close");
               closeBtn?.click();
               const closedAfterBtn = document.querySelector(".pi-trans-selection-popover") === null;
               return { openAfterOutsideClick, closedAfterBtn };
@@ -1916,7 +1989,7 @@ describe.skipIf(skipBrowserTest)(
       );
       await waitForValue(
         client,
-        `Boolean(document.querySelector(".pi-trans-selection-popover .pi-sel-study"))`,
+        `Boolean(document.querySelector(".pi-trans-selection-popover .pi-s-study"))`,
         5000,
         "study popover ready",
       );
@@ -1926,11 +1999,11 @@ describe.skipIf(skipBrowserTest)(
           `JSON.stringify((() => {
               const pop = document.querySelector(".pi-trans-selection-popover");
               return {
-                term: pop?.querySelector(".pi-sel-term")?.textContent || "",
-                phon: pop?.querySelector(".pi-sel-phon")?.textContent || "",
-                pos: pop?.querySelector(".pi-sel-pos")?.textContent || "",
-                body: pop?.querySelector(".pi-sel-body")?.textContent || "",
-                studyText: pop?.querySelector(".pi-sel-study")?.textContent || "",
+                term: pop?.querySelector(".pi-s-term")?.textContent || "",
+                phon: pop?.querySelector(".pi-s-phon")?.textContent || "",
+                pos: pop?.querySelector(".pi-s-pos")?.textContent || "",
+                body: pop?.querySelector(".pi-s-body")?.textContent || "",
+                studyText: pop?.querySelector(".pi-s-study")?.textContent || "",
                 imgCount: pop ? pop.querySelectorAll("img").length : -1,
                 xssUndefined: typeof window.__xss === "undefined",
               };
@@ -1945,13 +2018,495 @@ describe.skipIf(skipBrowserTest)(
       expect(studyPopState.imgCount).toBe(0);
       expect(studyPopState.xssUndefined).toBe(true);
 
+      // Study popover exposes a corner resize grip, persists size, and supports follow-up Q&A.
+      const studyExtrasState = JSON.parse(
+        await evaluate(
+          client,
+          `(async () => JSON.stringify(await (async () => {
+              const pop = document.querySelector(".pi-trans-selection-popover");
+              const rz = pop?.querySelector(".pi-rz");
+              const handle = pop?.querySelector(".pi-rz>.se");
+              const zoneInfo = {};
+              for (const d of ["n", "s", "e", "w", "nw", "ne", "sw", "se"]) {
+                const z = pop?.querySelector(".pi-rz>." + d);
+                const zr = z?.getBoundingClientRect();
+                const zs = z ? getComputedStyle(z) : null;
+                zoneInfo[d] = { w: Math.round(zr?.width || 0), h: Math.round(zr?.height || 0), pe: zs?.pointerEvents || "", cursor: zs?.cursor || "" };
+              }
+              const rzStyle = rz ? getComputedStyle(rz) : null;
+              const resizeZonesReady = Boolean(rz && rzStyle?.pointerEvents === "none" && !pop?.querySelector(".pi-s-resize") && ["n", "s", "e", "w", "nw", "ne", "sw", "se"].every((d) => zoneInfo[d].w > 0 && zoneInfo[d].h > 0 && zoneInfo[d].pe === "auto" && zoneInfo[d].cursor === (d === "n" || d === "s" ? "ns-resize" : d === "e" || d === "w" ? "ew-resize" : d === "nw" || d === "se" ? "nwse-resize" : "nesw-resize")));
+              const before = pop?.getBoundingClientRect();
+              const hr = handle?.getBoundingClientRect();
+              const base = { bubbles: true, button: 0, isPrimary: true, pointerId: 41, clientX: (hr?.left || 0) + 4, clientY: (hr?.top || 0) + 4 };
+              handle?.dispatchEvent(new PointerEvent("pointerdown", base));
+              document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, isPrimary: true, pointerId: 41, clientX: base.clientX + 70, clientY: base.clientY + 50 }));
+              document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, isPrimary: true, pointerId: 41 }));
+              await new Promise((r) => setTimeout(r, 40));
+              const after = pop?.getBoundingClientRect();
+              const stored = await chrome.storage.local.get({ selectionPopupWidth: 0, selectionPopupHeight: 0, selectionChatWidth: 0 });
+              const cardPane = pop?.querySelector(".pi-s-card-pane");
+              const chatPane = pop?.querySelector(".pi-s-chat-pane");
+              const cardAnim = cardPane ? getComputedStyle(cardPane).animationName : "";
+              const hasFollowUp = Boolean(pop?.querySelector(".pi-s-followup-controls"));
+              const footerLineRemoved = getComputedStyle(pop?.querySelector(".pi-s-actions")).borderTopWidth === "0px";
+              const chatHeadBox = chatPane ? getComputedStyle(chatPane.querySelector(".pi-s-chat-head")) : null;
+              const chatHeadLineInset = chatHeadBox?.marginLeft === "16px" && chatHeadBox?.marginRight === "12px";
+              const chatComposerPill = chatPane ? getComputedStyle(chatPane.querySelector(".pi-s-followup-form")).borderRadius === "999px" && getComputedStyle(chatPane.querySelector(".pi-s-followup-controls")).borderTopWidth === "0px" : false;
+              const quickCount = pop?.querySelectorAll(".pi-s-followup-quick-btn").length || 0;
+              const cardQuickCount = cardPane?.querySelectorAll(".pi-s-followup-quick-btn").length || 0;
+              const quickLabelsAbsent = !(pop?.textContent || "").includes("再举个例子") && !(pop?.textContent || "").includes("解释更详细") && !(pop?.textContent || "").includes("换个说法");
+              const chatStartsClosed = !pop?.classList.contains("has-chat") && Boolean(chatPane?.hidden);
+              const headerClose = Boolean(pop?.querySelector(".pi-s-head .pi-s-close"));
+              const footerClose = Boolean(pop?.querySelector(".pi-s-actions .pi-s-close"));
+              const exampleBlocks = pop?.querySelectorAll(".pi-s-example").length || 0;
+              const chipCount = pop?.querySelectorAll(".pi-s-chip").length || 0;
+              const handleVisibleBeforeChat = Boolean(rz) && !rz.hidden;
+              const closedPopRect = pop?.getBoundingClientRect();
+              const closedCardRect = cardPane?.getBoundingClientRect();
+              const closedPopStyle = pop ? getComputedStyle(pop) : null;
+              const closedCardStyle = cardPane ? getComputedStyle(cardPane) : null;
+              const singleLayerCard = Boolean(closedPopStyle && closedCardStyle && closedPopRect && closedCardRect && closedPopStyle.backgroundColor === "rgba(0, 0, 0, 0)" && closedCardStyle.backgroundColor === "rgb(255, 255, 255)" && Math.abs(closedCardRect.left - closedPopRect.left) <= 1 && Math.abs(closedCardRect.right - closedPopRect.right) <= 1 && Math.abs(closedCardRect.top - closedPopRect.top) <= 1 && Math.abs(closedCardRect.bottom - closedPopRect.bottom) <= 1 && parseFloat(closedCardStyle.borderTopLeftRadius) >= 10 && closedCardStyle.boxShadow !== "none");
+              window.__lastFollowUpRequest = null;
+              pop?.querySelector(".pi-s-followup-toggle")?.click();
+              await new Promise((r) => setTimeout(r, 20));
+              const chatOpenAfterToggle = Boolean(pop?.classList.contains("has-chat")) && chatPane?.hidden === false;
+              const chatAnim = chatPane ? getComputedStyle(chatPane).animationName : "";
+              const chatHeadAnim = chatPane?.querySelector(".pi-s-chat-head")
+                ? getComputedStyle(chatPane.querySelector(".pi-s-chat-head")).animationName
+                : "";
+              const input = pop?.querySelector(".pi-s-followup-input");
+              input.value = "再举个例子";
+              input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+              let deadline = Date.now() + 4000;
+              while (Date.now() < deadline) {
+                if (pop?.querySelector(".pi-s-followup-a")?.textContent?.includes("补充说明：再举个例子")) break;
+                await new Promise((r) => setTimeout(r, 25));
+              }
+              const firstAnswer = pop?.querySelector(".pi-s-followup-a")?.textContent || "";
+              const firstStrong = pop?.querySelector(".pi-s-followup-a strong")?.textContent || "";
+              const firstListCount = pop?.querySelectorAll(".pi-s-followup-a li").length || 0;
+              const firstCodeCount = pop?.querySelectorAll(".pi-s-followup-a code").length || 0;
+              const traceTitle = pop?.querySelector(".pi-s-search-title")?.textContent || "";
+              const traceStepCount = pop?.querySelectorAll(".pi-s-search-step").length || 0;
+              const traceOpen = Boolean(pop?.querySelector(".pi-s-search")?.hasAttribute("open"));
+              const traceQuery = pop?.querySelector(".pi-s-search-q")?.textContent || "";
+              const traceCount = pop?.querySelector(".pi-s-search-n")?.textContent || "";
+              const sourcesDetails = pop?.querySelector(".pi-s-sources");
+              const sourcesTag = sourcesDetails?.tagName || "";
+              const sourcesCollapsed = Boolean(sourcesDetails && !sourcesDetails.hasAttribute("open"));
+              const sourcesSummary = pop?.querySelector(".pi-s-sources summary")?.textContent || "";
+              sourcesDetails?.querySelector("summary")?.click();
+              await new Promise((r) => setTimeout(r, 20));
+              const sourcesExpanded = Boolean(sourcesDetails?.hasAttribute("open"));
+              const sourceStepsAnim = sourcesDetails?.querySelector(".pi-s-search-steps")
+                ? getComputedStyle(sourcesDetails.querySelector(".pi-s-search-steps")).animationName
+                : "";
+              const sourceCard = pop?.querySelector(".pi-s-source");
+              const sourceTransition = sourceCard ? getComputedStyle(sourceCard).transitionDuration : "";
+              const formTransition = pop?.querySelector(".pi-s-followup-form")
+                ? getComputedStyle(pop.querySelector(".pi-s-followup-form")).transitionDuration
+                : "";
+              const roundAnim = pop?.querySelector(".pi-s-followup-round:last-child")
+                ? getComputedStyle(pop.querySelector(".pi-s-followup-round:last-child")).animationName
+                : "";
+              const sourceHref = sourceCard?.getAttribute("href") || "";
+              const sourceTarget = sourceCard?.getAttribute("target") || "";
+              const sourceRel = sourceCard?.getAttribute("rel") || "";
+              const sourceHost = sourceCard?.querySelector(".pi-s-source-host")?.textContent || "";
+              const sourceTitle = sourceCard?.querySelector(".pi-s-source-title")?.textContent || "";
+              const sourceSnippet = sourceCard?.querySelector(".pi-s-source-snippet")?.textContent || "";
+              const sourceImgCount = pop?.querySelectorAll(".pi-s-source img").length || 0;
+              const cardRect = cardPane?.getBoundingClientRect();
+              const chatRect = chatPane?.getBoundingClientRect();
+              const sideBySide = Boolean(cardRect && chatRect && cardRect.width > 100 && chatRect.width > 100 && chatRect.left >= cardRect.right - 2);
+              const splitPopStyle = pop ? getComputedStyle(pop) : null;
+              const splitCardStyle = cardPane ? getComputedStyle(cardPane) : null;
+              const splitChatStyle = chatPane ? getComputedStyle(chatPane) : null;
+              const splitCardGap = Math.round((chatRect?.left || 0) - (cardRect?.right || 0));
+              const splitShellClear = Boolean(splitPopStyle && splitPopStyle.backgroundColor === "rgba(0, 0, 0, 0)" && splitPopStyle.paddingLeft === "0px");
+              const splitCardsStyled = Boolean(splitCardStyle && splitChatStyle && splitCardStyle.backgroundColor === "rgb(255, 255, 255)" && splitChatStyle.backgroundColor === "rgb(255, 255, 255)" && parseFloat(splitCardStyle.borderTopLeftRadius) >= 10 && parseFloat(splitChatStyle.borderTopLeftRadius) >= 10 && splitCardStyle.boxShadow !== "none" && splitChatStyle.boxShadow !== "none");
+              const chatHasQuick = Boolean(chatPane?.querySelector(".pi-s-followup-quick-btn"));
+              const handleVisibleWithChat = Boolean(rz) && !rz.hidden;
+              const chatPopRect = pop?.getBoundingClientRect();
+              const chatMinHeightOk = Boolean(chatPopRect && chatPopRect.height >= Math.round(window.innerHeight * 0.6) - 2);
+              const chatWidthBefore = Math.round(chatRect?.width || 0);
+              const cardWidthBeforeChatResize = Math.round(cardRect?.width || 0);
+              const handleRectWithChat = handle?.getBoundingClientRect();
+              const resizeBase = { bubbles: true, button: 0, isPrimary: true, pointerId: 43, clientX: (handleRectWithChat?.left || 0) + 4, clientY: (handleRectWithChat?.top || 0) + 4 };
+              handle?.dispatchEvent(new PointerEvent("pointerdown", resizeBase));
+              document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, isPrimary: true, pointerId: 43, clientX: resizeBase.clientX - 35, clientY: resizeBase.clientY }));
+              document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, isPrimary: true, pointerId: 43, clientX: resizeBase.clientX - 70, clientY: resizeBase.clientY }));
+              document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, isPrimary: true, pointerId: 43 }));
+              await new Promise((r) => setTimeout(r, 40));
+              const chatWidthAfter = Math.round(chatPane?.getBoundingClientRect().width || 0);
+              const cardWidthAfterChatResize = Math.round(cardPane?.getBoundingClientRect().width || 0);
+              const storedAfterChat = await chrome.storage.local.get({ selectionPopupWidth: 0, selectionPopupHeight: 0, selectionChatWidth: 0 });
+              const storedWAfterChatResize = storedAfterChat.selectionPopupWidth;
+              const storedHAfterChatResize = storedAfterChat.selectionPopupHeight;
+              const storedChatAfterResize = storedAfterChat.selectionChatWidth;
+              input.value = "自定义问题";
+              input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+              deadline = Date.now() + 4000;
+              while (Date.now() < deadline) {
+                if (pop?.querySelector(".pi-s-followup-thread")?.textContent?.includes("补充说明：自定义问题")) break;
+                await new Promise((r) => setTimeout(r, 25));
+              }
+              const widthWithChat = Math.round(pop?.getBoundingClientRect().width || 0);
+              pop?.querySelector(".pi-s-chat-collapse")?.click();
+              await new Promise((r) => setTimeout(r, 20));
+              const widthAfterCollapse = Math.round(pop?.getBoundingClientRect().width || 0);
+              const heightAfterCollapse = Math.round(pop?.getBoundingClientRect().height || 0);
+              const chatClosed = !pop?.classList.contains("has-chat") && Boolean(chatPane?.hidden);
+              const threadPreserved = (pop?.querySelector(".pi-s-followup-thread")?.textContent || "").includes("补充说明：自定义问题");
+              const handleRestored = Boolean(rz) && !rz.hidden;
+              pop?.querySelector(".pi-s-followup-toggle")?.click();
+              await new Promise((r) => setTimeout(r, 20));
+              const chatReopened = Boolean(pop?.classList.contains("has-chat")) && chatPane?.hidden === false;
+              const inputFocused = document.activeElement === input;
+              const westBefore = pop?.getBoundingClientRect();
+              const westZone = pop?.querySelector(".pi-rz>.w");
+              const wzr = westZone?.getBoundingClientRect();
+              const westBase = { bubbles: true, button: 0, isPrimary: true, pointerId: 48, clientX: (wzr?.left || 0) + 4, clientY: (wzr?.top || 0) + 20 };
+              westZone?.dispatchEvent(new PointerEvent("pointerdown", westBase));
+              document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, isPrimary: true, pointerId: 48, clientX: westBase.clientX + 40, clientY: westBase.clientY }));
+              document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, isPrimary: true, pointerId: 48 }));
+              await new Promise((r) => setTimeout(r, 40));
+              const westAfter = pop?.getBoundingClientRect();
+              const westWidthDelta = Math.round((westAfter?.width || 0) - (westBefore?.width || 0));
+              const westLeftDelta = Math.round((westAfter?.left || 0) - (westBefore?.left || 0));
+              const westRightDelta = Math.round((westAfter?.right || 0) - (westBefore?.right || 0));
+              return {
+                handleVisible: handleVisibleBeforeChat,
+                resizeZonesReady,
+                westWidthDelta,
+                westLeftDelta,
+                westRightDelta,
+                singleLayerCard,
+                splitShellClear,
+                splitCardGap,
+                splitCardsStyled,
+                handleVisibleWithChat,
+                handleRestored,
+                beforeW: Math.round(before?.width || 0),
+                afterW: Math.round(after?.width || 0),
+                beforeH: Math.round(before?.height || 0),
+                afterH: Math.round(after?.height || 0),
+                storedW: stored.selectionPopupWidth,
+                storedH: stored.selectionPopupHeight,
+                storedChatW: stored.selectionChatWidth,
+                chatMinHeightOk,
+                chatWidthBefore,
+                chatWidthAfter,
+                cardWidthBeforeChatResize,
+                cardWidthAfterChatResize,
+                storedWAfterChatResize,
+                storedHAfterChatResize,
+                storedChatAfterResize,
+                hasFollowUp,
+                footerLineRemoved,
+                chatHeadLineInset,
+                chatComposerPill,
+                quickCount,
+                cardQuickCount,
+                quickLabelsAbsent,
+                chatStartsClosed,
+                headerClose,
+                footerClose,
+                exampleBlocks,
+                chipCount,
+                chatOpenAfterToggle,
+                sideBySide,
+                chatHasQuick,
+                widthWithChat,
+                widthAfterCollapse,
+                heightAfterCollapse,
+                chatClosed,
+                threadPreserved,
+                chatReopened,
+                inputFocused,
+                firstAnswer,
+                firstStrong,
+                firstListCount,
+                firstCodeCount,
+                traceTitle,
+                traceStepCount,
+                traceOpen,
+                traceQuery,
+                traceCount,
+                cardAnim,
+                chatAnim,
+                chatHeadAnim,
+                sourceStepsAnim,
+                sourceTransition,
+                formTransition,
+                roundAnim,
+                sourcesTag,
+                sourcesCollapsed,
+                sourcesSummary,
+                sourcesExpanded,
+                sourceHref,
+                sourceTarget,
+                sourceRel,
+                sourceHost,
+                sourceTitle,
+                sourceSnippet,
+                sourceImgCount,
+                threadText: pop?.querySelector(".pi-s-followup-thread")?.textContent || "",
+                roundCount: pop?.querySelectorAll(".pi-s-followup-round").length || 0,
+                lastFollowUp: window.__lastFollowUpRequest || null,
+                inputCleared: input.value === "",
+              };
+            })()))()`,
+        ),
+      );
+      expect(studyExtrasState.handleVisible).toBe(true);
+      expect(studyExtrasState.resizeZonesReady).toBe(true);
+      expect(
+        Math.abs(studyExtrasState.westWidthDelta + 40),
+      ).toBeLessThanOrEqual(2);
+      expect(Math.abs(studyExtrasState.westLeftDelta - 40)).toBeLessThanOrEqual(
+        2,
+      );
+      expect(Math.abs(studyExtrasState.westRightDelta)).toBeLessThanOrEqual(1);
+      expect(studyExtrasState.singleLayerCard).toBe(true);
+      expect(studyExtrasState.splitShellClear).toBe(true);
+      expect(Math.abs(studyExtrasState.splitCardGap - 12)).toBeLessThanOrEqual(
+        1,
+      );
+      expect(studyExtrasState.splitCardsStyled).toBe(true);
+      expect(studyExtrasState.afterW).toBeGreaterThan(
+        studyExtrasState.beforeW + 40,
+      );
+      expect(studyExtrasState.afterH).toBeGreaterThan(
+        studyExtrasState.beforeH + 20,
+      );
+      expect(
+        Math.abs(studyExtrasState.storedW - studyExtrasState.afterW),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(studyExtrasState.storedH - studyExtrasState.afterH),
+      ).toBeLessThanOrEqual(1);
+      expect(studyExtrasState.hasFollowUp).toBe(true);
+      expect(studyExtrasState.footerLineRemoved).toBe(true);
+      expect(studyExtrasState.chatHeadLineInset).toBe(true);
+      expect(studyExtrasState.chatComposerPill).toBe(true);
+      expect(studyExtrasState.quickCount).toBe(0);
+      expect(studyExtrasState.cardQuickCount).toBe(0);
+      expect(studyExtrasState.quickLabelsAbsent).toBe(true);
+      expect(studyExtrasState.chatStartsClosed).toBe(true);
+      expect(studyExtrasState.headerClose).toBe(true);
+      expect(studyExtrasState.footerClose).toBe(false);
+      expect(studyExtrasState.exampleBlocks).toBe(2);
+      expect(studyExtrasState.chipCount).toBe(2);
+      expect(studyExtrasState.chatOpenAfterToggle).toBe(true);
+      expect(studyExtrasState.sideBySide).toBe(true);
+      expect(studyExtrasState.chatHasQuick).toBe(false);
+      expect(studyExtrasState.storedChatW).toBe(420);
+      expect(studyExtrasState.handleVisibleWithChat).toBe(true);
+      expect(studyExtrasState.chatMinHeightOk).toBe(true);
+      expect(
+        Math.abs(studyExtrasState.chatWidthBefore - 420),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(
+          studyExtrasState.chatWidthAfter -
+            (studyExtrasState.chatWidthBefore - 70),
+        ),
+      ).toBeLessThanOrEqual(2);
+      expect(
+        Math.abs(
+          studyExtrasState.cardWidthAfterChatResize -
+            studyExtrasState.cardWidthBeforeChatResize,
+        ),
+      ).toBeLessThanOrEqual(2);
+      expect(
+        Math.abs(
+          studyExtrasState.storedChatAfterResize -
+            studyExtrasState.chatWidthAfter,
+        ),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(
+          studyExtrasState.storedWAfterChatResize - studyExtrasState.storedW,
+        ),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(
+          studyExtrasState.storedHAfterChatResize - studyExtrasState.storedH,
+        ),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(
+          studyExtrasState.heightAfterCollapse - studyExtrasState.storedH,
+        ),
+      ).toBeLessThanOrEqual(2);
+      expect(studyExtrasState.handleRestored).toBe(true);
+      expect(studyExtrasState.widthWithChat).toBeGreaterThan(
+        studyExtrasState.widthAfterCollapse + 200,
+      );
+      expect(studyExtrasState.chatClosed).toBe(true);
+      expect(studyExtrasState.threadPreserved).toBe(true);
+      expect(studyExtrasState.chatReopened).toBe(true);
+      expect(studyExtrasState.inputFocused).toBe(true);
+      expect(studyExtrasState.firstAnswer).toContain("补充说明：再举个例子");
+      expect(studyExtrasState.firstStrong).toBe("补充说明");
+      expect(studyExtrasState.firstListCount).toBe(2);
+      expect(studyExtrasState.firstCodeCount).toBe(1);
+      expect(studyExtrasState.traceTitle).toBe("已联网搜索 1 次");
+      expect(studyExtrasState.traceStepCount).toBe(1);
+      expect(studyExtrasState.traceOpen).toBe(true);
+      expect(studyExtrasState.traceQuery).toBe("yield keyword");
+      expect(studyExtrasState.traceCount).toBe("2 条结果");
+      expect(studyExtrasState.sourcesTag).toBe("DETAILS");
+      expect(studyExtrasState.sourcesCollapsed).toBe(true);
+      expect(studyExtrasState.sourcesSummary).toBe("来源 (1)");
+      expect(studyExtrasState.sourcesExpanded).toBe(true);
+      expect(studyExtrasState.cardAnim).toContain("pi-s-in");
+      expect(studyExtrasState.chatAnim).toContain("pi-s-in");
+      expect(studyExtrasState.chatHeadAnim).toBe("pi-s-in-x");
+      expect(studyExtrasState.sourceStepsAnim).toContain("pi-s-in");
+      expect(studyExtrasState.roundAnim).toContain("pi-s-in");
+      expect(studyExtrasState.sourceTransition).not.toBe("0s");
+      expect(studyExtrasState.formTransition).not.toBe("0s");
+
+      // Emulating prefers-reduced-motion: reduce must disable animations on the popover card and chat pane.
+      await client.send("Emulation.setEmulatedMedia", {
+        features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+      });
+      const reducedMotionState = JSON.parse(
+        await evaluate(
+          client,
+          `JSON.stringify({
+            cardAnim: getComputedStyle(document.querySelector(".pi-s-card-pane")).animationName,
+            chatAnim: getComputedStyle(document.querySelector(".pi-s-chat-pane")).animationName,
+            chatHeadAnim: getComputedStyle(document.querySelector(".pi-s-chat-head")).animationName,
+          })`,
+        ),
+      );
+      await client.send("Emulation.setEmulatedMedia", { features: [] });
+      expect(reducedMotionState.cardAnim).toBe("none");
+      expect(reducedMotionState.chatAnim).toBe("none");
+      expect(reducedMotionState.chatHeadAnim).toBe("none");
+      expect(studyExtrasState.sourceHref).toBe("https://www.example.com/docs");
+      expect(studyExtrasState.sourceTarget).toBe("_blank");
+      expect(studyExtrasState.sourceRel).toBe("noopener noreferrer");
+      expect(studyExtrasState.sourceHost).toBe("example.com");
+      expect(studyExtrasState.sourceTitle).toBe("Example <b>Source</b>");
+      expect(studyExtrasState.sourceSnippet).toContain("Snippet <img");
+      expect(studyExtrasState.sourceImgCount).toBe(0);
+      expect(studyExtrasState.threadText).toContain("自定义问题");
+      expect(studyExtrasState.roundCount).toBe(2);
+      expect(studyExtrasState.inputCleared).toBe(true);
+      expect(studyExtrasState.lastFollowUp).toMatchObject({
+        type: "FOLLOW_UP_STUDY",
+        text: "ubiquitous",
+        translation: "无处不在的",
+        question: "自定义问题",
+      });
+      expect(studyExtrasState.lastFollowUp.history).toEqual([
+        {
+          q: "再举个例子",
+          a: "**补充说明**：再举个例子\n\n- 要点一\n- 要点二\n\n`yield` 关键字",
+        },
+      ]);
+
+      // On narrow viewports the side chat replaces the card instead of squeezing two columns.
+      await client.send("Emulation.setDeviceMetricsOverride", {
+        width: 880,
+        height: 900,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      await evaluate(
+        client,
+        `window.__triggerMessage({ type: "TRANSLATE_SELECTION", selectionText: "ubiquitous" })`,
+      );
+      await waitForValue(
+        client,
+        `Boolean(document.querySelector(".pi-trans-selection-popover .pi-s-followup-toggle"))`,
+        5000,
+        "narrow study popover ready",
+      );
+      const narrowChatState = JSON.parse(
+        await evaluate(
+          client,
+          `(async () => JSON.stringify(await (async () => {
+              const pop = document.querySelector(".pi-trans-selection-popover");
+              pop?.querySelector(".pi-s-followup-toggle")?.click();
+              await new Promise((r) => setTimeout(r, 20));
+              const cardPane = pop?.querySelector(".pi-s-card-pane");
+              const chatPane = pop?.querySelector(".pi-s-chat-pane");
+              const chatRect = chatPane?.getBoundingClientRect();
+              const popRect = pop?.getBoundingClientRect();
+              const overlayOpen = Boolean(pop?.classList.contains("has-chat") && pop?.classList.contains("is-chat-overlay"));
+              const cardHidden = cardPane ? getComputedStyle(cardPane).display === "none" : false;
+              const chatVisible = chatPane ? getComputedStyle(chatPane).display !== "none" && !chatPane.hidden : false;
+              const popStyle = pop ? getComputedStyle(pop) : null;
+              const chatStyle = chatPane ? getComputedStyle(chatPane) : null;
+              const insetL = chatRect && popRect ? chatRect.left - popRect.left : -1;
+              const insetR = chatRect && popRect ? popRect.right - chatRect.right : -1;
+              const insetT = chatRect && popRect ? chatRect.top - popRect.top : -1;
+              const insetB = chatRect && popRect ? popRect.bottom - chatRect.bottom : -1;
+              const overlaySingleCard = Boolean(popRect && chatRect && popStyle && chatStyle && popStyle.backgroundColor === "rgba(0, 0, 0, 0)" && chatStyle.backgroundColor === "rgb(255, 255, 255)" && parseFloat(chatStyle.borderTopLeftRadius) >= 10 && chatStyle.boxShadow !== "none" && Math.abs(insetL) <= 1 && Math.abs(insetR) <= 1 && Math.abs(insetT) <= 1 && Math.abs(insetB) <= 1);
+              const chatTallEnough = Boolean(chatRect && popRect && Math.abs(chatRect.height - popRect.height) <= 2 && chatRect.height >= 250);
+              const overlayQuickCount = chatPane?.querySelectorAll(".pi-s-followup-quick-btn").length || 0;
+              const overlayHasInput = Boolean(chatPane?.querySelector(".pi-s-followup-input"));
+              const overlayCloseBtn = chatPane?.querySelector(".pi-s-chat-close");
+              const overlayCloseVisible = overlayCloseBtn ? getComputedStyle(overlayCloseBtn).display !== "none" : false;
+              const cardQuickInOverlay = cardPane?.querySelectorAll(".pi-s-followup-quick-btn").length || 0;
+              const handle = pop?.querySelector(".pi-rz>.se");
+              const hr = handle?.getBoundingClientRect();
+              const dragBase = { bubbles: true, button: 0, isPrimary: true, pointerId: 47, clientX: (hr?.left || 0) + 4, clientY: (hr?.top || 0) + 4 };
+              handle?.dispatchEvent(new PointerEvent("pointerdown", dragBase));
+              document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, isPrimary: true, pointerId: 47, clientX: dragBase.clientX + 2000, clientY: dragBase.clientY }));
+              document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, isPrimary: true, pointerId: 47, clientX: dragBase.clientX + 3000, clientY: dragBase.clientY }));
+              document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, isPrimary: true, pointerId: 47, clientX: dragBase.clientX + 3000, clientY: dragBase.clientY }));
+              await new Promise((r) => setTimeout(r, 40));
+              const resizedPopRect = pop?.getBoundingClientRect();
+              const resizedStoredW = (await chrome.storage.local.get({ selectionPopupWidth: 0 })).selectionPopupWidth;
+              const resizedChatRect = chatPane?.getBoundingClientRect();
+              const resizeWidthConsistent = Boolean(resizedPopRect && Math.abs(resizedPopRect.width - resizedStoredW) <= 1 && resizedPopRect.right <= window.innerWidth - 7);
+              const overlayStillSingle = Boolean(resizedChatRect && resizedPopRect && Math.abs(resizedChatRect.width - resizedPopRect.width) <= 1 && Math.abs(resizedChatRect.height - resizedPopRect.height) <= 1);
+              pop?.querySelector(".pi-s-chat-collapse")?.click();
+              await new Promise((r) => setTimeout(r, 20));
+              const overlayClosed = !pop?.classList.contains("has-chat") && !pop?.classList.contains("is-chat-overlay");
+              const cardRestored = cardPane ? getComputedStyle(cardPane).display !== "none" : false;
+              const restoredQuickCount = cardPane?.querySelectorAll(".pi-s-followup-quick-btn").length || 0;
+              pop?.querySelector(".pi-s-close")?.click();
+              return { overlayOpen, cardHidden, chatVisible, overlaySingleCard, chatTallEnough, overlayQuickCount, overlayHasInput, cardQuickInOverlay, overlayCloseVisible, resizeWidthConsistent, overlayStillSingle, overlayClosed, cardRestored, restoredQuickCount };
+            })()))()`,
+        ),
+      );
+      expect(narrowChatState).toEqual({
+        overlayOpen: true,
+        cardHidden: true,
+        chatVisible: true,
+        overlaySingleCard: true,
+        chatTallEnough: true,
+        overlayQuickCount: 0,
+        overlayHasInput: true,
+        cardQuickInOverlay: 0,
+        overlayCloseVisible: true,
+        resizeWidthConsistent: true,
+        overlayStillSingle: true,
+        overlayClosed: true,
+        cardRestored: true,
+        restoredQuickCount: 0,
+      });
+      await client.send("Emulation.setDeviceMetricsOverride", {
+        width: 1280,
+        height: 1800,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+
       await evaluate(
         client,
         `window.__triggerMessage({ type: "TRANSLATE_SELECTION", selectionText: "apple" })`,
       );
       await waitForValue(
         client,
-        `document.querySelector(".pi-trans-selection-popover .pi-sel-body")?.textContent === "苹果"`,
+        `document.querySelector(".pi-trans-selection-popover .pi-s-body")?.textContent === "苹果"`,
         5000,
         "simple study popover ready",
       );
@@ -1959,8 +2514,8 @@ describe.skipIf(skipBrowserTest)(
         await evaluate(
           client,
           `JSON.stringify({
-              hasMeta: Boolean(document.querySelector(".pi-trans-selection-popover .pi-sel-meta")),
-              hasStudy: Boolean(document.querySelector(".pi-trans-selection-popover .pi-sel-study")),
+              hasMeta: Boolean(document.querySelector(".pi-trans-selection-popover .pi-s-meta")),
+              hasStudy: Boolean(document.querySelector(".pi-trans-selection-popover .pi-s-study")),
             })`,
         ),
       );
@@ -1973,7 +2528,7 @@ describe.skipIf(skipBrowserTest)(
       );
       await waitForValue(
         client,
-        `Boolean(document.querySelector(".pi-trans-selection-popover .pi-sel-study")?.textContent.includes("Not only"))`,
+        `Boolean(document.querySelector(".pi-trans-selection-popover .pi-s-study")?.textContent.includes("Not only"))`,
         5000,
         "sentence study popover ready",
       );
@@ -1981,9 +2536,9 @@ describe.skipIf(skipBrowserTest)(
         await evaluate(
           client,
           `JSON.stringify({
-              hasMeta: Boolean(document.querySelector(".pi-trans-selection-popover .pi-sel-meta")),
-              body: document.querySelector(".pi-trans-selection-popover .pi-sel-body")?.textContent || "",
-              studyText: document.querySelector(".pi-trans-selection-popover .pi-sel-study")?.textContent || "",
+              hasMeta: Boolean(document.querySelector(".pi-trans-selection-popover .pi-s-meta")),
+              body: document.querySelector(".pi-trans-selection-popover .pi-s-body")?.textContent || "",
+              studyText: document.querySelector(".pi-trans-selection-popover .pi-s-study")?.textContent || "",
               imgCount: document.querySelectorAll(".pi-trans-selection-popover img").length,
               xssUndefined: typeof window.__xss === "undefined",
             })`,
@@ -1995,7 +2550,7 @@ describe.skipIf(skipBrowserTest)(
       expect(sentPopState.imgCount).toBe(0);
       expect(sentPopState.xssUndefined).toBe(true);
 
-      // Real DOM Range selection captures containing sentence context, popover never shows Listen even when ttsEnabled=true,
+      // Real DOM Range selection captures containing sentence context, popover exposes Listen when ttsEnabled=true,
       // and standalone SPEAK_SELECTION plays /v1/audio/speech via AudioContext and renders .pi-trans-speech-bar.
       const ctxTtsState = await evaluate(
         client,
@@ -2017,12 +2572,42 @@ describe.skipIf(skipBrowserTest)(
               await window.__triggerMessage({ type: "TRANSLATE_SELECTION", selectionText: "forsook" });
               let deadline = Date.now() + 4000;
               while (Date.now() < deadline) {
-                if (document.querySelector(".pi-trans-selection-popover .pi-sel-pos")?.textContent === "v. → forsake") break;
+                if (document.querySelector(".pi-trans-selection-popover .pi-s-pos")?.textContent === "v. → forsake") break;
                 await new Promise((r) => setTimeout(r, 25));
               }
               const pop = document.querySelector(".pi-trans-selection-popover");
-              const popoverHasSpeakBtn = Boolean(pop?.querySelector(".pi-sel-speak"));
-              const pos = pop?.querySelector(".pi-sel-pos")?.textContent || "";
+              const popoverHasSpeakBtn = Boolean(pop?.querySelector(".pi-s-speak"));
+              const pos = pop?.querySelector(".pi-s-pos")?.textContent || "";
+              window.__lastSpeakRequest = null;
+              window.__holdSpeak = true;
+              const popoverSpeakBtn = pop?.querySelector(".pi-s-speak");
+              popoverSpeakBtn?.click();
+              let speakDeadline = Date.now() + 4000;
+              while (Date.now() < speakDeadline) {
+                if (window.__lastSpeakRequest?.text === "forsook" && popoverSpeakBtn?.textContent === "正在合成语音…") break;
+                await new Promise((r) => setTimeout(r, 25));
+              }
+              const inlineSpeakRequestedText = window.__lastSpeakRequest?.text || "";
+              const inlineSpeakLoadingLabel = popoverSpeakBtn?.textContent || "";
+              const inlineSpeakLoadingBar = Boolean(document.querySelector(".pi-trans-speech-bar"));
+              window.__resolveSpeakSuccess?.();
+              speakDeadline = Date.now() + 4000;
+              while (Date.now() < speakDeadline) {
+                if (popoverSpeakBtn?.textContent !== "正在合成语音…") break;
+                await new Promise((r) => setTimeout(r, 25));
+              }
+              if (popoverSpeakBtn?.textContent === "停止") {
+                popoverSpeakBtn.click();
+                speakDeadline = Date.now() + 2000;
+                while (Date.now() < speakDeadline) {
+                  if (popoverSpeakBtn?.textContent === "朗读原文") break;
+                  await new Promise((r) => setTimeout(r, 25));
+                }
+              }
+              const inlineSpeakResetLabel = popoverSpeakBtn?.textContent || "";
+              window.__holdSpeak = false;
+              window.__resolveSpeakSuccess = null;
+              window.__lastSpeakRequest = null;
               document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 
               // Trigger standalone right-click SPEAK_SELECTION
@@ -2048,6 +2633,10 @@ describe.skipIf(skipBrowserTest)(
                 capturedContext: window.__lastStudyRequest?.context || "",
                 pos,
                 popoverHasSpeakBtn,
+                inlineSpeakRequestedText,
+                inlineSpeakLoadingLabel,
+                inlineSpeakLoadingBar,
+                inlineSpeakResetLabel,
                 barRole,
                 speakRequestedText,
                 barAfterEsc,
@@ -2063,7 +2652,11 @@ describe.skipIf(skipBrowserTest)(
         "He forsook the old habit quietly.",
       );
       expect(ctxTtsState.pos).toBe("v. → forsake");
-      expect(ctxTtsState.popoverHasSpeakBtn).toBe(false);
+      expect(ctxTtsState.popoverHasSpeakBtn).toBe(true);
+      expect(ctxTtsState.inlineSpeakRequestedText).toBe("forsook");
+      expect(ctxTtsState.inlineSpeakLoadingLabel).toBe("正在合成语音…");
+      expect(ctxTtsState.inlineSpeakLoadingBar).toBe(false);
+      expect(ctxTtsState.inlineSpeakResetLabel).toBe("朗读原文");
       expect(ctxTtsState.barRole).toBe("status");
       expect(ctxTtsState.speakRequestedText).toBe("forsook");
       expect(ctxTtsState.barAfterEsc).toBe(false);
@@ -2106,11 +2699,11 @@ describe.skipIf(skipBrowserTest)(
               document.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyT", key: "†", altKey: true, bubbles: true, cancelable: true }));
               let deadline = Date.now() + 4000;
               while (Date.now() < deadline) {
-                if (document.querySelector(".pi-trans-selection-popover .pi-sel-pos")?.textContent === "v. → forsake") break;
+                if (document.querySelector(".pi-trans-selection-popover .pi-s-pos")?.textContent === "v. → forsake") break;
                 await new Promise((r) => setTimeout(r, 25));
               }
-              const transOpened = Boolean(document.querySelector(".pi-trans-selection-popover .pi-sel-pos")?.textContent === "v. → forsake");
-              document.querySelector(".pi-trans-selection-popover .pi-sel-actions button:last-child")?.click();
+              const transOpened = Boolean(document.querySelector(".pi-trans-selection-popover .pi-s-pos")?.textContent === "v. → forsake");
+              document.querySelector(".pi-trans-selection-popover .pi-s-close")?.click();
 
               // Rebind shortcutSpeakSelection to Ctrl+Shift+KeyL and press it.
               await chrome.storage.local.set({ shortcutSpeakSelection: "Ctrl+Shift+KeyL" });
@@ -2161,7 +2754,7 @@ describe.skipIf(skipBrowserTest)(
             const navItems = document.querySelectorAll("[data-nav-target]");
             return (
               badge &&
-              badge.textContent.trim() === "v0.5.0" &&
+              badge.textContent.trim() === "v0.6.0" &&
               navItems.length === 6 &&
               pill &&
               pill.textContent.includes("MiniMax-M3.1-Flash")
@@ -2286,6 +2879,12 @@ describe.skipIf(skipBrowserTest)(
               const testResult = document.getElementById("test-result");
               const badgeText = badge ? badge.textContent.trim() : "";
               const pillText = pill ? pill.textContent : "";
+              const activeView = document.querySelector(".view-section:not([hidden])");
+              const viewAnim = activeView ? getComputedStyle(activeView).animationName : "";
+              const cardTransition = document.querySelector(".surface-card")
+                ? getComputedStyle(document.querySelector(".surface-card")).transitionDuration
+                : "";
+              const bodyBg = getComputedStyle(document.body).backgroundImage;
               const thinkingText = thinking ? thinking.textContent : "";
               const testResultText = testResult ? testResult.textContent : "";
               const injectedImgCount = document.querySelectorAll("#test-result img").length;
@@ -2319,6 +2918,9 @@ describe.skipIf(skipBrowserTest)(
               return {
                 badge: badgeText,
                 pillText,
+                viewAnim,
+                cardTransition,
+                bodyBg,
                 thinkingText,
                 testResultText,
                 nativeSelectCount,
@@ -2334,8 +2936,11 @@ describe.skipIf(skipBrowserTest)(
             })())`,
         ),
       );
-      expect(optionsState.badge).toBe("v0.5.0");
+      expect(optionsState.badge).toBe("v0.6.0");
       expect(optionsState.pillText).toContain("minimax-cn/MiniMax-M3.1-Flash");
+      expect(optionsState.viewAnim).toContain("pi-opt-in");
+      expect(optionsState.cardTransition).not.toBe("0s");
+      expect(optionsState.bodyBg).toContain("radial-gradient");
       expect(optionsState.thinkingText).toContain("low");
       expect(optionsState.testResultText).toContain("AUTH_ERROR");
       expect(optionsState.nativeSelectCount).toBe(0);
@@ -2625,6 +3230,306 @@ describe.skipIf(skipBrowserTest)(
           expect(snap.hanInAi).toBe("");
         }
       }
+
+      expect(exceptions).toEqual([]);
+    });
+
+    test("options.html verifies unsaved-change badges/dots, discard controls, and site-rule auto-save hint", async () => {
+      exceptions.length = 0;
+      if (!client) throw new Error("CDP client not initialized");
+      await client.send("Emulation.clearDeviceMetricsOverride");
+      await client.navigate(`${baseUrl}/options.html`);
+      await waitForValue(
+        client,
+        `(() => {
+            const badge = document.getElementById("ext-version-badge");
+            const navItems = document.querySelectorAll("[data-nav-target]");
+            return (
+              badge &&
+              badge.textContent.trim() === "v0.6.0" &&
+              navItems.length === 6 &&
+              Boolean(document.getElementById("prefs-dirty-badge")) &&
+              Boolean(document.getElementById("site-rules-autosave-hint"))
+            );
+          })()`,
+        8000,
+        "options dirty-state page ready",
+      );
+
+      const initial = JSON.parse(
+        await evaluate(
+          client,
+          `JSON.stringify((() => {
+              const badges = [
+                "config-dirty-badge",
+                "prefs-dirty-badge",
+                "tts-dirty-badge",
+                "shortcuts-dirty-badge",
+              ];
+              const dots = [
+                "tab-ai-dirty-dot",
+                "tab-preferences-dirty-dot",
+                "tab-tts-dirty-dot",
+                "tab-shortcuts-dirty-dot",
+              ];
+              const event = new Event("beforeunload", { cancelable: true });
+              const dispatchResult = window.dispatchEvent(event);
+              return {
+                badgesHidden: badges.every((id) => document.getElementById(id).hidden),
+                dotsHidden: dots.every((id) => document.getElementById(id).hidden),
+                resetPrefsDisabled: document.getElementById("reset-prefs-btn").disabled,
+                resetTtsDisabled: document.getElementById("reset-tts-btn").disabled,
+                hint: document.getElementById("site-rules-autosave-hint").textContent.trim(),
+                prefsAria: document.getElementById("tab-preferences").getAttribute("aria-label"),
+                unloadPrevented: event.defaultPrevented,
+                dispatchResult,
+              };
+            })())`,
+        ),
+      );
+      expect(initial.badgesHidden).toBe(true);
+      expect(initial.dotsHidden).toBe(true);
+      expect(initial.resetPrefsDisabled).toBe(true);
+      expect(initial.resetTtsDisabled).toBe(true);
+      expect(initial.hint).toContain("名单修改立即保存");
+      expect(initial.prefsAria).toBeNull();
+      expect(initial.unloadPrevented).toBe(false);
+      expect(initial.dispatchResult).toBe(true);
+
+      const prefsDraft = JSON.parse(
+        await evaluate(
+          client,
+          `JSON.stringify((() => {
+              document.querySelector('[data-nav-target="preferences"]').click();
+              document.getElementById("selection-mode-study").click();
+              const event = new Event("beforeunload", { cancelable: true });
+              window.dispatchEvent(event);
+              return {
+                badgeVisible: !document.getElementById("prefs-dirty-badge").hidden,
+                dotVisible: !document.getElementById("tab-preferences-dirty-dot").hidden,
+                resetEnabled: !document.getElementById("reset-prefs-btn").disabled,
+                aria: document.getElementById("tab-preferences").getAttribute("aria-label"),
+                studyChecked: document.getElementById("selection-mode-study").checked,
+                unloadPrevented: event.defaultPrevented,
+              };
+            })())`,
+        ),
+      );
+      expect(prefsDraft.badgeVisible).toBe(true);
+      expect(prefsDraft.dotVisible).toBe(true);
+      expect(prefsDraft.resetEnabled).toBe(true);
+      expect(prefsDraft.aria).toContain("未保存修改");
+      expect(prefsDraft.studyChecked).toBe(true);
+      expect(prefsDraft.unloadPrevented).toBe(true);
+
+      const prefsDiscarded = JSON.parse(
+        await evaluate(
+          client,
+          `JSON.stringify((() => {
+              document.getElementById("reset-prefs-btn").click();
+              const event = new Event("beforeunload", { cancelable: true });
+              window.dispatchEvent(event);
+              return {
+                badgeHidden: document.getElementById("prefs-dirty-badge").hidden,
+                dotHidden: document.getElementById("tab-preferences-dirty-dot").hidden,
+                resetDisabled: document.getElementById("reset-prefs-btn").disabled,
+                fastChecked: document.getElementById("selection-mode-fast").checked,
+                studyChecked: document.getElementById("selection-mode-study").checked,
+                aria: document.getElementById("tab-preferences").getAttribute("aria-label"),
+                unloadPrevented: event.defaultPrevented,
+              };
+            })())`,
+        ),
+      );
+      expect(prefsDiscarded.badgeHidden).toBe(true);
+      expect(prefsDiscarded.dotHidden).toBe(true);
+      expect(prefsDiscarded.resetDisabled).toBe(true);
+      expect(prefsDiscarded.fastChecked).toBe(true);
+      expect(prefsDiscarded.studyChecked).toBe(false);
+      expect(prefsDiscarded.aria).toBeNull();
+      expect(prefsDiscarded.unloadPrevented).toBe(false);
+
+      await evaluate(
+        client,
+        `(() => {
+            document.getElementById("target-lang-picker-trigger").click();
+            document.querySelector('#target-lang-picker [data-option-value="English"]').click();
+            document.getElementById("save-prefs-btn").click();
+            return true;
+          })()`,
+      );
+      await waitForValue(
+        client,
+        `document.documentElement.lang === "en" &&
+          document.getElementById("prefs-dirty-badge").hidden &&
+          document.getElementById("tab-preferences-dirty-dot").hidden &&
+          document.getElementById("reset-prefs-btn").disabled`,
+        5000,
+        "saved preferences clear dirty state and switch locale",
+      );
+
+      const afterSave = JSON.parse(
+        await evaluate(
+          client,
+          `JSON.stringify((() => {
+              return {
+                hint: document.getElementById("site-rules-autosave-hint").textContent.trim(),
+                badgeHidden: document.getElementById("prefs-dirty-badge").hidden,
+                aria: document.getElementById("tab-preferences").getAttribute("aria-label"),
+              };
+            })())`,
+        ),
+      );
+      expect(afterSave.hint).toContain("save immediately");
+      expect(afterSave.badgeHidden).toBe(true);
+      expect(afterSave.aria).toBeNull();
+
+      await evaluate(
+        client,
+        `(() => {
+            document.getElementById("site-allow-input").value = "docs.example.com";
+            document.getElementById("site-allow-add-btn").click();
+            return true;
+          })()`,
+      );
+      await waitForValue(
+        client,
+        `chrome.storage.local.get({ autoTranslateAllowlist: [] }).then((r) =>
+          (r.autoTranslateAllowlist || []).includes("docs.example.com") &&
+          document.getElementById("site-allow-list").textContent.includes("docs.example.com") &&
+          document.getElementById("prefs-dirty-badge").hidden
+        )`,
+        5000,
+        "site rule auto-save without dirty state",
+      );
+
+      const ttsDraft = JSON.parse(
+        await evaluate(
+          client,
+          `JSON.stringify((() => {
+              document.querySelector('[data-nav-target="tts"]').click();
+              const enabled = document.getElementById("tts-enabled-input");
+              enabled.checked = true;
+              enabled.dispatchEvent(new Event("change", { bubbles: true }));
+              const speed = document.getElementById("tts-speed-125");
+              speed.checked = true;
+              speed.dispatchEvent(new Event("change", { bubbles: true }));
+              return {
+                badgeVisible: !document.getElementById("tts-dirty-badge").hidden,
+                dotVisible: !document.getElementById("tab-tts-dirty-dot").hidden,
+                resetEnabled: !document.getElementById("reset-tts-btn").disabled,
+                aria: document.getElementById("tab-tts").getAttribute("aria-label"),
+                panelVisible: !document.getElementById("tts-panel").hidden,
+              };
+            })())`,
+        ),
+      );
+      expect(ttsDraft.badgeVisible).toBe(true);
+      expect(ttsDraft.dotVisible).toBe(true);
+      expect(ttsDraft.resetEnabled).toBe(true);
+      expect(ttsDraft.aria).toContain("Unsaved changes");
+      expect(ttsDraft.panelVisible).toBe(true);
+
+      const ttsDiscarded = JSON.parse(
+        await evaluate(
+          client,
+          `JSON.stringify((() => {
+              document.getElementById("reset-tts-btn").click();
+              return {
+                badgeHidden: document.getElementById("tts-dirty-badge").hidden,
+                dotHidden: document.getElementById("tab-tts-dirty-dot").hidden,
+                resetDisabled: document.getElementById("reset-tts-btn").disabled,
+                enabledChecked: document.getElementById("tts-enabled-input").checked,
+                panelHidden: document.getElementById("tts-panel").hidden,
+                speed100Checked: document.getElementById("tts-speed-100").checked,
+                aria: document.getElementById("tab-tts").getAttribute("aria-label"),
+              };
+            })())`,
+        ),
+      );
+      expect(ttsDiscarded.badgeHidden).toBe(true);
+      expect(ttsDiscarded.dotHidden).toBe(true);
+      expect(ttsDiscarded.resetDisabled).toBe(true);
+      expect(ttsDiscarded.enabledChecked).toBe(false);
+      expect(ttsDiscarded.panelHidden).toBe(true);
+      expect(ttsDiscarded.speed100Checked).toBe(true);
+      expect(ttsDiscarded.aria).toBeNull();
+
+      const shortcutsDraft = JSON.parse(
+        await evaluate(
+          client,
+          `JSON.stringify((() => {
+              document.querySelector('[data-nav-target="shortcuts"]').click();
+              const pageInput = document.getElementById("shortcut-page-input");
+              pageInput.click();
+              pageInput.dispatchEvent(
+                new KeyboardEvent("keydown", {
+                  code: "KeyM",
+                  key: "m",
+                  ctrlKey: true,
+                  shiftKey: true,
+                  bubbles: true,
+                  cancelable: true,
+                }),
+              );
+              const badgeVisible = !document.getElementById("shortcuts-dirty-badge").hidden;
+              const dotVisible = !document.getElementById("tab-shortcuts-dirty-dot").hidden;
+              const aria = document.getElementById("tab-shortcuts").getAttribute("aria-label");
+              const recorded = pageInput.value;
+              document.getElementById("reset-shortcuts-btn").click();
+              return {
+                badgeVisible,
+                dotVisible,
+                aria,
+                recorded,
+                resetBadgeHidden: document.getElementById("shortcuts-dirty-badge").hidden,
+                resetDotHidden: document.getElementById("tab-shortcuts-dirty-dot").hidden,
+                resetAria: document.getElementById("tab-shortcuts").getAttribute("aria-label"),
+                resetValue: pageInput.value,
+              };
+            })())`,
+        ),
+      );
+      expect(shortcutsDraft.badgeVisible).toBe(true);
+      expect(shortcutsDraft.dotVisible).toBe(true);
+      expect(shortcutsDraft.aria).toContain("Unsaved changes");
+      expect(shortcutsDraft.recorded).toBe("Ctrl + Shift + M");
+      expect(shortcutsDraft.resetBadgeHidden).toBe(true);
+      expect(shortcutsDraft.resetDotHidden).toBe(true);
+      expect(shortcutsDraft.resetAria).toBeNull();
+      expect(shortcutsDraft.resetValue).toMatch(/^(Option|Alt) \+ P$/);
+
+      const aiDraft = JSON.parse(
+        await evaluate(
+          client,
+          `JSON.stringify((() => {
+              document.querySelector('[data-nav-target="ai"]').click();
+              const keyInput = document.getElementById("apikey-input");
+              keyInput.value = "sk-dirty-browser";
+              keyInput.dispatchEvent(new Event("input", { bubbles: true }));
+              const badgeVisible = !document.getElementById("config-dirty-badge").hidden;
+              const dotVisible = !document.getElementById("tab-ai-dirty-dot").hidden;
+              const aria = document.getElementById("tab-ai").getAttribute("aria-label");
+              document.getElementById("reset-config-btn").click();
+              return {
+                badgeVisible,
+                dotVisible,
+                aria,
+                resetBadgeHidden: document.getElementById("config-dirty-badge").hidden,
+                resetDotHidden: document.getElementById("tab-ai-dirty-dot").hidden,
+                resetAria: document.getElementById("tab-ai").getAttribute("aria-label"),
+                resetValue: keyInput.value,
+              };
+            })())`,
+        ),
+      );
+      expect(aiDraft.badgeVisible).toBe(true);
+      expect(aiDraft.dotVisible).toBe(true);
+      expect(aiDraft.aria).toContain("Unsaved changes");
+      expect(aiDraft.resetBadgeHidden).toBe(true);
+      expect(aiDraft.resetDotHidden).toBe(true);
+      expect(aiDraft.resetAria).toBeNull();
+      expect(aiDraft.resetValue).toBe("sk-test-minimax");
 
       expect(exceptions).toEqual([]);
     });

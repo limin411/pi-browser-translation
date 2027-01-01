@@ -10,6 +10,7 @@ import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
 import { combineAbortSignals } from "./http-utils.js";
 import { DEFAULT_UI_LOCALE, formatErrorMessage } from "./i18n-errors.js";
 import {
+  buildStudyFollowUpSystemPrompt,
   buildStudySystemPrompt,
   buildSystemPrompt,
   CUSTOM_PROVIDERS,
@@ -18,16 +19,28 @@ import {
   createIncrementalTranslationParser,
   DEFAULT_TIMEOUT_MS,
   formatSegmentsUserMessage,
+  formatStudyFollowUpUserMessage,
   formatStudyUserMessage,
   MAX_STREAM_BUFFER_CHARS,
+  MAX_STUDY_FOLLOWUP_QUESTION_CHARS,
   normalizeCustomThinkingMode,
   normalizeStudyContext,
+  normalizeStudyFollowUpHistory,
+  parseStudyFollowUpAnswer,
   parseStudyResult,
   parseTranslationArray,
   redactErrorText,
 } from "./protocol.js";
 import { isUnsupportedBrowserProvider } from "./provider-catalog-source.js";
 import { getProviderMeta } from "./provider-lookup.js";
+import {
+  createWebSearchService,
+  formatWebSearchToolResult,
+  MAX_WEB_SEARCH_RESULTS,
+  normalizeWebSearchQuery,
+  WEB_SEARCH_TOOL,
+  WEB_SEARCH_TOOL_NAME,
+} from "./web-search.js";
 
 const AUTH_ERROR_PATTERN =
   /no api key|invalid api key|incorrect api key|unauthorized|authentication|invalid x-api-key|permission denied|provider is not configured|(?:http|status|code|error)[\s:=]*40[13]\b|(?:^|[\s:(])40[13](?:\s+(?:unauthorized|forbidden)\b|\s|$)/i;
@@ -297,8 +310,33 @@ function extractTextFromAssistantMessage(message) {
     .join("\n");
 }
 
+function extractToolCalls(message) {
+  if (!message || !Array.isArray(message.content)) return [];
+  return message.content.filter(
+    (block) =>
+      block &&
+      block.type === "toolCall" &&
+      typeof block.name === "string" &&
+      typeof block.id === "string",
+  );
+}
+
+function mergeResponseUsage(total, rawUsage) {
+  const normalized = normalizeResponseUsage(rawUsage);
+  if (!normalized) return total;
+  if (!total) return { ...normalized };
+  return {
+    input: total.input + normalized.input,
+    output: total.output + normalized.output,
+    cacheRead: total.cacheRead + normalized.cacheRead,
+    cacheWrite: total.cacheWrite + normalized.cacheWrite,
+    totalTokens: total.totalTokens + normalized.totalTokens,
+  };
+}
+
 export function createPiAiTranslator(options = {}) {
   const models = options.models ?? createBrowserModels(options.extraProviders);
+  const webSearch = options.webSearch ?? createWebSearchService();
   const defaultTimeoutMs =
     typeof options.timeoutMs === "number" && options.timeoutMs >= 100
       ? options.timeoutMs
@@ -649,9 +687,239 @@ export function createPiAiTranslator(options = {}) {
     };
   }
 
+  async function translateStudyFollowUp({
+    aiConfig,
+    targetLang,
+    text,
+    context: studyContext,
+    translation,
+    study,
+    history,
+    question,
+    timeoutMs = defaultTimeoutMs,
+    locale = DEFAULT_UI_LOCALE,
+    signal: externalSignal,
+    onProgress,
+  }) {
+    const prepared = prepareCall(aiConfig);
+    if (!prepared) {
+      return {
+        ok: false,
+        code: "MODEL_UNAVAILABLE",
+        error: formatErrorMessage(locale, "modelUnresolved", {
+          label: `${aiConfig.provider}/${aiConfig.model}`,
+        }),
+      };
+    }
+    const cleanText = typeof text === "string" ? text.trim() : "";
+    const cleanQuestion =
+      typeof question === "string"
+        ? question.trim().slice(0, MAX_STUDY_FOLLOWUP_QUESTION_CHARS)
+        : "";
+    if (!cleanText || !cleanQuestion) {
+      return {
+        ok: false,
+        code: "BAD_REQUEST",
+        error: formatErrorMessage(locale, "followUpQuestionRequired"),
+      };
+    }
+    const { model, lowestThinking } = prepared;
+    const cleanContext = normalizeStudyContext(studyContext, cleanText);
+    const cleanHistory = normalizeStudyFollowUpHistory(history);
+    const sourceTexts = cleanContext
+      ? [cleanText, cleanContext, cleanQuestion]
+      : [cleanText, cleanQuestion];
+    const context = {
+      systemPrompt: buildStudyFollowUpSystemPrompt(targetLang),
+      tools: [WEB_SEARCH_TOOL],
+      messages: [
+        {
+          role: "user",
+          content: formatStudyFollowUpUserMessage({
+            text: cleanText,
+            context: cleanContext,
+            translation,
+            study,
+            history: cleanHistory,
+            question: cleanQuestion,
+          }),
+          timestamp: Date.now(),
+        },
+      ],
+    };
+    const deadline = Date.now() + timeoutMs;
+    const maxRounds = 2;
+    const maxSearches = 3;
+    let searchCount = 0;
+    let usage = null;
+    let finalExec = null;
+    const searches = [];
+    const sources = [];
+    const seenSourceUrls = new Set();
+    const notifyProgress = (event) => {
+      try {
+        onProgress?.(event);
+      } catch {
+        // Progress UI failures must never break the follow-up request.
+      }
+    };
+    for (let round = 0; round <= maxRounds; round += 1) {
+      notifyProgress({ phase: round === 0 ? "thinking" : "answering" });
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        return {
+          ok: false,
+          code: "TIMEOUT",
+          error: formatErrorMessage(locale, "timeout"),
+        };
+      }
+      const allowTools = round < maxRounds;
+      const roundContext = allowTools
+        ? context
+        : { systemPrompt: context.systemPrompt, messages: context.messages };
+      const exec = await executeCompletion({
+        aiConfig,
+        prepared,
+        context: roundContext,
+        sourceTexts,
+        timeoutMs: remaining,
+        locale,
+        externalSignal,
+      });
+      if (!exec.ok) return exec;
+      usage = mergeResponseUsage(usage, exec.response.usage);
+      const toolCalls = allowTools ? extractToolCalls(exec.response) : [];
+      if (toolCalls.length === 0) {
+        finalExec = exec;
+        break;
+      }
+      context.messages.push(exec.response);
+      for (const call of toolCalls) {
+        if (searchCount >= maxSearches) {
+          context.messages.push({
+            role: "toolResult",
+            toolCallId: call.id,
+            toolName: call.name,
+            content: [{ type: "text", text: "Web search limit reached." }],
+            isError: true,
+            timestamp: Date.now(),
+          });
+          continue;
+        }
+        if (call.name !== WEB_SEARCH_TOOL_NAME) {
+          context.messages.push({
+            role: "toolResult",
+            toolCallId: call.id,
+            toolName: call.name,
+            content: [{ type: "text", text: "Unknown tool." }],
+            isError: true,
+            timestamp: Date.now(),
+          });
+          continue;
+        }
+        const query = normalizeWebSearchQuery(
+          call.arguments &&
+            typeof call.arguments === "object" &&
+            !Array.isArray(call.arguments)
+            ? call.arguments.query
+            : "",
+        );
+        if (!query) {
+          context.messages.push({
+            role: "toolResult",
+            toolCallId: call.id,
+            toolName: call.name,
+            content: [{ type: "text", text: "Missing search query." }],
+            isError: true,
+            timestamp: Date.now(),
+          });
+          continue;
+        }
+        searchCount += 1;
+        notifyProgress({ phase: "searching", query });
+        const searchResult = await webSearch.search({
+          query,
+          locale,
+          signal: externalSignal,
+          timeoutMs: Math.max(100, deadline - Date.now()),
+        });
+        if (!searchResult?.ok) {
+          if (searchResult?.code === "ABORTED" || externalSignal?.aborted) {
+            return {
+              ok: false,
+              code: "ABORTED",
+              error: formatErrorMessage(locale, "aborted"),
+            };
+          }
+          return {
+            ok: false,
+            code: searchResult?.code || "WEB_SEARCH_FAILED",
+            error:
+              searchResult?.error ||
+              formatErrorMessage(locale, "webSearchFailed"),
+          };
+        }
+        const resultRows = Array.isArray(searchResult.results)
+          ? searchResult.results.slice(0, MAX_WEB_SEARCH_RESULTS)
+          : [];
+        searches.push({
+          query,
+          resultCount: resultRows.length,
+          results: resultRows,
+        });
+        for (const row of resultRows) {
+          if (row?.url && !seenSourceUrls.has(row.url)) {
+            seenSourceUrls.add(row.url);
+            sources.push(row);
+          }
+        }
+        context.messages.push({
+          role: "toolResult",
+          toolCallId: call.id,
+          toolName: call.name,
+          content: [
+            {
+              type: "text",
+              text: formatWebSearchToolResult(resultRows),
+            },
+          ],
+          isError: false,
+          timestamp: Date.now(),
+        });
+      }
+    }
+    if (!finalExec) {
+      return {
+        ok: false,
+        code: "UPSTREAM_ERROR",
+        error: formatErrorMessage(locale, "emptyResponse"),
+      };
+    }
+    const rawText =
+      finalExec.rawStreamText ||
+      extractTextFromAssistantMessage(finalExec.response);
+    const answer = parseStudyFollowUpAnswer(rawText);
+    if (!answer) {
+      return {
+        ok: false,
+        code: "UPSTREAM_ERROR",
+        error: formatErrorMessage(locale, "emptyResponse"),
+      };
+    }
+    return {
+      ok: true,
+      answer,
+      ...(searches.length ? { webSearch: { searches, sources } } : {}),
+      thinkingLevel: lowestThinking,
+      api: model.api,
+      usage,
+    };
+  }
+
   return {
     models,
     translateItems,
     translateStudy,
+    translateStudyFollowUp,
   };
 }

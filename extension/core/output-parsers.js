@@ -1,3 +1,5 @@
+import { MAX_STUDY_FOLLOWUP_ANSWER_CHARS } from "./protocol-constants.js";
+
 /**
  * Bounded, resilient JSON / NDJSON / Study Mode output parsers.
  */
@@ -39,6 +41,39 @@ function cleanStudyList(
     if (result.length >= maxItems) break;
   }
   return result;
+}
+
+function cleanStudyExamples(raw, legacySource, legacyTranslation) {
+  const examples = [];
+  const seen = new Set();
+  const push = (sourceRaw, translationRaw) => {
+    if (examples.length >= 2) return;
+    const s = cleanStudyText(sourceRaw, 240);
+    if (!s) return;
+    let t = cleanStudyText(translationRaw, 240);
+    if (t && t.toLowerCase() === s.toLowerCase()) t = "";
+    const key = `${s.toLowerCase()}\u0000${t.toLowerCase()}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    examples.push({ s, t });
+  };
+  const consume = (item) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return;
+    push(
+      item.s ?? item.source ?? item.en ?? item.example,
+      item.t ?? item.translation ?? item.zh ?? item.exampleT,
+    );
+  };
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      consume(item);
+      if (examples.length >= 2) break;
+    }
+  } else if (raw && typeof raw === "object") {
+    consume(raw);
+  }
+  if (examples.length === 0) push(legacySource, legacyTranslation);
+  return examples;
 }
 
 function stripCodeFences(raw) {
@@ -159,24 +194,32 @@ export function parseStudyResult(rawOutput) {
     trimmedT.length > MAX_STUDY_TRANSLATION_CHARS
       ? `${trimmedT.slice(0, MAX_STUDY_TRANSLATION_CHARS - 1)}…`
       : trimmedT;
-  const example = cleanStudyText(parsed.example, 240);
-  const rawExampleT = cleanStudyText(parsed.exampleT, 240);
-  const exampleT = example && rawExampleT !== example ? rawExampleT : "";
-
   return {
     t: cappedT,
     p: cleanStudyText(parsed.p, 80),
     pos: cleanStudyText(parsed.pos, 32),
     lemma: cleanStudyText(parsed.lemma, 64),
+    senses: cleanStudyList(parsed.senses, 2, 160, /[;；\n]/),
     structure: cleanStudyText(parsed.structure, 360),
     expressions: cleanStudyList(parsed.expressions, 4, 120, /[;；\n]/),
     parts: cleanStudyText(parsed.parts, 240),
     nuance: cleanStudyText(parsed.nuance, 320),
     collocations: cleanStudyList(parsed.collocations),
-    example,
-    exampleT,
+    examples: cleanStudyExamples(
+      parsed.examples,
+      parsed.example,
+      parsed.exampleT,
+    ),
     related: cleanStudyList(parsed.related),
   };
+}
+
+export function parseStudyFollowUpAnswer(rawOutput) {
+  const text = stripCodeFences(rawOutput).trim();
+  if (!text) return "";
+  return text.length > MAX_STUDY_FOLLOWUP_ANSWER_CHARS
+    ? `${text.slice(0, MAX_STUDY_FOLLOWUP_ANSWER_CHARS - 1)}…`
+    : text;
 }
 
 function normalizeParsedItem(row) {

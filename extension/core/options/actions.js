@@ -572,6 +572,7 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
       dictionaryEnabled,
     });
     await callbacks.applyLocale(state.config.targetLang);
+    callbacks.updateDirtyState?.();
     state.lastPrefsStatus = { kind: "saved" };
     callbacks.renderFeedbackStates();
     return { ok: true, config: state.config };
@@ -617,6 +618,7 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
         ttsApiKey: savedTts.ttsApiKey,
         ttsModel: savedTts.ttsModel,
         ttsVoice: savedTts.ttsVoice,
+        ttsSpeed: savedTts.ttsSpeed,
       };
     } else {
       // Preserve previously saved TTS endpoint & credentials when simply toggling TTS off.
@@ -650,6 +652,7 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
       dom.ttsBaseUrlInput.value = state.config.ttsBaseUrl;
     }
     callbacks.maskApiKeys?.();
+    callbacks.updateDirtyState?.();
     state.lastTtsStatus = { kind: "saved" };
     callbacks.renderFeedbackStates();
     return { ok: true, config: state.config };
@@ -726,6 +729,7 @@ export function createOptionsActions({ adapter, dom, state, callbacks }) {
       ...check.shortcuts,
     });
     callbacks.populateShortcuts?.();
+    callbacks.updateDirtyState?.();
     state.lastShortcutsStatus = { kind: "saved" };
     callbacks.renderFeedbackStates();
     return { ok: true, config: state.config };

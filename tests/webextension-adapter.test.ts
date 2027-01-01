@@ -53,6 +53,8 @@ function createPromiseBrowserFake() {
     tabsCreate: [],
     openOptionsPage: [],
     setTitle: [],
+    setBadgeText: [],
+    setBadgeBackgroundColor: [],
     removeAll: [],
     create: [],
     update: [],
@@ -132,6 +134,20 @@ function createPromiseBrowserFake() {
       onClicked: onActionClicked,
       setTitle: (...args: any[]) => {
         calls.setTitle.push(args);
+        if (args.length !== 1) {
+          return Promise.reject(new Error("Too many arguments"));
+        }
+        return Promise.resolve();
+      },
+      setBadgeText: (...args: any[]) => {
+        calls.setBadgeText.push(args);
+        if (args.length !== 1) {
+          return Promise.reject(new Error("Too many arguments"));
+        }
+        return Promise.resolve();
+      },
+      setBadgeBackgroundColor: (...args: any[]) => {
+        calls.setBadgeBackgroundColor.push(args);
         if (args.length !== 1) {
           return Promise.reject(new Error("Too many arguments"));
         }
@@ -399,6 +415,17 @@ describe("Shared WebExtension adapters", () => {
       await adapter.ui.setActionTitle("Open settings");
       expect(fake.calls.setTitle[0]).toEqual([{ title: "Open settings" }]);
 
+      await adapter.ui.setBadge(7, { text: "…", color: "#2563eb" });
+      expect(fake.calls.setBadgeText[0]).toEqual([{ tabId: 7, text: "…" }]);
+      expect(fake.calls.setBadgeBackgroundColor[0]).toEqual([
+        { tabId: 7, color: "#2563eb" },
+      ]);
+      await adapter.ui.setBadge(7, { text: "" });
+      expect(fake.calls.setBadgeText[1]).toEqual([{ tabId: 7, text: "" }]);
+      expect(fake.calls.setBadgeBackgroundColor.length).toBe(1);
+      await adapter.ui.setBadge(null as any, { text: "!" });
+      expect(fake.calls.setBadgeText.length).toBe(2);
+
       await adapter.ui.openOptionsPage();
       expect(fake.calls.openOptionsPage[0].length).toBe(0);
       expect(fake.calls.tabsCreate.length).toBe(0);
@@ -469,6 +496,8 @@ describe("Shared WebExtension adapters", () => {
       tabsSendMessage: [],
       tabsCreate: [],
       setTitle: [],
+      setBadgeText: [],
+      setBadgeBackgroundColor: [],
       removeAll: [],
       create: [],
       update: [],
@@ -539,6 +568,14 @@ describe("Shared WebExtension adapters", () => {
         onClicked: makeEvent(),
         setTitle: (...args: any[]) => {
           calls.setTitle.push(args);
+          args[1]?.();
+        },
+        setBadgeText: (...args: any[]) => {
+          calls.setBadgeText.push(args);
+          args[1]?.();
+        },
+        setBadgeBackgroundColor: (...args: any[]) => {
+          calls.setBadgeBackgroundColor.push(args);
           args[1]?.();
         },
       },
@@ -677,6 +714,15 @@ describe("Shared WebExtension adapters", () => {
       expect(calls.tabsSendMessage[0].length).toBe(3);
       await adapter.ui.setActionTitle("Title");
       expect(calls.setTitle[0].length).toBe(2);
+      await adapter.ui.setBadge(4, { text: "✓", color: "#16a34a" });
+      expect(calls.setBadgeText[0]).toEqual([
+        { tabId: 4, text: "✓" },
+        expect.any(Function),
+      ]);
+      expect(calls.setBadgeBackgroundColor[0]).toEqual([
+        { tabId: 4, color: "#16a34a" },
+        expect.any(Function),
+      ]);
       await adapter.ui.openOptionsPage();
       expect(calls.tabsCreate[0]).toEqual([
         { url: "chrome-extension://pi/options.html" },

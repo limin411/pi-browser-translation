@@ -243,6 +243,74 @@ function createLazyOptionsLocalesModule(): string {
   ].join("\n");
 }
 
+function createContentI18nClientModule() {
+  return `import {
+  DEFAULT_UI_LOCALE,
+  matchTargetLangLocale,
+  normalizeUiLocale,
+  resolveUiLocale,
+  SUPPORTED_UI_LOCALES,
+  UI_LOCALES,
+} from "./i18n-locales.js";
+
+export {
+  DEFAULT_UI_LOCALE,
+  matchTargetLangLocale,
+  normalizeUiLocale,
+  resolveUiLocale,
+  SUPPORTED_UI_LOCALES,
+  UI_LOCALES,
+};
+
+const COPY = Object.create(null);
+const FALLBACK = {
+  errorBannerTitleFatal: "Pi Web Translation Error",
+  errorBannerTitleTransient: "Pi Web Translation Paused",
+  errorBannerOpenSettings: "Open Settings",
+  errorBannerClose: "Close",
+  errorDefaultMessage: "Translation request failed.",
+  streamDisconnected: "Translation connection interrupted.",
+  streamDisconnectedRetry: "Translation connection interrupted. Please try again.",
+  selTitle: "Selection Translation",
+  selLoading: "Translating…",
+  selCopy: "Copy",
+  selCopied: "Copied",
+  selEmpty: "No selected text to translate.",
+  selSpeakTitle: "Read Aloud",
+  selSpeakLoading: "Synthesizing speech…",
+  selSpeakPlaying: "Reading aloud…",
+  selStop: "Stop",
+  selSpeakEmpty: "No selected text to read aloud.",
+  selDictionaryBadge: "Offline dictionary",
+  pageProgressAriaLabel: "Page translation progress",
+  selSpeakSource: "Listen",
+  selFollowUpTitle: "Ask a follow-up",
+  selFollowUpPlaceholder: "Ask a follow-up question…",
+  selFollowUpSend: "Send",
+  selFollowUpLoading: "Thinking…",
+  selFollowUpRetry: "Retry",
+  selFollowUpCollapse: "Hide follow-up",
+  selFollowUpEmpty: "No follow-ups yet. Type your question below.",
+  selFollowUpSearching: "Searching the web…",
+  selFollowUpAnswering: "Composing answer…",
+  selFollowUpSearched: "Searched the web {n} time(s)",
+  selFollowUpResultCount: "{n} result(s)",
+  selFollowUpSources: "Sources",
+};
+
+export function setContentMessages(locale, messages) {
+  if (messages && typeof messages === "object") {
+    COPY[normalizeUiLocale(locale)] = messages;
+  }
+}
+
+export function getContentMessages(locale) {
+  const resolved = normalizeUiLocale(locale);
+  return COPY[resolved] || COPY[DEFAULT_UI_LOCALE] || FALLBACK;
+}
+`;
+}
+
 export async function buildExtension(
   options: BuildExtensionOptions,
 ): Promise<void> {
@@ -285,6 +353,16 @@ export async function buildExtension(
     { file: "options.js", format: "esm", minify: true },
   ];
 
+  const contentPlugins: Bun.BunPlugin = {
+    name: "content-slim-i18n-copy",
+    setup(build) {
+      build.onLoad({ filter: /i18n-runtime\.js$/ }, () => ({
+        contents: createContentI18nClientModule(),
+        loader: "js",
+      }));
+    },
+  };
+
   const optionsPlugins: Bun.BunPlugin = {
     name: "options-slim-catalog-and-lazy-locales",
     setup(build) {
@@ -308,7 +386,11 @@ export async function buildExtension(
       target: "browser",
       minify: spec.minify,
       naming: spec.file,
-      ...(spec.file === "options.js" ? { plugins: [optionsPlugins] } : {}),
+      ...(spec.file === "options.js"
+        ? { plugins: [optionsPlugins] }
+        : spec.file === "content.js"
+          ? { plugins: [contentPlugins] }
+          : {}),
     });
     if (!result.success) {
       throw new Error(

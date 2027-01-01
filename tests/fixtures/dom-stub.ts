@@ -814,6 +814,51 @@ class StubDocumentImpl implements StubDocument {
 
     const styleCalls = this.styleCalls;
     const defaultView: Record<string, any> = {};
+    const viewListeners = new Map<string, Set<any>>();
+    defaultView.addEventListener = (
+      type: string,
+      listener: any,
+      opts?: any,
+    ) => {
+      if (typeof listener !== "function" && !listener?.handleEvent) return;
+      if (opts?.signal?.aborted) return;
+      let set = viewListeners.get(String(type));
+      if (!set) {
+        set = new Set();
+        viewListeners.set(String(type), set);
+      }
+      if (set.has(listener)) return;
+      set.add(listener);
+      opts?.signal?.addEventListener?.(
+        "abort",
+        () => {
+          set?.delete(listener);
+        },
+        { once: true },
+      );
+    };
+    defaultView.removeEventListener = (type: string, listener: any) => {
+      viewListeners.get(String(type))?.delete(listener);
+    };
+    defaultView.dispatchEvent = (event: any) => {
+      const ev = event ?? { type: "" };
+      if (typeof ev.preventDefault !== "function") {
+        ev.preventDefault = () => {
+          ev.defaultPrevented = true;
+        };
+      }
+      if (ev.target === undefined) ev.target = defaultView;
+      for (const listener of Array.from(
+        viewListeners.get(String(ev.type)) ?? [],
+      )) {
+        if (typeof listener === "function") {
+          listener.call(defaultView, ev);
+        } else if (typeof listener?.handleEvent === "function") {
+          listener.handleEvent.call(listener, ev);
+        }
+      }
+      return !ev.defaultPrevented;
+    };
     Object.defineProperty(defaultView, "getComputedStyle", {
       configurable: true,
       enumerable: true,

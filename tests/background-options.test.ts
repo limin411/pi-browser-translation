@@ -1685,8 +1685,10 @@ describe("background-app & options-app offline tests", () => {
     expect(pageIn.value).toBe("Option + P");
     expect(transIn.value).toBe("Option + T");
     expect(speakIn.value).toBe("Option + S");
+    const resetSaved = await ctrl.saveShortcuts();
+    expect(resetSaved.ok).toBe(true);
 
-    // Live storage.onChanged syncs inputs cleanly.
+    // Live storage.onChanged syncs inputs cleanly when no draft is dirty.
     await optMock.adapter.storage.set({
       shortcutTogglePage: "F8",
       shortcutTranslateSelection: "Ctrl+KeyJ",

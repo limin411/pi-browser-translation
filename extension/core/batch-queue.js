@@ -46,6 +46,8 @@ export function createBatchQueue(options = {}) {
     onRender = renderTranslation,
     onError = () => {},
     onCircuitBreak = () => {},
+    onBusy = () => {},
+    onIdle = () => {},
   } = options;
   const defErr = () =>
     getContentMessages(
@@ -88,6 +90,7 @@ export function createBatchQueue(options = {}) {
   let qChars = 0;
   let timer = null;
   let workers = new Set();
+  let busy = false;
   const groups = new Set();
   const waiters = new Set();
 
@@ -100,8 +103,22 @@ export function createBatchQueue(options = {}) {
     if (timer !== null) clearTimeout(timer);
     timer = null;
   };
+  const markBusy = () => {
+    if (!enabled || busy) return;
+    busy = true;
+    try {
+      onBusy();
+    } catch {}
+  };
   const settleIdle = () => {
     if (workers.size || qCount()) return;
+    const wasBusy = busy;
+    busy = false;
+    if (wasBusy) {
+      try {
+        onIdle();
+      } catch {}
+    }
     for (const r of waiters) r();
     waiters.clear();
   };
@@ -115,6 +132,7 @@ export function createBatchQueue(options = {}) {
     gen += 1;
     enabled = false;
     firstSent = false;
+    busy = false;
     clearTimer();
     highQ = [];
     highHead = 0;
@@ -137,6 +155,7 @@ export function createBatchQueue(options = {}) {
     const st = element.getAttribute?.("data-pi-trans-state");
     if (st === "pending" || st === "done") return false;
     element.setAttribute?.("data-pi-trans-state", "pending");
+    markBusy();
 
     const chunks = splitLongSegment(originalText, maxSeg);
     const group = {
@@ -344,6 +363,7 @@ export function createBatchQueue(options = {}) {
       if (fullOnly && !canSend(lim)) break;
       const batch = takeBatch(lim.maxItems, lim.maxChars);
       if (!batch.length) break;
+      markBusy();
       firstSent = true;
       const rg = gen;
       const genWorkers = workers;
@@ -393,6 +413,7 @@ export function createBatchQueue(options = {}) {
 
   return {
     isEnabled: () => enabled,
+    isIdle: () => !busy && workers.size === 0 && qCount() === 0,
     getGeneration: () => gen,
     enable,
     disable,
