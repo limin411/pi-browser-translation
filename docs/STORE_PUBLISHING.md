@@ -102,7 +102,7 @@ All three jobs in [`.github/workflows/release.yml`](../.github/workflows/release
      --upload-only
    ```
 
-`scripts/publish-amo.ts` signs short-lived HS256 JWTs (`exp - iat = 210s`, within AMO's `300s` limit) per request, polls `GET /api/v5/addons/upload/{uuid}/?full_check=true&addon=...`, attaches the clean source ZIP in `POST .../versions/`, and patches localized `release_notes` via `PATCH .../versions/{id}/` when provided.
+`scripts/publish-amo.ts` signs short-lived HS256 JWTs (`exp - iat = 210s`, within AMO's `300s` limit) per request, resolves the add-on's numeric `id` (or `slug` fallback) via `GET /api/v5/addons/addon/{id|slug|guid}/` before uploading (AMO's `id_or_slug()` rejects Gecko GUIDs on the upload check endpoint with HTTP 404), polls `GET /api/v5/addons/upload/{uuid}/?full_check=true&addon={id_or_slug}` (omitting `full_check`/`addon` for `--upload-only`), attaches the clean source ZIP in `POST .../versions/`, and patches localized `release_notes` via `PATCH .../versions/{id}/` when provided.
 
 ---
 
