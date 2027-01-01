@@ -5,11 +5,13 @@
 
 ---
 
-## Active Release (`v0.6.0`)
+## Recently Shipped (`v0.6.0`)
 
 - [x] [v0.6.0 Development Plan](plans/v0.6.0.md) — Implemented Settings-managed per-site auto-translate allow/block lists (domain + subdomain matching, deny wins), per-tab toolbar badge status (`…` / `✓` / `!`), a bottom-right indeterminate progress bar with cancellation that preserves translated content, and fixed read-aloud speed presets (`0.75× / 1.0× / 1.25× / 1.5×`) with explicit provider errors and speed-scoped audio cache.
+  - Upgraded Study Mode cards, redesigned the resizable popover (`480px` default, 8-direction invisible edge/corner resize, inline source TTS), and added an on-demand side follow-up chat with streaming progress, lightweight `textContent`-only Markdown, collapsible search traces/sources, and keyless `web_search` provider failover.
+  - Added per-section unsaved-change protection in Settings, restrained UI motion across overlays/settings (`prefers-reduced-motion` aware), and automated Chrome Web Store API v2 publishing in `.github/workflows/release.yml`.
 
-## Recently Shipped (`v0.5.0`)
+### Earlier (`v0.5.0`)
 
 - [x] [v0.5.0 Development Plan](plans/v0.5.0.md) — Implemented the built-in offline English → Simplified Chinese dictionary fast path (79,909 semantically cleaned single-gloss entries including inflected forms, default-on toggle, selection badge), protected brand/product terms, conservative breadcrumb/TOC/sidebar navigation translation, visible button/footer content coverage, and prioritized performance workstreams (single-round-trip batches, time-sliced scans, memoized validation, render/prune optimizations).
   - Hardened Study Mode so every selection path stays AI-only, including non-candidate batch fallbacks (`skipDictionary: true`).

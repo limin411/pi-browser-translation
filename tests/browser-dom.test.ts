@@ -833,7 +833,7 @@ function chromeMockBootstrap(silentWavBase64, contentMessages) {
     },
     runtime: {
       lastError: undefined,
-      getManifest: () => ({ version: "0.5.0", version_name: "0.5.0" }),
+      getManifest: () => ({ version: "0.6.0", version_name: "0.6.0" }),
       onMessage: {
         addListener: (listener) => {
           runtimeMessageListeners.push(listener);
@@ -2743,7 +2743,7 @@ describe.skipIf(skipBrowserTest)(
             const navItems = document.querySelectorAll("[data-nav-target]");
             return (
               badge &&
-              badge.textContent.trim() === "v0.5.0" &&
+              badge.textContent.trim() === "v0.6.0" &&
               navItems.length === 6 &&
               pill &&
               pill.textContent.includes("MiniMax-M3.1-Flash")
@@ -2925,7 +2925,7 @@ describe.skipIf(skipBrowserTest)(
             })())`,
         ),
       );
-      expect(optionsState.badge).toBe("v0.5.0");
+      expect(optionsState.badge).toBe("v0.6.0");
       expect(optionsState.pillText).toContain("minimax-cn/MiniMax-M3.1-Flash");
       expect(optionsState.viewAnim).toContain("pi-opt-in");
       expect(optionsState.cardTransition).not.toBe("0s");
@@ -3235,7 +3235,7 @@ describe.skipIf(skipBrowserTest)(
             const navItems = document.querySelectorAll("[data-nav-target]");
             return (
               badge &&
-              badge.textContent.trim() === "v0.5.0" &&
+              badge.textContent.trim() === "v0.6.0" &&
               navItems.length === 6 &&
               Boolean(document.getElementById("prefs-dirty-badge")) &&
               Boolean(document.getElementById("site-rules-autosave-hint"))

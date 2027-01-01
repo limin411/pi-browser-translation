@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2027-01-01
+
 ### Added
 
 - **Per-site auto-translate lists**: added `extension/core/site-rules.js` (domain normalization stripping scheme/path/port/case/leading `www.`, domain + subdomain matching, deny-wins resolver), `autoTranslateAllowlist` / `autoTranslateBlocklist` preferences saved in `storage.local` and read via `DEFAULT_CONTENT_PREFS`, content startup that auto-translates allowlisted sites while keeping manual actions and explicit fatal errors unchanged, and Preferences UI with immediate add/remove, validation, duplicate checks, and 8-language copy.
@@ -143,7 +145,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initial browser-agnostic `extension/core/` (`dom-extractor.js`, `batch-queue.js`, `renderer.js`, `content-app.js`), Chrome MV3 thin adapter (`extension/adapters/chrome/`), `Bun.build` SemVer bundler (`scripts/build-extension.ts`), repo-root blue mushroom icon SSOT (`assets/logo/`), and native Headless Chrome CDP verification (`tests/browser-dom.test.ts`).
 
-[Unreleased]: https://github.com/limin411/pi-browser-translation/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/limin411/pi-browser-translation/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/limin411/pi-browser-translation/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/limin411/pi-browser-translation/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/limin411/pi-browser-translation/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/limin411/pi-browser-translation/compare/v0.3.0...v0.4.0
