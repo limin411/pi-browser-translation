@@ -460,7 +460,9 @@ export function createScanScheduler({
         continue;
       }
       const had = restoreHostDirectText(h);
-      if (computeTextSignature(extractBlockText(h)) !== attr(h, SRC_ATTR)) {
+      if (
+        computeTextSignature(extractBlockText(h, true)) !== attr(h, SRC_ATTR)
+      ) {
         clearElementTranslation(h);
         unobs(h);
         rt.push(h);

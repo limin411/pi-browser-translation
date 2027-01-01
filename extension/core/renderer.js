@@ -1,7 +1,12 @@
 import {
+  containsProtectedElement,
   extractBlockText,
   extractCleanText,
   findLeadingBlockBoundary,
+  INLINE_HIDDEN_SEL,
+  isInlineSkipTag,
+  isProtectedElement,
+  isVoidVisualTag,
   TRANSLATE_SELECTOR,
 } from "./dom-extractor.js";
 import { computeTextSignature } from "./hash-utils.js";
@@ -31,9 +36,9 @@ const HAS_NODE_ATTR = "data-pi-trans-has-node";
 const ORIG_ATTR = "data-pi-trans-orig";
 const BASE_NODE_STYLES = `.pi-trans-node{display:inline;font-size:inherit;line-height:var(--pi-orig-lh,inherit);font-weight:inherit;font-style:inherit;text-decoration:inherit;color:inherit;overflow-wrap:break-word;animation:pi-n-in .16s ease-out}@keyframes pi-n-in{from{opacity:0}to{opacity:1}}@media(prefers-reduced-motion:reduce){.pi-trans-node{animation:none}}`;
 const CJK_NODE_STYLES = ".pi-trans-node{letter-spacing:normal}";
-const ACTIVE_HIDE_ORIG_STYLES = `[${HAS_NODE_ATTR}="1"]>:not(.pi-trans-node),[${ORIG_ATTR}="1"]{display:none!important}`;
+const ACTIVE_HIDE_ORIG_STYLES = `[${ORIG_ATTR}="1"]{display:none!important}`;
 const SHADOW_HIDDEN_STYLES = ".pi-trans-node{display:none!important}";
-const BASE_STYLES = `${BASE_NODE_STYLES}html[data-pi-target-script="cjk"] ${CJK_NODE_STYLES}html:not(.pi-trans-hidden) [${HAS_NODE_ATTR}="1"]>:not(.pi-trans-node),html:not(.pi-trans-hidden) [${ORIG_ATTR}="1"]{display:none!important}.pi-trans-hidden .pi-trans-node{display:none!important}.pi-trans-error-banner{top:16px;right:16px;max-width:360px;padding:12px 14px;border-radius:10px;border:1px solid #b91c1c59;background:#fef2f2;color:#7f1d1d;box-shadow:0 12px 28px -8px #0f172a38;.pi-trans-error-title{margin:0 0 4px;font-size:13px;font-weight:700}.pi-trans-error-message{margin:0 0 8px;word-break:break-word}.pi-trans-error-code{display:inline-block;margin-bottom:8px;padding:1px 6px;border-radius:4px;background:#b91c1c1f;font:11px monospace}.pi-trans-error-actions{display:flex;gap:8px}button{padding:4px 10px;border-radius:6px;border:1px solid #b91c1c59;background:#fff;color:#7f1d1d;font:inherit;cursor:pointer;transition:.16s;&:hover{background:#fee2e2}&:active{transform:scale(.96)}}}`;
+const BASE_STYLES = `${BASE_NODE_STYLES}html[data-pi-target-script="cjk"] ${CJK_NODE_STYLES}html:not(.pi-trans-hidden) [${ORIG_ATTR}="1"]{display:none!important}.pi-trans-hidden .pi-trans-node{display:none!important}.pi-trans-error-banner{top:16px;right:16px;max-width:360px;padding:12px 14px;border-radius:10px;border:1px solid #b91c1c59;background:#fef2f2;color:#7f1d1d;box-shadow:0 12px 28px -8px #0f172a38;.pi-trans-error-title{margin:0 0 4px;font-size:13px;font-weight:700}.pi-trans-error-message{margin:0 0 8px;word-break:break-word}.pi-trans-error-code{display:inline-block;margin-bottom:8px;padding:1px 6px;border-radius:4px;background:#b91c1c1f;font:11px monospace}.pi-trans-error-actions{display:flex;gap:8px}button{padding:4px 10px;border-radius:6px;border:1px solid #b91c1c59;background:#fff;color:#7f1d1d;font:inherit;cursor:pointer;transition:.16s;&:hover{background:#fee2e2}&:active{transform:scale(.96)}}}`;
 const buildStyles = () => `${BASE_STYLES}${getSelectionPopoverStyles()}`;
 
 const toArr = (v) => Array.from(v ?? []);
@@ -60,6 +65,7 @@ const shadowDocs = new WeakMap();
 const replaceDocs = new WeakMap();
 const hostByEl = new WeakMap();
 const stashByHost = new WeakMap();
+const stashParentsByHost = new WeakMap();
 const stashedSet = new WeakSet();
 const boundByHost = new WeakMap();
 
@@ -72,29 +78,47 @@ const isActive = (doc) =>
       !doc.documentElement.classList?.contains?.(HIDDEN_CLASS),
   );
 
-function stashText(host) {
-  if (!host?.childNodes || typeof host.childNodes.length !== "number") return;
-  let bound = boundByHost.get(host);
-  if (bound && bound.parentNode !== host) {
+function stashTextInParent(host, root, bound = undefined) {
+  if (!root?.childNodes || typeof root.childNodes.length !== "number")
+    return null;
+  let activeStop =
+    root === host
+      ? bound !== undefined
+        ? bound
+        : boundByHost.get(host)
+      : null;
+  if (root === host && activeStop && activeStop.parentNode !== host) {
     boundByHost.delete(host);
-    bound = findLeadingBlockBoundary(host);
-    if (bound) boundByHost.set(host, bound);
-    else return;
+    activeStop = findLeadingBlockBoundary(host);
+    if (activeStop) boundByHost.set(host, activeStop);
+    else return null;
   }
   let list = stashByHost.get(host);
-  for (const n of toArr(host.childNodes)) {
-    if (bound && n === bound) break;
+  let firstNode = null;
+  for (const n of toArr(root.childNodes)) {
+    if (activeStop && n === activeStop) break;
     const val = n?.nodeType === 3 ? n.nodeValue : "";
     if (typeof val !== "string" || !val) continue;
+    if (!firstNode && val.trim()) firstNode = n;
     if (!list) {
       list = [];
       stashByHost.set(host, list);
     }
     const ex = list.find((it) => it.node === n);
     if (ex) ex.text = val;
-    else list.push({ node: n, text: val });
+    else list.push({ node: n, text: val, parent: root });
     stashedSet.add(n);
     n.nodeValue = "";
+  }
+  return firstNode;
+}
+
+function stashText(host) {
+  const parents = stashParentsByHost.get(host);
+  if (parents?.size) {
+    for (const p of parents) stashTextInParent(host, p);
+  } else {
+    stashTextInParent(host, host);
   }
 }
 
@@ -104,9 +128,9 @@ export function restoreHostDirectText(element) {
   const list = stashByHost.get(host);
   if (!list?.length) return false;
   stashByHost.delete(host);
-  for (const { node, text } of list) {
+  for (const { node, text, parent } of list) {
     stashedSet.delete(node);
-    if (node.parentNode === host && node.nodeValue === "")
+    if (node.parentNode === (parent ?? host) && node.nodeValue === "")
       node.nodeValue = text;
   }
   return true;
@@ -212,7 +236,11 @@ export function registerShadowRoot(doc, shadowRoot) {
 }
 
 const stripNodes = (el) => {
-  for (const c of toArr(el?.children)) if (isTransNode(c)) removeEl(c);
+  const parents = stashParentsByHost.get(el);
+  const targets = parents?.size ? parents : [el];
+  for (const p of targets) {
+    for (const c of toArr(p?.children)) if (isTransNode(c)) removeEl(c);
+  }
 };
 const clearAttrs = (el) => {
   stripNodes(el);
@@ -220,7 +248,11 @@ const clearAttrs = (el) => {
   el.style?.removeProperty?.("--pi-orig-lh");
 };
 const clearOrig = (el) => {
-  for (const c of toArr(el?.children)) c?.removeAttribute?.(ORIG_ATTR);
+  const parents = stashParentsByHost.get(el);
+  const targets = parents?.size ? new Set([el, ...parents]) : [el];
+  for (const p of targets) {
+    for (const c of toArr(p?.children)) c?.removeAttribute?.(ORIG_ATTR);
+  }
 };
 
 export function clearElementTranslation(element) {
@@ -232,7 +264,12 @@ export function clearElementTranslation(element) {
   boundByHost.delete(element);
   clearOrig(element);
   clearAttrs(host);
-  if (host !== element) clearAttrs(element);
+  if (host !== element) {
+    clearOrig(host);
+    clearAttrs(element);
+  }
+  stashParentsByHost.delete(host);
+  stashParentsByHost.delete(element);
   element.removeAttribute?.(STATE_ATTR);
   element.removeAttribute?.(SRC_ATTR);
 }
@@ -258,6 +295,14 @@ const isTransNode = (c) =>
         .includes(TRANS_NODE_CLASS),
   );
 
+const isSkippedChild = (c) =>
+  !c ||
+  isInlineSkipTag(c.tagName) ||
+  c.hidden ||
+  c.hasAttribute?.("hidden") ||
+  c.getAttribute?.("aria-hidden") === "true" ||
+  Boolean(c.matches?.(INLINE_HIDDEN_SEL));
+
 function findWrap(el, getCS, view, elSt) {
   let cur = el;
   let curStyle = elSt;
@@ -270,14 +315,14 @@ function findWrap(el, getCS, view, elSt) {
       )
     )
       break;
-    const kids = toArr(cur.children).filter((c) => !isTransNode(c));
+    const kids = toArr(cur.children).filter(
+      (c) => !isTransNode(c) && !isSkippedChild(c),
+    );
     const cand = kids.length === 1 ? kids[0] : null;
     if (
       !cand ||
       !SINGLE_WRAPPER_RE.test(cand.tagName) ||
-      cand.hidden ||
-      cand.hasAttribute?.("hidden") ||
-      cand.getAttribute?.("aria-hidden") === "true" ||
+      isProtectedElement(cand) ||
       cand.getAttribute?.("translate") === "no" ||
       cand.classList?.contains?.("notranslate") ||
       cand.matches?.(TRANSLATE_SELECTOR) ||
@@ -376,14 +421,64 @@ function cloneInl(n, deep) {
   return c;
 }
 
-function fillSpan(doc, span, tr, slots) {
-  if (!slots?.length || typeof doc.createTextNode !== "function") {
-    span.textContent = stripTags(tr);
-    return;
+function hasAbsorbedText(node) {
+  if (!node) return false;
+  if (node.nodeType === 3) return Boolean(String(node.nodeValue ?? "").trim());
+  if (node.nodeType !== 1) return false;
+  if (
+    isTransNode(node) ||
+    isSkippedChild(node) ||
+    isVoidVisualTag(node.tagName) ||
+    containsProtectedElement(node)
+  ) {
+    return false;
   }
-  const root = doc.createElement("span");
+  if (node.childNodes?.length > 0) {
+    for (const c of toArr(node.childNodes)) {
+      if (hasAbsorbedText(c)) return true;
+    }
+    return false;
+  }
+  return Boolean(extractCleanText(node, true));
+}
+
+function hasKeptVisualOrCloned(node, clonedNodes) {
+  if (!node?.children?.length) return false;
+  for (const c of toArr(node.children)) {
+    if (!c || isTransNode(c) || isSkippedChild(c)) continue;
+    if (clonedNodes?.has(c)) return true;
+    if (isVoidVisualTag(c.tagName)) return true;
+    if (containsProtectedElement(c)) return true;
+    if (hasKeptVisualOrCloned(c, clonedNodes)) return true;
+  }
+  return false;
+}
+
+function buildTransResult(doc, tr, slots) {
+  const mkSpan = () => {
+    const s = doc.createElement("span");
+    s.className = TRANS_NODE_CLASS;
+    s.setAttribute("translate", "no");
+    return s;
+  };
+  const expectedKeep = [];
+  if (slots?.length) {
+    for (const s of slots) {
+      if (s?.emitted && s.keep && s.node) expectedKeep.push(s.node);
+    }
+  }
+  const hasInline = Boolean(slots?.length && HAS_INLINE_TOKEN_RE.test(tr));
+  if (!hasInline || typeof doc.createTextNode !== "function") {
+    const span = mkSpan();
+    span.textContent = stripTags(tr);
+    return { span, segments: null, clonedNodes: null, expectedKeep };
+  }
+  const segments = [];
+  let root = doc.createElement("span");
   const st = [{ el: root, kind: "", id: -1 }];
   const used = new Set();
+  const clonedNodes = new Set();
+  const seenKeep = [];
   let skip = 0;
   let bad = false;
   let last = 0;
@@ -410,18 +505,22 @@ function fillSpan(doc, span, tr, slots) {
       break;
     }
     used.add(id);
+    if (slot.keep) {
+      if (st.length !== 1 || !slot.node) {
+        bad = true;
+        break;
+      }
+      segments.push({ root, keepNode: slot.node });
+      seenKeep.push(slot.node);
+      root = doc.createElement("span");
+      st[0].el = root;
+      continue;
+    }
     const el =
       typeof slot.text === "string"
-        ? typeof doc.createTextNode === "function"
-          ? doc.createTextNode(slot.text)
-          : doc.createElement("span")
+        ? doc.createTextNode(slot.text)
         : cloneInl(slot.node, kind !== "i");
-    if (
-      typeof slot.text === "string" &&
-      typeof doc.createTextNode !== "function"
-    ) {
-      el.textContent = slot.text;
-    }
+    if (typeof slot.text !== "string" && slot.node) clonedNodes.add(slot.node);
     top.el.appendChild(el);
     if (kind === "i") st.push({ el, kind, id });
     else if (kind === "c") {
@@ -431,15 +530,138 @@ function fillSpan(doc, span, tr, slots) {
   }
   if (!bad && !skip && st.length === 1 && last < tr.length)
     root.appendChild(doc.createTextNode(tr.slice(last)));
+  const keepOrderOk =
+    seenKeep.length === expectedKeep.length &&
+    seenKeep.every((node, i) => node === expectedKeep[i]);
   if (
     !bad &&
     !skip &&
     st.length === 1 &&
     used.size &&
+    keepOrderOk &&
     slots.every((s, i) => !s?.emitted || s.kind === "i" || used.has(i))
   ) {
+    if (expectedKeep.length > 0) {
+      segments.push({ root, keepNode: null });
+      const out = [];
+      for (const seg of segments) {
+        if (seg.root.childNodes?.length) {
+          const s = mkSpan();
+          for (const c of toArr(seg.root.childNodes)) s.appendChild(c);
+          out.push({ span: s, keepNode: seg.keepNode });
+        } else if (seg.keepNode) {
+          out.push({ span: null, keepNode: seg.keepNode });
+        }
+      }
+      return { span: null, segments: out, clonedNodes, expectedKeep };
+    }
+    const span = mkSpan();
     for (const c of toArr(root.childNodes)) span.appendChild(c);
-  } else span.textContent = stripTags(tr);
+    return { span, segments: null, clonedNodes, expectedKeep };
+  }
+  const span = mkSpan();
+  span.textContent = stripTags(tr);
+  return { span, segments: null, clonedNodes: null, expectedKeep };
+}
+
+function markOrigChildren(
+  host,
+  container,
+  stopNode,
+  clonedNodes,
+  keptSet,
+  parents,
+) {
+  let firstAnchor = null;
+  const noteAnchor = (node) => {
+    if (!firstAnchor && node) firstAnchor = node;
+  };
+  const nodes = container?.childNodes?.length
+    ? toArr(container.childNodes)
+    : toArr(container?.children);
+  for (const c of nodes) {
+    if (stopNode && c === stopNode) break;
+    if (!c) continue;
+    if (c.nodeType === 3) {
+      if (String(c.nodeValue ?? "").trim()) noteAnchor(c);
+      continue;
+    }
+    if (c.nodeType !== 1 && !(c.nodeType === undefined && c.tagName)) continue;
+    if (
+      isTransNode(c) ||
+      isSkippedChild(c) ||
+      keptSet.has(c) ||
+      containsProtectedElement(c)
+    ) {
+      continue;
+    }
+    if (clonedNodes?.has(c)) {
+      c.setAttribute?.(ORIG_ATTR, "1");
+      noteAnchor(c);
+      continue;
+    }
+    if (isVoidVisualTag(c.tagName)) continue;
+    if (!hasAbsorbedText(c) && !hasKeptVisualOrCloned(c, clonedNodes)) {
+      continue;
+    }
+    if (hasKeptVisualOrCloned(c, clonedNodes)) {
+      parents.add(c);
+      const nested = markOrigChildren(
+        host,
+        c,
+        null,
+        clonedNodes,
+        keptSet,
+        parents,
+      );
+      if (!firstAnchor && nested) {
+        firstAnchor = nested.inChild
+          ? nested
+          : { node: nested, parent: c, inChild: true };
+      }
+      continue;
+    }
+    c.setAttribute?.(ORIG_ATTR, "1");
+    noteAnchor(c);
+  }
+  return firstAnchor;
+}
+
+function hasKeptSiblingAfter(container, anchor, stopNode, keptSet) {
+  if (!anchor || !container?.childNodes?.length) return false;
+  let seen = false;
+  for (const c of toArr(container.childNodes)) {
+    if (stopNode && c === stopNode) break;
+    if (c === anchor) {
+      seen = true;
+      continue;
+    }
+    if (!seen || !c) continue;
+    if (c.nodeType !== 1 && !(c.nodeType === undefined && c.tagName)) continue;
+    if (isTransNode(c) || c.getAttribute?.(ORIG_ATTR) === "1") continue;
+    if (
+      keptSet.has(c) ||
+      isSkippedChild(c) ||
+      isVoidVisualTag(c.tagName) ||
+      containsProtectedElement(c) ||
+      !hasAbsorbedText(c)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function insertSpanBefore(parent, span, anchor) {
+  if (
+    anchor &&
+    anchor.parentNode === parent &&
+    typeof parent.insertBefore === "function"
+  ) {
+    parent.insertBefore(span, anchor);
+  } else {
+    parent.appendChild?.(span);
+  }
 }
 
 function prepareRenderPlan(
@@ -452,13 +674,15 @@ function prepareRenderPlan(
   const orig = String(originalText ?? "").trim();
   const tr = String(translatedText ?? "").trim();
   const slots = options?.slots?.length ? options.slots : null;
-  const effectiveSlots = slots && HAS_INLINE_TOKEN_RE.test(tr) ? slots : null;
+  const hasKeep = Boolean(slots?.some((s) => s?.keep));
+  const effectiveSlots =
+    slots && (HAS_INLINE_TOKEN_RE.test(tr) || hasKeep) ? slots : null;
   const plain = stripTags(tr).trim();
   const origSig = computeTextSignature(orig);
   if (
     options?.verifyLiveText === true &&
     element.getAttribute?.(STATE_ATTR) === "pending" &&
-    computeTextSignature(extractBlockText(element)) !== origSig
+    computeTextSignature(extractBlockText(element, true)) !== origSig
   ) {
     return { element, kind: "stale" };
   }
@@ -509,10 +733,16 @@ function applyRenderPlan(plan) {
     return null;
   }
   const { doc, tr, effectiveSlots, prevHost, bound, host, hs } = plan;
-  if (prevHost || stashByHost.has(element)) {
+  if (prevHost || stashByHost.has(element) || stashParentsByHost.has(element)) {
     restoreHostDirectText(element);
-    if (prevHost && prevHost !== element) stripNodes(prevHost);
+    clearOrig(element);
+    if (prevHost && prevHost !== element) {
+      clearOrig(prevHost);
+      stripNodes(prevHost);
+      stashParentsByHost.delete(prevHost);
+    }
     stripNodes(element);
+    stashParentsByHost.delete(element);
   }
   if (prevHost && prevHost !== host) {
     clearAttrs(prevHost);
@@ -540,34 +770,105 @@ function applyRenderPlan(plan) {
   if (guardedLh) host.style?.setProperty?.("--pi-orig-lh", guardedLh);
   else host.style?.removeProperty?.("--pi-orig-lh");
   if (!doc?.createElement) return null;
-  const span = doc.createElement("span");
-  span.className = TRANS_NODE_CLASS;
-  span.setAttribute("translate", "no");
-  fillSpan(doc, span, tr, effectiveSlots);
-
+  const { span, segments, clonedNodes, expectedKeep } = buildTransResult(
+    doc,
+    tr,
+    effectiveSlots,
+  );
+  const keptSet = new Set(expectedKeep);
+  const targetHost = bound ? element : host;
+  const parents = new Set([targetHost]);
+  const firstAnchor = markOrigChildren(
+    targetHost,
+    targetHost,
+    bound ?? null,
+    clonedNodes,
+    keptSet,
+    parents,
+  );
+  stashParentsByHost.set(targetHost, parents);
+  if (segments?.length && typeof targetHost.insertBefore === "function") {
+    let firstSpan = null;
+    let lastKeep = null;
+    for (const seg of segments) {
+      if (seg.span) {
+        if (!firstSpan) firstSpan = seg.span;
+        if (seg.keepNode && seg.keepNode.parentNode === targetHost) {
+          insertSpanBefore(targetHost, seg.span, seg.keepNode);
+        } else if (lastKeep && lastKeep.parentNode === targetHost) {
+          insertSpanBefore(targetHost, seg.span, lastKeep.nextSibling ?? bound);
+        } else {
+          insertSpanBefore(targetHost, seg.span, bound);
+        }
+      }
+      if (seg.keepNode) lastKeep = seg.keepNode;
+    }
+    if (bound) {
+      hostByEl.delete(element);
+      markDone();
+      element.removeAttribute?.(HAS_NODE_ATTR);
+      boundByHost.set(element, bound);
+      addHost(doc, element);
+    } else {
+      boundByHost.delete(element);
+      markDone();
+      host.setAttribute(HAS_NODE_ATTR, "1");
+      hostByEl.set(element, host);
+      addHost(doc, host);
+    }
+    return firstSpan;
+  }
+  const singleSpan = span ?? segments?.find((seg) => seg.span)?.span ?? null;
+  if (!singleSpan) return null;
   if (bound && typeof element.insertBefore === "function") {
     hostByEl.delete(element);
-    clearOrig(element);
-    for (const c of toArr(element.childNodes)) {
-      if (c === bound) break;
-      if (c?.nodeType === 1 && !isTransNode(c))
-        c.setAttribute?.(ORIG_ATTR, "1");
+    if (firstAnchor?.inChild) {
+      const insertAt = hasKeptSiblingAfter(
+        firstAnchor.parent,
+        firstAnchor.node,
+        null,
+        keptSet,
+      )
+        ? firstAnchor.node
+        : null;
+      insertSpanBefore(firstAnchor.parent, singleSpan, insertAt);
+    } else {
+      const insertAt =
+        firstAnchor && hasKeptSiblingAfter(element, firstAnchor, bound, keptSet)
+          ? firstAnchor
+          : bound;
+      insertSpanBefore(element, singleSpan, insertAt);
     }
-    element.insertBefore(span, bound);
     markDone();
     element.removeAttribute?.(HAS_NODE_ATTR);
     boundByHost.set(element, bound);
     addHost(doc, element);
-    return span;
+    return singleSpan;
   }
   boundByHost.delete(element);
-  clearOrig(element);
-  host.appendChild(span);
+  if (firstAnchor?.inChild) {
+    const insertAt = hasKeptSiblingAfter(
+      firstAnchor.parent,
+      firstAnchor.node,
+      null,
+      keptSet,
+    )
+      ? firstAnchor.node
+      : null;
+    insertSpanBefore(firstAnchor.parent, singleSpan, insertAt);
+  } else if (
+    firstAnchor &&
+    hasKeptSiblingAfter(host, firstAnchor, null, keptSet)
+  ) {
+    insertSpanBefore(host, singleSpan, firstAnchor);
+  } else {
+    host.appendChild(singleSpan);
+  }
   markDone();
   host.setAttribute(HAS_NODE_ATTR, "1");
   hostByEl.set(element, host);
   addHost(doc, host);
-  return span;
+  return singleSpan;
 }
 
 export function renderTranslation(

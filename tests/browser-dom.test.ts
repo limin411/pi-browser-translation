@@ -581,6 +581,48 @@ function chromeMockBootstrap(silentWavBase64, contentMessages, popoverStyles) {
       if (text.indexOf("Cookies Settings") !== -1) {
         return "Cookie 设置";
       }
+      if (text.indexOf("Useful guide explaining permissions") !== -1) {
+        return "说明权限的实用指南 <v0/>";
+      }
+      if (text.indexOf("to apply your changes") !== -1) {
+        return "点击 <v0/> 以应用更改。";
+      }
+      if (text.indexOf("Your settings have been saved") !== -1) {
+        return "您的设置已保存。<v0/>";
+      }
+      if (text.indexOf("Enable dark mode automatically") !== -1) {
+        return "自动启用深色模式 <v0/>";
+      }
+      if (text.indexOf("Optional feedback") !== -1) {
+        return "可选反馈 <v0/> 填写";
+      }
+      if (text.indexOf("Copy token") !== -1) {
+        return "复制令牌 <v0/>";
+      }
+      if (text.indexOf("Item title before list") !== -1) {
+        return "<v0/> 列表前标题";
+      }
+      if (text === "Submit only") {
+        return "仅提交";
+      }
+      if (text === "Save action") {
+        return "保存操作";
+      }
+      if (text === "Copy action") {
+        return "复制操作";
+      }
+      if (text === "Expand item") {
+        return "展开项";
+      }
+      if (text.indexOf("Icon button download") !== -1) {
+        return "图标下载";
+      }
+      if (text.indexOf("Wrapped icon upload") !== -1) {
+        return "包裹图标上传";
+      }
+      if (text.indexOf("CSS icon save") !== -1) {
+        return "样式图标保存";
+      }
       if (text.indexOf("Prompt text inside an em-padded") !== -1) {
         return "带 em 内边距的单元格提示词";
       }
@@ -1007,6 +1049,19 @@ const ARTICLE_HTML = `<!doctype html>
     </div>
     <div><a id="content-more" href="https://example.com/docs">Learn more about docker sbx</a></div>
     <p id="protected-mixed">Docker Desktop runs Kubernetes workloads reliably.</p>
+    <ul id="preserve-list">
+      <li id="prose-btn-li">Useful guide explaining permissions <button id="prose-copy-btn" type="button">Copy action</button></li>
+      <li id="bound-btn-li"><button id="bound-expand-btn" type="button">Expand item</button> Item title before list<ul id="bound-sub-ul"><li>Sub item text</li></ul></li>
+    </ul>
+    <p id="inline-btn-p">Click <button id="inline-save-btn" type="button">Save action</button> to apply your changes.</p>
+    <p id="only-btn-p"><button id="only-submit-btn" type="button">Submit only</button></p>
+    <div id="toast-box">Your settings have been saved. <button id="toast-dismiss-btn" type="button" aria-label="Dismiss"><svg viewBox="0 0 16 16" width="12" height="12"><path d="M2 2l12 12"/></svg></button></div>
+    <div id="checkbox-row">Enable dark mode automatically <input id="dark-cb" type="checkbox" /></div>
+    <p id="textarea-p">Optional feedback <textarea id="fb-ta">hello</textarea> here.</p>
+    <p id="custom-el-p">Copy token <clipboard-copy id="cc-el">tok</clipboard-copy> now.</p>
+    <button id="svg-drop-btn" type="button"><svg id="svg-drop-icon" viewBox="0 0 16 16" width="12" height="12"><path d="M2 2h12v12H2z"/></svg> Icon button download</button>
+    <button id="svg-wrap-drop-btn" type="button"><span id="svg-wrap-el" class="icon-wrap"><svg id="svg-wrap-icon" viewBox="0 0 16 16" width="12" height="12"><path d="M2 2h12"/></svg></span><span id="svg-wrap-label">Wrapped icon upload</span></button>
+    <button id="css-icon-btn" type="button"><i id="fa-aria-icon" aria-hidden="true" style="display:inline-block;width:10px;height:10px;"></i><span id="empty-css-icon" style="display:inline-block;width:10px;height:10px;"></span> CSS icon save</button>
     <article>
       <table>
         <thead><tr><th id="tbl-short-th">Feature</th></tr></thead>
@@ -1411,6 +1466,19 @@ describe.skipIf(skipBrowserTest)(
             document.querySelector("#header-login .pi-trans-node") &&
             document.querySelector("#header-signup .pi-trans-node") &&
             document.querySelector("#protected-mixed .pi-trans-node") &&
+            document.querySelector("#prose-btn-li > .pi-trans-node") &&
+            document.querySelector("#prose-copy-btn .pi-trans-node") &&
+            document.querySelector("#bound-btn-li > .pi-trans-node") &&
+            document.querySelector("#bound-expand-btn .pi-trans-node") &&
+            document.querySelector("#inline-btn-p > .pi-trans-node") &&
+            document.querySelector("#inline-save-btn .pi-trans-node") &&
+            document.querySelector("#only-submit-btn .pi-trans-node") &&
+            document.querySelector("#checkbox-row > .pi-trans-node") &&
+            document.querySelector("#textarea-p > .pi-trans-node") &&
+            document.querySelector("#custom-el-p > .pi-trans-node") &&
+            document.querySelector("#svg-drop-btn .pi-trans-node") &&
+            document.querySelector("#svg-wrap-drop-btn .pi-trans-node") &&
+            document.querySelector("#css-icon-btn .pi-trans-node") &&
             document.querySelector("#action-item button .pi-trans-node") &&
             document.querySelector("#spa-card .pi-trans-node") &&
             document.querySelector("#mutable-para .pi-trans-node") &&
@@ -1678,6 +1746,68 @@ describe.skipIf(skipBrowserTest)(
       expect(activeState.untranslatedHasAttr).toBe(false);
       expect(activeState.removeChildCalls).toBe(0);
 
+      // Verify interactive buttons, controls, custom elements, icons, and dynamic injections never disappear.
+      await evaluate(
+        client,
+        `(() => {
+          const host = document.getElementById("title");
+          const dynBtn = document.createElement("button");
+          dynBtn.id = "dyn-icon-btn";
+          dynBtn.type = "button";
+          dynBtn.setAttribute("aria-label", "Dynamic");
+          dynBtn.style.cssText = "display:inline-block;width:12px;height:12px;";
+          host.appendChild(dynBtn);
+          return true;
+        })()`,
+      );
+      const preservedState = JSON.parse(
+        await evaluate(
+          client,
+          `JSON.stringify({
+            proseCopyDisplay: getComputedStyle(document.getElementById("prose-copy-btn")).display,
+            proseCopyText: document.querySelector("#prose-copy-btn .pi-trans-node")?.textContent,
+            boundExpandDisplay: getComputedStyle(document.getElementById("bound-expand-btn")).display,
+            boundSubDisplay: getComputedStyle(document.getElementById("bound-sub-ul")).display,
+            inlineSaveDisplay: getComputedStyle(document.getElementById("inline-save-btn")).display,
+            inlineSaveText: document.querySelector("#inline-save-btn .pi-trans-node")?.textContent,
+            onlySubmitDisplay: getComputedStyle(document.getElementById("only-submit-btn")).display,
+            onlyBtnPHasNode: document.getElementById("only-btn-p").hasAttribute("data-pi-trans-has-node"),
+            toastDismissDisplay: getComputedStyle(document.getElementById("toast-dismiss-btn")).display,
+            checkboxDisplay: getComputedStyle(document.getElementById("dark-cb")).display,
+            textareaDisplay: getComputedStyle(document.getElementById("fb-ta")).display,
+            customElDisplay: getComputedStyle(document.getElementById("cc-el")).display,
+            svgDropIconDisplay: getComputedStyle(document.getElementById("svg-drop-icon")).display,
+            svgWrapElDisplay: getComputedStyle(document.getElementById("svg-wrap-el")).display,
+            svgWrapIconDisplay: getComputedStyle(document.getElementById("svg-wrap-icon")).display,
+            faAriaIconDisplay: getComputedStyle(document.getElementById("fa-aria-icon")).display,
+            emptyCssIconDisplay: getComputedStyle(document.getElementById("empty-css-icon")).display,
+            dynBtnDisplay: getComputedStyle(document.getElementById("dyn-icon-btn")).display,
+            inlineBtnPText: document.getElementById("inline-btn-p").textContent,
+          })`,
+        ),
+      );
+      expect(preservedState).toEqual({
+        proseCopyDisplay: "inline-block",
+        proseCopyText: "复制操作",
+        boundExpandDisplay: "inline-block",
+        boundSubDisplay: "block",
+        inlineSaveDisplay: "inline-block",
+        inlineSaveText: "保存操作",
+        onlySubmitDisplay: "inline-block",
+        onlyBtnPHasNode: false,
+        toastDismissDisplay: "inline-block",
+        checkboxDisplay: "inline-block",
+        textareaDisplay: "inline-block",
+        customElDisplay: "inline",
+        svgDropIconDisplay: "inline",
+        svgWrapElDisplay: "inline",
+        svgWrapIconDisplay: "inline",
+        faAriaIconDisplay: "inline-block",
+        emptyCssIconDisplay: "inline-block",
+        dynBtnDisplay: "inline-block",
+        inlineBtnPText: "点击 保存操作 以应用更改。",
+      });
+
       // Verify in-place DOM text mutation triggers re-translation and re-stashes cleanly.
       await evaluate(
         client,
@@ -1735,6 +1865,10 @@ describe.skipIf(skipBrowserTest)(
                 richParaText: document.getElementById("rich-para").textContent,
                 richLinkDisplay: getComputedStyle(document.getElementById("rich-link")).display,
                 hnCommentText: document.getElementById("hn-comment").textContent,
+                inlineBtnPRestored: document.getElementById("inline-btn-p").innerText.replace(/\\s+/g, " ").trim(),
+                inlineBtnPHiddenCount: Array.from(document.querySelectorAll("#inline-btn-p .pi-trans-node")).filter((el) => getComputedStyle(el).display === "none").length,
+                inlineBtnPTotalCount: document.querySelectorAll("#inline-btn-p .pi-trans-node").length,
+                inlineSaveVisible: getComputedStyle(document.getElementById("inline-save-btn")).display !== "none",
                 linkDisplay: getComputedStyle(link).display,
               };
             })())`,
@@ -1751,6 +1885,14 @@ describe.skipIf(skipBrowserTest)(
       expect(hiddenState.richParaText).toContain("paste the full");
       expect(hiddenState.richLinkDisplay).not.toBe("none");
       expect(hiddenState.hnCommentText).toContain("qualms with this app");
+      expect(hiddenState.inlineBtnPRestored).toBe(
+        "Click Save action to apply your changes.",
+      );
+      expect(hiddenState.inlineBtnPHiddenCount).toBe(
+        hiddenState.inlineBtnPTotalCount,
+      );
+      expect(hiddenState.inlineBtnPTotalCount).toBe(3);
+      expect(hiddenState.inlineSaveVisible).toBe(true);
       expect(hiddenState.linkDisplay).not.toBe("none");
 
       await evaluate(

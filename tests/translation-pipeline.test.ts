@@ -989,8 +989,9 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     const stateStyle = shadowRoot.querySelector("#pi-pure-trans-shadow-state");
     expect(stateStyle).not.toBeNull();
     expect(stateStyle!.textContent).toContain(
-      '[data-pi-trans-has-node="1"]>:not(.pi-trans-node)',
+      '[data-pi-trans-orig="1"]{display:none!important}',
     );
+    expect(stateStyle!.textContent).not.toContain(">:not(.pi-trans-node)");
     expect(stateStyle!.textContent).not.toContain("font-size:0");
 
     ctrl.toggle();
@@ -999,8 +1000,9 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     );
     ctrl.toggle();
     expect(stateStyle!.textContent).toContain(
-      '[data-pi-trans-has-node="1"]>:not(.pi-trans-node)',
+      '[data-pi-trans-orig="1"]{display:none!important}',
     );
+    expect(stateStyle!.textContent).not.toContain(">:not(.pi-trans-node)");
     expect(stateStyle!.textContent).not.toContain("font-size:0");
 
     // In-place text change inside a done element triggers clear + re-translation.
@@ -1358,6 +1360,221 @@ describe("protocol, batch queue, renderer & content pipeline offline tests", () 
     );
     expect(fallbackSpan?.children.length).toBe(0);
     expect(fallbackSpan?.textContent).toBe("查看 文档 配合 pebbles");
+  });
+
+  test("renderTranslation preserves interactive buttons, icons, uncloned SVGs, and verifyLiveText across keep-slot splits", () => {
+    const doc = createDomStub() as any;
+    const makeText = (text: string, parent: any = null) => ({
+      nodeType: 3,
+      nodeValue: String(text),
+      parentNode: parent,
+      get nextSibling() {
+        if (!parent?.childNodes) return null;
+        const idx = parent.childNodes.indexOf(this);
+        return idx >= 0 ? (parent.childNodes[idx + 1] ?? null) : null;
+      },
+      get textContent() {
+        return this.nodeValue;
+      },
+    });
+    doc.createTextNode = (text: string) => makeText(text);
+    const origCreateElement = doc.createElement.bind(doc);
+    const enhance = (el: any) => {
+      const nodes: any[] = [];
+      const syncParent = () => {
+        for (const n of nodes) n.parentNode = el;
+      };
+      const origAppend = el.appendChild.bind(el);
+      const origClone = el.cloneNode.bind(el);
+      el.nodeType = 1;
+      Object.defineProperty(el, "childNodes", {
+        get: () => nodes,
+        configurable: true,
+      });
+      Object.defineProperty(el, "nextSibling", {
+        get: () => {
+          const p = el.parentNode;
+          if (!p?.childNodes) return null;
+          const idx = p.childNodes.indexOf(el);
+          return idx >= 0 ? (p.childNodes[idx + 1] ?? null) : null;
+        },
+        configurable: true,
+      });
+      el.appendChild = (child: any) => {
+        nodes.push(child);
+        if (child?.nodeType === 3) {
+          child.parentNode = el;
+          return child;
+        }
+        origAppend(child);
+        child.parentNode = el;
+        return child;
+      };
+      el.insertBefore = (child: any, ref: any) => {
+        const prevIdx = nodes.indexOf(child);
+        if (prevIdx !== -1) nodes.splice(prevIdx, 1);
+        const idx = ref ? nodes.indexOf(ref) : -1;
+        if (idx === -1) nodes.push(child);
+        else nodes.splice(idx, 0, child);
+        child.parentNode = el;
+        if (child?.nodeType !== 3) {
+          const cIdx = el.children.indexOf(child);
+          if (cIdx !== -1) el.children.splice(cIdx, 1);
+          const refElIdx = ref
+            ? el.children.findIndex((c: any) => c === ref)
+            : -1;
+          if (refElIdx !== -1) {
+            el.children.splice(refElIdx, 0, child);
+          } else {
+            const after = ref ? nodes.slice(nodes.indexOf(ref)) : [];
+            const nextEl = after.find((n: any) => n?.nodeType !== 3);
+            const nextElIdx = nextEl ? el.children.indexOf(nextEl) : -1;
+            if (nextElIdx !== -1) el.children.splice(nextElIdx, 0, child);
+            else el.children.push(child);
+          }
+        }
+        syncParent();
+        return child;
+      };
+      el.removeChild = (child: any) => {
+        const idx = nodes.indexOf(child);
+        if (idx !== -1) nodes.splice(idx, 1);
+        const cIdx = el.children.indexOf(child);
+        if (cIdx !== -1) el.children.splice(cIdx, 1);
+        if (child) child.parentNode = null;
+        return child;
+      };
+      el.remove = () => {
+        el.parentNode?.removeChild?.(el);
+      };
+      el.cloneNode = (deep?: boolean) => {
+        const cloned = enhance(origClone(deep));
+        if (deep) {
+          for (const n of nodes) {
+            cloned.appendChild(
+              n.nodeType === 3
+                ? doc.createTextNode(n.nodeValue)
+                : n.cloneNode(true),
+            );
+          }
+        }
+        return cloned;
+      };
+      Object.defineProperty(el, "textContent", {
+        get: () =>
+          nodes.map((n) => n.textContent ?? n.nodeValue ?? "").join(""),
+        set: (value: string) => {
+          nodes.length = 0;
+          el.children.length = 0;
+          if (value !== "") el.appendChild(doc.createTextNode(String(value)));
+        },
+        configurable: true,
+      });
+      return el;
+    };
+    doc.createElement = (tagName: string) =>
+      enhance(origCreateElement(tagName));
+
+    // 1. Live <button> inside <p> splits translation around the exact original button node.
+    const p = doc.createElement("p");
+    const tBefore = makeText("Click ");
+    const btn = doc.createElement("button");
+    btn.textContent = "Save";
+    const tAfter = makeText(" to apply changes.");
+    p.appendChild(tBefore);
+    p.appendChild(btn);
+    p.appendChild(tAfter);
+    doc.body.appendChild(p);
+    // Simulate <button> finishing translation first so verifyLiveText still passes for <p>.
+    p.setAttribute("data-pi-trans-state", "pending");
+    renderTranslation(btn, "Save", "保存");
+    const firstSeg = renderTranslation(
+      p,
+      "Click to apply changes.",
+      "点击 <v0/> 以应用更改。",
+      {
+        slots: [{ kind: "v", node: btn, emitted: true, keep: true }],
+        verifyLiveText: true,
+      },
+    );
+    expect(firstSeg).not.toBeNull();
+    expect(btn.getAttribute("data-pi-trans-orig")).toBeNull();
+    expect(tBefore.nodeValue).toBe("");
+    expect(tAfter.nodeValue).toBe("");
+    expect(p.childNodes.indexOf(firstSeg)).toBeLessThan(
+      p.childNodes.indexOf(btn),
+    );
+    expect(p.querySelectorAll(`.${TRANS_NODE_CLASS}`).length).toBe(3); // 2 segments + button's own node
+    expect(p.textContent).toBe("点击 保存 以应用更改。");
+
+    // Clear restores original text nodes and removes only <p>'s segments (leaving <button>'s node intact).
+    clearElementTranslation(p);
+    expect(tBefore.nodeValue).toBe("Click ");
+    expect(tAfter.nodeValue).toBe(" to apply changes.");
+    expect(btn.querySelector(`.${TRANS_NODE_CLASS}`)?.textContent).toBe("保存");
+
+    // 2. Dropped <v0/> keep slot still leaves <button> completely visible (no data-pi-trans-orig).
+    renderTranslation(p, "Click to apply changes.", "点击以应用更改。", {
+      slots: [{ kind: "v", node: btn, emitted: true, keep: true }],
+    });
+    expect(btn.getAttribute("data-pi-trans-orig")).toBeNull();
+    expect(tBefore.nodeValue).toBe("");
+    expect(tAfter.nodeValue).toBe("");
+
+    // 3. Button with aria-hidden icon, empty CSS icon span, and uncloned <svg> preserves all three icons.
+    const iconBtn = doc.createElement("button");
+    const faIcon = doc.createElement("i");
+    faIcon.setAttribute("aria-hidden", "true");
+    faIcon.className = "fa fa-save";
+    const cssIcon = doc.createElement("span");
+    cssIcon.className = "codicon codicon-save";
+    const svg = doc.createElement("svg");
+    const labelSpan = doc.createElement("span");
+    labelSpan.className = "label";
+    labelSpan.textContent = "Download";
+    iconBtn.appendChild(faIcon);
+    iconBtn.appendChild(cssIcon);
+    iconBtn.appendChild(svg);
+    iconBtn.appendChild(labelSpan);
+    doc.body.appendChild(iconBtn);
+
+    renderTranslation(iconBtn, "Download", "下载", {
+      slots: [
+        { kind: "v", node: svg, emitted: true },
+        { kind: "i", node: labelSpan, emitted: true },
+      ],
+    });
+    expect(faIcon.getAttribute("data-pi-trans-orig")).toBeNull();
+    expect(cssIcon.getAttribute("data-pi-trans-orig")).toBeNull();
+    expect(svg.getAttribute("data-pi-trans-orig")).toBeNull();
+    expect(labelSpan.getAttribute("data-pi-trans-orig")).toBe("1");
+    expect(iconBtn.querySelector(`.${TRANS_NODE_CLASS}`)?.textContent).toBe(
+      "下载",
+    );
+
+    // 4. Wrapper containing an uncloned <svg> + inner text keeps the wrapper and <svg> visible.
+    const wrapBtn = doc.createElement("button");
+    const iconWrap = doc.createElement("span");
+    iconWrap.className = "icon-wrap";
+    const wrapSvg = doc.createElement("svg");
+    const wrapText = makeText("Upload");
+    iconWrap.appendChild(wrapSvg);
+    iconWrap.appendChild(wrapText);
+    wrapBtn.appendChild(iconWrap);
+    doc.body.appendChild(wrapBtn);
+
+    renderTranslation(wrapBtn, "Upload", "上传", {
+      slots: [{ kind: "i", node: iconWrap, emitted: true }],
+    });
+    expect(iconWrap.getAttribute("data-pi-trans-orig")).toBeNull();
+    expect(wrapSvg.getAttribute("data-pi-trans-orig")).toBeNull();
+    expect(wrapText.nodeValue).toBe("");
+    expect(iconWrap.querySelector(`.${TRANS_NODE_CLASS}`)?.textContent).toBe(
+      "上传",
+    );
+    clearElementTranslation(wrapBtn);
+    expect(wrapText.nodeValue).toBe("Upload");
+    expect(iconWrap.querySelector(`.${TRANS_NODE_CLASS}`)).toBeNull();
   });
 
   test("study mode eligibility, prompt JSON parsing, service caching/usage, and pi-ai translateStudy work cleanly", async () => {
