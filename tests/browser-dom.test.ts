@@ -490,6 +490,21 @@ function chromeMockBootstrap(silentWavBase64, contentMessages, popoverStyles) {
       if (text.indexOf("Getting Started") !== -1) {
         return "快速开始";
       }
+      if (text.indexOf("Product Features") !== -1) {
+        return "产品特性";
+      }
+      if (text === "Product") {
+        return "产品";
+      }
+      if (text.indexOf("Community") !== -1) {
+        return "<i0><v1/>社区</i0>";
+      }
+      if (text.indexOf("Guides") !== -1 && text.indexOf("39") !== -1) {
+        return "<i0>指南</i0><i1>39</i1>";
+      }
+      if (text.indexOf("Talos Engine") !== -1) {
+        return "<v0/>Talos 引擎";
+      }
       if (text.indexOf("Object-oriented comparison") !== -1) {
         return "表格正文单元格译文";
       }
@@ -986,11 +1001,29 @@ const ARTICLE_HTML = `<!doctype html>
     <ol aria-label="Breadcrumb"><li id="crumb-item" style="display: flex;">JavaScript Guide</li></ol>
     <nav aria-label="Table of contents"><ul><li id="toc-item">Installation Guide</li></ul></nav>
     <aside class="docs-sidebar"><div class="sidebar-nav"><a id="side-link" href="#guide">Getting Started</a></div></aside>
+    <nav class="sidebar" aria-label="Documentation">
+      <details class="sidebar-toggle" open="">
+        <summary id="docs-sidebar-summary" style="display: none;">Browse docs</summary>
+        <ul class="area-list">
+          <li class="area" id="docs-sidebar-area" style="display: flex; justify-content: space-between; gap: 8px; width: 220px;"><a id="docs-sidebar-link" href="#guides">Guides</a><span class="count" id="docs-sidebar-count">39</span></li>
+        </ul>
+      </details>
+    </nav>
     <header>
+      <a id="header-brand" href="#home" style="display: inline-flex; align-items: center; gap: 10px;"><svg class="brand-mark" viewBox="0 0 20 24" width="20" height="24" aria-hidden="true"></svg><span>Talos Engine</span></a>
       <button id="search-button" type="button">Search Docker Hub ⌘K</button>
       <a id="header-login" href="/login">Sign in</a>
       <a id="header-signup" href="https://app.docker.com/signup">Sign up</a>
       <nav aria-label="Main navigation"><ul><li id="header-nav-item">Product Features</li></ul></nav>
+      <nav class="site-nav" aria-label="Main">
+        <ul>
+          <li class="drop"><details><summary id="header-drop-summary">Product</summary></details></li>
+          <li id="header-discord-item"><a id="header-discord-link" href="#discord"><svg class="discord-mark" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"></svg>Community</a></li>
+        </ul>
+      </nav>
+      <details class="menu" style="display: none;">
+        <nav class="menu-panel" aria-label="Main (menu)"><ul><li id="header-mobile-menu-item">Mobile Menu Item</li></ul></nav>
+      </details>
     </header>
     <footer>
       <section aria-labelledby="footer-why-heading">
@@ -1463,8 +1496,13 @@ describe.skipIf(skipBrowserTest)(
             document.querySelector("#footer-what .pi-trans-node") &&
             document.querySelector("#footer-item .pi-trans-node") &&
             document.querySelector("#search-button .pi-trans-node") &&
+            document.querySelector("#header-brand .pi-trans-node") &&
             document.querySelector("#header-login .pi-trans-node") &&
             document.querySelector("#header-signup .pi-trans-node") &&
+            document.querySelector("#header-nav-item .pi-trans-node") &&
+            document.querySelector("#header-drop-summary .pi-trans-node") &&
+            document.querySelector("#header-discord-item .pi-trans-node") &&
+            document.querySelector("#docs-sidebar-area .pi-trans-node") &&
             document.querySelector("#protected-mixed .pi-trans-node") &&
             document.querySelector("#prose-btn-li > .pi-trans-node") &&
             document.querySelector("#prose-copy-btn .pi-trans-node") &&
@@ -1591,7 +1629,26 @@ describe.skipIf(skipBrowserTest)(
                 sideHasNode: Boolean(document.querySelector("#side-link .pi-trans-node")),
                 sideText: document.querySelector("#side-link .pi-trans-node")?.textContent || "",
                 sideLinkHref: document.querySelector("#side-link")?.getAttribute("href") || "",
+                headerBrandText: document.querySelector("#header-brand .pi-trans-node")?.textContent || "",
+                headerBrandNodeDisplay: document.querySelector("#header-brand .pi-trans-node") ? getComputedStyle(document.querySelector("#header-brand .pi-trans-node")).display : "",
+                headerBrandVisibleSvgCount: Array.from(document.querySelectorAll("#header-brand svg.brand-mark")).filter((el) => getComputedStyle(el).display !== "none").length,
                 headerNavHasNode: Boolean(document.querySelector("#header-nav-item .pi-trans-node")),
+                headerNavText: document.querySelector("#header-nav-item .pi-trans-node")?.textContent || "",
+                headerDropSummaryText: document.querySelector("#header-drop-summary .pi-trans-node")?.textContent || "",
+                headerDiscordText: document.querySelector("#header-discord-item .pi-trans-node")?.textContent || "",
+                headerDiscordHref: document.querySelector("#header-discord-item .pi-trans-node a")?.getAttribute("href") || "",
+                headerDiscordSvgCount: document.querySelectorAll("#header-discord-item .pi-trans-node svg.discord-mark").length,
+                headerMobileMenuHasNode: Boolean(document.querySelector("#header-mobile-menu-item .pi-trans-node")),
+                docsSidebarText: document.querySelector("#docs-sidebar-area .pi-trans-node a")?.textContent || "",
+                docsSidebarHref: document.querySelector("#docs-sidebar-area .pi-trans-node a")?.getAttribute("href") || "",
+                docsSidebarCount: document.querySelector("#docs-sidebar-area .pi-trans-node .count")?.textContent || "",
+                docsSidebarNodeDisplay: document.querySelector("#docs-sidebar-area .pi-trans-node") ? getComputedStyle(document.querySelector("#docs-sidebar-area .pi-trans-node")).display : "",
+                docsSidebarCountRightGap: (() => {
+                  const area = document.querySelector("#docs-sidebar-area");
+                  const count = document.querySelector("#docs-sidebar-area .pi-trans-node .count");
+                  return area && count ? Math.round(area.getBoundingClientRect().right - count.getBoundingClientRect().right) : -1;
+                })(),
+                docsSidebarSummaryHasNode: Boolean(document.querySelector("#docs-sidebar-summary .pi-trans-node")),
                 footerHasNode: Boolean(document.querySelector("#footer-item .pi-trans-node")),
                 footerNavHasNode: Boolean(document.querySelector("#footer-nav-item .pi-trans-node")),
                 footerCookiesHasNode: Boolean(document.querySelector("#footer-cookies .pi-trans-node")),
@@ -1600,9 +1657,9 @@ describe.skipIf(skipBrowserTest)(
                 actionHasNode: Boolean(document.querySelector("#action-item .pi-trans-node")),
                 actionButtonText: document.querySelector("#action-item button .pi-trans-node")?.textContent,
                 actionItemState: document.querySelector("#action-item")?.getAttribute("data-pi-trans-state") || "",
-                sentIncludesHidden: /Hidden Navigation|Clipped Repository|Previous Chapter|Product Features|Footer Navigation/.test(sent),
+                sentIncludesHidden: /Hidden Navigation|Clipped Repository|Previous Chapter|Mobile Menu Item|Browse docs|Footer Navigation/.test(sent),
                 sentIncludesExactProtected: Array.isArray(window.__sentTexts) && window.__sentTexts.indexOf("Docker Desktop") !== -1,
-                sentIncludesNav: /JavaScript Guide|Installation Guide|Getting Started|Footer Privacy Policy|What is a Container/.test(sent),
+                sentIncludesNav: /JavaScript Guide|Installation Guide|Getting Started|Product Features|Footer Privacy Policy|What is a Container/.test(sent),
                 sentIncludesButtons: /Sign in|Sign up|Search .*Docker Hub|Cookies Settings|Notifications/.test(sent),
                 sentPreservesProtectedTags: sent.indexOf("<c0>Docker Desktop</c0>") !== -1 && sent.indexOf("<c1>Kubernetes</c1>") !== -1,
                 tblShortThText: document.querySelector("#tbl-short-th .pi-trans-node")?.textContent || "",
@@ -1675,7 +1732,22 @@ describe.skipIf(skipBrowserTest)(
       expect(activeState.sideHasNode).toBe(true);
       expect(activeState.sideText).toBe("快速开始");
       expect(activeState.sideLinkHref).toBe("#guide");
-      expect(activeState.headerNavHasNode).toBe(false);
+      expect(activeState.headerBrandText).toBe("Talos 引擎");
+      expect(activeState.headerBrandNodeDisplay).toBe("contents");
+      expect(activeState.headerBrandVisibleSvgCount).toBe(1);
+      expect(activeState.headerNavHasNode).toBe(true);
+      expect(activeState.headerNavText).toBe("产品特性");
+      expect(activeState.headerDropSummaryText).toBe("产品");
+      expect(activeState.headerDiscordText).toBe("社区");
+      expect(activeState.headerDiscordHref).toBe("#discord");
+      expect(activeState.headerDiscordSvgCount).toBe(1);
+      expect(activeState.headerMobileMenuHasNode).toBe(false);
+      expect(activeState.docsSidebarText).toBe("指南");
+      expect(activeState.docsSidebarHref).toBe("#guides");
+      expect(activeState.docsSidebarCount).toBe("39");
+      expect(activeState.docsSidebarNodeDisplay).toBe("contents");
+      expect(activeState.docsSidebarCountRightGap).toBe(0);
+      expect(activeState.docsSidebarSummaryHasNode).toBe(false);
       expect(activeState.footerHasNode).toBe(true);
       expect(activeState.footerNavHasNode).toBe(false);
       expect(activeState.footerCookiesHasNode).toBe(true);

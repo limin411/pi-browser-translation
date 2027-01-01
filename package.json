@@ -1,6 +1,6 @@
 {
   "name": "pi-browser-translation",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "private": true,
   "type": "module",
   "description": "Lightweight plain-text web translation browser extension powered directly by @earendil-works/pi-ai (Chrome, Edge, Firefox & Safari for macOS MV3; zero local daemon).",
@@ -43,6 +43,8 @@
     "release:safari": "bun run scripts/build-extension.ts --target safari --zip",
     "release:all": "bun run scripts/build-extension.ts --target all --zip",
     "publish:chrome": "bun run scripts/publish-cws.ts",
+    "publish:edge": "bun run scripts/publish-edge.ts",
+    "publish:firefox": "bun run scripts/publish-amo.ts",
     "check:models": "bun run scripts/check-models.ts",
     "bench": "bun run scripts/bench-local.ts",
     "lint": "biome lint .",

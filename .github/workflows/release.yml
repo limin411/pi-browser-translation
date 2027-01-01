@@ -19,6 +19,24 @@ on:
         options:
           - DEFAULT_PUBLISH
           - STAGED_PUBLISH
+      publish_edge_addons:
+        description: "Upload & submit the verified Edge ZIP to Microsoft Edge Add-ons (non-prerelease only)"
+        required: false
+        type: boolean
+        default: false
+      publish_firefox_amo:
+        description: "Upload & submit the verified Firefox ZIP + source archive to Mozilla AMO (non-prerelease only)"
+        required: false
+        type: boolean
+        default: false
+      amo_channel:
+        description: "Mozilla AMO distribution channel"
+        required: false
+        type: choice
+        default: listed
+        options:
+          - listed
+          - unlisted
 
 permissions:
   contents: read
@@ -123,6 +141,12 @@ jobs:
       - name: Run Headless Firefox E2E test suite
         run: PI_REQUIRE_FIREFOX_TEST=1 FIREFOX_BIN=/usr/bin/firefox GECKODRIVER_BIN=/usr/local/bin/geckodriver bun test tests/browser-firefox.test.ts
 
+      - name: Generate reproducible source archive for AMO / store review
+        run: |
+          VERSION="${{ steps.meta.outputs.version }}"
+          git archive --format=zip --output="dist/pi-browser-translation-source-v${VERSION}.zip" HEAD
+          ls -lh "dist/pi-browser-translation-source-v${VERSION}.zip"
+
       - name: Generate SHA-256 checksums for all release ZIPs
         run: |
           VERSION="${{ steps.meta.outputs.version }}"
@@ -174,6 +198,7 @@ jobs:
             dist/pi-browser-translation-firefox-v${{ steps.meta.outputs.version }}.zip.sha256
             dist/pi-browser-translation-safari-v${{ steps.meta.outputs.version }}.zip
             dist/pi-browser-translation-safari-v${{ steps.meta.outputs.version }}.zip.sha256
+            dist/pi-browser-translation-source-v${{ steps.meta.outputs.version }}.zip
             dist/RELEASE_NOTES.md
           retention-days: 14
 
@@ -284,3 +309,131 @@ jobs:
           bun run publish:chrome -- \
             --zip "dist/pi-browser-translation-chrome-v${RELEASE_VERSION}.zip" \
             --publish-type "${CWS_PUBLISH_TYPE}"
+
+  publish-edge-addons:
+    name: Publish to Microsoft Edge Add-ons
+    needs: [verify-linux, verify-safari, publish]
+    if: >-
+      ${{
+        !cancelled() &&
+        needs.verify-linux.result == 'success' &&
+        needs.verify-safari.result == 'success' &&
+        needs.verify-linux.outputs.prerelease == 'false' &&
+        (
+          (github.ref_type == 'tag' && needs.publish.result == 'success') ||
+          (github.event_name == 'workflow_dispatch' && inputs.publish_edge_addons == true)
+        )
+      }}
+    runs-on: ubuntu-latest
+    environment: edge-addons
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.14"
+
+      - name: Download verified release artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: pi-browser-translation-v${{ needs.verify-linux.outputs.version }}
+          path: dist
+
+      - name: Upload and submit Edge package to Microsoft Edge Add-ons
+        env:
+          EDGE_PRODUCT_ID: ${{ vars.EDGE_PRODUCT_ID }}
+          EDGE_CLIENT_ID: ${{ vars.EDGE_CLIENT_ID }}
+          EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
+          RELEASE_VERSION: ${{ needs.verify-linux.outputs.version }}
+          IS_MANUAL_PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_edge_addons == true }}
+        run: |
+          if [[ -z "${EDGE_PRODUCT_ID}" || -z "${EDGE_CLIENT_ID}" || -z "${EDGE_API_KEY}" ]]; then
+            if [[ "${IS_MANUAL_PUBLISH}" == "true" ]]; then
+              echo "::error::Missing Edge Add-ons credentials in environment 'edge-addons' (EDGE_PRODUCT_ID, EDGE_CLIENT_ID, EDGE_API_KEY)."
+              exit 1
+            fi
+            echo "::notice::Skipping Microsoft Edge Add-ons upload because environment 'edge-addons' credentials are not configured."
+            exit 0
+          fi
+          NOTES_ARGS=()
+          if [[ -f dist/RELEASE_NOTES.md ]]; then
+            NOTES_ARGS+=(--notes-file dist/RELEASE_NOTES.md)
+          fi
+          bun run publish:edge -- \
+            --zip "dist/pi-browser-translation-edge-v${RELEASE_VERSION}.zip" \
+            "${NOTES_ARGS[@]}"
+
+  publish-firefox-amo:
+    name: Publish to Mozilla AMO (Firefox)
+    needs: [verify-linux, verify-safari, publish]
+    if: >-
+      ${{
+        !cancelled() &&
+        needs.verify-linux.result == 'success' &&
+        needs.verify-safari.result == 'success' &&
+        needs.verify-linux.outputs.prerelease == 'false' &&
+        (
+          (github.ref_type == 'tag' && needs.publish.result == 'success') ||
+          (github.event_name == 'workflow_dispatch' && inputs.publish_firefox_amo == true)
+        )
+      }}
+    runs-on: ubuntu-latest
+    environment: firefox-amo
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.14"
+
+      - name: Download verified release artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: pi-browser-translation-v${{ needs.verify-linux.outputs.version }}
+          path: dist
+
+      - name: Upload and submit Firefox package and source archive to Mozilla AMO
+        env:
+          AMO_ADDON_ID: ${{ vars.AMO_ADDON_ID }}
+          AMO_JWT_ISSUER: ${{ vars.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+          AMO_CHANNEL: ${{ inputs.amo_channel || 'listed' }}
+          RELEASE_VERSION: ${{ needs.verify-linux.outputs.version }}
+          IS_MANUAL_PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_firefox_amo == true }}
+        run: |
+          if [[ -z "${AMO_ADDON_ID}" || -z "${AMO_JWT_ISSUER}" || -z "${AMO_JWT_SECRET}" ]]; then
+            if [[ "${IS_MANUAL_PUBLISH}" == "true" ]]; then
+              echo "::error::Missing Mozilla AMO credentials in environment 'firefox-amo' (AMO_ADDON_ID, AMO_JWT_ISSUER, AMO_JWT_SECRET)."
+              exit 1
+            fi
+            echo "::notice::Skipping Mozilla AMO upload because environment 'firefox-amo' credentials are not configured."
+            exit 0
+          fi
+          cat > dist/AMO_APPROVAL_NOTES.txt <<EOF
+          Build reproduction (Bun >= 1.2.0):
+          1. Extract pi-browser-translation-source-v${RELEASE_VERSION}.zip
+          2. Run: bun install --frozen-lockfile && bun run build:firefox
+          3. Output matches dist/firefox/ (manifest and bundled assets).
+
+          See docs/STORE_PUBLISHING.md and PRIVACY.md inside the source archive for full
+          permission rationale, dictionary provenance (extension/dictionary/README.md), and
+          client-only BYOK architecture details.
+          EOF
+          RELEASE_NOTES_ARGS=()
+          if [[ -f dist/RELEASE_NOTES.md ]]; then
+            RELEASE_NOTES_ARGS+=(--release-notes-file dist/RELEASE_NOTES.md)
+          fi
+          bun run publish:firefox -- \
+            --zip "dist/pi-browser-translation-firefox-v${RELEASE_VERSION}.zip" \
+            --source "dist/pi-browser-translation-source-v${RELEASE_VERSION}.zip" \
+            --channel "${AMO_CHANNEL}" \
+            --approval-notes-file dist/AMO_APPROVAL_NOTES.txt \
+            "${RELEASE_NOTES_ARGS[@]}"

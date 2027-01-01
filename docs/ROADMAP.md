@@ -69,3 +69,4 @@
 
 - [ ] **Browser Store Distribution: Chrome Web Store, Edge Add-ons, Mozilla AMO & App Store Connect**
   - Publish signed multi-browser releases using [PRIVACY.md](../PRIVACY.md), AMO `addons-linter` output, and automated release packaging (4 target ZIPs + SHA-256 checksums).
+  - Status & follow-up checklist (Chrome/Edge/Firefox Environments configured, AMO `v0.7.1` awaiting review, Edge `v0.7.1` draft awaiting Partner Center account verification & **Publish**, `EDGE_API_KEY` rotation due `2027-03-14`): see [STORE_PUBLISHING.md](STORE_PUBLISHING.md).

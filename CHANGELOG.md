@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.2] - 2027-01-01
+
+### Added
+
+- **Automated Microsoft Edge Add-ons & Mozilla AMO (Firefox) publishing**: added zero-dependency Bun publisher CLIs (`scripts/publish-edge.ts` / `bun run publish:edge` for Edge Add-ons API v1.1, and `scripts/publish-amo.ts` / `bun run publish:firefox` for Mozilla AMO API v5 with per-request HS256 JWTs, validation polling, and multipart source-archive submission), generated deterministic `git archive` source ZIPs in `.github/workflows/release.yml`, wired decoupled `publish-edge-addons` and `publish-firefox-amo` release jobs (skipping gracefully on tag pushes when credentials are unset and failing explicitly on manual `workflow_dispatch` runs), added unit tests (`tests/publish-edge.test.ts`, `tests/publish-amo.test.ts`), and documented first-time store setup, reviewer build reproduction, and credential rotation in `docs/STORE_PUBLISHING.md`.
+
+### Fixed
+
+- **Header navigation and documentation sidebar extraction**: enabled visible `<header>` `<nav>` items (skipping hidden ancestors such as collapsed mobile menus via `hasHiddenAncestor`, while keeping `<footer>` `<nav>`, standalone unrecognized `<nav>`, pagination, menus/toolbars, and tablists skipped), added underscore-safe token boundaries and semantic `sidebar`/`documentation`/`docs` matching for `<nav>`/`[role='navigation']`/`<aside>` (leaving non-nav `<div class="sidebar">` containers untouched), and fixed nested inner `<nav>` inheritance blocking inside already-recognized nav containers.
+- **Flex/grid layout preservation for slotted translations**: marked `.pi-trans-node` with `data-pi-trans-contents="1"` (`display: contents` when active in both light DOM and Shadow DOM, reverting to `display: none !important` when toggled back to original) when rendering inline slots inside `flex`/`inline-flex`/`grid`/`inline-grid` hosts so sibling links and counters keep their original alignment and `gap` (such as documentation sidebar rows).
+- **Lowercase SVG tag handling and duplicate `aria-hidden` icons**: normalized `tagName` with `.toUpperCase()` in `isVoidVisualTag`, `isInlineSkipTag`, `isProtectedElement`, and `extractTaggedBlock` so SVG-namespace `<svg>` elements emit `<vN/>` slots properly in real browsers, and checked `clonedNodes.has(c)` before `isSkippedChild(c)` in `markOrigChildren` and `hasKeptVisualOrCloned` so original `aria-hidden="true"` icons cloned into `.pi-trans-node` are hidden cleanly instead of rendering twice.
+
 ## [0.7.1] - 2027-01-01
 
 ### Fixed
