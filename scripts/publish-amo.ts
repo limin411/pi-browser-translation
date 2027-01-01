@@ -41,7 +41,7 @@ export interface ParsedPublishAmoArgs {
 export interface AmoEndpointUrls {
   readonly addonUrl: string;
   readonly uploadCreateUrl: string;
-  readonly uploadDetailUrl: (uuid: string) => string;
+  readonly uploadDetailUrl: (uuid: string, addonRef?: string) => string;
   readonly versionsUrl: string;
   readonly versionDetailUrl: (versionId: string | number) => string;
 }
@@ -213,6 +213,39 @@ function redactAmoSecrets(
   return out;
 }
 
+function assertValidAmoIdOrSlug(value: string): string {
+  const trimmed = value.trim();
+  if (
+    !trimmed ||
+    trimmed.includes("..") ||
+    !/^[A-Za-z0-9._-]+$/.test(trimmed)
+  ) {
+    throw new Error(
+      `Invalid AMO add-on ID or slug "${trimmed}": expected numeric ID or slug (not GUID)`,
+    );
+  }
+  return trimmed;
+}
+
+function resolveAddonCheckRef(
+  addonId: string,
+  status: AmoAddonStatusResponse,
+): string {
+  if (
+    typeof status.id === "number" &&
+    Number.isSafeInteger(status.id) &&
+    status.id > 0
+  ) {
+    return String(status.id);
+  }
+  if (typeof status.slug === "string" && status.slug.trim()) {
+    return assertValidAmoIdOrSlug(status.slug);
+  }
+  throw new Error(
+    `Mozilla AMO add-on lookup for "${addonId}" returned neither a valid numeric id nor slug`,
+  );
+}
+
 export function buildAmoEndpointUrls(addonId: string): AmoEndpointUrls {
   const id = assertValidAmoAddonId("add-on ID", addonId);
   const encodedAddon = encodeURIComponent(id);
@@ -220,9 +253,14 @@ export function buildAmoEndpointUrls(addonId: string): AmoEndpointUrls {
   return {
     addonUrl: `${addonBase}/`,
     uploadCreateUrl: `${AMO_API_ORIGIN}/api/v5/addons/upload/`,
-    uploadDetailUrl: (uuid: string) => {
+    uploadDetailUrl: (uuid: string, addonRef?: string) => {
       const validUuid = assertValidUploadUuid(uuid);
-      return `${AMO_API_ORIGIN}/api/v5/addons/upload/${encodeURIComponent(validUuid)}/?full_check=true&addon=${encodedAddon}`;
+      const base = `${AMO_API_ORIGIN}/api/v5/addons/upload/${encodeURIComponent(validUuid)}/`;
+      if (addonRef === undefined || addonRef === "") {
+        return base;
+      }
+      const validRef = assertValidAmoIdOrSlug(addonRef);
+      return `${base}?full_check=true&addon=${encodeURIComponent(validRef)}`;
     },
     versionsUrl: `${addonBase}/versions/`,
     versionDetailUrl: (versionId: string | number) => {
@@ -493,6 +531,31 @@ function makeAuthHeader(
   return { header: `JWT ${token}`, token };
 }
 
+async function fetchAmoAddonStatus(
+  addonUrl: string,
+  args: ParsedPublishAmoArgs,
+  deps: PublishAmoDeps,
+  fetchImpl: typeof fetch,
+): Promise<AmoAddonStatusResponse> {
+  const auth = makeAuthHeader(args, deps);
+  const secrets = [args.jwtSecret, auth.token];
+  const res = await fetchImpl(addonUrl, {
+    method: "GET",
+    headers: { Authorization: auth.header },
+  });
+  const raw = await readResponseBody(res);
+  if (!res.ok) {
+    throw new Error(
+      `Mozilla AMO status check failed (HTTP ${res.status}): ${redactAmoSecrets(raw || res.statusText, secrets)}`,
+    );
+  }
+  return parseJsonResponse<AmoAddonStatusResponse>(
+    "Mozilla AMO status check",
+    raw,
+    secrets,
+  );
+}
+
 export async function publishAmoAddon(
   args: ParsedPublishAmoArgs,
   deps: PublishAmoDeps = {},
@@ -510,22 +573,11 @@ export async function publishAmoAddon(
   const urls = buildAmoEndpointUrls(args.addonId);
 
   if (args.statusOnly) {
-    const auth = makeAuthHeader(args, deps);
-    const secrets = [args.jwtSecret, auth.token];
-    const res = await fetchImpl(urls.addonUrl, {
-      method: "GET",
-      headers: { Authorization: auth.header },
-    });
-    const raw = await readResponseBody(res);
-    if (!res.ok) {
-      throw new Error(
-        `Mozilla AMO status check failed (HTTP ${res.status}): ${redactAmoSecrets(raw || res.statusText, secrets)}`,
-      );
-    }
-    const status = parseJsonResponse<AmoAddonStatusResponse>(
-      "Mozilla AMO status check",
-      raw,
-      secrets,
+    const status = await fetchAmoAddonStatus(
+      urls.addonUrl,
+      args,
+      deps,
+      fetchImpl,
     );
     return {
       mode: "status",
@@ -533,6 +585,16 @@ export async function publishAmoAddon(
       status,
     };
   }
+
+  // AMO's upload detail `?full_check=true&addon=` endpoint calls `id_or_slug()`,
+  // which rejects Gecko GUIDs with HTTP 404. Resolve the canonical numeric ID
+  // (or slug) upfront before creating a temporary upload.
+  const checkAddonRef = args.uploadOnly
+    ? undefined
+    : resolveAddonCheckRef(
+        args.addonId,
+        await fetchAmoAddonStatus(urls.addonUrl, args, deps, fetchImpl),
+      );
 
   const zipPath = args.zipPath;
   if (!zipPath) {
@@ -575,7 +637,7 @@ export async function publishAmoAddon(
     throw new Error("Mozilla AMO package upload response is missing uuid");
   }
 
-  const detailUrl = urls.uploadDetailUrl(upload.uuid);
+  const detailUrl = urls.uploadDetailUrl(upload.uuid, checkAddonRef);
   let elapsedMs = 0;
   while (!upload.processed) {
     if (elapsedMs >= args.pollTimeoutMs) {

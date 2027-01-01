@@ -20,7 +20,13 @@ describe("Mozilla AMO API v5 publisher script", () => {
       "https://addons.mozilla.org/api/v5/addons/upload/",
     );
     expect(urls.uploadDetailUrl("abc-123-def")).toBe(
-      "https://addons.mozilla.org/api/v5/addons/upload/abc-123-def/?full_check=true&addon=pi-browser-translation%40limin411.github.io",
+      "https://addons.mozilla.org/api/v5/addons/upload/abc-123-def/",
+    );
+    expect(urls.uploadDetailUrl("abc-123-def", "99")).toBe(
+      "https://addons.mozilla.org/api/v5/addons/upload/abc-123-def/?full_check=true&addon=99",
+    );
+    expect(urls.uploadDetailUrl("abc-123-def", "pi-browser-translation")).toBe(
+      "https://addons.mozilla.org/api/v5/addons/upload/abc-123-def/?full_check=true&addon=pi-browser-translation",
     );
     expect(urls.versionsUrl).toBe(
       "https://addons.mozilla.org/api/v5/addons/addon/pi-browser-translation%40limin411.github.io/versions/",
@@ -39,6 +45,18 @@ describe("Mozilla AMO API v5 publisher script", () => {
     expect(() => buildAmoEndpointUrls("../evil")).toThrow(/Invalid/);
     expect(() => buildAmoEndpointUrls("a/b")).toThrow(/Invalid/);
     expect(() => urls.uploadDetailUrl("../bad")).toThrow(/Invalid/);
+    expect(() =>
+      urls.uploadDetailUrl(
+        "abc-123-def",
+        "pi-browser-translation@limin411.github.io",
+      ),
+    ).toThrow(/not GUID/);
+    expect(() =>
+      urls.uploadDetailUrl(
+        "abc-123-def",
+        "{12345678-1234-1234-1234-1234567890ab}",
+      ),
+    ).toThrow(/not GUID/);
   });
 
   test("createAmoJwtToken emits a valid HS256 JWT within AMO's 300s lifetime limit", () => {
@@ -194,6 +212,18 @@ describe("Mozilla AMO API v5 publisher script", () => {
       const headers = init?.headers as Record<string, string>;
       expect(headers.Authorization.startsWith("JWT ")).toBe(true);
 
+      if (
+        url.endsWith(
+          "/api/v5/addons/addon/pi-browser-translation%40limin411.github.io/",
+        ) &&
+        method === "GET"
+      ) {
+        return new Response(
+          JSON.stringify({ id: 99, slug: "pi-browser-translation" }),
+          { status: 200 },
+        );
+      }
+
       if (url.endsWith("/api/v5/addons/upload/") && method === "POST") {
         expect(init?.body).toBeInstanceOf(FormData);
         const form = init?.body as FormData;
@@ -297,12 +327,147 @@ describe("Mozilla AMO API v5 publisher script", () => {
     expect(publishResult.releaseNotesUpdated).toBe(true);
     expect(sleeps).toEqual([10, 10]);
     expect(calls).toEqual([
+      "GET https://addons.mozilla.org/api/v5/addons/addon/pi-browser-translation%40limin411.github.io/",
       "POST https://addons.mozilla.org/api/v5/addons/upload/",
-      "GET https://addons.mozilla.org/api/v5/addons/upload/upload-uuid-01/?full_check=true&addon=pi-browser-translation%40limin411.github.io",
-      "GET https://addons.mozilla.org/api/v5/addons/upload/upload-uuid-01/?full_check=true&addon=pi-browser-translation%40limin411.github.io",
+      "GET https://addons.mozilla.org/api/v5/addons/upload/upload-uuid-01/?full_check=true&addon=99",
+      "GET https://addons.mozilla.org/api/v5/addons/upload/upload-uuid-01/?full_check=true&addon=99",
       "POST https://addons.mozilla.org/api/v5/addons/addon/pi-browser-translation%40limin411.github.io/versions/",
       "PATCH https://addons.mozilla.org/api/v5/addons/addon/pi-browser-translation%40limin411.github.io/versions/555/",
     ]);
+
+    // 2b. Slug fallback when numeric id is absent, and --upload-only omits full_check/addon
+    const slugCalls: string[] = [];
+    const slugFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      slugCalls.push(`${method} ${url}`);
+      if (method === "GET" && url.includes("/api/v5/addons/addon/")) {
+        return new Response(
+          JSON.stringify({ slug: "pi-browser-translation" }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/api/v5/addons/upload/") && method === "POST") {
+        return new Response(
+          JSON.stringify({
+            uuid: "upload-uuid-slug",
+            processed: false,
+            valid: false,
+          }),
+          { status: 201 },
+        );
+      }
+      if (url.includes("/api/v5/addons/upload/upload-uuid-slug/")) {
+        return new Response(
+          JSON.stringify({
+            uuid: "upload-uuid-slug",
+            processed: true,
+            valid: true,
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/versions/") && method === "POST") {
+        return new Response(JSON.stringify({ id: 556, version: "0.7.2" }), {
+          status: 201,
+        });
+      }
+      throw new Error(`Unexpected call: ${method} ${url}`);
+    }) as typeof fetch;
+
+    await publishAmoAddon(
+      parsePublishAmoArgs(
+        ["--zip", "dist/firefox.zip", "--poll-interval-ms", "1"],
+        baseEnv,
+      ),
+      {
+        fetchImpl: slugFetch,
+        sleepImpl: async () => {},
+        readFileBytes: () => new Uint8Array([0x50, 0x4b, 0x03, 0x04]),
+      },
+    );
+    expect(slugCalls).toEqual([
+      "GET https://addons.mozilla.org/api/v5/addons/addon/pi-browser-translation%40limin411.github.io/",
+      "POST https://addons.mozilla.org/api/v5/addons/upload/",
+      "GET https://addons.mozilla.org/api/v5/addons/upload/upload-uuid-slug/?full_check=true&addon=pi-browser-translation",
+      "POST https://addons.mozilla.org/api/v5/addons/addon/pi-browser-translation%40limin411.github.io/versions/",
+    ]);
+
+    const uploadOnlyCalls: string[] = [];
+    const uploadOnlyFetch = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      uploadOnlyCalls.push(`${method} ${url}`);
+      if (url.endsWith("/api/v5/addons/upload/") && method === "POST") {
+        return new Response(
+          JSON.stringify({
+            uuid: "upload-uuid-only",
+            processed: false,
+            valid: false,
+          }),
+          { status: 201 },
+        );
+      }
+      if (url.endsWith("/api/v5/addons/upload/upload-uuid-only/")) {
+        return new Response(
+          JSON.stringify({
+            uuid: "upload-uuid-only",
+            processed: true,
+            valid: true,
+          }),
+          { status: 200 },
+        );
+      }
+      throw new Error(`Unexpected call: ${method} ${url}`);
+    }) as typeof fetch;
+
+    const uploadOnlyRes = await publishAmoAddon(
+      parsePublishAmoArgs(
+        [
+          "--zip",
+          "dist/firefox.zip",
+          "--upload-only",
+          "--poll-interval-ms",
+          "1",
+        ],
+        baseEnv,
+      ),
+      {
+        fetchImpl: uploadOnlyFetch,
+        sleepImpl: async () => {},
+        readFileBytes: () => new Uint8Array([0x50, 0x4b, 0x03, 0x04]),
+      },
+    );
+    expect(uploadOnlyRes.mode).toBe("upload");
+    expect(uploadOnlyCalls).toEqual([
+      "POST https://addons.mozilla.org/api/v5/addons/upload/",
+      "GET https://addons.mozilla.org/api/v5/addons/upload/upload-uuid-only/",
+    ]);
+
+    // 2c. Upfront add-on lookup failure aborts before POST /api/v5/addons/upload/
+    const missingAddonFetch = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const url = String(input);
+      if (init?.method === "POST") {
+        throw new Error(`Must not upload ZIP when lookup fails: ${url}`);
+      }
+      return new Response('{"detail":"Not found."}', { status: 404 });
+    }) as typeof fetch;
+
+    await expect(
+      publishAmoAddon(
+        parsePublishAmoArgs(["--zip", "dist/firefox.zip"], baseEnv),
+        {
+          fetchImpl: missingAddonFetch,
+          readFileBytes: () => new Uint8Array([0x50, 0x4b, 0x03, 0x04]),
+        },
+      ),
+    ).rejects.toThrow(/HTTP 404/);
 
     // 3. Invalid validation aborts before POST /versions/
     const invalidFetch = (async (
@@ -310,6 +475,17 @@ describe("Mozilla AMO API v5 publisher script", () => {
       init?: RequestInit,
     ) => {
       const url = String(input);
+      if (
+        url.endsWith(
+          "/api/v5/addons/addon/pi-browser-translation%40limin411.github.io/",
+        ) &&
+        init?.method === "GET"
+      ) {
+        return new Response(
+          JSON.stringify({ id: 99, slug: "pi-browser-translation" }),
+          { status: 200 },
+        );
+      }
       if (url.endsWith("/api/v5/addons/upload/") && init?.method === "POST") {
         return new Response(
           JSON.stringify({
