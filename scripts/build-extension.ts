@@ -13,6 +13,10 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { packBuiltinCatalogSnapshot } from "../extension/core/catalog-packer.js";
 import {
+  CONTENT_MESSAGES,
+  UI_LOCALES,
+} from "../extension/core/i18n-runtime.js";
+import {
   MIN_DICTIONARY_ENTRIES,
   parseDictionaryTsv,
   serializeDictionaryJson,
@@ -263,40 +267,7 @@ export {
 };
 
 const COPY = Object.create(null);
-const FALLBACK = {
-  errorBannerTitleFatal: "Pi Web Translation Error",
-  errorBannerTitleTransient: "Pi Web Translation Paused",
-  errorBannerOpenSettings: "Open Settings",
-  errorBannerClose: "Close",
-  errorDefaultMessage: "Translation request failed.",
-  streamDisconnected: "Translation connection interrupted.",
-  streamDisconnectedRetry: "Translation connection interrupted. Please try again.",
-  selTitle: "Selection Translation",
-  selLoading: "Translating…",
-  selCopy: "Copy",
-  selCopied: "Copied",
-  selEmpty: "No selected text to translate.",
-  selSpeakTitle: "Read Aloud",
-  selSpeakLoading: "Synthesizing speech…",
-  selSpeakPlaying: "Reading aloud…",
-  selStop: "Stop",
-  selSpeakEmpty: "No selected text to read aloud.",
-  selDictionaryBadge: "Offline dictionary",
-  pageProgressAriaLabel: "Page translation progress",
-  selSpeakSource: "Listen",
-  selFollowUpTitle: "Ask a follow-up",
-  selFollowUpPlaceholder: "Ask a follow-up question…",
-  selFollowUpSend: "Send",
-  selFollowUpLoading: "Thinking…",
-  selFollowUpRetry: "Retry",
-  selFollowUpCollapse: "Hide follow-up",
-  selFollowUpEmpty: "No follow-ups yet. Type your question below.",
-  selFollowUpSearching: "Searching the web…",
-  selFollowUpAnswering: "Composing answer…",
-  selFollowUpSearched: "Searched the web {n} time(s)",
-  selFollowUpResultCount: "{n} result(s)",
-  selFollowUpSources: "Sources",
-};
+const FALLBACK = ${JSON.stringify(CONTENT_MESSAGES[UI_LOCALES.EN])};
 
 export function setContentMessages(locale, messages) {
   if (messages && typeof messages === "object") {

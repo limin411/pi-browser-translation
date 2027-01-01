@@ -90,7 +90,7 @@
  * }} [assets]
  */
 
-export const REQUIRED_CONTENT_ADAPTER_DOMAINS = /* @__PURE__ */ Object.freeze([
+const REQUIRED_CONTENT_ADAPTER_DOMAINS = /* @__PURE__ */ Object.freeze([
   "storage",
   "messaging",
 ]);
@@ -110,7 +110,7 @@ export function assertContentAdapter(adapter) {
   return adapter;
 }
 
-export const REQUIRED_OPTIONS_ADAPTER_DOMAINS = /* @__PURE__ */ Object.freeze([
+const REQUIRED_OPTIONS_ADAPTER_DOMAINS = /* @__PURE__ */ Object.freeze([
   "storage",
   "messaging",
 ]);
@@ -130,7 +130,7 @@ export function assertOptionsAdapter(adapter) {
   return adapter;
 }
 
-export const REQUIRED_ADAPTER_DOMAINS = /* @__PURE__ */ Object.freeze([
+const REQUIRED_ADAPTER_DOMAINS = /* @__PURE__ */ Object.freeze([
   "storage",
   "messaging",
   "tabs",

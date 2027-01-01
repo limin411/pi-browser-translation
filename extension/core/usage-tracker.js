@@ -12,7 +12,7 @@ function toNonNegInt(value) {
     : 0;
 }
 
-export function formatLocalDateKey(input) {
+function formatLocalDateKey(input) {
   const date = input instanceof Date ? input : new Date(input);
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -20,7 +20,7 @@ export function formatLocalDateKey(input) {
   return `${year}-${month}-${day}`;
 }
 
-export function getRollingDateKeys(
+function getRollingDateKeys(
   nowMs = Date.now(),
   days = TOKEN_USAGE_RETENTION_DAYS,
 ) {
@@ -62,7 +62,7 @@ function normalizeDayBucket(raw) {
   };
 }
 
-export function normalizeUsageStore(
+function normalizeUsageStore(
   raw,
   nowMs = Date.now(),
   days = TOKEN_USAGE_RETENTION_DAYS,

@@ -1,14 +1,14 @@
 export const DICTIONARY_ASSET_PATH = "dict/en-zh-cn.json";
 export const MIN_DICTIONARY_ENTRIES = 5000;
-export const MAX_DICTIONARY_TRANSLATION_CHARS = 20;
-export const MAX_DICTIONARY_KEY_CHARS = 40;
+const MAX_DICTIONARY_TRANSLATION_CHARS = 20;
+const MAX_DICTIONARY_KEY_CHARS = 40;
 
 const VALID_KEY_RE = /^[a-z]+$/;
 const HAN_RE = /\p{Script=Han}/u;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: rejects control characters in dictionary translations
 const CONTROL_RE = /[\x00-\x1F\x7F]/;
 
-export function isValidDictionaryKey(raw) {
+function isValidDictionaryKey(raw) {
   return (
     typeof raw === "string" &&
     raw.length > 0 &&
@@ -17,7 +17,7 @@ export function isValidDictionaryKey(raw) {
   );
 }
 
-export function isValidDictionaryTranslation(raw) {
+function isValidDictionaryTranslation(raw) {
   if (typeof raw !== "string") return false;
   const value = raw.trim();
   if (!value || value !== raw) return false;

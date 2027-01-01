@@ -63,7 +63,7 @@ const stashByHost = new WeakMap();
 const stashedSet = new WeakSet();
 const boundByHost = new WeakMap();
 
-export const isCjkTargetLang = (targetLang) =>
+const isCjkTargetLang = (targetLang) =>
   /^(?:zh-|ja|ko)/.test(matchTargetLangLocale(targetLang) || "");
 
 const isActive = (doc) =>
@@ -138,7 +138,7 @@ function shadowCss(doc) {
     : ACTIVE_HIDE_ORIG_STYLES;
 }
 
-export function syncShadowStyles(doc) {
+function syncShadowStyles(doc) {
   if (!doc) return;
   const set = shadowDocs.get(doc);
   if (!set?.size) return;
